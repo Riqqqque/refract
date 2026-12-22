@@ -66,10 +66,6 @@ packets. What is left:
 
 ### Blocks
 
-- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
-  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
-  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
-  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
@@ -156,9 +152,8 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Tools and tests
 
-- **Processors without AVX2 can't run Refract.** Both libraries are built for x86-64-v3, and with one in `plugins/` Calcite's Legacy build ends with an illegal instruction as it
-  starts. *Measured* on Linux, with qemu as an Ivy Bridge: without Refract it starts. A bundle holds one library for each system, so a file for both needs help from
-  Calcite, or a second file built with `--cpu x86-64-v2`. Or one built that way for everybody: what that costs in speed isn't measured.
+- **The Windows library hasn't run on a processor without AVX2.** It is built the same way as the Linux one, which [has](TESTING.md#on-a-processor-without-avx2). qemu's user mode
+  runs Linux programs only, so it takes such a computer, or a whole Windows inside qemu.
 - **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
   `plugin/refract_plugin.calx` and `plugin/debug.calx`.
 - **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its

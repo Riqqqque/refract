@@ -4,6 +4,7 @@ module steps.s770_771.registries
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import steps.s770_771.dialogs.{named}
 import steps.s770_771.store.{Store}
 import types.ids.{by_name}
 import types.tags.{members, restore}
@@ -11,7 +12,8 @@ import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
-/// The synchronized registry 1.21.6 added. A 1.21.5 client gets neither its entries nor its tags.
+/// The synchronized registry 1.21.6 added. A 1.21.5 client gets neither its entries nor its tags,
+/// and `dialogs` keeps the entries.
 const DIALOG: str = "minecraft:dialog"
 
 /// The jukebox song 1.21.6 added (both captures: the 1.21.6 server's `registry_data` has `tears`
@@ -27,6 +29,7 @@ impl Handler<Store> for RegistryData {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let registry = try ctx.r.string(MAX_STRING)
         if registry == DIALOG {
+            try named(mut ctx)
             return
         }
         let songs = registry == "minecraft:jukebox_song"

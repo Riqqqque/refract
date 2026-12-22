@@ -74,7 +74,7 @@ jobs:
         run: |
           bash plugin/get-sdk.sh
           cd plugin
-          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          calx build --plugin --plugin-interrupt --release --cpu x86-64-v2 refract_plugin.calx
           mkdir library && mv refract_plugin.dll library/windows-x64.dll
           git rev-parse HEAD > library/commit
       - uses: actions/upload-artifact@v4
@@ -130,6 +130,14 @@ jobs:
           glibc="$(objdump -T native/linux-x64.so | grep -o 'GLIBC_2\.[0-9.]*' | sort -Vu | tail -1)"
           echo "newest glibc symbol: $glibc"
           [ "$(printf '%s\nGLIBC_2.34\n' "$glibc" | sort -V | tail -1)" = GLIBC_2.34 ] || { echo "::error::linux-x64.so needs $glibc"; exit 1; }
+          # Calcite's Legacy build is for processors without AVX2. Calx's own hashes ask the processor first and have some 200 such
+          # instructions. A library built for newer processors has 26,000 and ends that server as it starts.
+          for library in native/*-x64.*; do
+            objdump -d --no-show-raw-insn "$library" > "$RUNNER_TEMP/code"
+            avx="$(grep -cE '%[yz]mm' "$RUNNER_TEMP/code" || true)"
+            echo "$library: $avx of $(wc -l < "$RUNNER_TEMP/code") instructions use AVX's wide registers"
+            [ "$avx" -lt 1000 ] || { echo "::error::$library isn't built for x86-64-v2"; exit 1; }
+          done
           {
             echo "Refract $(sed -n 's/^version = "\(.*\)"/\1/p' plugin.toml), commit $COMMIT, plugin API $(sed -n 's/^api_version = "\(.*\)"/\1/p' plugin.toml)"
             echo "SHA-256 $(cut -d' ' -f1 "$GITHUB_WORKSPACE/release/SHA256SUMS"), $(stat -c %s "$GITHUB_WORKSPACE/release/refract.calcite") bytes"

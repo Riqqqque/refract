@@ -1,0 +1,33 @@
+{
+  "beside": ["shown"],
+  "commands": [
+    "time set noon",
+    "gamerule advance_time false",
+    "gamerule spawn_mobs false",
+    "tp {player} 0.5 -60 0.5 0 0"
+  ],
+  "steps": [
+    {"wait": 500},
+    {"say": "/see question"}, {"wait": 1000},
+    {"shot": "The shop asks what the player wants"},
+    {"key": "t"}, {"wait": 300},
+    {"chat": "[write]"},
+    {"type": "12"}, {"wait": 500},
+    {"shot": "12 behind the command, which is not red"},
+    {"key": "Return"}, {"wait": 1000},
+    {"key": "t"}, {"wait": 300},
+    {"chat": "[Buy]"}, {"wait": 500},
+    {"shot": "The shop heard Buy, 12"},
+    {"chat": "[Buy]"}, {"wait": 500},
+    {"shot": "That question is closed"},
+    {"key": "Escape"},
+    {"command": "dialog show {player} {type:\"minecraft:confirmation\",title:\"Join the race?\",body:{type:\"minecraft:item\",item:{id:\"minecraft:mace\",count:1},description:\"The winner gets this.\"},inputs:[{type:\"minecraft:boolean\",key:\"fly\",label:\"With wings\"},{type:\"minecraft:single_option\",key:\"team\",label:\"Team\",options:[{id:\"red\",display:{text:\"Red\"}},{id:\"blue\",display:{text:\"Blue\"}}]}],yes:{label:\"Join\",tooltip:\"It starts at once\",action:{type:\"minecraft:dynamic/run_command\",template:\"me joins $(team), wings: $(fly)\"}},no:{label:\"Not now\"}}"},
+    {"wait": 1000},
+    {"key": "t"}, {"wait": 300},
+    {"chat": "[Blue]"}, {"wait": 500},
+    {"chat": "[Join]"}, {"wait": 800},
+    {"shot": "joins blue, wings false"},
+    {"key": "Escape"}, {"wait": 300},
+    {"expect": "entity @a"}
+  ]
+}

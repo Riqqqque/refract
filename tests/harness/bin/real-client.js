@@ -18,11 +18,12 @@ import { errors, inWords, newTroubles, rawKeys, troubles, withoutSoundEngine, wi
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { onlineChat, startAccount, takesAccount } from '../lib/real-client/account.js'
-import { fromMiddle, makePlayer } from '../lib/real-client/player.js'
+import { fromMiddle, loading, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
 import { MOST, NAMES, meeting, shared, together } from '../lib/real-client/several.js'
 import { FEET } from '../lib/real-client/tour.js'
+import { stopwatch, timesInWords } from '../lib/real-client/times.js'
 import { slowMojang } from '../lib/texture-fetch.js'
 
 const USAGE = `usage: node bin/real-client.js --version <game version> --out <dir> [options]
@@ -43,7 +44,7 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --calcite <exe>       default $REF/calcite-server/calcite/calcite
   --settings <file>     a config.toml for Refract (default: debug mode with the packet trace,
                         and no packs unless --pack is given)
-  --stay <ms>           how long the join scenario stays, default 60000
+  --stay <ms>           how long the join scenario stays, default 35000
   --size <w>x<h>        the screen, default 1280x720
   --downloads <dir>     where Mojang's files go; never upload or cache it (default: a temporary folder)
   --tools <file>        wait for this file before the display is started: install-display.sh is still at work
@@ -70,7 +71,8 @@ const minorOf = (version) => {
  * `name` of its own, `serverLog` is theirs too, and it is started in its `turn`: `begin` says when, and it calls `over`.
  */
 async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, number, size, latencyMs, startServer, to = port, account, tools, baseline, pack = null, untouched = false, name = NAME, serverLog = path.join(out, 'server.log'), turn, log }) {
-  const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null }
+  const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null, stages: [] }
+  const stage = stopwatch(report.stages)
   fs.mkdirSync(out, { recursive: true })
   const clientLog = path.join(out, 'client.log')
   let display, server, client, gate, own, mojang
@@ -81,6 +83,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   const gone = []
   const want = pack ? expected(version, pack.answer, { untouched }) : null
   try {
+    stage('the server and its packs')
     const dir = path.join(work, `server-${kind}`)
     if (pack?.answer === 'own') own = await serveOwn(port + 2, ownPack(version, pack.changes))
     const joined = new RegExp(`${name}.* joined the game`)
@@ -98,10 +101,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await server.waitFor(JOINED, 60000).catch(() => { throw new Error('no pack of both was made') })
       await bot.quit()
     }
+    stage('the display')
     if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
     display = await startDisplay({ ...size, dir: path.join(work, 'display'), number })
     await turn?.begin
+    stage('the game, until it is in')
     const began = Date.now()
     // Another player may have been there. What is said of the client begins here.
     const before = server.lines.length
@@ -133,7 +138,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await client.waitFor(LOADED, 60000, from).catch(() => { throw new Error(why) })
       loadedAt = client.lines.findIndex((l, i) => i >= from && LOADED.test(l)) + 1
     }
-    const reply = async (thinksMs = 3000) => {
+    const reply = async (thinksMs = 2000) => {
       await sleep(thinksMs)
       client.focus()
       questions++
@@ -159,7 +164,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       // What follows is about the game with the pack, so not before it has it.
       await loads(from, 'the client said yes and had not loaded the pack a minute later')
       loadedMs.push(Date.now() - asked)
-      await sleep(2000)
+      await sleep(500)
     }
     if (want?.early) {
       await server.waitFor(OWN_SENT, 300000, before)
@@ -222,8 +227,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     // Without a record there is nothing to wait for.
     player = makePlayer({ client, server, display, shotsDir, report, log, question, lost: gaveUp, fits: asDrawn(recorded, shotsDir) })
     const seesList = async () => {
-      // Several games on one machine take longer to get there.
-      await sleep(turn ? 9000 : 5000)
+      // The game takes the server's pack off first, and says when it has read its own things again. The loading screen goes
+      // away slowly then and takes no clicks. Several games on one machine take longer to get there.
+      const [began, most, from] = [Date.now(), turn ? 9000 : 5000, gone.at(-1)[0]]
+      const reloads = () => client.lines.findIndex((l, i) => i >= from && /Reloading ResourceManager/.test(l))
+      if (!turn && await within(1500, () => reloads() >= 0)) await client.waitFor(LOADED, most, reloads()).catch(() => {})
+      if (turn) await sleep(most)
+      else await player.sees([2, 2], colour => !loading(colour), Math.max(0, most - (Date.now() - began)))
+      await sleep(300)
       player.shot('the server list')
       gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
@@ -246,15 +257,20 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       heard?.()
       if (questions && !usesList) await reply()
       await hears()
-      await sleep(2000)
+      await player.seesGame()
+      await sleep(1000)
     }
     // Out by the last button of the game's menu, to the list of servers.
     player.leave = async () => {
       const middle = [0, Math.floor(size.height / GUI_SCALE / 4) + 114 - size.height / GUI_SCALE / 2]
       const from = server.lines.length
       if (!usesList) writeList()
-      display.key('Escape')
-      await sleep(1000)
+      // A game that still loads the world takes no key, and one that is busy opens its menu late.
+      await player.seesGame()
+      for (let n = 0; n < 3; n++) {
+        display.key('Escape')
+        if (await player.seesWindow(4000)) break
+      }
       player.shot('the game\'s menu')
       since = { client: client.lines.length, server: Infinity }
       gone.push([client.lines.length, Infinity])
@@ -280,6 +296,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       player.shot(why ? 'thrown out again' : 'in again')
       return why ? `thrown out again: ${why.slice(0, 300)}` : 'in again'
     }
+    stage('the scenes')
     for (const scenario of scenarios) await scenario(player)
     // A client that was put out of the game still draws, and most of a scene's steps ask nothing of it.
     await player.check('still in the game', async () => { if (gaveUp()) throw new Error(gaveUp().slice(0, 400)) })
@@ -290,6 +307,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     if (display) fs.writeFileSync(path.join(out, 'windows.txt'), display.tree())
   } finally {
     turn?.over()
+    stage('the game, until it has quit')
     if (client) {
       // A game that is closed while it still takes the pack off says that it can't read its own files.
       played = client.lines.length
@@ -300,6 +318,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await client.stop()
       await sleep(1000)
     }
+    stage('the server, until it has stopped')
     await gate?.stop()
     for (const file of server?.crashes() ?? []) {
       report.crashes.push(`server: ${path.basename(file)}`)
@@ -309,9 +328,12 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     report.profile = server?.profile?.() ?? null
     await own?.stop()
     await mojang?.stop()
+    stage('the sheets of pictures')
     report.toSee = [...report.shots.filter(f => /^(00|99)-/.test(f)), ...(player?.toSee ?? [])].sort()
     if (display && untouched) sheets(display, path.join(out, 'shots'), report.toSee)
     await display?.stop()
+    stage(null)
+    log(timesInWords(report))
   }
   report.troubles = baseline ? newTroubles(client?.lines ?? [], baseline) : troubles(client?.lines ?? [])
   report.rawKeys = rawKeys(client?.lines ?? [])
@@ -363,6 +385,7 @@ function summary (version, reports) {
       out.push('')
     }
     if (r.joinedMs !== null && r.server === 'calcite') out.push(r.cleanLeave ? 'Left cleanly.' : '**Did not leave cleanly.**', '')
+    if (r.stages.length) out.push(`Time: ${timesInWords(r)}`, '')
     if (r.profile) out.push(`${r.profile.calls} calls of Refract, ${r.profile.meanUs} µs each, the slowest ${r.profile.slowestMs} ms.`, '')
     if (r.looks) out.push(`To look at, on the sheets: ${r.toSee.map(f => f.replace(/^\d+-|\.png$/g, '').replaceAll('-', ' ')).join(', ')}.`, '')
     if (r.crashes.length) out.push(`Crash reports: ${r.crashes.join(', ')}`, '')
@@ -383,7 +406,7 @@ run(async () => {
     plugin: { type: 'string', default: 'build/plugin/refract.calcite' },
     calcite: { type: 'string' },
     settings: { type: 'string' },
-    stay: { type: 'string', default: '60000' },
+    stay: { type: 'string', default: '35000' },
     size: { type: 'string', default: '1280x720' },
     downloads: { type: 'string' },
     tools: { type: 'string' },

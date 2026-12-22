@@ -15,7 +15,8 @@ import { startGate } from '../lib/real-client/gate.js'
 import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
 import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
-import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
+import { aim, fromMiddle, makePlayer, slotPoint } from '../lib/real-client/player.js'
+import { stopwatch, timesInWords } from '../lib/real-client/times.js'
 import { statesOf } from '../../../tools/textures/data.js'
 
 test('library rules are read as the launcher reads them', () => {
@@ -27,13 +28,16 @@ test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }], { features: { is_demo_user: true } }), true)
 })
 
-test('a text in the chat of 1.8 is found by the rows under it', () => {
+test('a text in the chat is found by the rows under it', () => {
   const display = { width: 1280, height: 720 }
   const log = ['[Client thread/INFO]: [CHAT] first', 'something else', '[Client thread/INFO]: [CHAT] [One] [Two]']
   const [x, y] = chatPoint(display, log, '[Two]')
   // "[One] " is 4 + 6 + 6 + 6 + 4 + 4 wide, "[Two]" 4 + 6 + 6 + 6 + 4, and the text starts at 2.
   assert.deepEqual([x, y], [2 * (2 + 30 + 13), 720 - 2 * 31])
   assert.equal(chatPoint(display, log, 'first')[1], y - 18)
+  // Twelve higher since 1.9, and behind a bar since 1.19.
+  assert.deepEqual(chatPoint(display, log, '[Two]', '1.12.2'), [x, y - 24])
+  assert.deepEqual(chatPoint(display, log, '[Two]', '1.21.1'), [x + 4, y - 24])
   assert.throws(() => chatPoint(display, log, 'none'), /has no none/)
   // 60 letters of 6 don't fit in 320.
   assert.deepEqual(rowsOf(`${'a'.repeat(30)} ${'b'.repeat(30)}`), ['a'.repeat(30), 'b'.repeat(30)])
@@ -373,4 +377,21 @@ test('players on one server ask its console one after the other', async () => {
   assert.deepEqual(answers.map(a => a.value ?? a.reason.message), ['one', 'no answer', 'two'])
   await server.stop()
   assert.equal(server.end(), 'stopped')
+})
+
+test('a visit says how long each stage and check took, and how much of it was waiting for nothing', async () => {
+  let now = 1000
+  const stages = []
+  const stage = stopwatch(stages, () => now)
+  for (const [name, ms] of [['the server', 1500], ['the scenes', 200], [null, 0]]) { stage(name); now += ms }
+  assert.deepEqual(stages, [{ name: 'the server', ms: 1500 }, { name: 'the scenes', ms: 200 }])
+
+  const report = { stages, shots: [], checks: [] }
+  const t = makePlayer({ client: { name: 'A', alive: () => true }, server: { feet: 0, command () {} }, display: { shot () {} }, shotsDir: '', report, log () {} })
+  await t.check('waits', () => t.sleep(30))
+  await t.check('waits for something', async () => { let left = 1; await t.until('it', () => left-- === 0, 1000) })
+  assert.deepEqual(report.checks.map(c => [c.ok, c.waitedMs]), [[true, 30], [true, 0]])
+  assert.ok(report.checks[0].ms >= 25 && report.checks[1].ms >= 90)
+  const checks = [{ name: 'waits', ms: 31, waitedMs: 30 }, { name: 'waits for something', ms: 104, waitedMs: 0 }]
+  assert.equal(timesInWords({ stages, checks }), 'the server 1.5 s, the scenes 0.2 s. the longest checks: waits for something 0.1 s (0.0 s of it fixed waits), waits 0.0 s (0.0 s of it fixed waits). fixed waits in all checks: 0.0 s.')
 })

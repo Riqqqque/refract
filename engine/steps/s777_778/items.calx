@@ -117,12 +117,19 @@ impl Items {
     }
 
     /// A `Slot`: an item stack that may be empty. An item 26.3 has only a stand-in for is marked and
-    /// named (`types.substitute`); not named in entity metadata, where `named` is false.
-    pub fn slot(self, r: mut Reader, w: mut Writer, named: bool = true) ! Error {
-        try self.slot_at(mut r, mut w, 0, named)
+    /// named (`types.substitute`); not named in entity metadata, where `named` is false. `held` says that the player has it in
+    /// a hand (`hand`).
+    pub fn slot(self, r: mut Reader, w: mut Writer, named: bool = true, held: bool = false) ! Error {
+        try self.slot_at(mut r, mut w, 0, named, held)
     }
 
-    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32, named: bool = true) ! Error {
+    /// Whether item `item` is another one in the player's hand than everywhere else.
+    pub fn rests(self, item: i32) -> bool {
+        let looks = self.looks else return false
+        return looks.rests(item)
+    }
+
+    fn slot_at(self, r: mut Reader, w: mut Writer, depth: i32, named: bool = true, held: bool = false) ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.varint(0)
@@ -131,19 +138,20 @@ impl Items {
         w.varint(count)
         let item = try r.varint()
         var patch = try self.patch(mut r, depth)
-        w.varint(try self.stand_in(item, mut patch, named))
+        w.varint(try self.stand_in(item, mut patch, named, held))
         patch.write(mut w)
     }
 
     // Item `item` in the destination, as `types.item` does it: a stand-in's patch gets its mark
     // and name going down, and loses them going up.
-    fn stand_in(self, item: i32, patch: mut Patch, named: bool) -> i32 ! Error {
+    fn stand_in(self, item: i32, patch: mut Patch, named: bool, held: bool = false) -> i32 ! Error {
         let mapped = try self.maps.item(item)
         let kinds = (CUSTOM_DATA, ITEM_NAME)
         let looks = self.looks else {
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
         }
         if self.maps.down() {
+            if held and looks.rests(item) { return try patch.settle(self.maps.ids, item, mapped, named, kinds) }
             if let (c, body) = looks.model(item) {
                 _ = patch.give(c, c, body)
             }

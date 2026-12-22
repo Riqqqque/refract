@@ -136,6 +136,26 @@ impl Rig {
         return self.out.to_server.len()
     }
 
+    // The player takes slot `slot` of the hotbar in the hand, or closes a window, and what the client gets for it but for
+    // what `steady` asks it.
+    fn takes(mut self, slot: i32) -> List<String> {
+        var w = Writer.new()
+        w.i16(i16.wrap(slot))
+        return self.does("held_item_slot", w)
+    }
+
+    fn closes(mut self) -> List<String> {
+        var w = Writer.new()
+        w.u8(0)
+        return self.does("close_window", w)
+    }
+
+    fn does(mut self, name: str, body: own Writer) -> List<String> {
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, name), body.into_bytes(), mut self.out)
+        assert(self.out.problems.is_empty())
+        return self.names().filter(|n| n != "transaction")
+    }
+
     // The texts of the chat messages in the last output.
     fn chat(self) -> String {
         var all = String()
@@ -1029,11 +1049,11 @@ fn nothing_else_goes_as_a_look_on_1_12() ! Error {
 }
 
 // The stack of `item` as the client gets it, and as the server gets it back from creative mode.
-fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, String) ! Error {
+fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000", slot: i32 = HELD) -> (List<u8>, String) ! Error {
     var body = Writer.new()
     body.varint(0)
     body.varint(0)
-    body.i16(36)
+    body.i16(i16.wrap(slot))
     body.varint(1)
     body.varint(item)
     body.raw(from_hex(patch))
@@ -1045,7 +1065,7 @@ fn there_and_back(rig: mut Rig, item: i32, patch: str = "0000") -> (List<u8>, St
     // The window, its state from 1.17.1 on, and the slot.
     let stack = rig.out.body(rig.out.to_client[0])[(if rig.client < 756 { 3usize } else { 4usize })..].copy()
     var back = Writer.new()
-    back.i16(36)
+    back.i16(i16.wrap(slot))
     back.raw(if rig.client < 770 { stack.copy() } else { try with_lengths(stack, rig.client) })
     _ = rig.t.serverbound(id_of(rig.client, Bound.Serverbound, "set_creative_slot"), back.into_bytes(), mut rig.out)
     assert(rig.out.to_server.len() == 1usize and rig.out.problems.is_empty())
@@ -1093,9 +1113,9 @@ fn with_lengths(stack: List<u8>, client: i32) -> List<u8> ! Error {
     return w.into_bytes()
 }
 
-fn untouched(item: i32, patch: str = "0000") -> String {
+fn untouched(item: i32, patch: str = "0000", slot: i32 = HELD) -> String {
     var w = Writer.new()
-    w.i16(36)
+    w.i16(i16.wrap(slot))
     w.varint(1)
     w.varint(item)
     w.raw(from_hex(patch))
@@ -1129,11 +1149,13 @@ fn every_item_there_and_back(client: i32) ! Error {
     rig.login()
     _ = rig.server("chunk_batch_start", Writer.new())
     assert(rig.answer(LOADED).is_empty() and not rig.t.holding())
+    // One without the pack.
+    var without = Rig.new(client, ON)
     var next = 0usize
     for item in 1..i32.wrap(plain.len()) {
-        let (stack, back) = try there_and_back(mut rig, item)
+        let (stack, back) = try there_and_back(mut rig, item, "0000", BESIDE)
         // Maps get their number before 1.13 (`stand_in_test`).
-        assert(back == untouched(item) or back.ends_with("0100310100"), "{client}: {item} came back as {back}")
+        assert(back == untouched(item, "0000", BESIDE) or back.ends_with("0100310100"), "{client}: {item} came back as {back}")
         let sent = to_hex(stack)
         let ours = next < looks.items.len() and looks.items[next].id == item
         if not ours {
@@ -1142,6 +1164,15 @@ fn every_item_there_and_back(client: i32) ! Error {
         }
         let look = looks.items[next]
         next += 1
+        // Some are their stand-in in the hand.
+        let (held, held_back) = try there_and_back(mut rig, item)
+        assert(held_back == untouched(item), "{client}: {item} came back out of the hand as {held_back}")
+        if look.rests {
+            let (usual, _) = try there_and_back(mut without, item)
+            assert(looks.how == How.Worn and held == usual, "{client}: {item} is {to_hex(held)} in the hand, and {to_hex(usual)} without the pack")
+        } else {
+            assert(held == stack, "{client}: {item} is {to_hex(held)} in the hand and {sent} beside it")
+        }
         let shown = look.goes_as ?? item
         let wanted = plain[usize.wrap(shown)] + (if looks.how == How.Worn and client < 393 { look.look } else { 0 })
         assert((try item_in(stack, client)) == wanted, "{client}: {item} is sent as {sent}")
@@ -1184,10 +1215,116 @@ fn every_item_there_and_back(client: i32) ! Error {
     assert(next == looks.items.len())
 }
 
+// The slot the player holds, and the one beside it.
+const HELD: i32 = 36
+const BESIDE: i32 = 37
+
 const COPPER_PICKAXE: i32 = 1055
 const IRON_PICKAXE: i32 = 1070
 const COPPER_SPEAR: i32 = 1474
 const IRON_SWORD: i32 = 1068
+
+const DEEPSLATE: i32 = 8
+const HONEY_BOTTLE: i32 = 1559
+
+// What the client gets in its own window: each slot with the item in it and how many there are.
+fn slots_of(rig: Rig) -> List<(i32, i32, i32)> ! Error {
+    var out = List<(i32, i32, i32)>()
+    for (i, name) in rig.names().enumerate() {
+        if name != "set_slot" { continue }
+        let body = rig.out.body(rig.out.to_client[i])
+        assert(body[0] == 0)
+        let stack = body[3usize..].copy()
+        // 1.13.2 says whether there is one, and has the count behind a varint.
+        let at: usize = if rig.client < 404 { 2 } else if stack[1] < 0x80 { 2 } else { 3 }
+        out.push((i32(body[1]) << 8 | i32(body[2]), try item_in(stack, rig.client), i32(stack[at])))
+    }
+    return out
+}
+
+@test
+fn a_block_is_itself_everywhere_but_in_the_hand() ! Error {
+    for client in [107, 110, 340, 393, 404] {
+        let plain = below(client, Registry.Item)
+        let looks = looks_for(client)
+        let look = looks.items[looks.items.position(|i| i.id == DEEPSLATE)!]
+        assert(look.rests and look.carried)
+        let usual = plain[usize.wrap(DEEPSLATE)]
+        let itself = plain[usize.wrap(look.goes_as!)] + (if client < 393 { look.look } else { 0 })
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        // The player's whole window: five deepslate in the second slot of the pack, the first three of the hotbar and the other hand.
+        var all = Writer.new()
+        for n in [0, 0, 46] { all.varint(n) }
+        for slot in 0..47 {
+            if not [10, 36, 37, 38, 45].contains(slot) {
+                all.varint(0)
+                continue
+            }
+            for n in [5, DEEPSLATE, 0, 0] { all.varint(n) }
+        }
+        assert(rig.server("window_items", all).contains(String("window_items")))
+        // What each slot shows: as the client chooses another one, and as the server does.
+        assert(rig.takes(2) == ["set_slot", "set_slot"], "{client}: {rig.names()}")
+        assert((try slots_of(rig)) == [(36, itself, 5), (38, usual, 5)], "{client}: {try slots_of(rig)}")
+        assert(rig.takes(2).is_empty())
+        var w = Writer.new()
+        w.varint(1)
+        assert(rig.server("held_item_slot", w).filter(|n| n != "transaction") == ["held_item_slot", "set_slot", "set_slot"], "{client}: {rig.names()}")
+        assert((try slots_of(rig)) == [(38, itself, 5), (37, usual, 5)])
+        // One is thrown away, which the server doesn't answer.
+        var dig = Writer.new()
+        dig.varint(4)
+        dig.position(Position { x: 0, y: 0, z: 0 }, client)
+        dig.u8(0)
+        _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "block_dig"), dig.into_bytes(), mut rig.out)
+        assert(rig.takes(3) == ["set_slot"] and (try slots_of(rig)) == [(37, itself, 4)], "{client}: {rig.names()} {try slots_of(rig)}")
+        assert(rig.takes(0) == ["set_slot"] and (try slots_of(rig)) == [(36, usual, 5)], "{client}: {rig.names()} {try slots_of(rig)}")
+        // Another one in the hand, the other hand and the pack, as the server sends one slot at a time.
+        for (slot, shown) in [(36, usual), (45, usual), (37, itself), (10, itself)] {
+            var one = Writer.new()
+            for n in [0, 0] { one.varint(n) }
+            one.i16(i16.wrap(slot))
+            for n in [7, DEEPSLATE, 0, 0] { one.varint(n) }
+            _ = rig.server("set_slot", one)
+            assert((try slots_of(rig)) == [(slot, shown, 7)], "{client}: {slot} has {try slots_of(rig)}")
+        }
+    }
+}
+
+@test
+fn a_creative_player_gets_what_they_moved_once_the_window_closes() ! Error {
+    for client in [110, 340, 404] {
+        let plain = below(client, Registry.Item)
+        let looks = looks_for(client)
+        let look = looks.items[looks.items.position(|i| i.id == HONEY_BOTTLE)!]
+        let usual = plain[usize.wrap(HONEY_BOTTLE)]
+        let itself = plain[usize.wrap(look.goes_as!)] + (if client < 393 { look.look } else { 0 })
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        let (held, _) = try there_and_back(mut rig, HONEY_BOTTLE)
+        let (beside, _) = try there_and_back(mut rig, HONEY_BOTTLE, "0000", BESIDE)
+        assert((try item_in(held, client)) == usual and (try item_in(beside, client)) == itself)
+        assert(rig.closes().is_empty())
+        // Out of the hand into the pack, and the other one into the hand.
+        for (slot, stack) in [(20, held), (HELD, beside.copy()), (21, beside)] {
+            var w = Writer.new()
+            w.i16(i16.wrap(slot))
+            w.raw(stack)
+            _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "set_creative_slot"), w.into_bytes(), mut rig.out)
+            // A server of these versions sends the stack back as it came (`steps.s767_768`).
+            assert(rig.out.problems.is_empty() and (try slots_of(rig)).len() == 1usize, "{client}: {rig.names()} {rig.out.problems}")
+            let sent = to_hex(rig.out.body(rig.out.to_server[0]))
+            assert(sent == untouched(HONEY_BOTTLE, "0000", slot), "{client}: {slot} goes up as {sent}")
+        }
+        assert(rig.closes() == ["set_slot", "set_slot"] and (try slots_of(rig)) == [(20, itself, 1), (HELD, usual, 1)], "{client}: {try slots_of(rig)}")
+        assert(rig.closes().is_empty())
+    }
+}
 
 @test
 fn a_worn_item_keeps_its_wear_behind_its_look() ! Error {

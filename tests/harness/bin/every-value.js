@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cli } from '../lib/cli.js'
+import { givenTwice } from '../lib/entity-ids.js'
 import { everyValue } from '../lib/every-value.js'
 import { readVarInt } from '../lib/framing.js'
 import { repoRoot } from '../lib/paths.js'
@@ -27,6 +28,7 @@ what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one,
   --games <folder>   where the games are, or are put when they aren't: jars/ and libraries/. They come from Mojang and may not go
                      in the repository, a cache or an artifact. Without it they are fetched into a folder that is deleted again
   --session <file>   what a server sends as a player joins (tools/texts/session.mjs). Without it Calcite is started for it
+  --shown <file>     the test plugin of that name as a .calcite file: the player who joins is shown everything it has
   --packet <regex>   only these packets
   --jobs <n>         games at a time (default 2, each takes 1 GB)
   --part <i>/<n>     every n-th of the games, from the i-th on
@@ -35,7 +37,7 @@ what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one,
   --out <file>       everything that was refused, as JSON`
 
 const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
-  games: { type: 'string' }, session: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
+  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
 
@@ -74,11 +76,19 @@ async function translated (session, protocol, cases) {
   const lines = []
   const from = []
   const faults = []
+  const twice = givenTwice(loadVersion(protocol))
   let state = protocol >= 764 ? 'c' : 'p'
   results.forEach((r, i) => {
     const own = cases[i - join.length] ?? null
     for (const p of r.problems) faults.push([own, `Refract: ${p.kind} ${p.message}`])
-    for (const o of r.out) if (o.way === TO_CLIENT) { lines.push(`${state} ${o.payload.toString('hex')}`); from.push(own) }
+    for (const o of r.out) {
+      if (o.way !== TO_CLIENT) continue
+      lines.push(`${state} ${o.payload.toString('hex')}`)
+      from.push(own)
+      // The cases give their entities any number.
+      const id = state === 'p' && !own ? twice(o.payload) : null
+      if (id !== null) faults.push([own, `two entities get the ID ${id}`])
+    }
     if (join[i]?.way === TO_SERVER) state = 'p'
   })
   return { lines, from, faults }
@@ -109,7 +119,7 @@ try {
   const passed = () => `${Math.round((Date.now() - began) / 1000)} s`
   for (const p of new Set([NEWEST, ...protocols])) await fetchGame(VERSIONS[p], jars, libraries)
   ask = games(jars, libraries).ask
-  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await (await tool('session.mjs')).recordSession()
+  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await (await tool('session.mjs')).recordSession({ shown: values.shown })
   console.log(`the games and a session after ${passed()}`)
 
   if (values.own) {

@@ -1,0 +1,8 @@
+[package]
+name = "shown"
+version = "0.1.0"
+allow_unsafe_modules = ["calcite.abi"]
+
+[dependencies]
+# `sh plugin/get-sdk.sh` puts it there.
+calcite = { path = "../../../../plugin/sdk" }

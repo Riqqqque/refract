@@ -11,8 +11,9 @@ import state.{Bound, State}
 import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.all.{step_between}
+import steps.s761_762.display.{FIRST_ID}
 import steps.s761_762.entry.{step}
-import wire.{MAX_STRING, Writer, from_hex, to_hex}
+import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 @test
 fn covers_every_packet() ! Error {
@@ -332,7 +333,7 @@ fn an_effect_without_an_end_gets_the_longest_time() {
 }
 
 // The first of the IDs the step gives a text display's further lines.
-const FURTHER: i32 = i32.MIN
+const FURTHER: i32 = FIRST_ID
 
 // Metadata for `entity`: the entries in `body`.
 fn data_of(entity: i32, body: String) -> String {
@@ -425,6 +426,45 @@ fn a_text_display_is_an_invisible_stand_for_each_line() {
     assert(down(mut t, "rel_entity_move", String("0810000000000000")) == [cb("rel_entity_move", String("0810000000000000"))])
 }
 
+@test
+fn a_line_never_takes_the_place_of_what_a_plugin_shows() {
+    // Calcite counts what only a plugin shows from the lowest number but one, here a hologram of three lines and one more.
+    let first = i32.MIN + 1
+    var t = translator()
+    var there = Set<i32>()
+    for (i, text) in ["\"a\\nb\\nc\"", "\"d\\ne\""].enumerate() {
+        let entity = first + i32.wrap(i)
+        var out = down(mut t, "spawn_entity", spawned(entity, "11".repeat(16usize), "64", 70.0))
+        out.extend(down(mut t, "entity_metadata", data_of(entity, text_entry(text))))
+        for packet in out {
+            if not packet.starts_with(cb("spawn_entity", "")) { continue }
+            var r = Reader.new(from_hex(packet[cb("spawn_entity", "").len()..packet.len()]))
+            let its = r.varint()!
+            assert(not there.contains(its), "{packet}")
+            there.insert(its)
+        }
+    }
+    assert(there.len() == 5usize and there.contains(first) and there.contains(first + 1))
+}
+
+@test
+fn a_camera_looks_where_the_plugin_says() {
+    var t = translator()
+    let same = "11".repeat(16usize)
+    // Calcite's camera is a block display with nothing in it.
+    assert(down(mut t, "spawn_entity", spawned(8, same, "08", 70.0)).len() == 2usize)
+    let at = went(8, 10.0, 70.0, 5.0)
+    let there = at[0usize..(at.len() - 6usize)]
+    // It turns to the west and down before the client looks through it: its stand shows nothing of that.
+    assert(down(mut t, "entity_look", String("08402a00")).is_empty())
+    assert(down(mut t, "camera", String("08")) == ["{there}402a00", cb("entity_look", "08402a00"), cb("entity_head_rotation", "0840"), cb("camera", "08")])
+    // It turns on, moves, and is no camera any more.
+    assert(down(mut t, "entity_look", String("08200000")) == ["{there}200000", cb("entity_look", "08200000"), cb("entity_head_rotation", "0820")])
+    let higher = went(8, 10.0, 71.0, 5.0)
+    assert(down(mut t, "rel_entity_move", String("0800001000000000")) == ["{higher[0usize..(higher.len() - 6usize)]}200000", cb("entity_look", "08200000"), cb("entity_head_rotation", "0820")])
+    assert(down(mut t, "camera", String("01")) == [cb("entity_look", "08800000"), cb("entity_head_rotation", "0880"), higher, cb("camera", "01")])
+}
+
 // What the head of a stand gets: `item` with nothing more to it, or nothing.
 fn worn(entity: i32, item: i32) -> String {
     let stack = if item == 0 { String("00") } else { "01{varint(item)}0100" }
@@ -480,11 +520,12 @@ fn an_item_display_is_a_dropped_item_on_an_invisible_stand() {
     let same = "11".repeat(16usize)
     let second = "1111111111111110eeeeeeeeeeeeeeee"
     _ = down(mut t, "spawn_entity", spawned(8, same, "37", 70.0))
-    // A diamond (760, 739 in 1.19.3). It hovers 0.35 above its place, so the stand is that much lower.
+    // A diamond (760, 739 in 1.19.3). It hovers 0.35 above its place, so the stand is that much lower, but not
+    // so low that the item is lit from the block under it.
     let shown = down(mut t, "entity_metadata", data_of(8, "160701{varint(760)}0100"))
-    let item = spawned(FURTHER, second, "2d", 69.65)
+    let item = spawned(FURTHER, second, "2d", 69.8275)
     let stack = "000000080701{varint(739)}0100"
-    assert(shown.len() == 4usize and shown[0] == moved_to(8, 69.65), "{shown}")
+    assert(shown.len() == 4usize and shown[0] == moved_to(8, 69.8275), "{shown}")
     assert(shown[1] == cb("spawn_entity", "{item[0usize..(item.len() - 20usize)]}00808000000000000000"), "{shown[1]}")
     assert(shown[2] == cb("entity_metadata", "{varint(FURTHER)}{stack}ff"), "{shown[2]}")
     assert(shown[3] == cb("set_passengers", "0801{varint(FURTHER)}"))

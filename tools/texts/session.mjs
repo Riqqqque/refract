@@ -10,21 +10,32 @@ import { ModernClient } from '../../tests/harness/lib/modern-wire.js'
 import { serializePacket } from '../../tests/harness/lib/protocol.js'
 import { loadVersion } from '../../tests/harness/lib/versions.js'
 
-/** Those lines. */
-export async function recordSession () {
+/** What the test plugin `shown` shows a player, in an order that leaves some of it there as the rest comes. */
+const SHOWN = ['holograms', 'people', 'displays', 'sidebar', 'scores', 'team', 'players', 'bars', 'blocks', 'border', 'question', 'less', 'camera', 'nothing']
+
+/** Those lines. With `shown`, that plugin as a .calcite file, the player is then shown everything it has. */
+export async function recordSession ({ shown } = {}) {
   const { backend: port } = portsFor('texts-session')
-  const server = await startCalcite({ port })
+  const server = await startCalcite({ port, beside: shown ? [shown] : [] })
   const version = loadVersion(779, { prefer: 'supplement' })
   const lines = []
+  let seen = 0
   try {
     const client = new ModernClient(version, { client: {}, server: { host: '127.0.0.1', port }, username: 'Refract', parseErrors: [], handlerErrors: [] }, null, (name, data) => {
       // The client is a state ahead when it tells of the packet that moves it on.
       const state = name === 'finish_configuration' ? 'configuration' : client.state
       if (name === 'success') return
+      if (name !== 'update_time' && name !== 'keep_alive') seen++
       if (state === 'configuration' || state === 'play') lines.push(`${state[0]} ${serializePacket(version, state, 'toClient', name, data).toString('hex')}`)
     })
     client.connect()
     await sleep(4000)
+    for (const what of shown ? SHOWN : []) {
+      seen = 0
+      client.send('chat_command', { command: `see ${what}` })
+      await sleep(400)
+      if (!seen) throw new Error(`the test plugin has nothing to see for ${what}`)
+    }
     if (client.failure) throw client.failure
     client.leaving = true
     client.socket.end()

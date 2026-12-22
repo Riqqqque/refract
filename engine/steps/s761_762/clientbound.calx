@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy, write}
 import std.bytes.{base64}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s761_762.displays.{board, displayed, metadata, remove, spawn, step_by, teleport}
+import steps.s761_762.displays.{board, camera, displayed, metadata, remove, spawn, step_by, teleport}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
@@ -406,6 +406,17 @@ impl Handler<Store> for EntityTeleport {
         } else {
             ctx.pass()
         }
+    }
+}
+
+/// `camera` (vanilla `set_camera`): the same in both, but the stand that is there for a display has to look where that does.
+pub struct Camera {}
+
+impl Handler<Store> for Camera {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let entity = try ctx.r.varint()
+        try camera(mut ctx, entity)
+        ctx.pass()
     }
 }
 

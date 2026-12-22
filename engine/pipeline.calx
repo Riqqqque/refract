@@ -1112,6 +1112,14 @@ impl Translator {
             self.send_all(told.after, mut out)
             if let at = told.ask { out.digs.push(at) }
         }
+        self.dig_on(digs, mut out)
+    }
+
+    // Has the server dig on at a block the client has broken at one click.
+    fn dig_on(mut self, digs: DigSpeeds, out: mut Output) {
+        let next = digs.turn(mut self.digger)
+        for body in next.digs { out.push(Bound.Serverbound, digs.dig, body) }
+        self.send_all(next.shown, mut out)
     }
 
     // Looks for clicks on mobs among the packets that go to the server, and gives the client back what its
@@ -1391,9 +1399,7 @@ impl Translator {
         }
         self.send_all(told.after, mut out)
         if let at = told.ask { out.digs.push(at) }
-        if let finish = told.finish {
-            if self.server_state(Bound.Serverbound) == State.Play { out.push(Bound.Serverbound, digs.dig, finish) }
-        }
+        if self.server_state(Bound.Serverbound) == State.Play { self.dig_on(digs, mut out) }
     }
 
     // Tells the host when the server has to move what the player rides. Gives the body back.

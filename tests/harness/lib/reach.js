@@ -23,6 +23,9 @@ const LISTS_THEM = 'engine/steps/all.calx'
 export const SWEEPS = ['block-states', 'items', 'texts', 'tags', 'statistics', 'commands', 'entities', 'sounds', 'slowest']
 const sweepFile = (name) => `tests/harness/bin/${name}.js`
 
+// Plugins that a scene asks for beside Refract. real-client.yml and reads.yml build them, and `ci` never does.
+const ONLY_VISITS = /^tests\/harness\/plugins\//
+
 /** Who reads the files of a folder without naming them. */
 const READS = [
   [/^data\/supplement\//, [VERSIONS, 'tests/harness/lib/entity-table.js', 'tools/textures/data.js', 'engine/steps/s778_779/step_test.calx', DATAGEN]],
@@ -30,6 +33,7 @@ const READS = [
   [/^data\/semantics\//, ['tests/harness/lib/semantics.js']],
   [/^tests\/fixtures\//, ['tests/harness/lib/fixtures.js', 'tests/harness/lib/semantic-prelude.js']],
   [/^tests\/harness\/scenes\//, ['tests/harness/bin/real-client.js']],
+  [ONLY_VISITS, ['tests/harness/bin/real-client.js']],
   // `refract_datagen --check` compares what it makes with these.
   [/^(docs\/steps\/(diff|mappings)|engine\/gen|engine\/mappings|tools\/datagen\/mappings)\//, [DATAGEN]],
   [/^plugin\/(plugin\.toml|capabilities\.toml|build\.sh|description\.md)$|^(LICENSE|NOTICE)$/, [PLUGIN]]
@@ -219,7 +223,7 @@ export function reach (changed, sources) {
   const { ofCi, ofOthers } = githubFiles(sources)
   for (const file of changed) {
     const known = file in sources
-    if (EVERYTHING.test(file) || ofCi.has(file)) why.push(`${file}: decides how the checks run`)
+    if (!ONLY_VISITS.test(file) && (EVERYTHING.test(file) || ofCi.has(file))) why.push(`${file}: decides how the checks run`)
     // The other workflows and what only they use. A Node test that reads one names it.
     else if (known && (ofOthers.has(file) || (ON_GITHUB.test(file) && isNodeTest(file)))) continue
     else if (ON_GITHUB.test(file)) why.push(`${file}: ${known ? 'nothing says who uses it' : 'is gone, and nobody can say who used it'}`)

@@ -335,8 +335,8 @@ fn has_potion(id: String, client: i32) -> bool {
     return has("item.minecraft.potion.effect.{id.trim_prefix("long_").trim_prefix("strong_")}", client)
 }
 
-// An item as the lines of its tooltip: its name, enchantments and lore.
-fn described(id: String, data: LinkedMap<String, Tag>) -> Tag {
+/// An item as the lines of its tooltip: its name, enchantments and lore.
+pub fn described(id: String, data: LinkedMap<String, Tag>) -> Tag {
     var name: Tag? = none
     var enchantments = List<Tag>()
     var lore = List<Tag>()

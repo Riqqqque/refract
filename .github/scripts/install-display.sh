@@ -16,8 +16,9 @@ packages=(xvfb openbox xdotool x11-utils x11-xserver-utils imagemagick unzip
 # A server that says nothing for ten seconds is asked again.
 apt() { sudo apt-get -q -o Acquire::Retries=5 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 "$@"; }
 
-# One of them says that it breaks an older one that is here. apt takes that as this option does.
-from_folder() { ls "$1"/*.deb > /dev/null 2>&1 && sudo dpkg --install --auto-deconfigure "$1"/*.deb; }
+# One of them says that it breaks an older one that is here. apt takes that as the first option does. The second doesn't wait
+# for the disk after each file, which only matters to a machine that is still there after a power cut.
+from_folder() { ls "$1"/*.deb > /dev/null 2>&1 && time sudo dpkg --install --auto-deconfigure --force-unsafe-io "$1"/*.deb; }
 # After a dpkg that failed, some packages may be there without what they need.
 from_ubuntu() { apt update && apt install -y --fix-broken --no-install-recommends && apt install -y --no-install-recommends "${packages[@]}"; }
 

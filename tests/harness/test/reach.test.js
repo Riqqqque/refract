@@ -128,6 +128,10 @@ test('it reads the repository as it is', () => {
   assert.equal(run('engine/refract.calx', '--print', 'versions'), 'all')
   assert.equal(run('docs/dev/CI.md', '--print', 'versions'), 'none')
   assert.match(run('engine/steps/s107_108/entry.calx', '--print', 'versions'), /^1\.8\.9,1\.9$/)
+  // A plugin that only a scene asks for, though it is of Calx.
+  const beside = JSON.parse(run('tests/harness/plugins/shown/shown.calx'))
+  assert.deepEqual([beside.all, beside.calx, beside.sweeps, beside.plugin], [false, [], [], false])
+  assert.equal(JSON.parse(run('tests/harness/plugins/shown/calx.toml')).all, false)
   const { all, tests, sweeps } = JSON.parse(run('engine/steps/s107_108/entry.calx'))
   assert.deepEqual([all, tests.includes('engine/steps/looks_test.calx'), tests.length < 100, sweeps], [false, true, true, SWEEPS])
 })
