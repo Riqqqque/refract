@@ -333,19 +333,27 @@ It is shown in English.
 ## With the pack on 1.9 to 1.13.2
 
 From 1.14 on Refract's resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes
-as a sword, a tool or a piece of armor whose wear stands for it. That gives 262 to 319 of the 896 to 1090 missing items their own look. The others keep the
-stand-in they have without the pack, because their stand-in does something in the player's hand that a sword doesn't, and being usable goes before looks:
+as a sword, a tool or a piece of armor whose wear stands for it. That gives 880 to 1074 of the 896 to 1090 missing items their own look. The others keep the
+stand-in they have without the pack, because the game shows more of that one than a picture:
 
 | Item | How many | Why |
 |---|---|---|
-| A block shown as a block | 578 to 693 | The game puts it down at once. A sword would show nothing until the server has answered. |
+| A map | 16 | The game draws the map, in the hand and in a frame. |
+| A shulker box without a color, from 1.11 on | 0 to 1 | The game says what is in it when the player points at it. |
+
+Of those with a look 618 to 755 are their stand-in in the player's own hands, in the slot of the hotbar that is chosen and in the other hand. It does
+something there that a sword or a tool doesn't, and being usable goes before looks. They look like themselves in every other slot, in chests, on the ground, in frames and in
+the hands of others:
+
+| Item | How many | Why |
+|---|---|---|
+| A block shown as a block | 578 to 693 | The game puts it down at once. |
 | Food and drink | 4 to 5 | The game itself holds it to the mouth. |
-| A map | 16 | The game draws the map in the hand. |
-| A wind charge | 1 | It rests between two, which every other item shown as a sword would show too. |
-| A dye or a banner pattern | 14 | These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are. |
+| A wind charge | 1 | It rests between two, which every other item shown as that tool would show too. |
+| A dye or a banner pattern | 14 | These games have no loom. Refract shows it in a chest, and has to know what lies in it. It is its stand-in there too. |
 | A boat or raft | 16 | The game puts it down at once. |
 | A bucket with something in it | 4 to 8 | The game pours it out or drinks it by itself. |
-| A shulker box | 0 to 17 | A block, which the game puts down at once. |
+| A shulker box, up to 1.10.2 | 0 to 17 | A block, which the game puts down at once. |
 | Suspicious stew | 1 | The game itself holds it to the mouth. |
 
 ## What a creative player's stack loses

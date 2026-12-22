@@ -95,8 +95,8 @@ impl Store {
 /// - The mannequin (an armor stand in 1.21.8): only the entries every living entity has (0 to
 ///   14). Its own (main hand, customisation, profile, immovable, description) would land on the
 ///   armor stand's flags and poses with other serializers.
-/// - The copper golem (a vex in 1.21.8): the entries up to the mob flags (15). Its weather state and
-///   golem state would land on the vex's flags.
+/// - The copper golem (an iron golem in 1.21.8, or a vex): the entries up to the mob flags (15). Its weather
+///   state and golem state would land on the other's flags.
 pub fn metadata_index(kind: i32, index: u8) -> i32 {
     let i = i32(index)
     if kind == PLAYER {

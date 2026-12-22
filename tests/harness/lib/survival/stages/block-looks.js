@@ -13,6 +13,8 @@ const FIELD = { x: 200, y: -60, z: 200, wide: 64 }
 const HERE = at(2, 0, 0)
 const TOOLS = [['pickaxe', 'iron_pickaxe'], ['axe', 'iron_axe'], ['shovel', 'iron_shovel'], ['hoe', 'iron_hoe']]
 const PATIENCE = 4000
+/** Nobody waits for a harder one. A trial spawner and a vault take a hand 75 seconds. */
+const HARDEST = 30
 
 /** Doors are all alike here, and so are slabs. */
 const family = carrier => /_(door|trapdoor|slab|stairs|sapling|fence_gate|leaves|plate)$/.exec(carrier)?.[1] ?? carrier.replace(/^waxed_/, '')
@@ -79,9 +81,10 @@ export default {
     const facts = new Map(JSON.parse(fs.readFileSync(path.join(loadVersion(NEWEST, { prefer: 'supplement' }).dataDir, 'blocks.json'))).map(b => [b.name, b]))
     const kinds = new Map()
     for (const [state, shown] of looks) {
-      if (!(facts.get(name(state)).hardness >= 0) || /waterlogged=true/.test(stateText(state))) continue
+      const { hardness } = facts.get(name(state))
+      if (!(hardness >= 0 && hardness <= HARDEST) || /waterlogged=true/.test(stateText(state))) continue
       const known = kinds.get(family(name(shown)))
-      if (!known || facts.get(name(state)).hardness < facts.get(name(known.state)).hardness) kinds.set(family(name(shown)), { state, carrier: name(shown) })
+      if (!known || hardness < facts.get(name(known.state)).hardness) kinds.set(family(name(shown)), { state, carrier: name(shown) })
     }
     const rows = []
     let tool

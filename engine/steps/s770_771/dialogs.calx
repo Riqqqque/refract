@@ -1,0 +1,172 @@
+/// Dialogs for a game without them, down: the question goes into the chat (`form`), and what the player clicks or
+/// writes there comes back as a command, which ends here. The server hears what a newer game would have said.
+///
+/// A dialog shown in configuration still doesn't show: a game that old has no chat there.
+module steps.s770_771.dialogs
+
+import nbt.tag.{Form as Layout, read, write}
+import std.nbt.{Tag}
+import step.{Ctx, Handler}
+import steps.s770_771.form.{COMMAND, Link, Named, Outcome, closed, form, found, known_link}
+import steps.s770_771.store.{Store}
+import types.text.{newest}
+import wire.{MAX_STRING, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `show_dialog` in play: the ID of one the server named, plus one, or 0 and the dialog.
+pub struct ShowDialog {}
+
+impl Handler<Store> for ShowDialog {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        if id == 0 {
+            let dialog = (try read(mut ctx.r, Layout.Nameless)) else return
+            ask(mut ctx, dialog)
+            return
+        }
+        let at = usize.wrap(id - 1)
+        if at >= ctx.store.known.dialogs.len() { fail "no dialog {id - 1}" }
+        let dialog = ctx.store.known.dialogs[at].dialog.copy()
+        ask(mut ctx, dialog)
+    }
+}
+
+fn ask(ctx: mut Ctx<Store>, dialog: Tag) {
+    ctx.store.asked += 1
+    let made = form(dialog, ctx.store.asked, ctx.store.known)
+    tell(mut ctx, made.lines())
+    ctx.store.form = some(made)
+}
+
+fn tell(ctx: mut Ctx<Store>, lines: List<Tag>) {
+    for line in lines {
+        var w = Writer.new()
+        write(mut w, Layout.Nameless, some(newest(line, mut ctx.words)))
+        // In the chat, not over the hotbar.
+        w.bool(false)
+        ctx.to_client("system_chat", w)
+    }
+}
+
+/// `clear_dialog`, and `start_configuration`, after which the player may be on another server: the question is gone.
+pub struct ClearDialog {}
+
+impl Handler<Store> for ClearDialog {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.form = none
+    }
+}
+
+pub struct StartConfiguration {}
+
+impl Handler<Store> for StartConfiguration {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.form = none
+        ctx.pass()
+    }
+}
+
+/// `server_links`: a dialog may ask for a button for each.
+pub struct Links {}
+
+impl Handler<Store> for Links {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        var links = List<Link>()
+        for _ in 0usize..(try ctx.r.count(MAX_LIST)) {
+            var label = Tag.End
+            if try ctx.r.bool() {
+                label = known_link(try ctx.r.varint())
+            } else if let given = try read(mut ctx.r, Layout.Nameless) {
+                label = given
+            }
+            links.push(Link { label: label, url: try ctx.r.string(MAX_STRING) })
+        }
+        ctx.store.known.links = links
+        ctx.pass()
+    }
+}
+
+/// The `dialog` registry, which this client has none of.
+pub fn named(ctx: mut Ctx<Store>) ! Error {
+    var dialogs = List<Named>()
+    for _ in 0usize..(try ctx.r.count(MAX_LIST)) {
+        let id = try ctx.r.string(MAX_STRING)
+        var dialog = Tag.End
+        if try ctx.r.present() {
+            if let given = try read(mut ctx.r, Layout.Nameless) { dialog = given }
+        }
+        dialogs.push(Named { id: id, dialog: dialog })
+    }
+    ctx.store.known.dialogs = dialogs
+}
+
+/// `chat_command` and `chat_command_signed`: the answer to a question, by a click or typed.
+pub struct Answer {}
+
+impl Handler<Store> for Answer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let command = try ctx.r.string(MAX_STRING)
+        if command != COMMAND and not command.starts_with("{COMMAND} ") {
+            ctx.pass()
+            return
+        }
+        try seen(mut ctx)
+        let said = command[COMMAND.len()..].copy().trim()
+        var asked = ctx.store.form.take() else {
+            answered(mut ctx, closed())
+            return
+        }
+        let (outcome, pressed) = asked.answer(said)
+        if let label = pressed {
+            if asked.stays {
+                ctx.store.form = some(asked)
+            } else {
+                tell(mut ctx, [label])
+            }
+        } else {
+            ctx.store.form = some(asked)
+        }
+        answered(mut ctx, outcome)
+    }
+}
+
+// An older client's command comes with how many messages it has seen since the last time (`LastSeenMessages.Update`).
+// The server counts them, and ends the connection of a player who saw one it never sent.
+fn seen(ctx: mut Ctx<Store>) ! Error {
+    if ctx.r.left() == 0usize { return }
+    // When, and the salt.
+    try ctx.r.skip(16usize)
+    for _ in 0usize..(try ctx.r.count(MAX_LIST)) {
+        _ = try ctx.r.string(MAX_STRING)
+        try ctx.r.skip(256usize)
+    }
+    let messages = try ctx.r.varint()
+    if messages <= 0 { return }
+    var w = Writer.new()
+    w.varint(messages)
+    ctx.to_server("message_acknowledgement", w)
+}
+
+fn answered(ctx: mut Ctx<Store>, outcome: Outcome) {
+    match outcome {
+        Outcome.Said(lines) => tell(mut ctx, lines),
+        Outcome.Run(command) => {
+            var w = Writer.new()
+            w.string(command.trim_prefix("/").copy(), MAX_STRING)
+            ctx.to_server("chat_command", w)
+        },
+        Outcome.Custom(id, load) => {
+            var inner = Writer.new()
+            write(mut inner, Layout.Nameless, load)
+            var w = Writer.new()
+            w.string(id, MAX_STRING)
+            w.byte_array(inner.into_bytes())
+            ctx.to_server("custom_click_action", w)
+        },
+        Outcome.Next(given) => {
+            if let dialog = found(given, ctx.store.known) { ask(mut ctx, dialog) }
+        },
+        Outcome.Closed => {},
+    }
+}

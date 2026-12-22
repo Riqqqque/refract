@@ -10,6 +10,7 @@ import fire from './fire.js'
 import text from './text.js'
 import newerTexts from './newer-texts.js'
 import commands from './commands.js'
+import question from './question.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
 import substitute from './substitute.js'
@@ -95,6 +96,8 @@ export const STAGES = [
   text,
   newerTexts,
   kick,
+  // Before `commands`, which types so many that the server ends the connection at the next one of a player who is no operator.
+  question,
   commands,
   substitute,
   window,

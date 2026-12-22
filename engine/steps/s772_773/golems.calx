@@ -1,0 +1,47 @@
+/// A copper golem, which 1.21.9 brought, is a small iron golem for the clients before it.
+///
+/// From 1.20.5 on an entity has an attribute for its size, `scale`, and an iron golem of 1.4 by 2.7 blocks is
+/// made as high as the 0.98 of a copper golem, and is 0.51 wide then, for 0.49 (`EntityType`, 1.21.10 jar).
+/// An older client can't have one that small, and gets a vex, 0.4 by 0.8.
+module steps.s772_773.golems
+
+import step.{Ctx}
+import steps.s772_773.store.{Store}
+import wire.{Writer}
+
+/// The first game with the attribute `scale`, 1.20.5.
+const SCALES: i32 = 766
+
+/// `scale` in 1.21.8 and 1.21.10, and 1.21.8's vex (registry reports).
+pub const SCALE: i32 = 25
+const VEX: i32 = 133
+
+const SMALL: f64 = 0.363
+
+/// 1.21.8's type for a copper golem, which the tables have as an iron golem.
+pub fn shown_as(client: i32, mapped: i32) -> i32 {
+    return if client < SCALES { VEX } else { mapped }
+}
+
+/// Copper golem `id` has come: it is small. Before the server's own words about it.
+pub fn shrink(ctx: mut Ctx<Store>, id: i32) {
+    if ctx.words.client < SCALES { return }
+    var w = Writer.new()
+    w.varint(id)
+    w.varint(1)
+    w.varint(SCALE)
+    w.f64(SMALL)
+    w.varint(0)
+    ctx.to_client("entity_update_attributes", w)
+}
+
+/// The size a copper golem has on the client if the server says `scale`.
+pub fn resize(client: i32, scale: f64) -> f64 {
+    return if client < SCALES { scale } else { scale * SMALL }
+}
+
+@test
+fn an_older_client_gets_a_vex() {
+    assert(shown_as(765, 68) == VEX and shown_as(766, 68) == 68)
+    assert(resize(765, 2.0) == 2.0 and resize(766, 2.0) == 2.0 * SMALL)
+}

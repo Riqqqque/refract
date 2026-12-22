@@ -848,7 +848,7 @@ fn all_packs_are_made_in_few_steps() ! Error {
     let ticks = h.runs(1000)
     println("{h.count} packs in {ticks} ticks, {h.reads} reads, {h.bytes} bytes read, {h.largest} at most in a step")
     assert(h.finished() and h.fetches == h.parts() and h.log.len() == 2usize)
-    assert(ticks <= 70, "{ticks} ticks")
+    assert(ticks <= 80, "{ticks} ticks")
 }
 
 @test

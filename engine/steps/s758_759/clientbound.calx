@@ -7,7 +7,7 @@ module steps.s758_759.clientbound
 import nbt.tag.{Form, copy, skip}
 import step.{Ctx, Handler}
 import steps.s758_759.serverbound.{finish}
-import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Painting, Store, TADPOLE, WARDEN, not_living, old_block_entity, old_game_event, old_painting}
+import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Painting, RABBIT_COLOUR, Store, TADPOLE, WARDEN, not_living, old_block_entity, old_game_event, old_painting, rabbit}
 import types.chunk.{sections_counted}
 import types.stats
 import types.substitute.{note}
@@ -123,6 +123,16 @@ impl Handler<Store> for SpawnEntity {
         w.u8(head)
         w.raw(velocity)
         ctx.to_client("spawn_entity_living", w)
+        if kind == FROG {
+            // The server says nothing of a temperate one, and a rabbit it says nothing of is brown.
+            var looks = Writer.new()
+            looks.varint(id)
+            looks.u8(RABBIT_COLOUR)
+            looks.varint(v119.S_INT)
+            looks.varint(rabbit(0))
+            looks.u8(v119.END)
+            ctx.to_client("entity_metadata", looks)
+        }
     }
 }
 
@@ -263,6 +273,12 @@ impl Handler<Store> for EntityMetadata {
             let entry = try v119.next(759, mut ctx.r) else break
             if entry.serializer == v119.S_PAINTING_VARIANT {
                 variant = some(old_painting(try ctx.r.varint()))
+                continue
+            }
+            if stand_in and entry.serializer == v119.S_FROG_VARIANT {
+                w.u8(RABBIT_COLOUR)
+                w.varint(v119.S_INT)
+                w.varint(rabbit(try ctx.r.varint()))
                 continue
             }
             let to = if entry.serializer == v119.S_CAT_VARIANT { some(v119.S_INT) } else { v119.serializer_in(758, entry.serializer) }

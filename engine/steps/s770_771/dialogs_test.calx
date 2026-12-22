@@ -1,0 +1,238 @@
+/// Dialogs on a game without them, through the engine: what the chat shows for each kind, and what the server hears.
+module steps.s770_771.dialogs_test
+
+import gen.packets.{packet_names}
+import nbt.tag.{Form, read, write}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag, parse_snbt}
+import step.{Step}
+import steps.s770_771.entry.{step}
+import wire.{MAX_STRING, Reader, Writer, to_hex}
+
+/// What Calcite 26.4.1 sends for a plugin's dialog with a field.
+const SHOP: str = #"{title:"The shop",pause:0b,body:{type:"minecraft:plain_message",contents:"What do you want?"},inputs:[{type:"minecraft:text",key:"amount",label:"How many"}],type:"minecraft:multi_action",actions:[{label:"Buy",action:{type:"minecraft:dynamic/custom",id:"calcite:dialog/25/1/0"}},{label:"Leave",action:{type:"minecraft:dynamic/custom",id:"calcite:dialog/25/1/1"}}]}"#
+
+fn only_this_step(lo: i32, hi: i32) -> Step? {
+    return if lo == 770 and hi == 771 { some(step()) } else { none }
+}
+
+fn translator() -> Translator {
+    var atlas = Atlas.new([770, 771], packet_names, only_this_step)
+    var t = match Translator.new(mut atlas, 770, 771, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    return t
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    for (i, n) in packet_names(protocol, State.Play, bound).enumerate() {
+        if n == name { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {name}")
+}
+
+// What the player reads in a text, with the words to click as `<what it does>`.
+fn read_out(tag: Tag) -> String {
+    let Tag.Compound(m) = tag else {
+        let Tag.String(s) = tag else return "?"
+        return s.copy()
+    }
+    var out = String()
+    if let said = m.find("text") { out.push_str(read_out(said)) }
+    if let key = m.find("translate") { out.push_str(read_out(key)) }
+    if let more = m.find("extra") {
+        if let Tag.List(items) = more {
+            for item in items { out.push_str(read_out(item)) }
+        }
+    }
+    if let click = m.find("click_event") {
+        if let Tag.Compound(event) = click {
+            for (key, value) in event {
+                if key != "action" { out.push_str("<{read_out(value)}>") }
+            }
+        }
+    }
+    return out
+}
+
+// The lines the player gets, and what the server gets as "name hex".
+fn heard(out: Output) -> List<String> {
+    for p in out.problems { panic(p.message) }
+    var said = List<String>()
+    for p in out.to_client {
+        assert(p.id == id_of(770, Bound.Clientbound, "system_chat"), "{p.id}")
+        var r = Reader.new(out.body(p))
+        said.push(read_out(((read(mut r, Form.Nameless))!)!))
+    }
+    for p in out.to_server {
+        said.push("{packet_names(771, State.Play, Bound.Serverbound)[usize.wrap(p.id)]} {to_hex(out.body(p))}")
+    }
+    return said
+}
+
+// `text` as NBT. `{of: it}` is an element of a list of several kinds, whose key is empty in a packet.
+fn snbt(text: String) -> Tag {
+    return with_mixed(parse_snbt(text)!)
+}
+
+fn with_mixed(tag: Tag) -> Tag {
+    return match tag {
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (key, value) in m { out.insert(if key == "of" { String() } else { key.copy() }, with_mixed(value)) }
+            Tag.Compound(out)
+        },
+        Tag.List(items) => {
+            var out = List<Tag>()
+            for item in items { out.push(with_mixed(item)) }
+            Tag.List(out)
+        },
+        other => other.copy(),
+    }
+}
+
+fn asks(t: mut Translator, dialog: String) -> List<String> {
+    var w = Writer.new()
+    w.varint(0)
+    write(mut w, Form.Nameless, some(snbt(dialog)))
+    return down(mut t, "show_dialog", w)
+}
+
+fn down(t: mut Translator, name: str, body: own Writer) -> List<String> {
+    var out = Output.new()
+    _ = t.clientbound(id_of(771, Bound.Clientbound, name), body.into_bytes(), mut out)
+    return heard(out)
+}
+
+fn says(t: mut Translator, typed: str) -> List<String> {
+    var w = Writer.new()
+    w.string(String(typed), MAX_STRING)
+    var out = Output.new()
+    _ = t.serverbound(id_of(770, Bound.Serverbound, "chat_command"), w.into_bytes(), mut out)
+    return heard(out)
+}
+
+// `custom_click_action` for `id` with `load`.
+fn custom(id: str, load: str) -> String {
+    var inner = Writer.new()
+    write(mut inner, Form.Nameless, if String(load).is_empty() { none } else { some(snbt(load)) })
+    var w = Writer.new()
+    w.string(String(id), MAX_STRING)
+    w.byte_array(inner.into_bytes())
+    return "custom_click_action {to_hex(w.into_bytes())}"
+}
+
+fn command(line: str) -> String {
+    var w = Writer.new()
+    w.string(String(line), MAX_STRING)
+    return "chat_command {to_hex(w.into_bytes())}"
+}
+
+@test
+fn a_plugins_question_is_asked_and_answered_in_the_chat() {
+    var t = translator()
+    let buttons = String("[Buy]</refract answer 1.0> [Leave]</refract answer 1.1> ")
+    assert(asks(mut t, SHOP) == ["The shop", "What do you want?", "How many: [write]</refract answer amount >", buttons.copy(), "Open the chat and click your answer."])
+    assert(says(mut t, "refract answer amount 12 or so") == ["How many: 12 or so [change]</refract answer amount 12 or so>", buttons])
+    assert(says(mut t, "refract answer 1.0") == ["You chose Buy", custom("calcite:dialog/25/1/0", #"{amount:"12 or so"}"#)])
+    // Once.
+    assert(says(mut t, "refract answer 1.0") == ["That question is closed."])
+}
+
+@test
+fn a_line_further_up_answers_no_later_question() {
+    var t = translator()
+    _ = asks(mut t, SHOP)
+    _ = asks(mut t, SHOP)
+    assert(says(mut t, "refract answer 1.0") == ["That question is closed."])
+    assert(says(mut t, "refract answer 2.1") == ["You chose Leave", custom("calcite:dialog/25/1/1", #"{amount:""}"#)])
+    _ = asks(mut t, SHOP)
+    assert(down(mut t, "clear_dialog", Writer.new()).is_empty())
+    assert(says(mut t, "refract answer 3.1") == ["That question is closed."])
+}
+
+@test
+fn every_input_goes_into_a_command() {
+    var t = translator()
+    let shown = asks(mut t, #"{type:"confirmation",title:{text:"Join"},after_action:"none",pause:0b,inputs:[{type:"boolean",key:"fly",label:"Fly",on_true:"up",on_false:"down"},{type:"single_option",key:"class",label:"Class",options:[{of:"mage"},{id:"war",display:"Warrior",initial:1b}]},{type:"number_range",key:"speed",label:"Speed",start:1.0f,end:10.0f,step:0.5f,initial:2.0f},{type:"text",key:"why",label:"Why",label_visible:0b,max_length:4}],yes:{label:"Go",tooltip:"Now",action:{type:"dynamic/run_command",template:"join $(class) $(speed) $(fly) '$(why)' $(no)."}},no:{label:"Stay"}}"#)
+    assert(shown[1] == "Fly: [gui.yes]</refract answer 1.0> [gui.no]</refract answer 1.1> ", shown[1])
+    assert(shown[2] == "Class: [mage]</refract answer 1.2> [Warrior]</refract answer 1.3> ", shown[2])
+    assert(shown[3] == "Speed: 2 [change]</refract answer speed 2>", shown[3])
+    assert(shown[4] == "[write]</refract answer why >", shown[4])
+    assert(shown[5] == "[Go]</refract answer 1.4> [Stay]</refract answer 1.5> ", shown[5])
+    assert(says(mut t, "refract answer 1.4") == [command("join war 2 down '' .")])
+    _ = says(mut t, "refract answer 1.0")
+    _ = says(mut t, "refract answer 1.2")
+    assert(says(mut t, "refract answer speed 11") == ["That has to be a number from 1 to 10."])
+    assert(says(mut t, "refract answer speed fast") == ["That has to be a number from 1 to 10."])
+    assert(says(mut t, "refract answer speed 3,6")[0] == "Speed: 3.5 [change]</refract answer speed 3.5>")
+    assert(says(mut t, "refract answer why it's fun")[0] == "it's [change]</refract answer why it's>")
+    assert(says(mut t, "refract answer 1.4") == [command(#"join mage 3.5 up 'it\'s' ."#)])
+}
+
+@test
+fn a_custom_answer_has_each_input_as_its_own_kind() {
+    var t = translator()
+    _ = asks(mut t, #"{type:"notice",title:"A",inputs:[{type:"boolean",key:"a",label:"A",initial:1b},{type:"number_range",key:"b",label:"B",start:0.0f,end:3.0f}],action:{label:"Ok",action:{type:"dynamic/custom",id:"x:y",additions:{z:1}}}}"#)
+    assert(says(mut t, "refract answer 1.2") == ["You chose Ok", custom("x:y", #"{z:1,a:1b,b:1.5f}"#)])
+    _ = asks(mut t, #"{type:"notice",title:"A",action:{label:"Ok",action:{type:"custom",id:"x:y"}}}"#)
+    assert(says(mut t, "refract answer 2.0")[1] == custom("x:y", ""))
+}
+
+@test
+fn a_dialog_leads_to_the_servers_links_and_others() ! Error {
+    var t = translator()
+    var links = Writer.new()
+    links.varint(2)
+    links.bool(true)
+    links.varint(6)
+    links.string(String("https://example.com"), MAX_STRING)
+    links.bool(false)
+    write(mut links, Form.Nameless, some(snbt(#"{text:"Map"}"#)))
+    links.string(String("https://example.com/map"), MAX_STRING)
+    var out = Output.new()
+    _ = t.clientbound(id_of(771, Bound.Clientbound, "server_links"), links.into_bytes(), mut out)
+    let links_line = "[known_server_link.website]<https://example.com> [Map]<https://example.com/map> "
+    assert(asks(mut t, #"{type:"server_links",title:"Links"}"#)[1] == links_line)
+    let list = asks(mut t, #"{type:"dialog_list",title:"More",dialogs:[{type:"notice",title:"Rules",external_title:"Read the rules",body:[{type:"plain_message",contents:[{of:"Be "},{text:"kind"}]},{type:"item",item:{id:"minecraft:apple",count:2},description:"For you"}]}],exit_action:{label:"Back"}}"#)
+    assert(list[1] == "[Read the rules]</refract answer 2.0> [Back]</refract answer 2.1> ", list[1])
+    let rules = says(mut t, "refract answer 2.0")
+    assert(rules[0] == "You chose Read the rules" and rules[1] == "Rules" and rules[2] == "Be kind", "{rules}")
+    assert(rules[3] == "item.minecraft.apple x2\nFor you" and rules[4] == "[gui.ok]</refract answer 3.0> ", "{rules}")
+    assert(says(mut t, "refract answer 3.0") == ["You chose gui.ok"])
+}
+
+@test
+fn a_signed_command_still_says_which_messages_were_seen() {
+    var t = translator()
+    _ = asks(mut t, SHOP)
+    var w = Writer.new()
+    w.string(String("refract answer 1.0"), MAX_STRING)
+    // When, the salt, one signed argument, three messages seen, the last twenty, and the checksum.
+    w.i64(1i64)
+    w.i64(2i64)
+    w.varint(1)
+    w.string(String("a"), MAX_STRING)
+    for _ in 0..256 { w.u8(7) }
+    w.varint(3)
+    for _ in 0..4 { w.u8(0) }
+    var out = Output.new()
+    _ = t.serverbound(id_of(770, Bound.Serverbound, "chat_command_signed"), w.into_bytes(), mut out)
+    let got = heard(out)
+    assert(got[1] == "message_acknowledgement 03" and got[2] == custom("calcite:dialog/25/1/0", #"{amount:""}"#), "{got}")
+}
+
+@test
+fn any_other_command_goes_to_the_server_as_it_is() {
+    var t = translator()
+    for line in ["refract", "refract answers", "say hi"] {
+        var w = Writer.new()
+        w.string(String(line), MAX_STRING)
+        var out = Output.new()
+        _ = t.serverbound(id_of(770, Bound.Serverbound, "chat_command"), w.into_bytes(), mut out)
+        assert(heard(out) == [command(line)], line)
+    }
+}

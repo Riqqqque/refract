@@ -332,14 +332,11 @@ By whose sound it is, for the clients that lack it, from 1.9 on. A `*` is the sa
 | `entity.chicken_picky` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
 | `entity.cod` | ambient, death, hurt | `entity.silverfish.*` (1.9 to 1.12.2) |
 | `entity.cod` | flop | nothing (1.9 to 1.12.2) |
-| `entity.copper_golem` | step | `block.stone.*` (1.9 to 1.21.8) |
-| `entity.copper_golem` | death, hurt | `entity.bat.*` (1.9 to 1.10.2); `entity.vex.*` (1.11 to 1.21.8) |
+| `entity.copper_golem` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.21.8) |
 | `entity.copper_golem` | item_drop, item_no_drop, no_item_get, no_item_no_get, spawn, spin | nothing (1.9 to 1.21.8) |
-| `entity.copper_golem_oxidized` | step | `block.stone.*` (1.9 to 1.21.8) |
-| `entity.copper_golem_oxidized` | death, hurt | `entity.generic.*` (1.9 to 1.21.8) |
+| `entity.copper_golem_oxidized` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.21.8) |
 | `entity.copper_golem_oxidized` | spin | nothing (1.9 to 1.21.8) |
-| `entity.copper_golem_weathered` | step | `block.stone.*` (1.9 to 1.21.8) |
-| `entity.copper_golem_weathered` | death, hurt | `entity.generic.*` (1.9 to 1.21.8) |
+| `entity.copper_golem_weathered` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.21.8) |
 | `entity.copper_golem_weathered` | spin | nothing (1.9 to 1.21.8) |
 | `entity.cow_moody` | ambient | nothing (1.9 to 1.21.11) |
 | `entity.cow_moody` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |

@@ -107,6 +107,18 @@ export const MADE = {
   ]
 }
 
+/**
+ * Entities a client shows larger or smaller than their type is, as `[width, height]`: by the `value` of a `field`, or
+ * by what the steps say beside the data, for the clients `from` up to before `to`. The old games' sizes are read in their jars.
+ */
+export const SIZES = [
+  { as: 'skeleton', field: 'Skeleton.skeleton_type', value: 1, to: 107, size: [0.72, 2.535] },
+  { as: 'skeleton', field: 'Skeleton.skeleton_type', value: 1, from: 107, to: 315, size: [0.7, 2.4] },
+  { as: 'magma_cube', field: 'Slime.size', value: 2, to: 107, size: [1.02, 1.02] },
+  // `engine/steps/s772_773/golems.calx`: the attribute `scale`, which came with 1.20.5.
+  { type: 'copper_golem', as: 'iron_golem', from: 766, to: 773, size: [0.51, 0.98] }
+]
+
 const HUMANS = list('armor_stand bogged drowned frostbite giant husk mannequin parched piglin piglin_brute player skeleton stray wither_skeleton zombie zombie_villager zombified_piglin')
 /** What a player can see on the entities of the newest version, by the slots of `entity_equipment`. */
 export const WEARS = Object.fromEntries([
@@ -121,6 +133,7 @@ export const WEARS = Object.fromEntries([
 export const DRAWN = {
   ...WEARS,
   zombie_pigman: ['hand', 'armor'],
+  vex: ['hand'],
   // An older horse has its saddle and armour in its data.
   horse: ['body', 'saddle']
 }

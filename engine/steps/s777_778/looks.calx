@@ -173,6 +173,12 @@ impl ItemLooks {
         return some((other, found.title(), found.rarity()))
     }
 
+    /// Whether `item` is its usual stand-in in the player's own hand, and not what `goes_as` says.
+    pub fn rests(self, item: i32) -> bool {
+        let found = self.find(item) else return false
+        return found.rests
+    }
+
     /// What tells the client which model to draw for `item`: a component and its body.
     pub fn model(self, item: i32) -> (i32, Writer)? {
         let found = self.find(item) else return none

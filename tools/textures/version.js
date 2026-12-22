@@ -5,7 +5,7 @@ import { dataFile, itemId, items, stateOf } from './data.js'
 import { FACTS } from './facts/all.mjs'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
-import { dressItems, dressWorn, staysFor } from './items.js'
+import { dressItems, dressWorn, restsFor } from './items.js'
 import { fetchJar } from './jar.js'
 import { above, below } from './mappings.js'
 import { ASKS } from './match.js'
@@ -114,7 +114,7 @@ export async function make (entry, world, minecraftData) {
   // these games lacks besides, such as 1.11's iron nugget, stays its stand-in there. All that stack go as the same sword
   // whatever their stand-in is, which on 1.11 is a gold nugget for a copper one.
   const dressed = new Set(looks.map(i => i.id))
-  const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, staysFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
+  const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, restsFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
   const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : worn(p)
   for (const registry of [...(protocol < WORN ? [] : ['item']), ...(chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
