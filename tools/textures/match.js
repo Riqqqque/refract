@@ -36,8 +36,10 @@ const SPEEDS = [4, 6, 18]
 // (`clicked` in engine/dig_speed.calx). Older clients are shown it again only if that takes long.
 export const ASKS = 759
 
-// How many ticks a block may flicker like that.
-const FLICKERS = 30
+// How many ticks a block may flicker like that, with the best tools there are as well: of netherite with every spell, by
+// itself and with a beacon near.
+const FLICKERS = 20
+const BEST = [35, 49]
 
 // Ticks to dig a state with `tool`, or by hand without one. One that takes less than a tick breaks at a touch.
 function ticks (is, facts, tool, speed) {
@@ -55,7 +57,7 @@ function pace (real, facts, is, by, protocol, slowly) {
   const tool = facts.dug[0]
   if (protocol >= ASKS && real.hard > 0) {
     const all = ['pickaxe', 'axe', 'shovel', 'hoe', null]
-    if (all.some(t => SPEEDS.some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > FLICKERS))) return 'quick'
+    if (all.some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > FLICKERS))) return 'quick'
   }
   // By hand as well what is dug by hand.
   let slow = true
