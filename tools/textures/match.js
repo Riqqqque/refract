@@ -5,7 +5,7 @@
 // has today. Of the carriers that pass, the one that costs least is taken: digging time and sound,
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
-import { apart, atRest, missed } from './facts.js'
+import { apart, atRest, besideMiddle, missed } from './facts.js'
 import { fewer } from './fewer.js'
 import { FLAT } from './old.js'
 import { reach } from './states.js'
@@ -125,6 +125,8 @@ function hidden (outline, side) {
 export const PAST = 0.5
 // A button is there to be clicked, and the wall beside it opens no door.
 export const PRESSED = 0.15
+// The same for a click right on the middle of the look, from 1.14 on.
+const MIDDLE = 0.45
 
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
@@ -150,6 +152,7 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
   const past = missed(atRest(real), atRest(is))
   if (past > (mine.type === 'ButtonBlock' ? PRESSED : PAST) && its.type !== 'FireBlock') return 'shape'
+  if (protocol >= OWN && its.type !== 'FireBlock' && besideMiddle(atRest(real), atRest(is)) > MIDDLE) return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.

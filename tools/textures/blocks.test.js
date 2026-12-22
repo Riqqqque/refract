@@ -10,7 +10,7 @@ import { aims } from './aims.js'
 import { partsLeft } from './blocks.js'
 import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
-import { atRest, factsOf, held, missed } from './facts.js'
+import { atRest, besideMiddle, factsOf, held, missed } from './facts.js'
 import { fewer, least } from './fewer.js'
 import { PAST, match, way } from './match.js'
 import { shownOn } from './shown.js'
@@ -237,6 +237,15 @@ test('no block goes where a click on it hits what is behind', () => {
   // Also where the stand-in is further off.
   const both = on({ propagule: plant(OUTLINES.hanging), tripwire: plant(OUTLINES.wire, { sound: 'wool' }) })
   assert.deepEqual(both.shown.map(s => s.looks[0].carrier.block), ['tripwire'])
+})
+
+test('the middle of a high look has to be on its carrier as well', () => {
+  // Moss that climbs the wall in the south, on a crop half as high and on one that fills its place.
+  const climbing = [[0, 0, 15, 16, 16, 16]]
+  const crop = high => [[0, 0, 0, 16, high, 16]]
+  assert.ok(missed(climbing, crop(7)) < PAST && besideMiddle(climbing, crop(7)) > 0.45, `${missed(climbing, crop(7))} ${besideMiddle(climbing, crop(7))}`)
+  assert.equal(besideMiddle(climbing, crop(16)), 0)
+  assert.equal(besideMiddle(climbing, climbing), 0)
 })
 
 test('where to click is the middle of the largest part, and which side it lies against', () => {

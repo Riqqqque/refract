@@ -157,3 +157,19 @@ export function missed (real, shown) {
   }
   return past.get(shown)
 }
+
+const straight = new Map()
+/** The same for one who points right at the middle of `real`, as most do, from all the sides that are open. */
+export function besideMiddle (real, shown) {
+  if (real === shown || !real.length) return 0
+  if (!straight.has(real)) {
+    const shut = held(real)
+    const middle = [0, 1, 2].map(i => (Math.min(...real.map(b => b[i])) + Math.max(...real.map(b => b[i + 3]))) / 2)
+    straight.set(real, EYES.map(eye => [eye, middle.map((n, i) => n - eye[i])]).filter(([eye, way]) => {
+      const by = enters(SPACE, eye, way)?.[1]
+      return by === undefined || !shut.includes(by * 2 + (way[by] < 0 ? 1 : 0))
+    }))
+  }
+  const lines = straight.get(real)
+  return lines.length && lines.filter(([eye, way]) => !shown.some(b => enters(b, eye, way))).length / lines.length
+}
