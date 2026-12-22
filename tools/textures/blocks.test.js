@@ -2,11 +2,14 @@
 // so the blocks are made up: the rules are the same.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { aims } from './aims.js'
 import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
-import { atRest, held, missed } from './facts.js'
+import { atRest, factsOf, held, missed } from './facts.js'
 import { PAST, match, way } from './match.js'
 import { shownOn } from './shown.js'
 import { dots, locks, reach, shapeOf, still } from './states.js'
@@ -82,6 +85,18 @@ test('a carrier that is far too slow to dig goes to what nothing else can show',
   const found = match(['one', 'two', 'three'].map(name => block(name, [look({ name })])), spare, () => now, 754)
   assert.deepEqual(found.shown.map(s => [s.block.name, s.looks[0].carrier.block]), [['one', 'target'], ['two', 'dropper']])
   assert.deepEqual(found.left.map(l => [l.block.name, l.why]), [['three', 'room']])
+})
+
+test('from 1.17 on the tools that dig a block are those the server names', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-facts-'))
+  const one = { states: [[1, [0, 0, 0, 0, true, 1, false, false, false]]] }
+  fs.writeFileSync(path.join(folder, 'old.json'), JSON.stringify({ shapes: [[]], blocks: { chorus_flower: { ...one, dug: 'sword' }, grass: { ...one, dug: 'hoe' } } }))
+  const jar = { files: new Map() }
+  const server = new Map([['chorus_flower', { dug: ['axe'] }]])
+  const dug = facts => [...facts].map(([name, f]) => [name, ...f.dug])
+  assert.deepEqual(dug(factsOf(folder, 'old', jar)), [['chorus_flower', 'sword'], ['grass', 'hoe']])
+  assert.deepEqual(dug(factsOf(folder, 'old', jar, server)), [['chorus_flower', 'axe'], ['grass', 'hoe']])
+  fs.rmSync(folder, { recursive: true })
 })
 
 test('what is drawn alike shares a state', () => {

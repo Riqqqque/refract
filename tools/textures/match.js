@@ -36,8 +36,8 @@ const SPEEDS = [4, 6, 18]
 // (`clicked` in engine/dig_speed.calx). Older clients are shown it again only if that takes long.
 export const ASKS = 759
 
-// How many ticks a block may flicker like that, with the best tools there are as well: of netherite with every spell, by
-// itself and with a beacon near.
+// How many ticks a block may flicker like that, by hand or with a tool that is meant for it, of netherite with every spell
+// and with a beacon near as well.
 const FLICKERS = 20
 const BEST = [35, 49]
 
@@ -56,8 +56,7 @@ function pace (real, facts, is, by, protocol, slowly) {
   if (real.hard < 0 || is.hard < 0) return real.hard === is.hard ? 0 : 3
   const tool = facts.dug[0]
   if (protocol >= ASKS && real.hard > 0) {
-    const all = ['pickaxe', 'axe', 'shovel', 'hoe', null]
-    if (all.some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > FLICKERS))) return 'quick'
+    if ([...facts.dug, null].some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > FLICKERS))) return 'quick'
   }
   // By hand as well what is dug by hand.
   let slow = true
@@ -116,6 +115,8 @@ function hidden (outline, side) {
 
 /** How often a click on a look may go past its carrier. */
 export const PAST = 0.5
+// The same for a block that does something when it is clicked. Beside a button is nothing that opens the door.
+export const USED = 0.3
 
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
@@ -139,7 +140,7 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
   // does is no excuse, because that one looks like what it is.
   const past = missed(atRest(real), atRest(is))
-  if (past > PAST) return 'shape'
+  if (past > (mine.clicked ? USED : PAST)) return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
