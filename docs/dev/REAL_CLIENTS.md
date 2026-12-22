@@ -61,6 +61,9 @@ The player says yes to the pack where the game asks, looks around, walks, chats,
 sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, hits a
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
 
+It waits for the thing itself wherever something shows it: the server's answer, the game's own log, which tells an operator what the console has done (`t.tell`), or the picture. The right edge of the
+hotbar is the same in every version, so a picture that has it as it is has no window, menu or loading screen over the game (`t.seesGame`, `t.seesWindow`). A fixed wait is left only before a picture for a person to look at. Use these in a new scene too.
+
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
 in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`), and what the game's sound engine says by itself as the player changes worlds.
 That is `Stop: Invalid name parameter.`, and up to 1.13.2 `Error in class 'Source'` with `Channel null in method 'stop'`: word for word, from the sound engine's own thread, within five seconds of a change of world, and only on the versions
@@ -94,7 +97,7 @@ gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=fals
 gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f ref=$(git rev-parse origin/main)      # built from main
 ```
 
-- **A visit takes about two and a half minutes**, and two together on a machine three. GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 26. When others work, use `at_once=8`: that takes about 13 minutes.
+- **A visit takes about a minute and three quarters** with a machine to itself, nearly three minutes on a slow one (runs 51194176035 and 51195473263). GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 26. When others work, use `at_once=8`: that takes about 13 minutes.
   Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
 - **Read the table** on each run's page (`gh run view <id>`). Green means that every part of the visit was done, the connection held, no packet
   was lost and the client logged no error.
@@ -197,7 +200,7 @@ Each version's folder has `summary.md`, which is also on the run's page, and one
 | `shots/` | Screenshots, numbered in order |
 | `client.log` | Everything the client printed |
 | `server.log` | The server's log, with Refract's [debug summary and trace](DEBUG.md) |
-| `report.json` | Checks, times, warnings, crash reports and translation faults |
+| `report.json` | Checks, times, warnings, crash reports and translation faults. `stages` says how long the server, the display, the start of the game, the scenes and the end took, and `summary.md` has that as one line, with the five longest checks and how much of each was a fixed wait |
 | `server-*.txt` | The server's crash reports, with the ones it writes when the plugin runs over its time budget |
 | `windows.txt` | Only after a failure: the windows on the display |
 
@@ -227,7 +230,7 @@ block in a slot a little differently, so there a number is only a reason to look
 
 ## What a run covers
 
-`join` stands in the world, opens the debug screen, chats, walks a few blocks and stays for a minute. `survival` digs six
+`join` stands in the world, opens the debug screen, chats, walks a few blocks and stays for 35 seconds, longer than a connection without keep-alives lasts. `survival` digs six
 kinds of block by hand, picks up, drops, places, moves items in and out of a chest, puts out a fire
 and opens the inventory. The server's console confirms each result, and after a pickup, a drop and
 the chest, the slots that look full on the screen are compared with the server's.

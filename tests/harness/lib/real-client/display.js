@@ -45,8 +45,8 @@ export async function startDisplay ({ width, height, dir, number = 99 }) {
   fs.writeFileSync(config, OPENBOX)
 
   /** Runs a tool on this display and returns what it printed. */
-  const tool = (cmd, args, { allowFail = false } = {}) => {
-    const r = spawnSync(cmd, args, { env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60000 })
+  const tool = (cmd, args, { allowFail = false, encoding = 'utf8' } = {}) => {
+    const r = spawnSync(cmd, args, { env: { ...process.env, ...env }, encoding, timeout: 60000 })
     if (r.status !== 0 && !allowFail) throw new Error(`${cmd} ${args.join(' ')}: ${r.stderr || r.error?.message || `status ${r.status}`}`)
     return r.stdout ?? ''
   }
@@ -71,8 +71,8 @@ export async function startDisplay ({ width, height, dir, number = 99 }) {
       p.on('error', reject)
       p.on('close', code => code === 0 ? resolve() : reject(new Error(`import ${file}: status ${code}`)))
     }),
-    /** A fingerprint of the pixels in a part of a picture: equal pixels, equal fingerprint. */
-    pixels: (file, x, y, w, h) => tool('convert', [file, '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-format', '%#', 'info:']).trim(),
+    /** The pixels in a part of the screen as it is now, as one text like that of `pixels` in picture.js. */
+    part: (x, y, w, h) => tool('import', ['-window', 'root', '-crop', `${w}x${h}+${x}+${y}`, '-depth', '8', 'rgb:-'], { encoding: 'latin1' }),
     key: (name) => { tool('xdotool', ['key', '--delay', '60', name]) },
     keyDown: (name) => { tool('xdotool', ['keydown', name]) },
     keyUp: (name) => { tool('xdotool', ['keyup', name]) },

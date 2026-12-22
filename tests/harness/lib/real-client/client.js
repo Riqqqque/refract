@@ -75,6 +75,8 @@ export function startClient (installed, { display, dir, logFile, name, server, a
   const nobody = 'http://127.0.0.1:9'
   const jvm = [
     `-Xmx${memory}`,
+    // Java's second compiler makes better code, but takes the processors that also draw for it. The game starts sooner without.
+    '-XX:TieredStopAtLevel=1',
     ...['auth', 'account', 'session', 'services', 'profiles'].map(s => `-Dminecraft.api.${s}.host=${account && ['session', 'services'].includes(s) ? account.origin : nobody}`),
     '-Dminecraft.api.env=custom'
   ]
@@ -154,7 +156,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
         if (hit) return hit
         if (!proc.alive()) throw new Error(`the client ended while waiting for ${re}`)
         if (Date.now() > deadline) throw new Error(`no ${re} in the client's log within ${timeoutMs} ms`)
-        await sleep(100)
+        await sleep(25)
       }
     },
     focus () {

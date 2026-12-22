@@ -80,13 +80,16 @@ export function recordLooks (all) {
  */
 export function asDrawn (recorded, dir) {
   let before = {}
-  return (shot) => {
+  const drawn = (shot) => {
     const looks = looksOf([shot], dir)
     const then = recorded?.[shot.label]
     const { wrong } = compareLooks(looks, then ? { [shot.label]: then } : before)
     before = looks
     return !wrong.length
   }
+  /** Whether it was recorded how the picture with this label looks. */
+  drawn.knows = (label) => Boolean(recorded?.[label])
+  return drawn
 }
 
 /** How `looks` differ from the ones recorded: `{ places, most, wrong }`, `wrong` in words. */

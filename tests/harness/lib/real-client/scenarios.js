@@ -6,8 +6,11 @@ import { showGallery } from './gallery.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
 import { tour } from './tour.js'
 
-/** Looks around, says something, walks a little and stays for a minute. */
-export async function join (t, { stayMs = 60000 } = {}) {
+/**
+ * Looks around, says something, walks a little and stays for a while. A server sends a keep-alive every 15 seconds, and throws out
+ * who hasn't answered one by the next. A client leaves when nothing has come for 30. So 35 seconds see both.
+ */
+export async function join (t, { stayMs = 35000 } = {}) {
   await t.check('stand in the world', async () => {
     await t.stand([0.5, 0, 0.5], [6, 0, 6])
     await t.sleep(2000)

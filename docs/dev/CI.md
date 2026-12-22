@@ -62,7 +62,7 @@ Which of `ci` runs for a change in one file, for example:
 | File | What runs |
 |---|---|
 | A page of `docs/` that no program compares | Nothing |
-| A scene of `real-client.yml`, or that workflow itself | Nothing: only the visits play it |
+| A scene of `real-client.yml`, a plugin it asks for (`tests/harness/plugins/`), or that workflow itself | Nothing: only the visits play it |
 | `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
 | `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 2 files of Node tests |
 | `tools/textures/match.js` | Every resource pack made from nothing (`packs.yml`), and the Node tests that read what it makes |
