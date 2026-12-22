@@ -434,6 +434,7 @@ run(async () => {
     if (scene.operator) operator = NAME
     for (const id of scene.beside ?? []) beside.push(path.join(path.dirname(path.resolve(values.plugin)), `${id}.calcite`))
     if (scene.subtitles) options.showSubtitles = true
+    if (scene.max_fps) options.maxFps = scene.max_fps
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
