@@ -12,7 +12,7 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
 import { machineLoad, sampleProcess, watchProcess } from '../lib/evening/measure.js'
 import { summarize, told } from '../lib/evening/summary.js'
-import { countInstructions, weighAll } from '../lib/evening/weigh.js'
+import { countInstructions, sampleCrowd, weighAll } from '../lib/evening/weigh.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { overBudget } from '../lib/survival/diagnostics.js'
@@ -34,6 +34,7 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --at-once           they all join in the same second, as after a restart, and not one after the other
   --record            keep what the server sent the first 26.4.1 player, for tools/xlate
   --weigh             and send it through the translator for each older version (bin/weigh.js)
+  --crowd <n>         and among this many players who get each packet in turn, with --perf function by function
   --count <a,b,..>    and count its instructions, function by function, for these versions. Needs valgrind
   --perf <seconds>    look with Linux's perf at what the server spends its time on, from a minute into the evening
   --xlate <exe>       that translator, default $REFRACT_XLATE or build/xlate
@@ -87,7 +88,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -179,7 +180,8 @@ run(async () => {
     // The longest visit says the most.
     const visits = fs.readdirSync(dir).filter(f => /^Eve\d+-\d+\.bin$/.test(f)).sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size)
     const what = { xlate: values.xlate || process.env.REFRACT_XLATE || path.join(repoRoot(), 'build/xlate'), record: path.join(dir, visits[0]), log }
-    report.weights = await weighAll({ ...what, clients: OLDER.map(toProtocol) })
+    report.weights = await weighAll({ ...what, clients: OLDER.map(toProtocol), crowd: Number(values.crowd) })
+    if (values.perf && Number(values.crowd)) report.sampled = sampleCrowd({ ...what, clients: OLDER.map(toProtocol), crowd: Number(values.crowd) })
     if (values.count) report.counts = countInstructions({ ...what, clients: values.count.split(',').map(v => toProtocol(v.trim())) })
   }
   writeJson(values.out || path.join(dir, 'report.json'), report)

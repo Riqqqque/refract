@@ -11,9 +11,9 @@ const MB = 1048576
 const mb = n => (n / MB).toFixed(1)
 
 /** The heap after each packet and what it took: `[[used, taken, microseconds, turns, most held], ...]`, the first before any. */
-function weigh (xlate, protocol, stream) {
+function weigh (xlate, protocol, stream, beside = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(xlate, ['--server', '779', '--client', String(protocol), '--state', 'join', '--bound', 'clientbound', '--memory'], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(xlate, ['--server', '779', '--client', String(protocol), '--state', 'join', '--bound', 'clientbound', '--memory', ...beside.length ? ['--beside', beside.join(',')] : []], { stdio: ['pipe', 'pipe', 'pipe'] })
     const out = []
     let err = ''
     child.stdout.on('data', d => out.push(d))
@@ -34,9 +34,10 @@ export function spread (list) {
 
 /**
  * Weighs `record`, a file of `evening.js`, for each protocol of `clients`, one after the other, so that none waits for a processor.
+ * `crowd`: that many players of these versions get every packet in turn, and the time of one of them is told beside the time alone.
  * `times`: the visit this many times over, as one long stay. `steps`: how many of the largest steps up, and of the dearest packets, are named.
  */
-export async function weighAll ({ xlate, record, clients, times = 1, steps = 6, log = () => {} }) {
+export async function weighAll ({ xlate, record, clients, times = 1, steps = 6, crowd = 0, log = () => {} }) {
   const once = fs.readFileSync(record)
   const frames = splitFrames(once)
   const table = loadVersion(779).protocolJson
@@ -74,13 +75,35 @@ export async function weighAll ({ xlate, record, clients, times = 1, steps = 6, 
       fault: code ? `ended with ${code} ${err}` : null
     }
     all[protocol] = w
+    if (crowd) {
+      const others = Array.from({ length: crowd - 1 }, (_, i) => clients[(clients.indexOf(protocol) + 1 + i) % clients.length])
+      const there = (await weigh(path.resolve(xlate), protocol, stream, others)).rows.slice(1).map(r => r[2])
+      w.crowd = { players: crowd, ...spread(there), all: sum(there) }
+    }
     log(`${gameVersionOf(protocol)}: ${mb(w.start)} MiB before the first packet, with ${mb(w.takenAtStart)} taken; held ${w.held.map(mb).join(', ')} at each quarter, ${mb(w.most)} at most; taken ${w.taken.map(mb).join(', ')}${w.fault ? `; ${w.fault}` : ''}`)
     log(`    a packet took ${w.micros.middle} µs in the middle, ${w.micros.p99} at the 99th of 100, ${w.micros.p999} at the 999th of 1,000, ${w.micros.longest} at most, ${(w.micros.all / 1000).toFixed(0)} ms in all`)
+    if (w.crowd) log(`    among ${crowd} players ${w.crowd.middle} µs, ${w.crowd.p99}, ${w.crowd.p999} and ${w.crowd.longest}, ${(w.crowd.all / 1000).toFixed(0)} ms in all: ${(w.crowd.all / w.micros.all).toFixed(1)} times as long as alone`)
     if (w.turns.all) log(`    in loop turns ${w.turns.middle}, ${w.turns.p99}, ${w.turns.p999} and ${w.turns.longest}, ${(w.turns.all / 1e6).toFixed(1)} million in all`)
     for (const [d, what] of w.grew) log(`    +${mb(d)} MiB: ${what}`)
     for (const [d, what] of w.dearest) log(`    ${d} µs: ${what}`)
   }
   return all
+}
+
+/** Where the engine spends its time with `crowd` players of these versions in turn, by Linux's `perf`: `[[percent, function], ...]`. */
+export function sampleCrowd ({ xlate, record, clients, crowd, top = 60, log = () => {} }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-sample-'))
+  try {
+    const data = path.join(dir, 'data')
+    const others = Array.from({ length: crowd - 1 }, (_, i) => clients[(1 + i) % clients.length])
+    execFileSync('sudo', ['perf', 'record', '-q', '-e', 'cpu-clock', '-F', '4999', '-o', data, '--', path.resolve(xlate), '--server', '779', '--client', String(clients[0]), '--state', 'join', '--bound', 'clientbound', '--memory', '--beside', others.join(',')], { input: fs.readFileSync(record), stdio: ['pipe', 'ignore', 'inherit'] })
+    const rows = execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', 'symbol', '--percent-limit', '0.05'], { encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'ignore'] })
+      .split('\n').map(l => /^\s+([\d.]+)%\s+\[.\] (\S+)/.exec(l)).filter(Boolean).map(([, share, name]) => [Number(share), name])
+    execFileSync('sudo', ['rm', '-f', data])
+    log(`where the time goes with ${crowd} players in turn:`)
+    for (const [share, name] of rows.slice(0, top)) log(`    ${share.toFixed(1).padStart(5)} %  ${name}`)
+    return rows
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 }
 
 /**

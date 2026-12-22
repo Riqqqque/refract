@@ -17,7 +17,7 @@ export async function sampleProcess (pid, seconds, dir) {
   const data = path.join(dir, 'perf.data')
   const child = spawn('sudo', ['perf', 'record', '-q', '-e', 'cpu-clock', '-F', '997', '-p', family(pid).join(','), '-o', data, '--', 'sleep', String(seconds)], { stdio: ['ignore', 'ignore', 'inherit'] })
   await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve) })
-  const report = by => execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', by, '--percent-limit', '0.2'], { encoding: 'utf8', maxBuffer: 64 * MB, stdio: ['ignore', 'pipe', 'ignore'] })
+  const report = by => execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', by, '--percent-limit', '0.03'], { encoding: 'utf8', maxBuffer: 64 * MB, stdio: ['ignore', 'pipe', 'ignore'] })
   const [parts, functions] = [report('comm,dso'), report('comm,dso,symbol')]
   fs.writeFileSync(path.join(dir, 'perf.txt'), `${parts}\n${functions}`)
   execFileSync('sudo', ['rm', '-f', data])
