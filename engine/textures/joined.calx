@@ -27,12 +27,49 @@ pub struct Joined {
     pub sha1: String
 }
 
-/// Short for the address of a server's own pack, in letters and digits: its FNV-1a in 64 bits.
+/// Short for the pack at an address, in letters and digits: its FNV-1a in 64 bits. A pack on a port of the game's has as many
+/// addresses as players have names for the server, and is told by its SHA-1 (`published`).
 pub fn mark_of(url: String) -> String {
-    let h = short(url.to_bytes())
+    let h = short(if let (_, sum) = published(url) { sum.to_bytes() } else { url.to_bytes() })
     var out = List<u8>()
     for i in 0u64..8 { out.push(u8.wrap(h >> (56 - 8 * i))) }
     return hex(out)
+}
+
+// How an address begins, and what follows the SHA-1 in that of a published pack.
+const HTTP: str = "http://"
+const ZIP: str = ".zip"
+
+/// The port and the SHA-1 in the address of a pack Calcite publishes for a plugin or makes of the files of all: `http://<the host
+/// the player typed>:<port>/<sha1>.zip`. Nothing for any other address.
+pub fn published(url: String) -> (i32, String)? {
+    if not url.starts_with(HTTP) or not url.ends_with(ZIP) {
+        return none
+    }
+    let parts = url[HTTP.len()..url.len() - ZIP.len()].split("/")
+    if parts.len() != 2usize or parts[1].len() != 40usize or not parts[1].to_bytes()[..].all(|b| (b >= b'0' and b <= b'9') or (b >= b'a' and b <= b'f')) {
+        return none
+    }
+    // An IPv6 address has colons too, and square brackets around them.
+    let after = parts[0].split("]")
+    let tail = after[after.len() - 1].split(":")
+    if tail.len() == 1usize {
+        return some((80, parts[1].copy()))
+    }
+    let port = i32.parse(tail[tail.len() - 1]) else return none
+    return some((port, parts[1].copy()))
+}
+
+/// Where this machine itself finds a published pack. The host the player typed may lead here from outside only, as it does behind
+/// many a router at home.
+pub fn at_home(url: String) -> String? {
+    let (port, sum) = published(url) else return none
+    return some("{HTTP}127.0.0.1:{port}/{sum}{ZIP}")
+}
+
+/// Whose pack that is, for the log.
+pub fn whose(url: String) -> str {
+    return if published(url) == none { "the server's own resource pack" } else { "the resource pack of a plugin" }
 }
 
 /// A server's own pack, as `textures.looking` found it.
@@ -347,6 +384,16 @@ fn a_pack_is_known_by_its_list_of_files() ! String {
     let known = (try own_of(one)).list
     assert(known.len() == 20 and known == (try own_of(one)).list and known != (try own_of(other)).list)
     assert(mark_of("a").len() == 16 and mark_of("a") == "af63dc4c8601ec8c")
+    // A published pack is the same wherever its players say the server is.
+    let sum = "0123456789abcdef0123456789abcdef01234567"
+    for (host, port) in [("play.example.org:25565", 25565), ("127.0.0.1:4000", 4000), ("[2001:db8::1]:25565", 25565), ("play.example.org", 80), ("[2001:db8::1]", 80)] {
+        let url = "http://{host}/{sum}.zip"
+        assert(published(url) == some((port, String(sum))) and at_home(url) == some("http://127.0.0.1:{port}/{sum}.zip"), url)
+        assert(mark_of(url) == mark_of(String(sum)) and whose(url).contains("plugin"))
+    }
+    for url in ["https://a/{sum}.zip", "http://a/b/{sum}.zip", "http://a/{sum}.rar", "http://a/{sum}0.zip", "http://a:b/{sum}.zip", "http://a/pack.zip", "http://.zip"] {
+        assert(published(url) == none and at_home(url) == none and whose(url).contains("own"), url)
+    }
 }
 
 @test

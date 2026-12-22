@@ -402,11 +402,15 @@ fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
     }
 }
 
+// Where the server's own pack is, and one of a plugin's.
+const THEIRS: str = "http://theirs/a.zip"
+const PLUGINS: str = "http://play.example.org:25565/0123456789abcdef0123456789abcdef01234567.zip"
+
 // A pack of the server's own, required.
-fn theirs(id: Uuid) -> Writer {
+fn theirs(id: Uuid, at: str = THEIRS) -> Writer {
     var w = Writer.new()
     w.uuid(id)
-    w.string(String("http://theirs/a.zip"), MAX_STRING)
+    w.string(String(at), MAX_STRING)
     w.string(String(), 40)
     w.bool(true)
     w.bool(false)
@@ -632,9 +636,9 @@ fn beneath(client: i32, early: bool) -> Rig ! Error {
     return rig
 }
 
-fn left_of(hidden: Hidden?) -> Writer {
+fn left_of(hidden: Hidden?, of: str = THEIRS) -> Writer {
     var w = Writer.new()
-    w.raw(left_message(hidden))
+    w.raw(left_message(mark_of(of), hidden))
     return w
 }
 
@@ -686,9 +690,6 @@ fn refracts_pack_lies_beneath_the_servers_own_where_that_may_change_the_same_fil
             assert(not rig.t.holding())
             assert(try has_look(mut rig, shown), "{client}: no look")
             assert(not try has_look(mut rig, not_shown), "{client}: a look on a file of the server's")
-            // Of a pack that comes later nobody knows the files.
-            _ = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }))
-            assert(not try has_look(mut rig, shown), "{client}: a look under a pack nobody read")
         }
         // A block whose carrier the server's pack changes, and a pack that couldn't be read.
         let block = looks.states[0].first
@@ -774,8 +775,9 @@ fn a_client_that_holds_one_pack_gets_the_servers_and_refracts_in_one() ! Error {
             assert(not rig.t.holding())
             let (shown, back) = try there_and_back(mut rig, COPPER_SPEAR)
             assert((shown != as_usual) == read_well and back == untouched(COPPER_SPEAR), "{client}: {to_hex(shown)}")
-            // Another pack takes its place.
-            _ = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }))
+            // Another pack takes its place, and there is none of both yet.
+            _ = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }, PLUGINS))
+            assert(rig.out.packs == [PLUGINS] and rig.out.resend == read_well)
             assert((try there_and_back(mut rig, COPPER_SPEAR)).0 == as_usual, "{client}: a look without its pack")
         }
     }
@@ -828,13 +830,151 @@ fn nothing_is_shown_beneath_a_pack_nobody_read() ! Error {
     assert(not rig.t.holding())
     _ = rig.server("custom_payload", left_of(some(Hidden {})))
     assert(not try has_look(mut rig, looks_for(767).items[0]))
+}
 
-    // A plugin's, which Calcite sends right after `login`, when there was none before.
-    var other = Rig.new(767, ON)
-    other.login()
-    assert(other.t.holding() and other.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 })).contains(String("add_resource_pack")))
-    assert(not other.t.holding() and other.out.packs.is_empty())
-    assert(not other.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")))
+// The answer of a client that holds several packs about the one with this ID, and how many of them reach the server.
+fn answers_about(rig: mut Rig, id: Uuid, action: i32) -> usize {
+    var w = Writer.new()
+    w.uuid(id)
+    w.varint(action)
+    _ = rig.t.serverbound(id_of(rig.client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
+    assert(rig.out.problems.is_empty())
+    return rig.out.to_server.len()
+}
+
+// The packs in the last output, the first first.
+fn packs_sent(rig: Rig) -> List<Uuid> {
+    var ids = List<Uuid>()
+    for (i, name) in rig.names().enumerate() {
+        if name == "add_resource_pack" {
+            var r = Reader.new(rig.out.body(rig.out.to_client[i]))
+            ids.push(r.uuid()!)
+        }
+    }
+    return ids
+}
+
+// Calcite sends the pack made of its plugins' files right after `login`, and a plugin can send one at any time.
+@test
+fn refracts_pack_lies_beneath_those_of_plugins_too() ! Error {
+    let (first, second) = (Uuid { most: 3, least: 4 }, Uuid { most: 5, least: 6 })
+    for client in holding_several() {
+        let looks = looks_for(client)
+        let (one, two, three) = (looks.items[0], looks.items[1], looks.items[2])
+        // With one of the server's own before it, and without.
+        for with_own in [false, true] {
+            var rig = if with_own { try beneath(client, false) } else { Rig.new(client, ON) }
+            rig.t.set_state(State.Play)
+            rig.login()
+            assert(rig.t.holding())
+            _ = rig.server("add_resource_pack", theirs(first, PLUGINS))
+            assert(packs_sent(rig) == (if with_own { [first] } else { [PACK, first] }) and rig.out.packs == (if with_own { [String(THEIRS), String(PLUGINS)] } else { [String(PLUGINS)] }), "{client}")
+            assert(not rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")))
+            assert(rig.out.packs.len() == (if with_own { 2usize } else { 1usize }))
+            assert(rig.answer(LOADED).is_empty() and rig.t.holding())
+            assert(answers_about(mut rig, first, LOADED) == 1usize and rig.t.holding())
+            // All of them have to be read before anything is shown.
+            _ = rig.server("custom_payload", left_of(some(Hidden { items: [one.id], runs: [] }), PLUGINS))
+            assert(rig.t.holding() == with_own)
+            if with_own { _ = rig.server("custom_payload", left_of(some(Hidden { items: [two.id], runs: [] }))) }
+            assert(not rig.t.holding())
+            assert(not try has_look(mut rig, one) and (try has_look(mut rig, two)) != with_own and try has_look(mut rig, three), "{client}")
+
+            // One more in the middle of the game. Until it was looked into all stays as it is.
+            assert(rig.server("add_resource_pack", theirs(second, "http://more/c.zip")) == ["add_resource_pack"] and rig.out.packs == ["http://more/c.zip"])
+            assert(not rig.t.holding() and try has_look(mut rig, three))
+            _ = rig.server("chunk_batch_start", Writer.new())
+            assert(rig.out.packs == ["http://more/c.zip"] and rig.server("chunk_batch_start", Writer.new()).is_empty() == false and rig.out.packs.is_empty())
+            _ = rig.server("custom_payload", left_of(some(Hidden { items: [one.id, three.id], runs: [] }), "http://more/c.zip"))
+            assert(rig.out.resend and not try has_look(mut rig, three))
+            // It says the same again, and nothing is new.
+            _ = rig.server("custom_payload", left_of(some(Hidden { items: [one.id, three.id], runs: [] }), "http://more/c.zip"))
+            assert(not rig.out.resend)
+            // The player doesn't take it.
+            assert(answers_about(mut rig, second, ACCEPTED) == 1usize and not rig.out.resend)
+            assert(answers_about(mut rig, second, DECLINED) == 1usize and rig.out.resend and try has_look(mut rig, three))
+            // The plugin takes its own back.
+            var gone = Writer.new()
+            gone.bool(true)
+            gone.uuid(first)
+            assert(rig.server("remove_resource_pack", gone) == ["remove_resource_pack"] and rig.out.resend and try has_look(mut rig, one))
+            // One that can't be read may change anything.
+            _ = rig.server("add_resource_pack", theirs(second, "http://more/c.zip"))
+            _ = rig.server("custom_payload", left_of(none, "http://more/c.zip"))
+            assert(rig.out.resend and not try has_look(mut rig, one))
+        }
+    }
+}
+
+// Who said no isn't asked once more because the server's own is gone.
+@test
+fn a_client_that_said_no_isnt_asked_again() ! Error {
+    var rig = try beneath(767, false)
+    let id = packet_names(767, State.Configuration, Bound.Serverbound)[..].position(|n| n == "resource_pack_receive")!
+    for pack in [PACK, Uuid { most: 1, least: 2 }] {
+        var w = Writer.new()
+        w.uuid(pack)
+        w.varint(DECLINED)
+        _ = rig.t.serverbound(i32.wrap(id), w.into_bytes(), mut rig.out)
+    }
+    rig.t.set_state(State.Play)
+    rig.login()
+    assert(not rig.t.holding() and rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }, PLUGINS)) == ["add_resource_pack"])
+    assert(rig.out.packs.is_empty() and not rig.server("chunk_batch_start", Writer.new()).contains(String("add_resource_pack")))
+}
+
+// A client that holds one pack, in the world, and the pack of a plugin with one of both there.
+@test
+fn a_plugins_pack_is_joined_with_refracts_too() ! Error {
+    let mark = mark_of(PLUGINS)
+    // Another player has another name for the same server.
+    let same = "http://127.0.0.1:25565/0123456789abcdef0123456789abcdef01234567.zip"
+    for client in [47, 109, 340, 404, 578, 754, 758, 763, 764] {
+        for before in [false, true] {
+            var rig = Rig.new(client, EITHER)
+            var settings = Settings.read(String(EITHER))
+            settings.pack_url = String(URL)
+            settings.joined = [Joined { mark: mark.copy(), url: String(JOINED), sha1: String(JOINED_SHA1) }]
+            rig.t.configure(settings)
+            rig.login()
+            if before {
+                // It has Refract's alone when the plugin sends its own.
+                _ = rig.server("chunk_batch_start", Writer.new())
+                assert(rig.answer(LOADED).is_empty() and not rig.t.holding())
+            }
+            let plain = below(client, Registry.BlockState)[usize.wrap(LITTER)]
+            assert(rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }, same)) == ["resource_pack_send"])
+            var r = Reader.new(rig.out.body(rig.out.to_client[0]))
+            assert((try r.string(MAX_STRING)) == JOINED and (try r.string(40)) == JOINED_SHA1 and rig.out.packs == [String(same)], "{client}")
+            assert(rig.t.holding() == not before and not rig.out.resend)
+            if before {
+                _ = rig.block(LITTER)
+                assert((try rig.shown()) != plain)
+            }
+            // One answer, and the server gets it.
+            assert(says_in_world(mut rig, ACCEPTED) == 1usize and says_in_world(mut rig, LOADED) == 1usize)
+            _ = rig.server("custom_payload", left_of(some(Hidden {}), PLUGINS))
+            // Nothing it was shown looks otherwise now, or it was shown nothing yet.
+            assert(not rig.t.holding() and not rig.out.resend)
+            _ = rig.block(LITTER)
+            assert((try rig.shown()) != plain, "{client}")
+            // The next one says no, and keeps the stand-ins.
+            _ = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }, same))
+            assert(says_in_world(mut rig, DECLINED) == 1usize and rig.out.resend)
+            _ = rig.block(LITTER)
+            assert((try rig.shown()) == plain, "{client}")
+        }
+    }
+}
+
+// What a client that holds one pack says of it in the world, and how many answers reach the server.
+fn says_in_world(rig: mut Rig, action: i32) -> usize {
+    var w = Writer.new()
+    if rig.client < 210 { w.string(String(JOINED_SHA1), 40) }
+    w.varint(action)
+    _ = rig.t.serverbound(id_of(rig.client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
+    assert(rig.out.problems.is_empty(), "{rig.client}: {rig.out.problems}")
+    return rig.out.to_server.len()
 }
 
 // Another pack beside the server's own, and all of the server's taken away: Refract's isn't one of them.

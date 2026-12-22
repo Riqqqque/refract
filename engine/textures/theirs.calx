@@ -165,6 +165,11 @@ pub struct Hidden {
 }
 
 impl Hidden {
+    /// What stays hidden beneath both this pack and the one `other` is about.
+    pub fn with(self, other: Hidden) -> Hidden {
+        return Hidden { items: merged(self.items, other.items), runs: merged(self.runs, other.runs) }
+    }
+
     /// What the pack `looks` is about shows with the server's own on top.
     pub fn from(self, looks: own Looks) -> Looks {
         var left = looks
@@ -178,10 +183,21 @@ impl Hidden {
     }
 }
 
-/// The message on `CHANNEL` for a server's pack that was read, or wasn't.
-pub fn left_message(what: Hidden?) -> List<u8> {
+fn merged(some_ids: List<i32>, more: List<i32>) -> List<i32> {
+    var out = some_ids.copy()
+    var there = Map<i32, bool>()
+    for id in some_ids { there.insert(id, true) }
+    for id in more {
+        if not there.contains(id) { out.push(id) }
+    }
+    return out
+}
+
+/// The message on `CHANNEL` for the pack `mark` stands for (`textures.joined.mark_of`), which was read, or wasn't.
+pub fn left_message(mark: String, what: Hidden?) -> List<u8> {
     var w = Writer.new()
     w.string(String(CHANNEL), MAX_STRING)
+    w.string(mark, MAX_STRING)
     w.bool(what != none)
     if let h = what {
         for ids in [h.items.copy(), h.runs.copy()] { put(mut w, ids) }
@@ -190,11 +206,12 @@ pub fn left_message(what: Hidden?) -> List<u8> {
 }
 
 /// Reads what follows the channel's name in `left_message`.
-pub fn hear(r: mut Reader) -> Hidden? ! WireError {
+pub fn hear(r: mut Reader) -> (String, Hidden?) ! WireError {
+    let mark = try r.string(MAX_STRING)
     if not try r.bool() {
-        return none
+        return (mark, none)
     }
-    return some(Hidden { items: try take(mut r), runs: try take(mut r) })
+    return (mark, some(Hidden { items: try take(mut r), runs: try take(mut r) }))
 }
 
 /// How far the search for what stays hidden has come. A plugin has 10 ms a call, and there are thousands of files to read.
@@ -741,12 +758,14 @@ fn what_the_servers_pack_leaves_is_told_and_heard() ! WireError {
     let what = Hidden { items: [3, 14000], runs: [0] }
     let both: List<Hidden?> = [none, some(what.copy())]
     for said in both {
-        var r = Reader.new(left_message(said))
+        var r = Reader.new(left_message("ab", said))
         assert((try r.string(MAX_STRING)) == CHANNEL)
-        let heard = try hear(mut r)
-        assert(r.left() == 0usize and (heard == none) == (said == none))
+        let (mark, heard) = try hear(mut r)
+        assert(mark == "ab" and r.left() == 0usize and (heard == none) == (said == none))
         if let h = heard { assert(h.items == what.items and h.runs == what.runs) }
     }
+    let more = what.with(Hidden { items: [14000, 5], runs: [2] })
+    assert(more.items == [3, 14000, 5] and more.runs == [0, 2])
     let whole = looks_for(767)
     let left = Hidden { items: [whole.items[1].id], runs: [0] }.from(whole.copy())
     assert(left.items.len() + 1 == whole.items.len() and left.items[1].id == whole.items[2].id)

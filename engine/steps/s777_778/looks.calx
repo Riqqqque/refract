@@ -39,30 +39,39 @@ pub enum Phase {
     Due
     /// Offered, not answered yet.
     Offered
-    /// The client has it beneath the server's own, and what that one leaves of it isn't known yet.
+    /// The client has it beside others, and what those leave of it isn't known yet.
     Beneath
     /// The client has it.
     On
 }
 
+/// A pack the server, or another plugin, sent of its own.
+pub struct Other {
+    pub id: Uuid
+    /// Where it is.
+    pub url: String
+    /// What of Refract's stays hidden with it (`textures.theirs`), once the plugin has looked.
+    pub hidden: Hidden? = none
+    /// Whether the plugin was asked when the player was in the world for sure.
+    pub asked: bool = false
+    /// The offer as it was, while the client has one with both packs in it (`textures.joined`) and hasn't said what became
+    /// of it.
+    pub alone: List<u8>? = none
+}
+
 /// The pack of one connection.
 pub struct Look {
     pub phase: Phase = Phase.Off
-    /// The packs the server, or another plugin, sent of its own.
-    pub others: List<Uuid> = []
-    /// Whether it lies beneath one of those (`textures.theirs`), and what stays hidden then, once the
-    /// plugin has looked.
-    pub beneath: bool = false
-    pub hidden: Hidden? = none
-    /// Where the server's own is.
-    pub url: String = ""
+    /// The other packs the client has, the last one on top. A client that holds one pack has only the last one here.
+    pub others: List<Other> = []
+    /// What of Refract's stays hidden now.
+    pub hidden: Hidden = Hidden {}
+    /// Whether the player said no to Refract's.
+    pub refused: bool = false
     /// Where Refract's is, if it was made after the client came.
     pub at: String = ""
     /// Whether the client was let in without it because that took too long, and is offered it once it is there.
     pub late: bool = false
-    /// The server's own offer as it was, while the client has one with both packs in it (`textures.joined`) and
-    /// hasn't said what became of it.
-    pub alone: List<u8>? = none
     /// The player decides in the chat (`invite`), and has just clicked, so they are waiting to hear.
     pub invited: bool = false
     pub clicked: bool = false
