@@ -647,6 +647,12 @@ impl Reader {
         if n > self.left() {
             fail bad("Not enough bytes in buffer, expected {n}, but got {self.left()}")
         }
+        if n >= LARGE {
+            var large = roomy(n)
+            large.extend(self.data[self.at..self.at + n])
+            self.at += n
+            return large
+        }
         let out = self.data[self.at..self.at + n]
         self.at += n
         return out
@@ -785,9 +791,35 @@ pub struct Writer {
     first_problem: String?
 }
 
+/// A list of bytes from this size on is large: it is made with the room it needs and not kept once it is empty.
+pub const LARGE: usize = 4096
+
+/// An empty list with room for `n` bytes and an eighth more, as a power of two from `LARGE` on.
+///
+/// A player's heap gives a freed block only to what asks for a block of the same size, and a list that grows at its end
+/// takes new memory even where a freed block would do. So a chunk's bytes, written into a list that starts empty, left
+/// blocks behind that nothing used again: over half of what a 1.8.9 player's heap had taken after nine minutes. With few
+/// sizes, made at once, the next chunk takes the last one's blocks.
+pub fn roomy(n: usize) -> List<u8> {
+    var out = List<u8>()
+    let want = n + n / 8usize
+    if want < LARGE {
+        out.reserve(want)
+    } else {
+        out.reserve(1usize << usize.wrap(64 - (want - 1usize).leading_zeros()))
+    }
+    return out
+}
+
 impl Writer {
     pub fn new() -> Writer {
         return Writer { data: [], first_problem: none }
+    }
+
+    /// A writer with room for a little more than `n` bytes. Use it for what can be as large as a chunk: a buffer that
+    /// grows from nothing leaves every size it had behind in the player's heap (`roomy`).
+    pub fn room(n: usize) -> Writer {
+        return Writer { data: roomy(n), first_problem: none }
     }
 
     /// A writer that puts its bytes after what `data` already holds, in `data`'s own buffer.

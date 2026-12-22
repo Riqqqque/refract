@@ -344,7 +344,7 @@ impl Handler<Store> for Chunk {
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         let fires = try sections_burning(ctx.store.down, mut data, mut out, FIRE_FIRST, FIRE_LAST)
         var sent = List<i32>()
         for y in 0..16 {

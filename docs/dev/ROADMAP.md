@@ -49,7 +49,8 @@ packets. What is left:
   a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
 - **A brush makes a mooshroom vanish** for the player who clicks it, up to 1.12.2: the game shears it, and takes the mooshroom away
   before the server has made a cow of it. It is back when the player has been away. *Seen in Mojang's own client.* Everything else a stand-in does
-  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed.
+  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed. So is what anything does to a mob
+  that is shown as another, but for the hearts 1.8 shows for half a minute over a strider fed wheat.
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
 - **A rare newer item has a colored name in the list on a closed box** on 1.20.5 to 1.21.11, where the game writes them all in one
   color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.

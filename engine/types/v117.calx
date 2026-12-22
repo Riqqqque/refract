@@ -407,7 +407,8 @@ pub fn sections_down(ids: Ids, r: mut Reader, w: mut Writer, count: i32, biomes:
     var mask = List<i64>()
     for s in 0..count {
         let blocks = try r.i16()
-        var section = Writer.new()
+        // Room for a section of the size most of them have.
+        var section = Writer.room(3500usize)
         section.i16(blocks)
         try block_states(ids, mut r, mut section)
         try biome_cells(mut r, mut biomes)

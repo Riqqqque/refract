@@ -85,9 +85,11 @@ fn column(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
     // section for an actual all-air column, preserving its biome array.
     let empty = full and mask == 0
     w.u16(if empty { 1 } else { u16.wrap(mask) })
-    var data = Writer.new()
-    var light = Writer.new()
-    var sky = Writer.new()
+    // A section is 8,192 bytes of blocks and 2,048 for each layer of light, the light behind all of the blocks.
+    let count = usize.wrap(if empty { 1 } else { mask.count_ones() })
+    var data = Writer.room(count * 12288usize + 256usize)
+    var light = Writer.room(count * 2048usize)
+    var sky = Writer.room(if store.sky { count * 2048usize } else { 0usize })
     if empty {
         data.raw([0; 10240])
         if store.sky {

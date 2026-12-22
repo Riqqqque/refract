@@ -81,7 +81,7 @@ import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.parts.{Parts}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
-import wire.{NO_LIMIT, Position, Reader, WireError, Writer}
+import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
 
 /// What a translator does about packets its chain doesn't handle.
 pub enum Mode {
@@ -965,7 +965,7 @@ impl Translator {
 
     fn route(mut self, way: Bound, id: i32, body: List<u8>, out: mut Output) -> Routed {
         if let far = self.begin_packet(way, id, mut out) { return Routed.Forward(far) }
-        var copy = self.buffer()
+        var copy = self.room(body.len())
         copy.extend(body)
         self.translate_body(way, id, copy, mut out)
         return Routed.Translated
@@ -1134,7 +1134,7 @@ impl Translator {
             let packet = out.to_server[i]
             var r = Reader.new(out.body(packet))
             // One that can't be read is the server's to refuse.
-            let ok(told) = clicks.follow(mut self.hands, packet.id, mut r) else continue
+            let ok(told) = clicks.follow(mut self.hands, self.known, packet.id, mut r) else continue
             for p in told {
                 self.hops_left = MAX_HOPS
                 self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
@@ -1512,8 +1512,16 @@ impl Translator {
         return List<u8>()
     }
 
+    // The same with room for what `n` bytes become. A large one is made for its packet and goes back to the heap after it.
+    fn room(mut self, n: usize) -> List<u8> {
+        if n < LARGE {
+            return self.buffer()
+        }
+        return roomy(n)
+    }
+
     fn recycle(mut self, buffer: own List<u8>) {
-        if self.pool.len() < 16usize {
+        if self.pool.len() < 16usize and buffer.capacity() < LARGE {
             var b = buffer
             b.clear()
             self.pool.push(b)
@@ -1765,7 +1773,8 @@ impl Translator {
         let lo_node = if client_side(dir) == Side.Lo { k } else { k + 1usize }
         let hi_node = if client_side(dir) == Side.Lo { k + 1usize } else { k }
         let call = Call { handler: hop.handler, lo: self.routes.value.steps[k].value.lo, hi: self.routes.value.steps[k].value.hi, dir: dir, bound: way, state: state, lo_serverbound: self.session.state(lo_node, Bound.Serverbound), lo_clientbound: self.session.state(lo_node, Bound.Clientbound), hi_serverbound: self.session.state(hi_node, Bound.Serverbound), hi_clientbound: self.session.state(hi_node, Bound.Clientbound), diagnose: self.diagnosing }
-        let io = self.session.run(k, Io { call: call, r: Reader.within(body, work), w: Writer.on(self.buffer()), effects: [], bytes: self.buffer(), fault: none })
+        let out_buffer = if hop.action == Action.Custom { self.buffer() } else { self.room(body.len()) }
+        let io = self.session.run(k, Io { call: call, r: Reader.within(body, work), w: Writer.on(out_buffer), effects: [], bytes: self.buffer(), fault: none })
         self.stats.handlers += 1
         if way == Bound.Serverbound {
             self.work_left = io.r.work_left()
@@ -1858,7 +1867,7 @@ impl Translator {
                     if far < 0 {
                         self.unknown_name(mut out, k, node, next, way, state, id)
                     } else {
-                        var copy = self.buffer()
+                        var copy = self.room(original.len())
                         copy.extend(original)
                         self.deliver(next, way, far, copy, depth + 1, mut out)
                     }
@@ -1907,10 +1916,8 @@ impl Translator {
     // Sends a packet a handler asked for, starting at node `node`, which is the side of the
     // handler's step the packet is headed for.
     fn send(mut self, node: usize, way: Bound, name: str, bytes: List<u8>, start: usize, end: usize, depth: i32, out: mut Output) {
-        var copy = self.buffer()
-        for i in start..end {
-            copy.push(bytes[i])
-        }
+        var copy = self.room(end - start)
+        copy.extend(bytes[start..end])
         self.send_owned(node, way, name, copy, depth, mut out)
     }
 

@@ -6,14 +6,18 @@
 /// to a wolf, and a bucket of powder snow becomes milk. The item is gone from the hand or is another one, and
 /// the server, which did none of it, has no reason to say anything.
 ///
-/// So after a click on a mob with a stand-in, the client gets the stack in that hand again. Up to 1.15.2 the
-/// game changes the mob as well (1.16.5 leaves that to the server), so there a sheep gets its color again and
-/// a pig its saddle or none.
+/// The same goes for a mob that is shown as another one, whatever is in the hand: a strider shown as a cow eats
+/// wheat and fills a bucket with milk (`tests/harness/scenes/husbandry.json`).
+///
+/// So after a click on a mob with a stand-in, and after one on a stand-in, the client gets the stack in that hand
+/// again. If the server did take something, it says so right after. Up to 1.15.2 the game changes the mob as well
+/// (1.16.5 leaves that to the server), so there a sheep gets its color again and a pig its saddle or none. A goat is
+/// a sheep on all of those, which a dye would color: it gets the white wool again that it is shown with.
 ///
 /// All this is at the server's end of the chain and in the server's format. What the hands hold is what the
 /// server last said, less what the player threw away since, which the server doesn't answer. After a click in
 /// a window a slot counts as unknown until the server speaks of it: it sends every slot again that the client
-/// has wrong, and a stand-in always is.
+/// has wrong, and a stand-in always is. Of a plain stack the click says all there is to know.
 module mob_clicks
 
 import dig_speed.{Sent}
@@ -68,6 +72,7 @@ pub struct MobClicks {
     changes_mobs: bool
     items: Items
     sheep: i32
+    goat: i32
     pig: i32
     // The server's packets.
     login: i32
@@ -90,6 +95,8 @@ struct Stack {
     count: i32
     /// The stack without the count in front.
     rest: List<u8>
+    /// Whether the client has another item for it.
+    other: bool
 }
 
 enum Mob {
@@ -101,7 +108,7 @@ enum Mob {
 
 /// What one connection's player has in reach of a hand, and the mobs whose looks they could change.
 pub struct Hands {
-    /// The stand-ins in the hotbar and the off hand. None for anything else, and for what isn't known.
+    /// The stacks in the hotbar and the off hand. None for nothing, and for what isn't known.
     slots: List<Stack?>
     selected: usize = 0
     /// The last window the server filled, and how many slots it has.
@@ -133,6 +140,7 @@ pub fn mob_clicks(client: i32, server: i32, clientbound: List<String>, serverbou
         changes_mobs: client < LEAVES_MOBS_FROM,
         items: Items.new(names),
         sheep: mob("sheep"),
+        goat: mob("goat"),
         pig: mob("pig"),
         login: place(clientbound, "login"),
         respawn: place(clientbound, "respawn"),
@@ -179,7 +187,7 @@ impl MobClicks {
             try r.skip(16usize)
             let kind = try r.varint()
             if h.mobs.len() >= MAX_MOBS { h.mobs.clear() }
-            if kind == self.sheep {
+            if kind == self.sheep or kind == self.goat {
                 h.mobs.insert(entity, Mob.Sheep(0))
             } else if kind == self.pig {
                 h.mobs.insert(entity, Mob.Pig([0]))
@@ -226,13 +234,25 @@ impl MobClicks {
     pub fn fill(self, h: mut Hands, window: i32, slot: i32, held: Parts) {
         let at = h.place(window, slot) else return
         h.slots[at] = none
-        if not self.stands_in(mut h, held.item) or held.size() > MAX_STACK { return }
+        if held.size() > MAX_STACK { return }
+        let other = self.stands_in(mut h, held.item)
         var w = Writer.new()
         held.write(mut w, false)
         var r = Reader.new(w.into_bytes())
         // Just written.
         let ok(count) = r.varint() else return
-        h.slots[at] = some(Stack { count: count, rest: r.rest() })
+        h.slots[at] = some(Stack { count: count, rest: r.rest(), other: other })
+    }
+
+    // The slot gets `count` of `item`, with nothing special about them.
+    fn plain(self, h: mut Hands, window: i32, slot: i32, item: i32, count: i32) {
+        let at = h.place(window, slot) else return
+        var w = Writer.new()
+        w.varint(item)
+        w.varint(0)
+        w.varint(0)
+        let other = self.stands_in(mut h, item)
+        h.slots[at] = some(Stack { count: count, rest: w.into_bytes(), other: other })
     }
 
     // Whether the client has another item for the server's `item`: one it has comes back as itself. Each item is looked
@@ -246,12 +266,12 @@ impl MobClicks {
         return other
     }
 
-    /// Looks at packet `id` on its way to the server, which `r` is at the start of. Returns what to send the
-    /// client.
-    pub fn follow(self, h: mut Hands, id: i32, r: mut Reader) -> List<Sent> ! Error {
+    /// Looks at packet `id` on its way to the server, which `r` is at the start of. `known` has the mobs the client is
+    /// shown others for. Returns what to send the client.
+    pub fn follow(self, h: mut Hands, known: Map<i32, i32>, id: i32, r: mut Reader) -> List<Sent> ! Error {
         if id == self.used {
             let entity = try r.varint()
-            return self.again(h, entity, if (try r.varint()) == 1 { HANDS - 1usize } else { h.selected })
+            return self.again(h, entity, known.get(entity) != none, if (try r.varint()) == 1 { HANDS - 1usize } else { h.selected })
         }
         if id == self.select {
             h.select(i32(try r.i16()))
@@ -260,7 +280,7 @@ impl MobClicks {
             if action == DROP_ALL { h.slots[h.selected] = none }
             if action == DROP_ONE {
                 if let had = h.slots[h.selected].take() {
-                    if had.count > 1 { h.slots[h.selected] = some(Stack { count: had.count - 1, rest: had.rest }) }
+                    if had.count > 1 { h.slots[h.selected] = some(Stack { count: had.count - 1, rest: had.rest, other: had.other }) }
                 }
             }
         } else if id == self.creative {
@@ -273,25 +293,30 @@ impl MobClicks {
             try r.skip(3usize)
             _ = try r.varint()
             for _ in 0usize..(try r.count(MAX_LIST)) {
-                self.put(mut h, window, i32(try r.i16()), none)
+                let slot = i32(try r.i16())
+                h.empty(window, slot)
                 if try r.present() {
                     // The item, how many, and the components with their hashes.
-                    _ = try r.varint()
-                    _ = try r.varint()
-                    for _ in 0usize..(try r.count(MAX_LIST)) {
+                    let item = try r.varint()
+                    let count = try r.varint()
+                    let added = try r.count(MAX_LIST)
+                    for _ in 0usize..added {
                         _ = try r.varint()
                         try r.skip(4usize)
                     }
-                    for _ in 0usize..(try r.count(MAX_LIST)) { _ = try r.varint() }
+                    let removed = try r.count(MAX_LIST)
+                    for _ in 0usize..removed { _ = try r.varint() }
+                    if added == 0 and removed == 0 { self.plain(mut h, window, slot, item, count) }
                 }
             }
         }
         return []
     }
 
-    // What the client gets again after a click on `entity` with what is in `slot`.
-    fn again(self, h: Hands, entity: i32, slot: usize) -> List<Sent> {
+    // What the client gets again after a click on `entity`, which it is shown another for if `instead`, with what is in `slot`.
+    fn again(self, h: Hands, entity: i32, instead: bool, slot: usize) -> List<Sent> {
         let held = h.slots[slot] else return []
+        if not held.other and not instead { return [] }
         var w = Writer.new()
         w.varint(if slot == HANDS - 1usize { OFFHAND } else { i32.wrap(slot) })
         w.varint(held.count)

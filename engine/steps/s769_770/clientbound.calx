@@ -7,7 +7,7 @@ import mappings.lookup.{IdMap}
 import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, MOOSHROOM, Orb, PIG, STRIDER, Store, horse_like, minecart, needs_speed, vanilla_sections}
+import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, ITEM, MOOSHROOM, Orb, PIG, STRIDER, Store, horse_like, minecart, needs_speed, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
 import types.sound.{sound_held}
@@ -77,7 +77,8 @@ const COLLISION: str = "always never pushOtherTeams pushOwnTeam"
 ///
 /// 1.21.5's client starts the entity with the speed in this packet (`Entity.recreateFromPacket`,
 /// 1.21.5 jar), and the server sends it nowhere else. 1.21.4's reads it for mobs only: its server
-/// sends an `entity_velocity` after the spawn of anything else.
+/// sends an `entity_velocity` after the spawn of anything else. An item's waits for its data, which that server sends first: a
+/// client that draws between the two shows a block of stone, and up to 1.10.2 it calls that an error.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -105,7 +106,9 @@ impl Handler<Store> for SpawnEntity {
         let speed = try ctx.r.bytes(6usize)
         out.raw(speed)
         ctx.to_client("spawn_entity", out)
-        if needs_speed(kind, speed) {
+        if kind == ITEM {
+            ctx.store.items.insert(id, speed)
+        } else if needs_speed(kind, speed) {
             ctx.to_client("entity_velocity", velocity(id, speed))
         }
     }
@@ -129,6 +132,7 @@ impl Handler<Store> for RemoveEntities {
             let id = try ctx.r.varint()
             _ = ctx.store.entities.remove(id)
             _ = ctx.store.orbs.remove(id)
+            _ = ctx.store.items.remove(id)
             _ = ctx.store.saddled.remove(id)
             _ = ctx.store.horse_flags.remove(id)
         }
@@ -246,6 +250,9 @@ impl Handler<Store> for EntityMetadata {
             }
         }
         ctx.to_client("entity_metadata", body)
+        if let speed = ctx.store.items.remove(entity) {
+            ctx.to_client("entity_velocity", velocity(entity, speed))
+        }
     }
 }
 
@@ -408,7 +415,7 @@ impl Handler<Store> for Chunk {
         write(mut ctx.w, Form.Nameless, some(Tag.Compound(compound)))
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         try sections_counted(ctx.store.down.ids, mut data, mut out, ctx.store.sections)
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
