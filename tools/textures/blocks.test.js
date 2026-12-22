@@ -122,9 +122,10 @@ test('no carrier is worse than the stand-in where the player would feel it', () 
   assert.equal(why({ is: () => is({ solid: false }) }, { opaque: false, shape: { shape: 'clear cube', veil: 1 } }), 'clear')
   assert.equal(why({ is: () => is({ solid: false }), layer: 'cutout' }, { opaque: false, shape: { shape: 'clear cube', veil: 1 } }), undefined)
   assert.equal(why({}, { is: is({ light: 15 }) }), 'light')
-  // From 1.19 on nobody finishes the dig of a block that breaks at a touch.
-  assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 754), undefined)
-  assert.equal(why({ is: () => is({ hard: 0 }) }, {}, {}, 767), 'quick')
+  // From 1.19 on a block that breaks at a touch flickers until the server is through.
+  assert.equal(why({ is: () => is({ hard: 0 }) }, { is: is({ hard: 3 }) }, {}, 754), undefined)
+  assert.equal(why({ is: () => is({ hard: 0 }) }, { is: is({ hard: 3 }) }, {}, 767), 'quick')
+  assert.equal(why({ is: () => is({ hard: 0 }) }, { is: is({ hard: 0.5 }) }, {}, 767), undefined)
 })
 
 // Outlines of the games' own blocks, in sixteenths.

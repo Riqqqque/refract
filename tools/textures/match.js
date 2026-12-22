@@ -30,13 +30,16 @@ export const draws = carrier => about(carrier.block, carrier.facts).draws
 
 // How fast a tool digs: of stone, of iron, and a good one of diamond with a spell on it.
 const SPEEDS = [4, 6, 18]
-// The best there is, of netherite with every spell, by itself and with a beacon near.
-const BEST = [35, 49]
 
-// The first protocol whose client asks the server about each dig and puts back what it wasn't granted. A
-// block that breaks at a touch is asked for once, without a finish, so if the real one takes longer it never
-// breaks. For older clients the engine sends the finish (engine/steps/s758_759/digs.calx).
+// The first protocol whose client asks the server about each dig and puts back what it wasn't granted. A block that
+// breaks at a touch comes back until the server is through, which the engine has told it to be on its own time
+// (`clicked` in engine/dig_speed.calx). Older clients are shown it again only if that takes long.
 export const ASKS = 759
+
+// How many ticks a block may flicker like that, with the best tools there are as well: of netherite with every spell, by
+// itself and with a beacon near.
+const FLICKERS = 20
+const BEST = [35, 49]
 
 // Ticks to dig a state with `tool`, or by hand without one. One that takes less than a tick breaks at a touch.
 function ticks (is, facts, tool, speed) {
@@ -54,7 +57,7 @@ function pace (real, facts, is, by, protocol, slowly) {
   const tool = facts.dug[0]
   if (protocol >= ASKS && real.hard > 0) {
     const all = ['pickaxe', 'axe', 'shovel', 'hoe', null]
-    if (all.some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > 1))) return 'quick'
+    if (all.some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > FLICKERS))) return 'quick'
   }
   // By hand as well what is dug by hand.
   let slow = true
