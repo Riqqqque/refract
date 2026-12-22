@@ -5,7 +5,7 @@ import step.{Ctx}
 import steps.s404_477.stacks.{slot}
 import steps.s404_477.store.{Store}
 import steps.s498_573.forms.{value}
-import types.v1161.{MAX_COMPONENT, S_BOOLEAN, S_BYTE, S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_COMPONENT, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, next}
+import types.v1161.{MAX_COMPONENT, S_BOOLEAN, S_BYTE, S_ITEM, S_INT, S_VILLAGER_DATA, S_OPTIONAL_COMPONENT, S_OPTIONAL_UNSIGNED_INT, S_BLOCK_POS, S_OPTIONAL_BLOCK_POS, S_POSE, next}
 import wire.{Writer}
 
 pub const PLAYER: i32 = 100
@@ -130,7 +130,9 @@ pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer
             }
             continue
         }
-        let index = legacy_index(kind, e.index) else {
+        // 1.13.2 has no poses at all, in whichever field.
+        let place: u8? = if e.serializer == S_POSE { none } else { legacy_index(kind, e.index) }
+        let index = place else {
             var gone = Writer.new()
             try value(ctx.store.down, e.serializer, mut ctx.r, mut gone)
             continue

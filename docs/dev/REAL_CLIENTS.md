@@ -26,7 +26,7 @@ gh run download <run id> -D out        # one folder per version
 | `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. The nightly run and the round before a release do so, because it is quicker for many versions ([CI](CI.md#the-round-before-a-release)). To look at how fast Refract is, leave it at 1. |
 | `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
-| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
+| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), `online-chat` or `online-chat-any` ([below](#on-a-server-in-online-mode)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
 | `together` | `true` to have all of `versions`, two to five, on one server and one machine, in place of the scenario ([below](#several-at-once)). |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
@@ -35,7 +35,7 @@ gh run download <run id> -D out        # one folder per version
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
 | `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
-| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. More than one are played one after the other, with a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, and have a folder each there. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots-1`. With a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, each has a machine of its own, `at_once` at the same time, and an artifact with its number. [`bots.js`](TESTING.md#a-round-of-bots) fills this in and reads the answer. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
 
 ### Only what a change reaches
 
@@ -43,11 +43,12 @@ gh run download <run id> -D out        # one folder per version
 
 ```sh
 gh workflow run real-client.yml -f versions=reached -f scenario=tour -f control=false -f ref=steps/my-branch
-git diff --name-only origin/main... | node .github/scripts/reached.mjs      # which ones that would be
+node tests/harness/bin/reach.js --print versions      # which ones that would be
 ```
 
 What is in `engine/steps/s107_108` serves 1.9 and everything older. But steps use each other's code, so the script follows the imports, and a step that a newer one uses counts for that one too.
-A file that the plugin itself uses, a generated table, the packs' data and anything it can't judge reach every version. Docs and tests reach none.
+A file that the plugin itself uses, a generated table, the packs' data and anything it can't judge reach every version. Docs and tests reach none. The same program says
+which tests and sweeps a change reaches ([TESTING](TESTING.md#what-a-change-reaches)).
 Most changes reach them all: of five branches that were open on 22 December four did, and one reached 40. All 52 play on `main` every night (`nightly.yml`), and before a release.
 
 ## The tour
@@ -59,6 +60,9 @@ the world's seed are the harness's, and the world is an ordinary one. It takes n
 The player says yes to the pack where the game asks, looks around, walks, chats, runs `/give` as an operator, breaks a pale oak log,
 sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, hits a
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
+
+It waits for the thing itself wherever something shows it: the server's answer, the game's own log, which tells an operator what the console has done (`t.tell`), or the picture. The right edge of the
+hotbar is the same in every version, so a picture that has it as it is has no window, menu or loading screen over the game (`t.seesGame`, `t.seesWindow`). A fixed wait is left only before a picture for a person to look at. Use these in a new scene too.
 
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
 in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`), and what the game's sound engine says by itself as the player changes worlds.
@@ -93,7 +97,7 @@ gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=fals
 gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f ref=$(git rev-parse origin/main)      # built from main
 ```
 
-- **A visit takes about two and a half minutes**, and two together on a machine three. GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 26. When others work, use `at_once=8`: that takes about 13 minutes.
+- **A visit takes about a minute and three quarters** with a machine to itself, nearly three minutes on a slow one (runs 51194176035 and 51195473263). GitHub gives the account 40 machines, and `ci` needs some of them, so ask before you use 26. When others work, use `at_once=8`: that takes about 13 minutes.
   Calcite comes [from the cache](CI.md#caches). Only a branch that moves the commit in `plugin/get-sdk.sh` builds it itself, once, in about five minutes.
 - **Read the table** on each run's page (`gh run view <id>`). Green means that every part of the visit was done, the connection held, no packet
   was lost and the client logged no error.
@@ -124,6 +128,20 @@ with their names in the list, and of everybody's wool.
 It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The server's log is in the
 folder of the first version's artifact, and `--settings` can turn the trace on.
 
+## On a server in online mode
+
+`online-chat` plays on a server with `online-mode=true` and the settings Calcite comes with, so that it takes only signed chat. `online-chat-any` is the same with
+`enforce-secure-profile=false`. The player writes a message, `/me` and `/help`, and joins again. Up to 1.19.2 the server has to refuse the first two while it
+wants them signed, and its log has to say once what the owner can set. In every other case the message has to come through, signed from 1.19.3 on.
+
+```sh
+gh workflow run real-client.yml -f versions=1.16.5,1.19.2,1.21.1 -f control=false -f scenario=online-chat
+```
+
+There is no account in it. A login service of our own (`lib/real-client/account.js`) knows one made-up player, lets them join and certifies their chat key, as Mojang's
+does for an account. The game and the server are started with its address, which both have a setting for. In games before 1.16 Mojang's address can't be
+changed, and 26.1 and newer ignore the setting, so it goes from 1.16.5 to 1.21.11. It says nothing about a real account.
+
 ## Scenes
 
 A scene is a JSON object. Every part is optional, and they are played in this order:
@@ -131,6 +149,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | Key | What it does |
 |---|---|
 | `world` | `natural` for a world the game makes itself, the same one each time, in place of the flat one. `tests/harness/scenes/natural.json` looks at the newer blocks of nine places in it, such as a lush cave, a cherry grove and a pale garden. Positions in `steps` and `shots` mean little there: use `tp` in a command. |
+| `beside` | Test plugins on the server beside Refract, by their folder in `tests/harness/plugins`: `["song"]` has `/own-song` for the player to say, which puts a disc whose song is written out in the stack in the middle of the inventory's first row. The game's commands can't make one. `["header"]` has `/own-header`, which puts plain words over and under the player list (`tests/harness/scenes/plain-words.json`). `["shown"]` has `/see <what>`, for what plugins show one player through Calcite: `holograms`, `people`, `displays`, `sidebar`, `scores`, `team`, `players`, `bars`, `blocks`, `border`, `question` and `camera`; `/see less` changes them and `/see nothing` takes them away (`shown-by-plugins.json`). The run builds them. On your own machine `bash tests/harness/plugins/build.sh song` puts it beside `refract.calcite`. |
 | `own` | With `pack` set to `own`: `{"items": ["saddle"], "blocks": ["tnt"]}` has the server's pack change these as well. They look like its pink diamond. |
 | `operator` | `true` for a player who is an operator from before they join. |
 | `subtitles` | `true` to have the client write the sounds it plays in the corner, as its own setting does (1.9 and newer). That is how to see on a picture what a player hears. |
@@ -160,7 +179,7 @@ where that is `0 -60 0`. The world is flat unless the scene says otherwise, and 
 | `{"point": [-73, -40]}` | Clicks so many interface pixels right of and below the middle of the screen, for what is not a slot. |
 | `{"say": "hello"}` | Says it in chat. |
 | `{"type": "Dear diary"}` | Types it into the screen that is open, such as a book or a sign. |
-| `{"chat": "[No thanks]"}` | On 1.8, clicks on that text in the chat, with a picture before and after. The chat has to be open: `{"key": "t"}`. |
+| `{"chat": "[No thanks]"}` | Clicks on that text in the chat, with a picture before and after. The chat has to be open: `{"key": "t"}`. |
 | `{"question": 1}` | Makes the folder 1.8 needs, says yes to the game's question about a pack and waits until the pack is loaded. |
 | `{"rejoin": 12}` | Leaves by the game's menu and joins again from the server list, so many times. |
 | `{"return": 3}` | After the game has thrown the player out: back to the server list and in again, at most so many times. The notes of the check say how each try ended. It fails if the player never gets in, or was not thrown out. For finding out what a fault does to a player. |
@@ -180,7 +199,7 @@ Each version's folder has `summary.md`, which is also on the run's page, and one
 | `shots/` | Screenshots, numbered in order |
 | `client.log` | Everything the client printed |
 | `server.log` | The server's log, with Refract's [debug summary and trace](DEBUG.md) |
-| `report.json` | Checks, times, warnings, crash reports and translation faults |
+| `report.json` | Checks, times, warnings, crash reports and translation faults. `stages` says how long the server, the display, the start of the game, the scenes and the end took, and `summary.md` has that as one line, with the five longest checks and how much of each was a fixed wait |
 | `server-*.txt` | The server's crash reports, with the ones it writes when the plugin runs over its time budget |
 | `windows.txt` | Only after a failure: the windows on the display |
 
@@ -210,7 +229,7 @@ block in a slot a little differently, so there a number is only a reason to look
 
 ## What a run covers
 
-`join` stands in the world, opens the debug screen, chats, walks a few blocks and stays for a minute. `survival` digs six
+`join` stands in the world, opens the debug screen, chats, walks a few blocks and stays for 35 seconds, longer than a connection without keep-alives lasts. `survival` digs six
 kinds of block by hand, picks up, drops, places, moves items in and out of a chest, puts out a fire
 and opens the inventory. The server's console confirms each result, and after a pickup, a drop and
 the chest, the slots that look full on the screen are compared with the server's.

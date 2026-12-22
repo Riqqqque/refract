@@ -19,6 +19,11 @@ CALCITE=/absolute/path/to/calcite bash plugin/build.sh
 The script fetches the pinned SDK, builds a safe-only plugin with interrupt polling,
 and packs `build/plugin/refract.calcite` for the local OS and CPU. No compiler is needed to install it.
 
+**For which processors.** Both x64 libraries are built with `--cpu x86-64-v2`, the level Calcite's own workflow builds plugins with, so one file runs on Calcite's
+ordinary builds and on its Legacy build for processors without AVX2. Calx's own default, x86-64-v3, ends the Legacy server with an illegal instruction as it starts, without a word of which
+plugin it was. The lower level costs 0.1% of the translator's processor time on an EPYC 9V45 and 1.0% on an EPYC 7763, over 11 versions from 1.8.9 to 26.3, and the packs are ready as soon
+(run 51193835073). Calx's own hashes still use AVX2 where the processor has it. Calx takes no such level on ARM. [How to try it](TESTING.md#on-a-processor-without-avx2).
+
 A file for both x64 platforms is built by the workflow of [a release](#a-release). By hand: build the other library with the pinned compiler and
 SDK from the same source revision, name it `linux-x64.so` or `windows-x64.dll`, and give its path to `bash plugin/build.sh`.
 
@@ -62,14 +67,15 @@ Without that call a translator has the defaults.
    gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.2.0
    ```
 
-   It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does. Then **that very file**
+   It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does and that neither needs AVX2. Then **that very file**
    is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
    and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52. Beside that,
-   the code of 24 games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
+   the code of the 51 older games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
    The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work
    ([CI](CI.md#the-round-before-a-release)).
 3. **The pictures** of the 52 visits have to be looked at. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) says what to look for.
-   Play what the version fixes with the same file too, as `tests/harness/scenes/fixed-since-0.2.0.json` does for five faults: `real-client.yml` with `file_run=<the round's run id>`.
+   Play what the version fixes with the same file too, as `tests/harness/scenes/fixed-since-0.2.0.json` does for six faults and `plain-words.json` beside it for the texts of 1.9 to 1.11.2: `real-client.yml` with `file_run=<the round's run id>`.
+   What no command of the game makes comes from a [test plugin](REAL_CLIENTS.md#scenes) on the server, which the run builds by itself. It never goes into the release.
 4. **The release** is a draft until somebody has read it: `gh release create v<version> --draft --target <commit> --title "Refract <version> for Calcite 26.4.1" --notes-file docs/dev/releases/<version>/github.md refract.calcite SHA256SUMS`.
    A draft makes no tag. Publishing it does.
 5. **Calcite's plugin directory** takes the same file, see [below](#the-plugin-directory).

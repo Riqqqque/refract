@@ -1,5 +1,6 @@
 // What a version lacks of the newest game's blocks, and which of them its players meet most.
 import { gunzipSync } from 'node:zlib'
+import { wetness } from './carriers.js'
 import { blocks, states } from './data.js'
 import { partsOf, shapeOf } from './states.js'
 
@@ -21,7 +22,7 @@ export function wanted (jar, facts, down, up, idle) {
     for (const [id, props] of all) {
       const parts = partsOf(definition, props)
       const is = own.at(id - block.minStateId)
-      const wet = props.waterlogged === 'true'
+      const wet = wetness(block, props)
       const drawn = JSON.stringify(parts)
       const key = [drawn, wet, is.key, still && JSON.stringify({ ...props, ...Object.fromEntries(still.map(k => [k, 0])) })].join('|')
       if (!looks.has(key)) looks.set(key, { drawn, parts, wet, is, props, shape: shapeOf(jar, parts), states: [], usual: false })
@@ -40,13 +41,16 @@ const PLACES = [
   ['building', /^data\/minecraft\/recipe\//]
 ]
 
+// What of the second is built: a village, a trial chamber.
+const BUILT = /^data\/minecraft\/(structure|worldgen\/processor_list)\//
+
 /**
  * How often players meet each block: { place, files }, where `place` is the first of PLACES that names
  * it and `files` how many files of any place do. The name of a feature counts as well: what a
- * `sculk_patch` puts down, only the game's code says.
+ * `sculk_patch` puts down, only the game's code says. `wild` counts those files that aren't of a building.
  */
 export function met (jar) {
-  const out = new Map([...blocks.keys()].map(name => [name, { place: PLACES.length, files: 0 }]))
+  const out = new Map([...blocks.keys()].map(name => [name, { place: PLACES.length, files: 0, wild: 0 }]))
   for (const path of jar.files.keys()) {
     const place = PLACES.findIndex(([, is]) => is.test(path))
     if (place < 0 || path.endsWith('/')) continue
@@ -57,6 +61,7 @@ export function met (jar) {
       if (!known) continue
       known.place = Math.min(known.place, place)
       if (PLACES[place][0] !== 'building') known.files++
+      if (PLACES[place][0] !== 'building' && !BUILT.test(path)) known.wild++
     }
   }
   return out
@@ -72,10 +77,15 @@ function wordsOf (path) {
  * Puts the blocks players meet most first: what the ground is made of, what stands on it or lies in it,
  * what is built from recipes, and the rest. Among those of one place, the more files name a block for
  * each state it takes, the earlier it comes: a cluster of crystals that takes twelve states waits for
- * twelve plants that take one.
+ * twelve plants that take one. `scarce`, for a game with room for few: what grows and lies in the wild goes before what
+ * is only in buildings, which are far between.
  */
-export function inOrder (list, often) {
+export function inOrder (list, often, scarce = false) {
   const at = new Map(list.map((b, i) => [b.name, i]))
+  if (scarce) {
+    const rank = b => { const { place, wild, files } = often.get(b.name); return [place === 1 && !wild ? 1.5 : place, -(place === 1 && wild ? wild : files) / b.looks.length] }
+    return [...list].sort((a, b) => { const [x, y] = [rank(a), rank(b)]; return x[0] - y[0] || x[1] - y[1] || at.get(a.name) - at.get(b.name) })
+  }
   return [...list].sort((a, b) => {
     const [x, y] = [often.get(a.name), often.get(b.name)]
     return x.place - y.place || (y.files + 1) / b.looks.length - (x.files + 1) / a.looks.length || at.get(a.name) - at.get(b.name)

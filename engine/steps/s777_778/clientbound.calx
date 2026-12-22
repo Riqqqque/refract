@@ -6,9 +6,11 @@ module steps.s777_778.clientbound
 import step.{Ctx, Handler}
 import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, sections}
+import steps.s777_778.hand.{in_own, item_of}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.looks.{send_alike}
 import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILENT_777, is_fire, poi}
+import steps.s777_778.obstacles.{set_in}
 import steps.s777_778.packs.{joined}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
@@ -292,6 +294,7 @@ impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let at = try ctx.r.position(ctx.from)
         let state = try ctx.r.varint()
+        ctx.store.obstacles.set(at, state)
         if ctx.store.changed(at, is_fire(state)) {
             fire_out(mut ctx, at)
         }
@@ -347,21 +350,26 @@ impl Handler<Store> for MultiBlockChange {
         let (x, y, z) = (i32.wrap(section >> 42), i32.wrap((section << 44) >> 44), i32.wrap((section << 22) >> 42))
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
+        var obstacles = ctx.store.obstacles.take(x, z)
         for _ in 0usize..n {
             let record = try ctx.r.varlong()
             let state = i32.wrap(record >> 12)
             let within = i32.wrap(record & 0xFFF)
             let at = Position { x: x * 16 + (within >> 8), y: y * 16 + (within & 15), z: z * 16 + ((within >> 4) & 15) }
+            let shape = ctx.store.obstacles.shape(state)
+            if shape >= 0 or not obstacles.is_empty() { set_in(mut obstacles, y, within, shape) }
             if ctx.store.changed(at, is_fire(state)) {
                 fire_out(mut ctx, at)
             }
             ctx.w.varlong((i64(try ctx.store.down.maps.state(state)) << 12) | (record & 0xFFF))
         }
+        ctx.store.obstacles.load(x, z, obstacles)
     }
 }
 
 /// `map_chunk` (vanilla `level_chunk_with_light`): the sections' block states (`chunk.calx`).
-/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`).
+/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`), and so
+/// are its obstacles (`obstacles`).
 pub struct Chunk {}
 
 impl Handler<Store> for Chunk {
@@ -381,14 +389,19 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
         var out = Writer.new()
-        var fires = try sections(ctx.store.down.maps.ids, mut data, mut out)
+        var (fires, obstacles) = try sections(ctx.store.down.maps.ids, ctx.words.client, mut data, mut out)
         if let bottom = ctx.store.min_y() {
             for i in 0usize..fires.len() {
                 fires[i].section += bottom >> 4
             }
             ctx.store.fires.load(x, z, fires)
+            for i in 0usize..obstacles.len() {
+                obstacles[i].section += bottom >> 4
+            }
+            ctx.store.obstacles.load(x, z, obstacles)
         } else {
             ctx.store.fires.unload(x, z)
+            ctx.store.obstacles.unload(x, z)
         }
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
@@ -486,7 +499,9 @@ pub struct UnloadChunk {}
 impl Handler<Store> for UnloadChunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let z = try ctx.r.i32()
-        ctx.store.fires.unload(try ctx.r.i32(), z)
+        let x = try ctx.r.i32()
+        ctx.store.fires.unload(x, z)
+        ctx.store.obstacles.unload(x, z)
         ctx.pass()
     }
 }
@@ -609,19 +624,63 @@ impl Handler<Store> for SoundEntity {
     }
 }
 
+// The stack that comes next, which lies in slot `slot` of window `window`.
+fn stack_in(ctx: mut Ctx<Store>, window: i32, slot: i32) ! Error {
+    note(mut ctx)
+    if not ctx.store.hand.wanted {
+        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        return
+    }
+    let start = ctx.r.mark()
+    try ctx.store.down.slot(mut ctx.r, mut ctx.w, true, ctx.store.hand.uses(window, slot))
+    if ctx.store.hand.follows(window, slot) {
+        var stack = Writer.new()
+        ctx.r.copy_since(start, mut stack)
+        ctx.store.hand.keep(window, slot, stack.into_bytes())
+    }
+}
+
+/// Sends the client the slots of the player's own window that `Hand` names, if what is in them looks different in a hand.
+pub fn show(ctx: mut Ctx<Store>, slots: List<(i32, List<u8>)>) ! Error {
+    for (slot, stack) in slots {
+        let item = item_of(stack) else continue
+        if not ctx.store.down.rests(item) { continue }
+        var w = Writer.new()
+        // The player's own window, and a state only a click of a later client is asked for.
+        w.varint(0)
+        w.varint(0)
+        w.i16(i16.wrap(slot))
+        var r = Reader.new(stack.copy())
+        try ctx.store.down.slot(mut r, mut w, true, ctx.store.hand.uses(0, slot))
+        ctx.to_client("set_slot", w)
+    }
+}
+
+/// `held_item_slot` (vanilla `set_held_slot`), only watched (`hand`).
+pub struct SetHeldSlot {}
+
+impl Handler<Store> for SetHeldSlot {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if ctx.store.hand.wanted {
+            let slots = ctx.store.hand.take(try ctx.r.varint())
+            try show(mut ctx, slots)
+        }
+    }
+}
+
 /// `window_items` (vanilla `container_set_content`).
 pub struct ContainerContent {}
 
 impl Handler<Store> for ContainerContent {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let window = try ctx.r.varint()
+        ctx.w.varint(window)
         ctx.w.varint(try ctx.r.varint())
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            note(mut ctx)
-            try ctx.store.down.slot(mut ctx.r, mut ctx.w)
-        }
+        ctx.store.hand.fill(window, n)
+        for i in 0usize..n { try stack_in(mut ctx, window, i32.wrap(i)) }
         ctx.store.held = try next_kind(mut ctx.r)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
@@ -633,11 +692,12 @@ pub struct ContainerSetSlot {}
 
 impl Handler<Store> for ContainerSetSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        ctx.w.varint(window)
         ctx.w.varint(try ctx.r.varint())
-        ctx.w.varint(try ctx.r.varint())
-        try ctx.r.copy_to(mut ctx.w, 2usize)
-        note(mut ctx)
-        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        let slot = try ctx.r.i16()
+        ctx.w.i16(slot)
+        try stack_in(mut ctx, window, i32(slot))
     }
 }
 
@@ -657,9 +717,9 @@ pub struct SetPlayerInventory {}
 
 impl Handler<Store> for SetPlayerInventory {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        note(mut ctx)
-        try ctx.store.down.slot(mut ctx.r, mut ctx.w)
+        let slot = try ctx.r.varint()
+        ctx.w.varint(slot)
+        try stack_in(mut ctx, 0, in_own(slot))
     }
 }
 
@@ -838,6 +898,7 @@ impl Handler<Store> for OpenScreen {
         let window = try ctx.r.varint()
         let menu = try ctx.r.varint()
         ctx.store.jukebox = if menu == MENU_JUKEBOX { window } else { -1 }
+        ctx.store.hand.open(window, menu)
         ctx.w.varint(window)
         ctx.w.varint(try ctx.store.down.maps.menu(menu))
         try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)

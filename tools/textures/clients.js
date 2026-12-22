@@ -5,11 +5,11 @@
 // client calls its resource packs' format (`version.json` in its jar). With `blocks` the pack has looks
 // for blocks as well, which blocks.js finds; without, only for items.
 export const CLIENTS = [
-  { version: '1.8.9', protocols: [47], format: 1 },
-  { version: '1.9.4', protocols: [107, 108, 109, 110], format: 2 },
-  { version: '1.10.2', protocols: [210], format: 2 },
-  { version: '1.11.2', protocols: [315, 316], format: 3 },
-  { version: '1.12.2', protocols: [335, 338, 340], format: 3 },
+  { version: '1.8.9', protocols: [47], format: 1, blocks: true },
+  { version: '1.9.4', protocols: [107, 108, 109, 110], format: 2, blocks: true },
+  { version: '1.10.2', protocols: [210], format: 2, blocks: true },
+  { version: '1.11.2', protocols: [315, 316], format: 3, blocks: true },
+  { version: '1.12.2', protocols: [335, 338, 340], format: 3, blocks: true },
   { version: '1.13', protocols: [393], format: 4, blocks: true },
   { version: '1.13.2', protocols: [401, 404], format: 4, blocks: true },
   { version: '1.14.4', protocols: [477, 480, 485, 490, 498], format: 4, blocks: true },

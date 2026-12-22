@@ -125,6 +125,8 @@ fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, words
     var out = parts
     let key = text_at(m, "translate") else return out
     let own_fallback = text_at(m, "fallback")
+    // The newest game reads past one that isn't a string. 1.19.4 to 1.20.2 close the connection over it.
+    if own_fallback == none { _ = out.remove("fallback") }
     let known = match find(key, words.client) {
         Known.Foreign => Known.Foreign,
         _ if words.letters => Known.Lost,
@@ -423,6 +425,14 @@ fn a_text_the_client_lacks_is_a_fallback_or_written_out() {
     assert(brackets == parse(#"{text:"[",color:"green",extra:[{translate:"entity.minecraft.zombie"},{text:"]"},{text:"!"}]}"#).to_snbt(), brackets)
     let later = shown(#"{translate:"entity.minecraft.sulfur_cube",with:["a"]}"#, 770)
     assert(later == parse(#"{translate:"entity.minecraft.sulfur_cube",with:["a"],fallback:"Sulfur Cube"}"#).to_snbt(), later)
+}
+
+@test
+fn a_fallback_that_is_no_string_is_left_out() {
+    let sent = #"{translate:"my_pack.greeting",fallback:{text:"Hi"},with:["a"]}"#
+    for client in [47, 762, 764, 765, 778] {
+        assert(shown(sent, client) == parse(#"{translate:"my_pack.greeting",with:["a"]}"#).to_snbt(), "{client}: {shown(sent, client)}")
+    }
 }
 
 @test

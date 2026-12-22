@@ -48,6 +48,8 @@ export const FREE = {
   CaveVinesBlock: { free: ['age'], turns: true },
   KelpBlock: { free: ['age'], turns: true },
   CactusBlock: { free: ['age'] },
+  // Fire of another color only: it crackles and smokes, gives light and burns. One that climbs a wall keeps its sides.
+  FireBlock: { free: ['age'], kept: p => Object.values(p).includes('true'), turns: true, only: true },
   FarmBlock: { free: ['moisture'], kept: p => p.moisture === '7' },
   FarmlandBlock: { free: ['moisture'], kept: p => p.moisture === '7' },
   DaylightDetectorBlock: { free: ['power'], clicks: true },
@@ -69,7 +71,8 @@ export const FREE = {
 export const idle = type => FREE[type]?.only ? FREE[type].free : null
 
 // Blocks that are another block to the player in everything, by how their names begin: wax and what
-// is inside show nowhere. `petrified` is the oak slab from before 1.3.
+// is inside show nowhere. `petrified` is the oak slab from before 1.3, which sounds like stone. Only a command gives
+// one, so nobody misses that sound.
 const DOUBLES = /^(waxed|infested|petrified)_/
 
 // Two states may be told apart by how long they take to dig, but no more than nobody notices. The
@@ -77,7 +80,7 @@ const DOUBLES = /^(waxed|infested|petrified)_/
 const alike = (a, b) => a === b || (a > 0 && b > 0 && a / b >= 0.75 && a / b <= 1.34)
 
 const felt = is => JSON.stringify([is.collision, is.outline, is.light, is.dims, is.solid, is.moved])
-const wetness = (block, props) => props.waterlogged === 'true' || /^(kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/.test(block.name)
+export const wetness = (block, props) => props.waterlogged === 'true' || /^(kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/.test(block.name)
 
 /**
  * Every spare state of a client: { id, to, block, props, all, is, facts, wet, by, ... }, where `to` is
@@ -121,7 +124,7 @@ export function carriers (jar, facts, list) {
     if (!plain || plain === block || !facts.has(plain.name)) continue
     if (plain.maxStateId - plain.minStateId !== block.maxStateId - block.minStateId) continue
     const pairs = Array.from({ length: block.maxStateId - block.minStateId + 1 }, (_, i) => [all[block.minStateId + i], all[plain.minStateId + i]])
-    if (!pairs.every(([a, b]) => same(drawn, a, b))) continue
+    if (!pairs.every(([a, b]) => same(drawn, a, b, block.name.startsWith('petrified')))) continue
     for (const [a, b] of pairs) spare(a, b, block.name.match(DOUBLES)[1], {})
   }
   // Two slabs on each other, and mushroom blocks with no skin on any side: a whole block of one
@@ -151,8 +154,9 @@ const busy = ({ props }) => Object.values(props).filter(v => v === 'true').lengt
 
 const inside = s => s.facts.class === 'HugeMushroomBlock' && Object.values(s.props).every(v => v === 'false') ? (s.block === 'mushroom_stem' ? 2 : 1) : 0
 
-function same (drawn, a, b) {
+// `silent`: what they sound like doesn't count.
+function same (drawn, a, b, silent = false) {
   const look = drawn(a.block, a.props)
   return look !== null && look === drawn(b.block, b.props) && felt(a.is) === felt(b.is) && alike(a.is.hard, b.is.hard) &&
-    a.facts.sound === b.facts.sound && a.facts.layer === b.facts.layer && !a.facts.tinted === !b.facts.tinted && a.wet === b.wet
+    (silent || a.facts.sound === b.facts.sound) && a.facts.layer === b.facts.layer && !a.facts.tinted === !b.facts.tinted && a.wet === b.wet
 }

@@ -68,7 +68,6 @@ export default {
         await ride(ctx, {}, () => false, 300)
         if (!await riding()) ctx.problem(`${kind}: the player is off before the key is pressed`)
         if (!await ride(ctx, { shift: true }, async () => !await riding())) ctx.problem(`${kind}: the sneak key does not let the player off`)
-        if (client.protocol >= 768) keys.input({})
         await ctx.idle(1200)
         await expect(`off the ${kind}`)
         await server.ask('kill @e[tag=seat]')

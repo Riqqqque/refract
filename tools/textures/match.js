@@ -6,6 +6,7 @@
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
 import { apart, atRest, missed } from './facts.js'
+import { FLAT } from './old.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
 
@@ -25,7 +26,7 @@ export const WHY = {
 const DRAWS = { solid: 0, cutout: 1, translucent: 2, tripwire: 2, undefined: 2 }
 
 /** The most of what is behind it a carrier can show, as `veil` of states.js counts it. */
-export const draws = carrier => /Leaves/.test(carrier.facts.class) ? 1 : DRAWS[carrier.facts.layer]
+export const draws = carrier => about(carrier.block, carrier.facts).draws
 
 // How fast a tool digs: of stone, of iron, and a good one of diamond with a spell on it.
 const SPEEDS = [4, 6, 18]
@@ -131,11 +132,11 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
-  if (tint && its.tint && tint !== its.tint) return 'shape'
+  if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
   // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
-  // does is no excuse, because that one looks like what it is.
+  // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
   const past = missed(atRest(real), atRest(is))
-  if (past > PAST) return 'shape'
+  if (past > PAST && its.type !== 'FireBlock') return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
@@ -163,6 +164,13 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
 
 // From here on what a player feels and aims at has little to do with what they see.
 const MOST = 14
+// The games before 1.13 have so little to lend that two things wait there until everything else has had its turn: what has
+// a stand-in of its own kind, as a jungle button is a button already and a cornflower a flower, and what fits badly.
+const BADLY = 9
+const kindred = (block, now) => block.looks.every(l => {
+  const { is, facts } = now(l)
+  return !is.solid && facts.class.replace(/^(Wood|Stone)(?=Button)/, '') === block.facts.class
+})
 
 
 // Sounds that pass for each other, by the names of their kinds.
@@ -174,11 +182,12 @@ const SOUNDS = [
   /wool|bed|slime|honey|sponge|ghast/
 ]
 
-const abouts = new Map()
+const abouts = new WeakMap()
 function about (name, facts) {
   if (!abouts.has(facts)) {
     abouts.set(facts, {
-      type: facts.class.replace(/^WeatheringCopper/, ''),
+      draws: /Leaves/.test(facts.class) ? 1 : DRAWS[facts.layer],
+      type: facts.class.replace(/^(WeatheringCopper|Soul(?=Fire))/, ''),
       tint: tintOf(name, facts),
       climbs: /Ladder|Vine|Scaffolding/.test(facts.class),
       clicked: ['use', 'useWithoutItem', 'useItemOn'].some(k => k in facts.does),
@@ -193,8 +202,8 @@ const kindOf = c => [c.block, c.by, c.is.key, c.wet, c.only && JSON.stringify(c.
 const familyOf = c => [c.block, c.by].join()
 
 /**
- * { shown: [{ block, looks: [{ look, carrier, cost }], cost }], left: [{ block, why }], free } for
- * `blocks` in their order. `now(look)` is the state the version shows for a look today.
+ * { shown: [{ block, looks: [{ look, carrier, cost }], cost }], left: [{ block, why }], doubles: [{ look, carrier }], free }
+ * for `blocks` in their order. `now(look)` is the state the version shows for a look today.
  */
 export function match (blocks, spare, now, protocol) {
   // Kind of carrier => those of it nothing is on yet.
@@ -207,9 +216,10 @@ export function match (blocks, spare, now, protocol) {
   const kinds = [...free].map(([kind, list]) => [kind, list[0]])
   const shared = new Map()
   const [shown, left, later] = [[], [], []]
-  const give = (block, slowly) => {
-    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, slowly)
-    if (found.why) return (slowly || block.why ? left : later).push({ block, why: found.why })
+  const give = (block, last) => {
+    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, last)
+    if (found.why) return (last || block.why ? left : later).push({ block, why: found.why })
+    if (!last && protocol < FLAT && (found.cost > BADLY || kindred(block, now))) return later.push({ block })
     for (const { look, carrier } of found.looks) {
       const list = free.get(kindOf(carrier))
       if (list.includes(carrier)) list.splice(list.indexOf(carrier), 1)
@@ -220,10 +230,21 @@ export function match (blocks, spare, now, protocol) {
     for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
     shown.push({ block, ...found })
   }
-  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn.
+  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn, and on
+  // the oldest games what BADLY says.
   for (const block of blocks) give(block, false)
   for (const { block } of later) give(block, true)
-  return { shown, left, free: [...free.values()].flat() }
+  return { shown, left, doubles: left.flatMap(({ block }) => doubled(block, shared, now, protocol)), free: [...free.values()].flat() }
+}
+
+// Two slabs on each other are drawn as the whole block of their material. Slabs have no carriers of their own, but where the
+// whole block has one, two of them go on it. That takes nothing from anyone, and a single slab stays the stand-in it is.
+function doubled (block, shared, now, protocol) {
+  if (block.facts.class !== 'SlabBlock' && !/CopperSlab/.test(block.facts.class)) return []
+  return block.looks.filter(l => l.props.type === 'double' && !l.wet).flatMap(look => {
+    const fits = [...shared.get(sameness(look)) ?? []].map(carrier => ({ look, carrier, cost: cost(block, look, carrier, now(look), protocol, true) }))
+    return fits.filter(f => typeof f.cost === 'number').sort((a, b) => a.cost - b.cost).slice(0, 1)
+  })
 }
 
 // Two blocks may share a carrier when it shows both of them right: copper with wax and without.
@@ -232,14 +253,20 @@ const sameness = look => look.drawn
 function choose (block, kinds, free, shared, now, protocol, slowly) {
   const options = block.looks.map(look => {
     const state = now(look)
-    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state, protocol, slowly) }))
-    const fits = said.filter(o => typeof o.cost === 'number').sort((a, b) => a.cost - b.cost)
+    const fits = []
+    const said = new Set()
+    for (const [kind, one] of kinds) {
+      const sum = cost(block, look, one, state, protocol, slowly)
+      if (typeof sum === 'number') fits.push({ kind, one, cost: sum })
+      else said.add(sum)
+    }
+    fits.sort((a, b) => a.cost - b.cost)
     const known = new Map(fits.map(o => [o.kind, o.cost]))
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })
   const bare = options.find(o => !o.fits.length && !o.both.length)
-  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
+  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.has(w)) }
   // One kind of block for all of them if there is one, so that every side of a log digs alike.
   const families = new Set(options.flatMap(o => [...o.fits.map(f => f.one), ...o.both]).map(familyOf))
   let best = null
@@ -285,7 +312,7 @@ const BY_CODE = /Sign|Shelf|Skull|Head|Chest|Banner|Pot$|Statue|DecoratedPot|End
 
 /** Says of each block of wanted.js what the choice goes by, and why it can't have a look if it can't. */
 export function prepare (block) {
-  for (const look of block.looks) look.opaque = look.shape.shape === 'cube'
+  for (const look of block.looks) look.opaque = look.shape.wrapped
   const bare = block.looks.filter(l => l.shape.shape === 'none')
   if (bare.length === block.looks.length) block.why = bare.some(l => l.is.outline.length && l.parts.length) ? 'code' : 'nothing'
   if (BY_CODE.test(block.facts.class.replace(/Block$/, '')) && !/^(Bookshelf|ChiseledBookShelf|FlowerPot)/.test(block.facts.class)) block.why = 'code'

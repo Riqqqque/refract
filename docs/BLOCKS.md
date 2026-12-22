@@ -35,9 +35,9 @@ turn and doors open, so those states are left out. How long a block takes to dig
 | 1.14 to 1.14.4 | 1097 | 35 | 37 | 4 | 65 | 203 |
 | 1.13.1 to 1.13.2 | 1052 | 47 | 48 | 4 | 93 | 248 |
 | 1.13 | 1048 | 46 | 48 | 4 | 93 | 253 |
-| 1.11 to 1.12.2 | 952 | 46 | 48 | 6 | 104 | 344 |
-| 1.10 to 1.10.2 | 951 | 46 | 48 | 6 | 105 | 345 |
-| 1.9 to 1.9.4 | 950 | 46 | 48 | 6 | 106 | 345 |
+| 1.11 to 1.12.2 | 952 | 47 | 48 | 4 | 104 | 347 |
+| 1.10 to 1.10.2 | 951 | 47 | 48 | 4 | 105 | 348 |
+| 1.9 to 1.9.4 | 945 | 47 | 48 | 4 | 106 | 351 |
 | 1.8 to 1.8.9 | 911 | 46 | 57 | 6 | 134 | 394 |
 
 26.4 and 26.4.1 have all of them right. A block can have more than one mark.
@@ -48,13 +48,13 @@ A name with a `*` stands for every color, wood or stone of it, and the number be
 
 ### Breaks at one click
 
-The player's game takes the block away at the first click. It comes back until the server is through with it.
+The player's game takes the block away at the first click, and the server breaks it when its own time is up. One that takes more than a second and a half is in sight again until then.
 
 | Versions | Blocks |
 |---|---|
 | 1.15 to 1.18.2 | `pale_moss_block` |
 | 1.8 to 1.16.5 | `light`, `candle`, `*_candle` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud`, `lightning_rod` (8), `big_dripleaf`, `big_dripleaf_stem` |
-| 1.13 to 1.16.5 | `powder_snow` |
+| 1.9 to 1.16.5 | `powder_snow` |
 | 1.14 to 1.14.4 | `soul_soil` |
 | 1.8 to 1.13.2 | `bamboo`, `lantern`, `soul_lantern`, `copper_lantern` (8), `bamboo_sapling` |
 | 1.13.1 to 1.13.2 | `crimson_nylium` |
@@ -62,7 +62,7 @@ The player's game takes the block away at the first click. It comes back until t
 
 ### Not solid
 
-The player walks in, and the server puts them back.
+The player walks through. Meanwhile the server has them on it, or beside it.
 
 | Versions | Blocks |
 |---|---|
@@ -84,11 +84,11 @@ The player can't walk through it, though everybody else can.
 | 1.8 to 1.19.4 | `resin_clump` |
 | 1.8 to 1.18.2 | `sculk_vein` |
 | 1.8 to 1.16.5 | `glow_lichen` |
-| 1.8 to 1.12.2 | `powder_snow`, `frogspawn` |
+| 1.8 to 1.8.9 | `powder_snow`, `frogspawn` |
 
 ### Another form
 
-The player stands or stops a little beside where the server has it. Where the server's is larger, they are put back at its edge.
+The player stands or stops a little beside where the server has it. Where the server's is larger, it has them at its edge.
 
 | Versions | Blocks |
 |---|---|
@@ -135,14 +135,15 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.13 to 1.19.4 | `pitcher_plant` |
 | 1.8 to 1.19.3 | `torchflower`, `decorated_pot` |
 | 1.8 to 1.19.2 | `*_hanging_sign` (13), `*_wall_hanging_sign` (13), `piglin_head`, `piglin_wall_head` |
-| 1.13 to 1.18.2 | `*_pressure_plate` (5), `mud` |
+| 1.13 to 1.18.2 | `*_pressure_plate` (5) |
 | 1.8 to 1.18.2 | `frogspawn`, `mangrove_propagule` |
 | 1.8 to 1.8.9, 1.13 to 1.18.2 | `sculk_vein` |
-| 1.17 to 1.18.2 | `sculk_shrieker` |
+| 1.10 to 1.12.2, 1.17 to 1.18.2 | `sculk_shrieker` |
+| 1.10 to 1.18.2 | `mud` |
 | 1.8 to 1.17.1 | `hanging_roots` |
 | 1.8 to 1.16.5 | `end_portal`, `light`, `candle`, `*_candle` (16), `candle_cake`, `*_candle_cake` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud`, `sculk_sensor`, `calibrated_sculk_sensor`, `pointed_dripstone`, `sulfur_spike`, `cave_vines`, `cave_vines_plant`, `spore_blossom`, `azalea`, `flowering_azalea`, `big_dripleaf`, `big_dripleaf_stem`, `small_dripleaf` |
 | 1.8 to 1.8.9, 1.13 to 1.16.5 | `vine`, `glow_lichen` |
-| 1.13 to 1.16.5 | `powder_snow` |
+| 1.9 to 1.16.5 | `powder_snow` |
 | 1.8 to 1.16.1 | `iron_chain`, `copper_chain` (8) |
 | 1.8 to 1.15.2 | `*_wall` (37), `fire`, `soul_fire`, `nether_sprouts`, `weeping_vines`, `weeping_vines_plant`, `twisting_vines`, `twisting_vines_plant`, `warped_fungus`, `crimson_fungus`, `warped_roots`, `crimson_roots` |
 | 1.13 to 1.15.2 | `polished_blackstone_pressure_plate`, `crimson_pressure_plate`, `warped_pressure_plate` |
@@ -151,4 +152,5 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.8 to 1.13 | `dead_tube_coral`, `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral` |
 | 1.8 to 1.12.2 | `*_sapling` (8), `*_fence_gate` (13), `*_button` (13), `short_grass`, `fern`, `dead_bush`, `seagrass`, `tall_seagrass`, `piston_head`, `moving_piston`, `dandelion`, `poppy`, `blue_orchid`, `allium`, `azure_bluet`, `*_tulip` (4), `oxeye_daisy`, `brown_mushroom`, `red_mushroom`, `torch`, `wall_torch`, `lever`, `redstone_torch`, `redstone_wall_torch`, `stone_button`, `cactus`, `soul_torch`, `soul_wall_torch`, `copper_torch`, `copper_wall_torch`, `attached_pumpkin_stem`, `attached_melon_stem`, `pumpkin_stem`, `melon_stem`, `brewing_stand`, `end_portal_frame`, `anvil`, `chipped_anvil`, `damaged_anvil`, `hopper`, `chorus_plant`, `structure_void`, `kelp`, `kelp_plant`, `turtle_egg`, `tube_coral`, `brain_coral`, `bubble_coral`, `fire_coral`, `horn_coral`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan`, `tube_coral_fan`, `brain_coral_fan`, `bubble_coral_fan`, `fire_coral_fan`, `horn_coral_fan`, `dead_tube_coral_wall_fan`, `dead_brain_coral_wall_fan`, `dead_bubble_coral_wall_fan`, `dead_fire_coral_wall_fan`, `dead_horn_coral_wall_fan`, `tube_coral_wall_fan`, `brain_coral_wall_fan`, `bubble_coral_wall_fan`, `fire_coral_wall_fan`, `horn_coral_wall_fan`, `sea_pickle`, `conduit`, `polished_blackstone_button` |
 | 1.9 to 1.10.2 | `cocoa` |
+| 1.9 to 1.9.4 | `muddy_mangrove_roots`, `soul_soil`, `sculk`, `rooted_dirt`, `poplar_log` |
 | 1.8 to 1.8.9 | `wheat`, `ladder`, `iron_bars`, `copper_bars` (8), `glass_pane`, `lily_pad`, `nether_wart`, `tripwire_hook`, `tripwire`, `carrots`, `potatoes`, `*_stained_glass_pane` (16), `end_rod`, `beetroots`, `end_gateway`, `lightning_rod` (8) |

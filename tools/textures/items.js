@@ -43,10 +43,15 @@ function kept (files, name, base, model, definition) {
   const own = definition.model.tints?.[0]
   if (!own) return files.untinted(model)
   if (own.type !== 'minecraft:constant') throw new Error(`${name} has the color ${own.type} on ${base}`)
+  return inColor(files, name, model, own.value)
+}
+
+// `model` with its one picture in the color `value`, for an item the game doesn't color.
+function inColor (files, name, model, value) {
   const { parent, textures } = files.newest.json(`models/${bare(model)}.json`)
   const [key, picture] = Object.entries(textures)[0]
-  files.put(`assets/refract/textures/item/${name}.png`, tint(`textures/${bare(picture)}.png`, own.value & 0xFFFFFF))
-  files.put(`assets/refract/models/item/${name}.json`, text({ parent: files.untinted(parent), textures: { [key]: `refract:item/${name}` } }))
+  files.put(`assets/refract/textures/item/${name}.png`, tint(`textures/${bare(picture)}.png`, value & 0xFFFFFF))
+  files.put(`assets/refract/models/item/${name}.json`, text({ parent: resolve(files.newest, model).elements ? files.untinted(parent) : parent, textures: { [key]: `refract:item/${name}` } }))
   return `refract:item/${name}`
 }
 
@@ -135,17 +140,24 @@ const STACKS = 'diamond_sword'
 // item loses nothing as a sword.
 const SOWN = { wheat_seeds: ['torchflower_seeds', 'pitcher_pod'], cocoa_beans: [] }
 
-// Why an item is not shown as itself from 1.9 to 1.13.2: its stand-in does in the player's hand what it does, and a
-// sword can't. The first are those that stack. `base` is the stand-in, both are named as in 26.4. Refract itself shows the
-// loom to these games, in a chest, and has to know what lies in it (engine/steps/s767_768/choices.calx).
-const STAYS = {
+// What the items of `restsFor` go as, a share of them as each. In the hand they are their stand-in, so anything that lasts
+// long will do. A game goes through all the looks of an item each time it draws one, so they aren't all on the same.
+const SHARES = ['diamond_pickaxe', 'diamond_axe', 'diamond_shovel', 'diamond_hoe']
+
+// The grass of an item: `GrassColor.getDefaultColor`, of the temperature 0.5 and the downfall 1 its definitions name.
+const GRASS = 0x7CBD6B
+
+// Why an item is its stand-in in the player's own hand from 1.9 to 1.13.2: that one does there what it does, and a sword
+// can't. Everywhere else it is itself. The first are those that stack. `base` is the stand-in, both are named as in 26.4.
+// Refract itself shows the loom to these games, in a chest, and has to know what lies in it
+// (engine/steps/s767_768/choices.calx).
+const RESTS = {
   block: (name, base) => places(name) && places(base) && (SOWN[base]?.includes(name) ?? true),
   food: name => ['eat', 'drink'].includes(use(name)),
-  map: (name, base) => base === 'filled_map',
   rest: name => name === 'wind_charge',
   loom: name => name.endsWith('_dye')
 }
-const STAYS_ALONE = {
+const RESTS_ALONE = {
   box: name => name.endsWith('shulker_box'),
   boat: name => /_(boat|raft)$/.test(name),
   bucket: name => name.endsWith('bucket'),
@@ -153,25 +165,40 @@ const STAYS_ALONE = {
   loom: name => name.endsWith('_banner_pattern')
 }
 
-/** Which of these an item of 26.4 is where `base` is its stand-in, or undefined if it gets a look there. */
-export const staysFor = ({ name, base }, items) =>
-  Object.entries(items.get(name).stackSize > 1 ? STAYS : STAYS_ALONE).find(([, is]) => is(name, base))?.[0]
+/** Which of these an item of 26.4 is where `base` is its stand-in, or undefined if it is itself in the hand too. */
+export const restsFor = ({ name, base }, items) =>
+  Object.entries(items.get(name).stackSize > 1 ? RESTS : RESTS_ALONE).find(([, is]) => is(name, base))?.[0]
+
+// Why an item is its stand-in everywhere, though it could have a look: the game shows more of that one than a picture.
+const STAYS = {
+  // What is drawn on it, in the hand and in a frame.
+  map: base => base === 'filled_map',
+  // What is in it, when the player points at it.
+  box: base => base.endsWith('shulker_box')
+}
+
+/** Which of these an item of 26.4 is where `base` is its stand-in, or undefined if it gets a look. */
+export const staysFor = ({ base }) => Object.entries(STAYS).find(([, is]) => is(base))?.[0]
 
 /**
  * The same for 1.9 to 1.13.2, for the items `missing` ([{ name, id, base }], `base` an item of 26.4)
  * that `staysFor` has nothing on. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
- * out. Returns { looks: [{ id, name, as, look, uses, carried }], bases: [{ id, name, uses, looks, worn }] }: what each
- * goes as, its number there, how long it lasts itself and whether the two have nothing in common, and what the
- * numbers of each base are.
+ * out. Returns { looks: [{ id, name, as, look, uses, carried, rests }], bases: [{ id, name, uses, looks, worn }] }: what each
+ * goes as, its number there, how long it lasts itself, whether the two have nothing in common, whether it is its stand-in
+ * in the hand, and what the numbers of each base are.
  */
 export function dressWorn (files, missing, named, uses, items) {
   const { newest } = files
   const groups = new Map()
-  for (const { name, id, base } of missing.filter(i => !staysFor(i, items))) {
+  const all = missing.filter(i => !staysFor(i))
+  const resting = all.filter(i => restsFor(i, items))
+  for (const item of all) {
+    const { name, id, base } = item
     const { stackSize, maxDurability = 0 } = items.get(name)
-    const as = stackSize > 1 ? STACKS : maxDurability && uses(base) ? base : CARRIER
+    const nth = resting.indexOf(item)
+    const as = nth >= 0 ? SHARES[Math.floor(nth * SHARES.length / resting.length)] : stackSize > 1 ? STACKS : maxDurability && uses(base) ? base : CARRIER
     if (!groups.has(as)) groups.set(as, [])
-    groups.get(as).push({ id, name, as, uses: maxDurability, carried: as !== base })
+    groups.get(as).push({ id, name, as, uses: maxDurability, carried: as !== base, rests: nth >= 0 })
   }
   const looks = []
   const bases = []
@@ -181,9 +208,9 @@ export function dressWorn (files, missing, named, uses, items) {
     const worn = group.filter(i => i.uses).length
     const models = group.map(({ name }) => {
       const definition = newest.json(`items/${name}.json`)
-      const model = dyed(files, name, definition.model) ?? shape(files, name, definition.model) ?? mainModel(definition.model).model
-      files.model(model)
-      return model
+      const model = dyed(files, name, definition.model) ?? shape(files, name, definition.model) ?? painted(files, name, mainModel(definition.model))
+      // Up to 1.12.2 `stone_stairs` is cobblestone, and `pumpkin` has a face.
+      return model.startsWith('refract:') ? model : bare(files.named(model))
     })
     files.files.set(`assets/minecraft/models/item/${named(as)}.json`, wornModel(files, named(as), uses(as), models, worn))
     looks.push(...group.map((i, n) => ({ ...i, look: n + 1 })))
@@ -201,6 +228,15 @@ function dyed (files, name, { type, model, tints }) {
   files.put(`assets/refract/textures/item/${name}.png`, tint(`textures/${layer0}.png`, tints[0].default & 0xFFFFFF))
   files.put(`assets/refract/models/item/${name}.json`, text({ parent: 'item/generated', textures: { layer0: `refract:item/${name}`, ...others } }))
   return `refract:item/${name}`
+}
+
+// A model of an item the newest game colors by itself, in that color.
+function painted (files, name, { model, tints }) {
+  if (!tints) return model
+  const [{ type, value, temperature, downfall }, ...others] = tints
+  const grass = bare(type) === 'grass' && temperature === 0.5 && downfall === 1
+  if (others.length || !(grass || bare(type) === 'constant')) throw new Error(`${name} is colored another way now`)
+  return inColor(files, name, model, grass ? GRASS : value)
 }
 
 // Whether the client can draw all of an item definition.

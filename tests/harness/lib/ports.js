@@ -1,8 +1,8 @@
 // Port ranges, so that many tasks can run tests on one machine at once.
 //
 // A task name (or a number) picks a slot; a slot is 10 consecutive ports from 30000 up. The range
-// ends below 49152, where Windows and most Linux systems start handing out ephemeral ports, and
-// never includes 25565.
+// ends below 49152, where Windows starts handing out ephemeral ports, and never includes 25565. Linux
+// hands them out from 32768 on, so where many servers run there, pass a slot below 270.
 
 import net from 'node:net'
 import { hash32 } from './synth.js'

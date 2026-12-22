@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the commands on its standard input, one a line, all at the same time. Then prints what each said, one after
-# the other, and fails if any of them did.
+# Runs the commands on its standard input, one a line, all at the same time or as many as the number it is given. Then
+# prints what each said, one after the other, and fails if any of them did.
 set -uo pipefail
 
 mapfile -t commands < <(tr -d '\r' | grep -v '^[[:space:]]*$')
@@ -8,8 +8,10 @@ mapfile -t commands < <(tr -d '\r' | grep -v '^[[:space:]]*$')
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
+at_once="${1:-${#commands[@]}}"
 pids=()
 for i in "${!commands[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -ge "$at_once" ]; do sleep 0.1; done
   (
     began=$SECONDS
     bash -eo pipefail -c "${commands[$i]}" > "$out/$i" 2>&1 < /dev/null

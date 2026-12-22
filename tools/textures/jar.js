@@ -1,10 +1,12 @@
 // Minecraft's clients: the newest, whose textures and models the packs show, and the older ones the
-// packs go on top of. Nothing of them is in the repository: `build.js` fetches them from Mojang to
-// build/textures, and of the newest it only writes down where in the jar each file lies.
+// packs go on top of. Nothing of them is in the repository: they are fetched from Mojang to the shared
+// folder of places.js, and of the newest `build.js` only writes down where in the jar each file lies.
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { inflateRawSync } from 'node:zlib'
+import { SHARED, writeWhole } from './places.js'
 
 /** The newest version Refract translates from. */
 export const VERSION = '26.4.1'
@@ -19,29 +21,55 @@ const MOST = 256 * 1024
 
 const sha1 = bytes => createHash('sha1').update(bytes).digest('hex')
 
-async function get (url) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-  return Buffer.from(await response.arrayBuffer())
+// Node gives an address a quarter of a second to answer. Mojang's take longer at times.
+net.setDefaultAutoSelectFamilyAttemptTimeout(5000)
+
+/** What `url` answers, which must have the SHA-1 `wanted` if there is one. */
+export async function get (url, wanted) {
+  let last
+  for (let time = 0; time < 5; time++) {
+    if (time) await new Promise(resolve => setTimeout(resolve, 1000 * time))
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(120000) })
+      if (!response.ok) throw new Error(`answered ${response.status}`)
+      const bytes = Buffer.from(await response.arrayBuffer())
+      if (wanted && sha1(bytes) !== wanted) throw new Error('is not the file Mojang lists')
+      return bytes
+    } catch (e) { last = e }
+  }
+  throw new Error(`${url}: ${last.cause?.message ?? last.message}`)
+}
+
+/** The path of `file`, which is fetched from `url` unless it is there already. */
+export async function fetched (file, url, wanted) {
+  if (!fs.existsSync(file) || sha1(fs.readFileSync(file)) !== wanted) writeWhole(file, await get(url, wanted))
+  return file
 }
 
 let versions
-/** The client of `version`, from `folder` if it is there and from Mojang if not. */
-export async function fetchJar (version, folder) {
+/** What Mojang says of `version`: where its files are, and their SHA-1s. */
+export async function about (version) {
+  const kept = path.join(SHARED, 'versions', `${version}.json`)
+  if (fs.existsSync(kept)) return JSON.parse(fs.readFileSync(kept, 'utf8'))
   versions ??= get(MANIFEST).then(m => JSON.parse(m).versions)
   const entry = (await versions).find(v => v.id === version)
   if (!entry) throw new Error(`Mojang has no version ${version}`)
-  const { url, sha1: wanted, size } = JSON.parse(await get(entry.url)).downloads.client
+  const bytes = await get(entry.url, entry.sha1)
+  writeWhole(kept, bytes)
+  return JSON.parse(bytes)
+}
+
+/** The path of the client of `version`, which may lie in the shared folder already. */
+export async function clientFile (version) {
+  const { url, sha1: wanted } = (await about(version)).downloads.client
   if (ADDRESS.exec(url)?.[2] !== wanted) throw new Error(`the client's address has changed its form: ${url}`)
-  const file = path.join(folder, `client-${version}.jar`)
-  let bytes = fs.existsSync(file) ? fs.readFileSync(file) : null
-  if (!bytes || sha1(bytes) !== wanted) {
-    bytes = await get(url)
-    if (bytes.length !== size || sha1(bytes) !== wanted) throw new Error(`${url} is not the file Mojang lists`)
-    fs.mkdirSync(folder, { recursive: true })
-    fs.writeFileSync(file, bytes)
-  }
-  return new Jar(version, url, bytes)
+  return fetched(path.join(SHARED, 'clients', `${version}.jar`), url, wanted)
+}
+
+/** The client of `version`. */
+export async function fetchJar (version) {
+  const file = await clientFile(version)
+  return new Jar(version, (await about(version)).downloads.client.url, fs.readFileSync(file))
 }
 
 export class Jar {

@@ -23,7 +23,7 @@ import steps.s340_393.items.{egg_mob}
 import steps.s765_766.store.{Store, named}
 import types.heads.{give_id}
 import types.inside.{Held}
-import types.json_text.{stored_json}
+import types.json_text.{stored_json, stored_page}
 import types.modifiers.{has_word}
 import types.substitute.{rarity_color, has_enchantments, json_name, mark, stand_in, step_named}
 import wire.{MAX_STRING, Reader, Writer}
@@ -510,9 +510,9 @@ fn component(s: Store, kind: i32, r: mut Reader, p: mut Parts, depth: i32) ! Err
             var pages = List<Tag>()
             var filtered = LinkedMap<String, Tag>()
             for i in 0usize..n {
-                pages.push(Tag.String(try text_of(mut r)))
+                pages.push(Tag.String(stored_page(try nbt_of(mut r))))
                 if try r.present() {
-                    filtered.insert("{i}", Tag.String(try text_of(mut r)))
+                    filtered.insert("{i}", Tag.String(stored_page(try nbt_of(mut r))))
                 }
             }
             p.tag.insert(String("pages"), Tag.List(pages))

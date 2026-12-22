@@ -1,0 +1,589 @@
+/// A dialog (new in 1.21.6) as a form in the chat, for a game that has none: what it shows, what a player can
+/// click, and what the server hears. `dialogs` has the packets.
+///
+/// | In a dialog | In the chat |
+/// |---|---|
+/// | title, body | the same texts, a line each. An item is its name, enchantments and lore |
+/// | an input to write in, a slider | what is in it now, and a word that puts `/refract answer <key> ` in the chat's line |
+/// | a checkbox, a choice of several | every option as a word to click, the picked one marked |
+/// | a button | a word to click, with its tooltip |
+///
+/// The words run `/refract answer <number>.<word>`, which ends in Refract (`dialogs.Answer`). The number is the
+/// dialog's, so that a line further up in the chat never answers a later question. A button that opens an address, copies a text
+/// or fills the chat's line is a click older games have, and does that by itself.
+///
+/// The layouts are `Dialog.DIRECT_CODEC`'s, `Input.CODEC`'s and `ActionButton.CODEC`'s (26.4.1 jar), the same since 1.21.6.
+module steps.s770_771.form
+
+import std.nbt.{Tag}
+import words.readable.{described}
+
+/// The command behind the words, without its slash.
+pub const COMMAND: str = "refract answer"
+
+/// The names of the links that are of a known kind, by its ID (`ServerLinks.KnownLinkType`, 26.4.1 jar).
+const KNOWN_LINKS: str = "report_bug community_guidelines support status feedback community website forums news announcements"
+
+/// The longest answer an input takes if it doesn't say (`TextInput`).
+const LONGEST: i64 = 32
+
+/// More buttons than this get a line each.
+const ON_A_LINE: usize = 3
+
+/// A dialog the server named in `registry_data`.
+pub struct Named {
+    pub id: String
+    pub dialog: Tag
+}
+
+/// One of `server_links`.
+pub struct Link {
+    pub label: Tag
+    pub url: String
+}
+
+/// What the server told of besides the dialog itself.
+pub struct Known {
+    pub dialogs: List<Named>
+    pub links: List<Link>
+}
+
+enum Control {
+    /// Any text, so many letters at most.
+    Words(usize)
+    /// One of these: what it is called, and what the player reads.
+    Options(List<(String, Tag)>)
+    /// A checkbox, with what a command gets for yes and for no.
+    Flag(String, String)
+    /// A slider from one number to another, in steps if it says so.
+    Range(f64, f64, f64?)
+}
+
+struct Input {
+    key: String
+    label: Tag
+    /// Whether the dialog shows the label.
+    named: bool
+    control: Control
+    /// What is in it now. A checkbox has `true` or `false`.
+    value: String
+}
+
+struct Button {
+    label: Tag
+    tooltip: Tag?
+    /// `{type, ...}`, or nothing for a button that only closes the dialog.
+    action: LinkedMap<String, Tag>
+}
+
+/// What a word of the form does.
+enum Word {
+    Press(usize)
+    /// Puts this in the input with that place.
+    Pick(usize, String)
+}
+
+/// What comes of an answer.
+pub enum Outcome {
+    /// Nothing goes to the server. These lines go to the player.
+    Said(List<Tag>)
+    /// A command for the server, without its slash.
+    Run(String)
+    /// A custom click: its ID and what it carries.
+    Custom(String, Tag?)
+    /// Another dialog, in the place of this one.
+    Next(Tag)
+    /// A button that only closes.
+    Closed
+}
+
+pub struct Form {
+    number: i32
+    title: Tag
+    body: List<Tag>
+    inputs: List<Input>
+    buttons: List<Button>
+    words: List<Word>
+    /// Whether it is there still after a button (`after_action`: `none`).
+    pub stays: bool
+}
+
+/// The form for `dialog`, the connection's dialog `number`.
+pub fn form(dialog: Tag, number: i32, known: Known) -> Form {
+    let m = inside(dialog)
+    var body = List<Tag>()
+    for element in listed(m, "body") {
+        body.push(shown_body(element))
+    }
+    var inputs = List<Input>()
+    for given in listed(m, "inputs") {
+        if let made = input(inside(given)) { inputs.push(made) }
+    }
+    var out = Form { number: number, title: text_of(m, "title"), body: body, inputs: inputs, buttons: buttons_of(m, known), words: [], stays: text_at(m, "after_action") == some("none") }
+    for (i, one) in out.inputs.enumerate() {
+        match one.control {
+            Control.Options(options) => {
+                for (id, _) in options { out.words.push(Word.Pick(i, id.copy())) }
+            },
+            Control.Flag(_, _) => {
+                out.words.push(Word.Pick(i, String("true")))
+                out.words.push(Word.Pick(i, String("false")))
+            },
+            _ => {},
+        }
+    }
+    for i in 0usize..out.buttons.len() { out.words.push(Word.Press(i)) }
+    return out
+}
+
+fn buttons_of(m: LinkedMap<String, Tag>, known: Known) -> List<Button> {
+    var out = List<Button>()
+    match plain(text_at(m, "type") ?? String()) {
+        "notice" => {
+            out.push(if let given = m.find("action") { button(given) } else { closing("gui.ok") })
+        },
+        "confirmation" => {
+            for key in ["yes", "no"] {
+                if let given = m.find(key) { out.push(button(given)) }
+            }
+        },
+        "multi_action" => {
+            for given in listed(m, "actions") { out.push(button(given)) }
+        },
+        "server_links" => {
+            for link in known.links {
+                out.push(Button { label: component(link.label), tooltip: none, action: does("open_url", "url", Tag.String(link.url.copy())) })
+            }
+        },
+        "dialog_list" => {
+            for given in listed(m, "dialogs") {
+                let dialog = found(given, known) else continue
+                let other = inside(dialog)
+                let label = text_of(other, if other.contains("external_title") { "external_title" } else { "title" })
+                out.push(Button { label: label, tooltip: none, action: does("show_dialog", "dialog", dialog) })
+            }
+        },
+        _ => {},
+    }
+    if let leaving = m.find("exit_action") { out.push(button(leaving)) }
+    // Something has to be there to click, or the player never gets rid of the question.
+    if out.is_empty() { out.push(closing("gui.ok")) }
+    return out
+}
+
+/// A dialog by its ID, or as it is given.
+pub fn found(given: Tag, known: Known) -> Tag? {
+    let Tag.String(id) = bare(given) else return some(bare(given))
+    for one in known.dialogs {
+        if plain(one.id) == plain(id) { return some(one.dialog.copy()) }
+    }
+    return none
+}
+
+fn button(given: Tag) -> Button {
+    let m = inside(given)
+    let tooltip: Tag? = if m.contains("tooltip") { some(text_of(m, "tooltip")) } else { none }
+    return Button { label: text_of(m, "label"), tooltip: tooltip, action: compound_at(m, "action") }
+}
+
+fn closing(key: str) -> Button {
+    return Button { label: map([("translate", words(key))]), tooltip: none, action: LinkedMap<String, Tag>() }
+}
+
+fn does(kind: str, key: str, value: Tag) -> LinkedMap<String, Tag> {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("type"), words(kind))
+    m.insert(String(key), value.copy())
+    return m
+}
+
+fn input(m: LinkedMap<String, Tag>) -> Input? {
+    let key = text_at(m, "key") else return none
+    var value = String()
+    let control = match plain(text_at(m, "type") ?? String()) {
+        "text" => {
+            value = text_at(m, "initial") ?? String()
+            Control.Words(usize.wrap(whole_at(m, "max_length") ?? LONGEST))
+        },
+        "boolean" => {
+            value = String(if (whole_at(m, "initial") ?? 0i64) != 0i64 { "true" } else { "false" })
+            Control.Flag(text_at(m, "on_true") ?? String("true"), text_at(m, "on_false") ?? String("false"))
+        },
+        "single_option" => {
+            var options = List<(String, Tag)>()
+            for given in listed(m, "options") {
+                if let Tag.String(id) = given {
+                    options.push((id.copy(), literal(id)))
+                    continue
+                }
+                let one = inside(given)
+                let id = text_at(one, "id") else continue
+                if options.is_empty() or (whole_at(one, "initial") ?? 0i64) != 0i64 { value = id.copy() }
+                options.push((id.copy(), if one.contains("display") { text_of(one, "display") } else { literal(id) }))
+            }
+            if value.is_empty() and not options.is_empty() { value = options[0usize].0.copy() }
+            Control.Options(options)
+        },
+        "number_range" => {
+            let from = number_at(m, "start") ?? 0.0
+            let to = number_at(m, "end") ?? 0.0
+            value = digits(number_at(m, "initial") ?? ((from + to) / 2.0))
+            Control.Range(from, to, number_at(m, "step"))
+        },
+        _ => return none,
+    }
+    let hidden = if let shows = whole_at(m, "label_visible") { shows == 0i64 } else { false }
+    return some(Input { key: key, label: text_of(m, "label"), named: not hidden, control: control, value: value })
+}
+
+impl Form {
+    /// All of it, as it comes.
+    pub fn lines(self) -> List<Tag> {
+        var out: List<Tag> = [map([("text", words("")), ("bold", Tag.Byte(1)), ("extra", Tag.List([self.title.copy()]))])]
+        for one in self.body { out.push(one.copy()) }
+        for i in 0usize..self.inputs.len() { out.push(self.asked(i)) }
+        out.extend(self.choices())
+        out.push(quiet("Open the chat and click your answer."))
+        return out
+    }
+
+    // The line of input `i`.
+    fn asked(self, i: usize) -> Tag {
+        let one = self.inputs[i].copy()
+        var parts = List<Tag>()
+        if one.named {
+            parts.push(one.label.copy())
+            parts.push(literal(": "))
+        }
+        match one.control {
+            Control.Options(options) => {
+                for (id, shown) in options { parts.push(self.option(i, id, shown)) }
+            },
+            Control.Flag(_, _) => {
+                parts.push(self.option(i, String("true"), map([("translate", words("gui.yes"))])))
+                parts.push(self.option(i, String("false"), map([("translate", words("gui.no"))])))
+            },
+            Control.Words(_) => parts.push(one.written("Write your answer behind the command, and press Enter.")),
+            Control.Range(from, to, _) => parts.push(one.written("Write a number from {digits(from)} to {digits(to)} behind the command, and press Enter.")),
+        }
+        return joined(parts)
+    }
+
+    fn option(self, i: usize, id: String, shown: Tag) -> Tag {
+        let picked = self.inputs[i].value == id
+        for (n, word) in self.words.enumerate() {
+            if let Word.Pick(at, value) = word {
+                if at == i and value == id {
+                    return joined([clickable(shown, self.run(n), if picked { "green" } else { "gray" }, none), literal(" ")])
+                }
+            }
+        }
+        return shown.copy()
+    }
+
+    // The buttons.
+    fn choices(self) -> List<Tag> {
+        var out = List<Tag>()
+        var row = List<Tag>()
+        for (n, word) in self.words.enumerate() {
+            let Word.Press(i) = word else continue
+            let one = self.buttons[i].copy()
+            row.push(clickable(one.label, own_click(one.action) ?? self.run(n), "green", one.tooltip.copy()))
+            row.push(literal(" "))
+            if self.buttons.len() > ON_A_LINE {
+                out.push(joined(row))
+                row = []
+            }
+        }
+        if not row.is_empty() { out.push(joined(row)) }
+        return out
+    }
+
+    fn run(self, word: usize) -> Tag {
+        return map([("action", words("run_command")), ("command", words("/{COMMAND} {self.number}.{word}"))])
+    }
+
+    /// What `said`, the rest of the command, does, and the line that says which button that was, if it was one.
+    pub fn answer(mut self, said: String) -> (Outcome, Tag?) {
+        for i in 0usize..self.inputs.len() {
+            let one = self.inputs[i].copy()
+            if said != one.key and not said.starts_with("{one.key} ") { continue }
+            let given = said[one.key.len()..].copy().trim()
+            match one.control {
+                Control.Words(most) => self.inputs[i].value = shortened(given, most),
+                Control.Range(from, to, step) => {
+                    let value = in_range(given, from, to, step) else {
+                        return (Outcome.Said([quiet("That has to be a number from {digits(from)} to {digits(to)}.")]), none)
+                    }
+                    self.inputs[i].value = digits(value)
+                },
+                _ => continue,
+            }
+            return (self.changed(i), none)
+        }
+        let at = said.find(".") else { return (closed(), none) }
+        if said[..at] != "{self.number}" { return (closed(), none) }
+        for (n, word) in self.words.enumerate() {
+            if said[at + 1usize..] != "{n}" { continue }
+            match word {
+                Word.Press(i) => {
+                    let one = self.buttons[i].copy()
+                    return (self.pressed(one.action), some(joined([quiet("You chose "), one.label])))
+                },
+                Word.Pick(i, value) => {
+                    self.inputs[i].value = value.copy()
+                    return (self.changed(i), none)
+                },
+            }
+        }
+        return (closed(), none)
+    }
+
+    fn changed(self, i: usize) -> Outcome {
+        var out: List<Tag> = [self.asked(i)]
+        out.extend(self.choices())
+        return Outcome.Said(out)
+    }
+
+    fn pressed(self, does_what: LinkedMap<String, Tag>) -> Outcome {
+        return match plain(text_at(does_what, "type") ?? String()) {
+            "run_command" => Outcome.Run(text_at(does_what, "command") ?? String()),
+            "dynamic/run_command" => Outcome.Run(self.filled(text_at(does_what, "template") ?? String())),
+            "show_dialog" => if let next = does_what.find("dialog") { Outcome.Next(next.copy()) } else { Outcome.Closed },
+            "custom" => Outcome.Custom(text_at(does_what, "id") ?? String(), if let load = does_what.find("payload") { some(load.copy()) } else { none }),
+            "dynamic/custom" => {
+                var load = compound_at(does_what, "additions")
+                for one in self.inputs { load.insert(one.key.copy(), one.tag()) }
+                Outcome.Custom(text_at(does_what, "id") ?? String(), some(Tag.Compound(load)))
+            },
+            _ => Outcome.Closed,
+        }
+    }
+
+    // A command's template, `$(key)` for what is in an input.
+    fn filled(self, template: String) -> String {
+        var out = String()
+        var rest = template.copy()
+        loop {
+            let start = rest.find("$(") else break
+            let length = rest[start..].find(")") else break
+            out.push_str(rest[..start])
+            let key = rest[start + 2usize..start + length].copy()
+            for one in self.inputs {
+                if one.key == key { out.push_str(one.in_command()) }
+            }
+            rest = rest[start + length + 1usize..].copy()
+        }
+        out.push_str(rest)
+        return out
+    }
+}
+
+impl Input {
+    // What the player wrote, and the word to write it with.
+    fn written(self, about: String) -> Tag {
+        let event = map([("action", words("suggest_command")), ("command", words("/{COMMAND} {self.key} {self.value}"))])
+        let word = clickable(literal(if self.value.is_empty() { "write" } else { "change" }), event, "yellow", some(literal(about)))
+        return if self.value.is_empty() { word } else { joined([literal("{self.value} "), word]) }
+    }
+
+    // `Action.ValueGetter.asTag`.
+    fn tag(self) -> Tag {
+        return match self.control {
+            Control.Flag(_, _) => Tag.Byte(if self.value == "true" { 1 } else { 0 }),
+            Control.Range(_, _, _) => Tag.Float(f32.nearest(parsed(self.value) ?? 0.0)),
+            _ => Tag.String(self.value.copy()),
+        }
+    }
+
+    // `Action.ValueGetter.asTemplateSubstitution`: a text goes in as inside quotes.
+    fn in_command(self) -> String {
+        return match self.control {
+            Control.Flag(yes, no) => if self.value == "true" { yes.copy() } else { no.copy() },
+            Control.Words(_) => self.value.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'"),
+            _ => self.value.copy(),
+        }
+    }
+}
+
+/// What a click on a question that is gone says.
+pub fn closed() -> Outcome {
+    return Outcome.Said([quiet("That question is closed.")])
+}
+
+/// The label of a link of the known kind `id`.
+pub fn known_link(id: i32) -> Tag {
+    let names = KNOWN_LINKS.split(" ")
+    if id < 0 or usize.wrap(id) >= names.len() { return literal("Link") }
+    let name = names[usize.wrap(id)].copy()
+    return map([("translate", words("known_server_link.{name}"))])
+}
+
+fn shown_body(element: Tag) -> Tag {
+    let m = inside(element)
+    if plain(text_at(m, "type") ?? String()) != "item" {
+        return text_of(m, "contents")
+    }
+    let stack = compound_at(m, "item")
+    var parts: List<Tag> = [described(plain(text_at(stack, "id") ?? String()), compound_at(stack, "components"))]
+    let count = whole_at(stack, "count") ?? 1i64
+    if count > 1i64 { parts.push(literal(" x{count}")) }
+    if let description = m.find("description") {
+        parts.push(literal("\n"))
+        // A message of its own, `{contents, width}`, or the text itself.
+        let message = inside(description)
+        parts.push(if message.contains("contents") { text_of(message, "contents") } else { component(description) })
+    }
+    return joined(parts)
+}
+
+// The click older games have for this action. The dialog's own have their type where a text's have `action`.
+fn own_click(action: LinkedMap<String, Tag>) -> Tag? {
+    let kind = plain(text_at(action, "type") ?? String())
+    if kind != "open_url" and kind != "copy_to_clipboard" and kind != "suggest_command" { return none }
+    var out = LinkedMap<String, Tag>()
+    out.insert(String("action"), words(kind))
+    for (key, value) in action {
+        if key != "type" { out.insert(key.copy(), value.copy()) }
+    }
+    return some(Tag.Compound(out))
+}
+
+fn clickable(shown: Tag, event: Tag, color: str, about: Tag?) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("text"), words("["))
+    m.insert(String("extra"), Tag.List([shown.copy(), literal("]")]))
+    m.insert(String("color"), words(color))
+    m.insert(String("click_event"), event.copy())
+    if let shows = about {
+        m.insert(String("hover_event"), map([("action", words("show_text")), ("value", shows.copy())]))
+    }
+    return Tag.Compound(m)
+}
+
+/// A line of Refract's own.
+pub fn quiet(said: String) -> Tag {
+    return map([("text", words(said)), ("color", words("gray"))])
+}
+
+pub fn joined(parts: List<Tag>) -> Tag {
+    return map([("text", words("")), ("extra", Tag.List(parts.copy()))])
+}
+
+fn literal(said: String) -> Tag {
+    return map([("text", words(said))])
+}
+
+fn words(s: String) -> Tag {
+    return Tag.String(s.copy())
+}
+
+fn map(fields: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (key, value) in fields { m.insert(String(key), value.copy()) }
+    return Tag.Compound(m)
+}
+
+// A text the server gave, as a compound: a list of several kinds can't go into a packet.
+fn component(given: Tag) -> Tag {
+    return match bare(given) {
+        Tag.String(s) => literal(s),
+        Tag.List(items) => {
+            var parts = List<Tag>()
+            for item in items { parts.push(component(item)) }
+            joined(parts)
+        },
+        other => other,
+    }
+}
+
+fn text_of(m: LinkedMap<String, Tag>, key: str) -> Tag {
+    return if let given = m.find(key) { component(given) } else { literal("") }
+}
+
+// An element of a list of several kinds comes as `{"": it}`.
+fn bare(tag: Tag) -> Tag {
+    if let Tag.Compound(m) = tag {
+        if m.len() == 1usize {
+            if let only = m.find("") { return only.copy() }
+        }
+    }
+    return tag.copy()
+}
+
+fn inside(tag: Tag) -> LinkedMap<String, Tag> {
+    return match bare(tag) {
+        Tag.Compound(m) => m,
+        _ => LinkedMap<String, Tag>(),
+    }
+}
+
+// The elements at `key`: a list, or one alone.
+fn listed(m: LinkedMap<String, Tag>, key: str) -> List<Tag> {
+    let given = m.find(key) else return []
+    let Tag.List(items) = given else return [given.copy()]
+    var out = List<Tag>()
+    for item in items { out.push(bare(item)) }
+    return out
+}
+
+fn compound_at(m: LinkedMap<String, Tag>, key: str) -> LinkedMap<String, Tag> {
+    return if let v = m.find(key) { inside(v) } else { LinkedMap<String, Tag>() }
+}
+
+fn text_at(m: LinkedMap<String, Tag>, key: str) -> String? {
+    let v = m.find(key) else return none
+    let Tag.String(s) = v else return none
+    return some(s.copy())
+}
+
+fn whole_at(m: LinkedMap<String, Tag>, key: str) -> i64? {
+    let v = m.find(key) else return none
+    return v.as_int()
+}
+
+fn number_at(m: LinkedMap<String, Tag>, key: str) -> f64? {
+    let v = m.find(key) else return none
+    return match v {
+        Tag.Float(f) => some(f64(f)),
+        Tag.Double(f) => some(f),
+        _ => if let n = v.as_int() { some(f64(i32.wrap(n))) } else { none },
+    }
+}
+
+fn plain(id: String) -> String {
+    return id.trim_prefix("minecraft:").copy()
+}
+
+// `NumberRangeInput`: a whole number without its point.
+fn digits(value: f64) -> String {
+    return if value == value.floor() and value.abs() < 1000000000.0 { "{i64.saturate(value)}" } else { "{f32.nearest(value)}" }
+}
+
+fn parsed(said: String) -> f64? {
+    let value = f64.parse(said.replace(",", ".")) else return none
+    return if value == value and value.abs() < 1000000000.0 { some(value) } else { none }
+}
+
+fn in_range(said: String, from: f64, to: f64, step: f64?) -> f64? {
+    let given = parsed(said) else return none
+    let low = from.min(to)
+    let high = from.max(to)
+    if given < low or given > high { return none }
+    let by = step else return some(given)
+    if by <= 0.0 { return some(given) }
+    let on = from + ((given - from) / by + 0.5).floor() * by
+    return some(if on < low or on > high { given } else { on })
+}
+
+// The first `most` of what Java counts as letters.
+fn shortened(said: String, most: usize) -> String {
+    var out = String()
+    var length = 0usize
+    for c in said.runes() {
+        length += if u32(c) > 0xFFFFu32 { 2usize } else { 1usize }
+        if length > most { break }
+        out.push(c)
+    }
+    return out
+}

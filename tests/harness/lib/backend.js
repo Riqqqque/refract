@@ -77,6 +77,7 @@ function sharedCacheDir () {
  *   writes its own. Stop such a server within three minutes: after that Calcite counts it as a live
  *   one at calcitemc.com. Its look for a newer build is off, as in any CI;
  * - `dir`: use this folder instead of a fresh one under the system's temp folder;
+ * - `args`: what the executable is started with;
  * - `keep`: leave the folder after stop;
  * - `readyTimeoutMs` (default 120000: the first start downloads 5.7 MB of vanilla data).
  *
@@ -155,7 +156,7 @@ export async function startCalcite (opts) {
   }
 
   const logFile = path.join(dir, 'harness-backend.log')
-  const proc = startProcess(exe, [], { cwd: dir, env: opts.fresh ? { CI: '1' } : undefined, logFile, label: 'calcite', onLine: opts.onLine })
+  const proc = startProcess(exe, opts.args ?? [], { cwd: dir, env: opts.fresh ? { CI: '1' } : undefined, logFile, label: 'calcite', onLine: opts.onLine })
   const handle = {
     port: opts.port,
     dir,

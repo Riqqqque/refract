@@ -3,18 +3,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cli, run, writeJson } from '../lib/cli.js'
-import { slotFor, taskFrom } from '../lib/ports.js'
+import { SLOTS, slotFor, taskFrom } from '../lib/ports.js'
+import { takeTurn } from '../lib/queue.js'
+import { sideBySide } from '../lib/side-by-side.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { gameVersionOf, toProtocol } from '../lib/versions.js'
 import { largestPackets } from '../lib/survival/diagnostics.js'
+import { CLIENTS, dealt, joined, servers } from '../lib/survival/parts.js'
 import { runSurvival } from '../lib/survival/run.js'
 import { STAGES } from '../lib/survival/stages/index.js'
 import { DEFAULTS } from '../lib/survival/stages/fast-clicks.js'
 import { overview } from '../lib/survival/overview.js'
 
-// The versions mineflayer is tested on upstream ("Which versions the bot can drive"), and the four
-// newer ones, which the scripted client plays.
-const DEFAULT_CLIENTS = '47,110,210,316,340,404,498,578,754,756,758,759,760,761,762,763,764,765,766,767,768,769,770,771,772,773,774,775,776,777,778,779'
+const DEFAULT_CLIENTS = CLIENTS.join(',')
 
 const USAGE = `usage: node bin/survival.js (--task <name> | --slot <n>) [options]
 
@@ -24,7 +25,10 @@ Refract installed, and compares the client with the server after every stage.
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}
   --stages <a,b,...>   default ${STAGES.filter(s => !s.onRequest).map(s => s.name).join(',')}
                        when asked for: ${STAGES.filter(s => s.onRequest).map(s => s.name).join(',')}
-  --jobs <n>           clients at the same time, default 1. Each takes a port slot from the task's up
+  --jobs <n>           servers at the same time, default 1, each with a bot, a process and a port slot of its own, from the
+                       task's up. With more than one, the stages of a version are shared out over several servers
+  --part <n/m>         play one of m shares of it all, for m machines
+  --turns              each server waits for its turn on a machine that others use too (lib/queue.js)
   --trace              log the plugin's packet trace. A failed stage is always run once more with it
   --no-rerun           leave that second run out
   --packs              the player says yes to Refract's resource pack, and has it from the start
@@ -46,6 +50,8 @@ run(async () => {
     clients: { type: 'string', default: DEFAULT_CLIENTS },
     stages: { type: 'string' },
     jobs: { type: 'string', default: '1' },
+    part: { type: 'string', default: '1/1' },
+    turns: { type: 'boolean' },
     trace: { type: 'boolean' },
     'no-rerun': { type: 'boolean' },
     packs: { type: 'boolean' },
@@ -99,13 +105,29 @@ run(async () => {
     return report
   }
 
-  const queue = values.clients.split(',').map(s => s.trim()).filter(Boolean).map(toProtocol)
-  const reports = new Map()
-  const order = [...queue]
-  await Promise.all(Array.from({ length: Math.max(1, Number(values.jobs) || 1) }, async (_v, n) => {
-    for (let next; (next = queue.shift()) !== undefined;) reports.set(next, await play(next, slotFor(task) + n))
-  }))
-  summary.clients = order.map(p => reports.get(p))
+  const clients = [...new Set(values.clients.split(',').map(s => s.trim()).filter(Boolean).map(toProtocol))]
+  const [part, parts] = /^[1-9]\d*\/[1-9]\d*$/.test(values.part) ? values.part.split('/').map(Number) : [0, 0]
+  if (!parts || part > parts) throw new Error(`--part is a number of a number, such as 1/3, and not ${values.part}`)
+  const jobs = Math.max(1, Number(values.jobs) || 1)
+  const names = stages.map(s => s.name)
+  const mine = dealt(servers(clients, names, jobs === 1 && parts === 1), parts)[part - 1]
+  if (jobs === 1 && !values.turns && parts === 1) {
+    for (const protocol of clients) summary.clients.push(await play(protocol, slotFor(task)))
+  } else {
+    // What one server is asked for: the same as this run, but for the version, its stages and where it writes.
+    const passed = Object.entries(values).flatMap(([name, value]) => ['task', 'slot', 'clients', 'stages', 'jobs', 'part', 'turns', 'log-dir', 'out'].includes(name) ? [] : value === true ? [`--${name}`] : [`--${name}`, value])
+    fs.mkdirSync(logDir, { recursive: true })
+    const reports = await sideBySide(mine, jobs, {
+      command: ({ client, stages, name }, worker, out) => [import.meta.filename, '--slot', String((slotFor(task) + worker) % SLOTS), '--clients', String(client), '--stages', stages.join(','),
+        '--log-dir', name === String(client) ? logDir : path.join(logDir, name), '--out', out, ...passed],
+      outDir: logDir,
+      log,
+      turn: values.turns ? worker => takeTurn(undefined, { server: worker }) : undefined
+    })
+    // One that ended without a report still says which version it was, and which stages nobody has seen.
+    const told = mine.map(({ client, stages, name }, i) => reports[i].stages ? reports[i] : { client: gameVersionOf(client), protocol: client, announced: null, stages: [], ...reports[i], error: `${name} (${stages.join(', ')}): ${reports[i].error}` })
+    summary.clients = clients.map(p => told.filter(r => r.protocol === p)).filter(r => r.length).map(r => joined(r, names))
+  }
   summary.ok = summary.clients.every(r => r.ok)
   summary.overview = overview(summary.clients)
   for (const s of summary.overview.stale) log(`STALE in lib/survival/known.js for ${s.protocols.join(', ')}: ${s.stage}: ${s.reason}. ${s.remove}`)

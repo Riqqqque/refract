@@ -15,8 +15,14 @@
 # `check` and `test` take several files at a time: as many as there are processors on GitHub, two elsewhere, or
 # what JOBS says. Builds may share Calx's cache, and no test here touches a file, a port or the clock.
 #
+# `test` starts a file once more only when none of its tests had started because their program was gone from that cache,
+# and says so. The second time counts. A test that has started is never run again.
+#
+# With ONLY set, each mode takes just the files it names, with a space between them, and `all` means every file. `ci` sets it
+# to what a pull request reaches (ci-plan.mjs). A name that isn't one of ours is an error, and so is no name at all.
+#
 # `test 2/3` runs the second of three parts, so that several machines can share the tests. All parts together hold
-# every file once, and tests/harness/test/parts.test.js fails when ci.yml leaves one out.
+# every file once, and ci-plan.test.mjs fails when `ci` leaves one out.
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -38,6 +44,15 @@ mapfile -t files < <(git ls-files engine tools plugin | grep '\.calx$')
 if [ "${#files[@]}" -eq 0 ]; then
   echo "::error::No .calx files found under engine, tools or plugin."
   exit 1
+fi
+if [ "${ONLY-all}" != all ]; then
+  read -ra named <<< "$ONLY"
+  unknown="$(printf '%s\n' "${named[@]}" | grep -v -x -F -f <(printf '%s\n' "${files[@]}"))"
+  if [ "${#named[@]}" -eq 0 ] || [ -n "$unknown" ]; then
+    echo "::error::ONLY has to name .calx files under engine, tools or plugin, and it has: ${unknown:-nothing}"
+    exit 2
+  fi
+  files=("${named[@]}")
 fi
 if ! bash plugin/get-sdk.sh; then
   echo "::error::Could not get Calcite's plugin SDK for plugin/ (plugin/get-sdk.sh)."
@@ -67,6 +82,16 @@ trap 'rm -rf "$said"' EXIT
 calls=()
 # Adds a call of calx to those `run_calls` makes. They are numbered from 0 in the order they were added.
 call() { calls+=("$(printf '%q ' "$@")"); }
+# Whether file $1, what `calx test --verbose` said, says that none of the tests could start and their program is gone
+# from Calx's cache, where another `calx test` may clear it out. A test that has started doesn't count, whatever became
+# of it. On Windows Calx says "it couldn't start" of one that crashed as well, but then its program is still there.
+lost_its_program() {
+  local program tests
+  tests="$(grep -c "^FAIL  .*: it couldn't start" "$1")"
+  [ "$tests" -gt 0 ] && tr -d '\r' < "$1" | grep -q "^0 passed, $tests failed" || return 1
+  program="$(tr -d '\r' < "$1" | sed -n 's/^running //p' | tail -n 1)"
+  [ -n "$program" ] && [ ! -e "$program" ]
+}
 # Makes the calls nobody has taken yet, one after another. What calx said is in $said/<n>, how it ended in $said/<n>.status.
 work() {
   local i
@@ -76,6 +101,12 @@ work() {
     { : > "$said/$i.taken"; } 2> /dev/null || continue
     eval "calx ${calls[$i]}" > "$said/$i" 2>&1
     echo "$?" > "$said/$i.status"
+    if [ "$mode" = test ] && lost_its_program "$said/$i"; then
+      mv "$said/$i" "$said/$i.first"
+      rm "$said/$i.status"
+      eval "calx ${calls[$i]}" > "$said/$i" 2>&1
+      echo "$?" > "$said/$i.status"
+    fi
   done
 }
 run_calls() {
@@ -100,7 +131,10 @@ finish() {
 
 case "$mode" in
   check)
-    safe_only=(engine/refract.calx plugin/refract_plugin.calx)
+    safe_only=()
+    for f in engine/refract.calx plugin/refract_plugin.calx; do
+      if [[ " ${files[*]} " == *" $f "* ]]; then safe_only+=("$f"); fi
+    done
     names=()
     for f in "${files[@]}"; do
       call check "$f"
@@ -140,8 +174,13 @@ case "$mode" in
     # a line counts, not the word in a comment.
     mapfile -t with_tests < <(grep -l -E '^[[:space:]]*@test([[:space:]]|$)' "${files[@]}")
     skipped=$((${#files[@]} - ${#with_tests[@]}))
+    if [ "${ONLY-all}" != all ] && [ "$skipped" -gt 0 ]; then
+      echo "::error::ONLY names $skipped files that have no tests."
+      exit 2
+    fi
     passed=0
     failed_tests=0
+    again=0
     tests=()
     quick=()
     for f in "${with_tests[@]}"; do
@@ -155,9 +194,14 @@ case "$mode" in
       echo "::error::Could not tell which tests belong to part $part of $parts."
       exit 1
     fi
-    mapfile -t -O "${#tests[@]}" tests <<< "$mine"
-    for f in "${tests[@]}"; do call test "$f"; done
+    if [ -n "$mine" ]; then mapfile -t -O "${#tests[@]}" tests <<< "$mine"; fi
+    # `--verbose` names the program it starts.
+    for f in "${tests[@]}"; do call test --verbose "$f"; done
     tested="${#tests[@]}"
+    if [ "$tested" -eq 0 ] && [ "${ONLY-all}" != all ]; then
+      finish "calx test: none of the ${#files[@]} files belongs to part $part of $parts"
+      exit 0
+    fi
     if [ "$tested" -eq 0 ]; then
       echo "::error::No file with @test found, so nothing was tested."
       exit 1
@@ -167,6 +211,10 @@ case "$mode" in
       f="${tests[$i]}"
       out="$(cat "$said/$i" 2> /dev/null)"
       ended "$i"
+      if [ -e "$said/$i.first" ]; then
+        again=$((again + 1))
+        echo "::warning file=$f::None of the tests in $f had started, as their program was gone from Calx's cache. So they were started once more."
+      fi
       line="$(printf '%s\n' "$out" | grep -E '[0-9]+ passed, [0-9]+ failed' | tail -n 1)"
       if [[ "$line" =~ ([0-9]+)\ passed,\ ([0-9]+)\ failed ]]; then
         passed=$((passed + BASH_REMATCH[1]))
@@ -185,7 +233,7 @@ case "$mode" in
         fi
       fi
     done
-    finish "calx test: $passed tests passed, $failed_tests failed, in $tested files (part $part of $parts, $skipped files have no tests)"
+    finish "calx test: $passed tests passed, $failed_tests failed, in $tested files (part $part of $parts, $skipped files have no tests, $again started twice)"
     ;;
 
   *)

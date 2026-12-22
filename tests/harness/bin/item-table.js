@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
-import { itemReport } from '../lib/item-report.js'
+import { itemReport, saidOf } from '../lib/item-report.js'
 import { reasonFor } from '../lib/item-reasons.js'
 import { stacks, sweep } from '../lib/item-sweep.js'
 import { joined, partOf } from '../lib/parts.js'
@@ -13,9 +13,9 @@ import { joined, partOf } from '../lib/parts.js'
 const DOCUMENT = new URL('../../../docs/ITEMS.md', import.meta.url)
 
 if (process.send) {
-  process.on('message', ({ xlate, protocol, variants }) => {
+  process.on('message', async ({ xlate, protocol, variants }) => {
     try {
-      const { rows, ...more } = sweep(xlate, protocol, stacks(variants))
+      const { rows, ...more } = await sweep(xlate, protocol, stacks(variants))
       process.send({ ...more, rows: [...rows] })
     } catch (error) {
       process.send({ protocol, error: error.stack })
@@ -30,8 +30,8 @@ if (process.send) {
   // One machine's share of the versions, and a folder with what all of them reported by --out.
   const [part, from] = [option('--part'), option('--from')]
   const [xlate, ...clients] = args
-  if (!xlate === !from) throw new Error('usage: item-table.js path/to/xlate [clients ...] [--variants plain,worn] [--jobs 2] [--part 1/3] [--out report.json] [--write | --check]\n       item-table.js --from <folder of reports> --write | --check')
-  if ((write || check) && (clients.length || variants || part)) throw new Error('the document has every client and every kind of stack')
+  if (!xlate === !from) throw new Error('usage: item-table.js path/to/xlate [clients ...] [--variants plain,worn] [--jobs 2] [--part 1/3] [--out report.json] [--write | --check]\n       with clients, --check holds only what the document says of them to it\n       item-table.js --from <folder of reports> --write | --check')
+  if ((write && clients.length) || ((write || check) && (variants || part))) throw new Error('the document has every client and every kind of stack')
   if (part && clients.length) throw new Error('--part is of all clients')
   const every = PROTOCOLS.filter(p => p !== 779)
   const waiting = from ? [] : part ? partOf(every, part) : clients.length ? clients.map(toProtocol) : every
@@ -62,7 +62,17 @@ if (process.send) {
   if ((write || check) && !process.exitCode) {
     const now = itemReport(reports, stacks(), reasonFor)
     if (write) fs.writeFileSync(DOCUMENT, now)
-    else if (fs.readFileSync(DOCUMENT, 'utf8').replaceAll('\r\n', '\n') !== now) {
+    else if (clients.length) {
+      const protocols = reports.map(r => r.protocol)
+      const [then, today] = [fs.readFileSync(DOCUMENT, 'utf8').replaceAll('\r\n', '\n'), now].map(page => saidOf(page, protocols))
+      const differ = [...new Set([...then.keys(), ...today.keys()])].filter(key => then.get(key) !== today.get(key))
+      if (!then.size) throw new Error('docs/ITEMS.md says nothing of these versions')
+      if (differ.length) {
+        console.error(`docs/ITEMS.md is out of date in ${differ.length} places. Look at what changed, and run this for every client with --write if it is right:`)
+        for (const key of differ.slice(0, 40)) console.error(`${key}: ${then.get(key) ?? 0} there, ${today.get(key) ?? 0} now`)
+        process.exitCode = 1
+      } else console.log(`docs/ITEMS.md says the same of these ${protocols.length} versions`)
+    } else if (fs.readFileSync(DOCUMENT, 'utf8').replaceAll('\r\n', '\n') !== now) {
       const old = new Set(fs.readFileSync(DOCUMENT, 'utf8').split(/\r?\n/))
       console.error('docs/ITEMS.md is out of date. Look at what changed, and run this with --write if it is right:')
       for (const line of now.split('\n').filter(l => !old.has(l)).slice(0, 40)) console.error('+ ' + line)

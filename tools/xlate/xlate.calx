@@ -17,6 +17,8 @@
 /// clientbound, 1 for serverbound. Standard output has every packet that came of it, whichever way,
 /// with that byte and then the number of the input packet as a VarInt in front of its ID.
 ///
+/// What came of the packets is written before more are read, so the next ones can depend on it.
+///
 /// The whole stream goes through one translator, in order, so handlers that keep state work.
 /// The translator starts with both sides in `state`. For `handshake` that is where a real
 /// connection starts, and the handshake packet in the stream moves it on. `join` is where both ends
@@ -343,6 +345,9 @@ fn main() {
         packets += tally.packets
         failed += tally.failed
         write(same)
+        // Whoever sends more after they have seen this gets it now. `read` writes out what waits, but not the end of
+        // a write that is larger than its buffer.
+        flush()
         for line in lines {
             eprintln(line)
         }
@@ -358,7 +363,6 @@ fn main() {
             break
         }
     }
-    flush()
     if let path = args.reverse_out {
         if let err(e) = fs.write(path, reverse) {
             eprintln(note_line("reverse_out", -1, "couldn't write `{path}`: {e}"))

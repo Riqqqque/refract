@@ -29,6 +29,9 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 - **`--reverse-out`:** the packets handlers sent the other way, framed the same, in the order
   they were sent.
 
+What came of the packets is written out before more are read, so a program can wait for it and then send what depends
+on it, in the same session (`converseTwice` in `tests/harness/lib/item-sweep.js`).
+
 The whole stream goes through one translator, in order, so handlers that keep state work and
 packets that change the protocol state (the handshake, the login's `success`, and so on) change
 it for the packets after them. With `--state handshake` the first packet must be the handshake.

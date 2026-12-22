@@ -10,6 +10,7 @@ whether the game reads it. They start no game.
 |---|---|
 | `games.mjs` | Runs a program of `java/` in a version's jar: the versions, their class paths, and the questions and answers. |
 | `java/Game.java` | The game's classes under the names Mojang gives them, in every version from 1.14.4 on. |
+| `java/Unnamed.java` | What it takes to read a packet in the versions before, 1.8 to 1.14.3, for which there are no names: found by what is in the classes. |
 | `java/ReadPackets.java` | Reads packets, one a line: `ok`, or the game's own complaint. |
 | `java/ReadTexts.java` | The same for texts. |
 | `session.mjs` | Records what Calcite sends as a player joins, so that the packets after it are read with the registries they need. |
@@ -28,7 +29,7 @@ The check of every packet is `tests/harness/bin/every-value.js`, see
 node tools/texts/ask.mjs <jars> <libraries>
 ```
 
-`<jars>` has `<version>.jar`, its `<version>.json` from Mojang's version manifest and, before 26.1, its `<version>.txt` of
+`<jars>` has `<version>.jar`, its `<version>.json` from Mojang's version manifest and, from 1.14.4 to 1.21.11, its `<version>.txt` of
 mappings. `<libraries>` has the libraries' jars side by side. `every-value.js --games <folder>` fetches them into `<folder>/jars` and
 `<folder>/libraries`. They are Mojang's: they don't go in this repository, a cache or an artifact. It takes a minute, and with `SAY=1`
 it prints each complaint.

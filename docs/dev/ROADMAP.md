@@ -20,9 +20,10 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 248 of the 713 blocks it lacks as themselves, 1.14.4 239 of 635,
-  1.16.5 206 of 548, 1.18.2 159 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and 1.8 three. 1.9 to 1.12.2 show
-  none yet. *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.8 to 1.12.2.
+- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 248 of the 713 blocks it lacks as themselves, 1.14.4 240 of 635,
+  1.16.5 207 of 548, 1.18.2 160 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and the games before
+  1.13 about 50 of 900, because they have few states to spare. *Measured.* Which blocks, and why not the others, is in
+  [BLOCK_LOOKS](../BLOCK_LOOKS.md).
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
@@ -64,15 +65,13 @@ packets. What is left:
 
 ### Blocks
 
-- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
-  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
-  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
-  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
-    torch. The player sees it go, come back, and go for good when the server is through. No speed helps against a hardness of 0,
-    only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
+    torch. One click is enough, where 26.4.1 wants the button held, and the server is through on its own time. *Measured* with bots (`one-click`).
+    Until then a block that takes it more than 1.5 seconds is in sight again, and flickers for a player who holds the button. To want the
+    button held, the engine would have to tell one click from a held button, which clicks again every six ticks once the block is back.
+    No speed helps against a hardness of 0, only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
     pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
     trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.
@@ -83,10 +82,7 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
-- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.12.2, and up to 1.16.5 by who has no pack. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
-  crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
-  1.16.5. Those versions have nothing small and solid that looks like them.
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
   server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
@@ -100,18 +96,14 @@ packets. What is left:
 
 ### Movement
 
-- **Blocks that are lower or narrower on the client than on the server.** The candle on a cake puts the player back up to 1.16.5
-  (*measured*). A sculk sensor is 2/16 lower, a piglin head and pointed dripstone 1/16 narrower, a hopper's floor 1/16 lower and a
-  chain that lies down has the post of an upright one: bots walked over and into the first four without being put back.
-  Idea for a fix: a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
-  ladders and lily pads, and gives the server a place outside of them.
+- **Small blocks an older game has less of, on a mount.** On foot the player is led over or around a lantern the client walks through
+  (`engine/steps/s777_778/obstacles.calx`). A horse or a boat steered into one is put back. *Read in code.* Players who crouch, swim or glide are
+  taken to stand, so one who crawls under a hanging lantern is led around it. *Read in code.*
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
 ### Containers and crafting
 
-- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
-  in between are left, and so are the ones it names as not played with latency.
 - **A click that fills or empties a bundle is answered with the bundle again**, from 1.17 on. On a slow connection the player may have clicked on by then, sees an older picture for a moment, and a click
   made in it can go missing. *Read in the code.* One that only moves the bundle isn't (`engine/steps/s777_778/bundles.calx`), nor is one on any other stack (`engine/steady.calx`, `engine/checksums.calx`).
   Idea: make the server's own checksum of `bundle_contents`, which takes that of every component a stack in it can have.
@@ -156,9 +148,8 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Tools and tests
 
-- **Processors without AVX2 can't run Refract.** Both libraries are built for x86-64-v3, and with one in `plugins/` Calcite's Legacy build ends with an illegal instruction as it
-  starts. *Measured* on Linux, with qemu as an Ivy Bridge: without Refract it starts. A bundle holds one library for each system, so a file for both needs help from
-  Calcite, or a second file built with `--cpu x86-64-v2`. Or one built that way for everybody: what that costs in speed isn't measured.
+- **The Windows library hasn't run on a processor without AVX2.** It is built the same way as the Linux one, which [has](TESTING.md#on-a-processor-without-avx2). qemu's user mode
+  runs Linux programs only, so it takes such a computer, or a whole Windows inside qemu.
 - **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
   `plugin/refract_plugin.calx` and `plugin/debug.calx`.
 - **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its
@@ -175,9 +166,9 @@ out. All *read in the client's files* unless it says otherwise.
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
 - **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
-  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list, right behind the message about the pack and before the first
-    command. It came once and not on every tick, so the item did get its stack: *suspected* is a moment between the packet with the entity and the one with its data. The tour has no bee nest. What could
-    lie there is what the cow dropped. That run's plugin had #324 taken out, which touches the login and no item.
+  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list. It is the game's own (*read in the client's
+    files*). A dropped item comes in two packets, the entity and then its data with the stack, and 1.8.9 takes in what has arrived once a frame. If only the first is there, it draws the item as a stone
+    block for that frame and logs this. No rule lets the line through yet.
   - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
     every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
     Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.

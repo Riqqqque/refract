@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { asDrawn, compareLooks, inHotbar, looksOf } from '../lib/real-client/looks.js'
 import { writePng } from '../lib/real-client/picture.js'
-import { makePlayer } from '../lib/real-client/player.js'
+import { edgeOfHotbar, loading, makePlayer, meanOf, purple, uncovered } from '../lib/real-client/player.js'
 import { tour } from '../lib/real-client/tour.js'
 
 const size = { width: 1280, height: 720 }
@@ -24,7 +24,7 @@ async function pictures () {
     judge: async (label, places) => { shots.push({ label, file: `${label}.png`, places }) },
     // A part ends where it asks the server what came of it, which is after its pictures.
     check: async (name, part) => { try { await part({}) } catch {} },
-    ...Object.fromEntries(['sleep', 'stand', 'give', 'until', 'has', 'test', 'count', 'click', 'clickAt', 'sameInventory', 'leaveAndJoin', 'worldChanged'].map(n => [n, nothing]))
+    ...Object.fromEntries(['sleep', 'tell', 'stand', 'give', 'until', 'has', 'test', 'count', 'click', 'clickAt', 'sameInventory', 'leaveAndJoin', 'worldChanged', 'seesGame', 'seesWindow'].map(n => [n, nothing]))
   }
   await tour(t)
   return shots
@@ -96,4 +96,62 @@ test('a picture is taken again while the game has not drawn what was recorded, a
   await wrong.judge('chest', { sword: () => {} }, { moves: true })
   assert.ok(taken.length > 2 && wrong.judged[0].lateMs > 1000)
   assert.deepEqual([wrong.judged.length, wrong.toSee.length], [1, 1])
+})
+
+test('an operator\'s game says when it has got to a command, and any other gets the time it may need', async () => {
+  const player = (says) => {
+    const lines = []
+    const waitFor = async (re, ms, from) => { if (!lines.slice(from).some(l => re.test(l))) throw new Error('silence') }
+    const commands = []
+    const client = { name: 'Nobody', lines, waitFor }
+    const server = { feet: 0, lines: [], command: (c) => { commands.push(c); if (says) lines.push(`[12:00:00] [Render thread/INFO]: [System] [CHAT] [Server: Teleported Nobody to 0.5`) } }
+    return { commands, t: makePlayer({ client, server, display: {}, shotsDir: 'shots', report: { shots: [], checks: [] }, log: () => {} }) }
+  }
+  const lasts = async (t) => { const began = Date.now(); await t.stand([0.5, 0, 0.5], [2, 0, 0]); return Date.now() - began }
+  const told = player(true)
+  told.t.operator = true
+  assert.ok(await lasts(told.t) < 300)
+  assert.match(told.commands[0], /^tp Nobody /)
+  assert.ok(await lasts(player(true).t) >= 490)
+})
+
+test('many questions to the server get their answers in order', async () => {
+  const lines = ['[Server thread/INFO]: Test passed']
+  const server = { feet: 0, lines, command: (c) => { setTimeout(() => lines.push(/hotbar\.[02] /.test(c) ? 'Test passed, count: 1' : 'Test failed'), 20) } }
+  const t = makePlayer({ client: { name: 'Nobody', lines: [] }, server, display: {}, shotsDir: 'shots', report: { shots: [] } })
+  assert.deepEqual(await t.tests([0, 1, 2].map(n => `items entity Nobody hotbar.${n} *`)), [true, false, true])
+})
+
+test('a window, a menu or a loading screen over the game is seen by the edge of the hotbar', async () => {
+  const row = (a, b) => String.fromCharCode(a, a, a, a, a, a, b, b, b, b, b, b)
+  const [plays, darker, loads] = [row(71, 0).repeat(36), row(40, 0).repeat(36), String.fromCharCode(33, 23, 16).repeat(4 * 36)]
+  assert.deepEqual(edgeOfHotbar(size), { x: 818, y: 680, w: 4, h: 36 })
+  assert.deepEqual([plays, darker, loads, plays.slice(12) + row(71, 12)].map(uncovered), [true, false, false, false])
+
+  const screens = [loads, loads, plays, plays, darker]
+  let lost = null
+  const player = makePlayer({
+    client: { name: 'Nobody', lines: [] },
+    server: { feet: 170 },
+    display: { ...size, part: () => screens.length > 1 ? screens.shift() : screens[0] },
+    report: { shots: [] },
+    lost: () => lost
+  })
+  assert.equal(await player.seesGame(), true)
+  assert.equal(screens.length, 2)
+  assert.equal(await player.seesWindow(), true)
+  // Nothing comes: it says so when the time is up, and at once when the player is out of the game.
+  assert.equal(await player.seesGame(60), false)
+  lost = 'thrown out'
+  const began = Date.now()
+  assert.equal(await player.seesGame(5000), false)
+  assert.ok(Date.now() - began < 1000)
+})
+
+test('the loading screen over a menu and a portal are told by their colour', () => {
+  assert.deepEqual(meanOf(String.fromCharCode(10, 20, 30, 20, 40, 60)), [15, 30, 45])
+  // As it is, half gone, and white on 1.14 and 1.15. Then the menu's dirt, and a menu in front of the world.
+  assert.deepEqual([[239, 50, 61], [134, 38, 38], [255, 255, 255], [30, 22, 16], [130, 160, 200]].map(loading), [true, true, true, false, false])
+  // Three places in a portal, then the sky, the grass, and obsidian.
+  assert.deepEqual([[83, 16, 160], [120, 60, 200], [45, 20, 95], [120, 167, 255], [90, 120, 60], [15, 15, 24]].map(purple), [true, true, true, false, false, false])
 })

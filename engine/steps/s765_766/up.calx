@@ -472,10 +472,10 @@ fn books(rest: mut LinkedMap<String, Tag>, p: mut Patch) ! Error {
         w.varint(int_or(rest.remove(String("generation")), 0))
         w.varint(i32.wrap(list.len()))
         for (i, page) in list.enumerate() {
-            write(mut w, Form.Nameless, some(text_tag(page.as_str() ?? String(""))))
+            write(mut w, Form.Nameless, some(page_tag(page.as_str() ?? String(""))))
             if let f = filters.find("{i}") {
                 w.present(true)
-                write(mut w, Form.Nameless, some(text_tag(f.as_str() ?? String(""))))
+                write(mut w, Form.Nameless, some(page_tag(f.as_str() ?? String(""))))
             } else {
                 w.present(false)
             }
@@ -703,6 +703,19 @@ pub fn text_tag(text: String) -> Tag {
         ok(json) => return json_tag(json, 0),
         err(_) => return Tag.String(text.copy()),
     }
+}
+
+/// A page of a written book. One without a style is a string, as the newest server writes it and `stored_page` took it from.
+fn page_tag(text: String) -> Tag {
+    let tag = text_tag(text)
+    if let Tag.Compound(fields) = tag {
+        if fields.len() == 1usize {
+            if let only = fields.find("text") {
+                if let Tag.String(words) = only { return Tag.String(words.copy()) }
+            }
+        }
+    }
+    return tag
 }
 
 fn json_tag(v: Json, depth: i32) -> Tag {

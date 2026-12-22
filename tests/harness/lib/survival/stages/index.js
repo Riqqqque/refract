@@ -10,6 +10,7 @@ import fire from './fire.js'
 import text from './text.js'
 import newerTexts from './newer-texts.js'
 import commands from './commands.js'
+import question from './question.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
 import substitute from './substitute.js'
@@ -43,6 +44,8 @@ import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
 import stand from './stand.js'
+import walkThrough from './walk-through.js'
+import oneClick from './one-click.js'
 import storage from './storage.js'
 import crafting from './crafting.js'
 import recipeBook from './recipe-book.js'
@@ -81,6 +84,8 @@ export const STAGES = [
   newBlocks,
   blockLooks,
   stand,
+  walkThrough,
+  oneClick,
   refused,
   pickup,
   drop,
@@ -91,6 +96,8 @@ export const STAGES = [
   text,
   newerTexts,
   kick,
+  // Before `commands`, which types so many that the server ends the connection at the next one of a player who is no operator.
+  question,
   commands,
   substitute,
   window,

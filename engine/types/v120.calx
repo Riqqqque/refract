@@ -562,5 +562,8 @@ fn a_component_entry_turns_into_json_going_down() ! Error {
     var r = Reader.new([1, 0x08, 0, 1, 0x6E])
     var w = Writer.new()
     try value(ids, S_OPTIONAL_COMPONENT, mut r, mut w)
-    assert(w.into_bytes() == [1, 3, 0x22, 0x6E, 0x22])
+    var want = Writer.new()
+    want.present(true)
+    want.string(String(#"{"text":"n"}"#), 32767)
+    assert(w.into_bytes() == want.into_bytes())
 }

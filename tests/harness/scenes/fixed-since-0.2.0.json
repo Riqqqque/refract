@@ -1,4 +1,5 @@
 {
+  "beside": ["song"],
   "subtitles": true,
   "commands": [
     "gamemode survival {player}",
@@ -88,6 +89,21 @@
     {"expect": "block 0 -60 3 minecraft:bee_nest{bees:[{entity_data:{id:\"minecraft:bee\"}}]}"},
     {"command": "setblock 0 -60 3 minecraft:air"},
     {"command": "clear {player}"},
+
+    {"command": "item replace entity {player} inventory.4 with minecraft:music_disc_cat"},
+    {"wait": 800},
+    {"key": "e"},
+    {"wait": 800},
+    {"shot": "a disc of the game's own, under the pointer"},
+    {"key": "Escape"},
+    {"say": "/own-song"},
+    {"wait": 1500},
+    {"key": "e"},
+    {"wait": 800},
+    {"shot": "a disc with a song of the server's own, which older games are shown without it"},
+    {"key": "Escape"},
+    {"command": "clear {player}"},
+    {"wait": 800},
 
     {"command": "setblock 3 -60 6 minecraft:sculk_sensor"},
     {"stand": [0.5, 0, 0.5], "look": [0.5, 0.5, 9.5]},

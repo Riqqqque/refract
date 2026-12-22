@@ -44,7 +44,11 @@ cp "$root/LICENSE" "$root/NOTICE" "$stage/assets/"
 cp "$here/plugin.toml" "$stage/plugin.toml"
 # calx writes the library beside the entry file, with a header, an import library and debug
 # symbols on Windows; only the library goes into the bundle.
-(cd "$here" && calx build --plugin --plugin-interrupt --release refract_plugin.calx)
+# An x64 library is built for x86-64-v2, as Calcite builds the plugins it publishes: its Legacy server runs on processors
+# without AVX2, and a library that needs it ends the server as it starts. Calx takes no level on ARM.
+level=()
+if [ "$arch" = x64 ]; then level=(--cpu x86-64-v2); fi
+(cd "$here" && calx build --plugin --plugin-interrupt --release ${level[@]+"${level[@]}"} refract_plugin.calx)
 lib="$here/refract_plugin.$ext"
 if [ ! -f "$lib" ]; then lib="$here/librefract_plugin.$ext"; fi
 mv "$lib" "$stage/native/$os-$arch.$ext"

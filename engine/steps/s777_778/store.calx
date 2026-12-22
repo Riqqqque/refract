@@ -2,8 +2,10 @@
 module steps.s777_778.store
 
 import steps.s777_778.bundles.{NOTHING}
+import steps.s777_778.hand.{Hand}
 import steps.s777_778.items.{Items}
 import steps.s777_778.looks.{Look}
+import steps.s777_778.obstacles.{Obstacles}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
 import types.fires.{Fires}
 import wire.{Position}
@@ -29,7 +31,7 @@ pub struct Store {
     /// The player's entity ID, from `login`; -1 until known.
     pub me: i32
     /// For each `dimension_type` entry, in registry order, its `min_y`; and the player's
-    /// dimension type, from `login` and `respawn`, -1 until known. They place the fire in chunks.
+    /// dimension type, from `login` and `respawn`, -1 until known. They place the fire and the obstacles in chunks.
     pub min_ys: List<i32>
     pub dimension: i32
     /// The window of the open jukebox, which the client has as a chest. -1 for none.
@@ -38,12 +40,16 @@ pub struct Store {
     /// answered yet (`clientbound.BlockChange`).
     pub fires: Fires
     pub punched: List<Position>
+    /// The blocks the client walks into and the server doesn't let it.
+    pub obstacles: Obstacles
     /// Whether the server found the cursor of the last click wrong, and sent it (`serverbound.ContainerClick`).
     pub cursor_sent: bool
     /// What the client has on the cursor (`bundles`).
     pub held: u8 = NOTHING
     /// Refract's resource pack for this client (`packs`).
     pub look: Look = Look {}
+    /// What the player holds, for a client whose pack can't show all of it there.
+    pub hand: Hand = Hand {}
 }
 
 pub fn new_store() -> Store {
@@ -51,12 +57,14 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Maps.between(778, 777)!)
     let up = Items.new(Maps.between(777, 778)!)
-    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], cursor_sent: false }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], obstacles: Obstacles.new(), cursor_sent: false }
 }
 
 /// Tells the storage which client it is for, whose texts the codecs write.
 pub fn serve(store: mut Store, client: i32) {
     store.down.maps.ids.client = client
+    store.hand.serve(client)
+    store.obstacles.serve(client)
 }
 
 impl Store {
@@ -65,6 +73,8 @@ impl Store {
         self.dimension = dimension
         self.fires.clear()
         self.punched.clear()
+        self.hand.start()
+        self.obstacles.clear()
     }
 
     /// The lowest block Y of the player's dimension, or none until it is known.

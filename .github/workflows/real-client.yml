@@ -16,7 +16,7 @@ on:
         description: Game versions, separated by commas, or eras for one of each kind, all for the newest of each protocol, reached for those the branch can have changed, or none
         default: 1.8.9
       scenario:
-        description: "join, survival (or both: join,survival), the path of a scene file, or tour: a visit to a server with nothing set up"
+        description: "join, survival (or both: join,survival), the path of a scene file, tour: a visit to a server with nothing set up, or online-chat (or online-chat-any): chat on a server in online mode, 1.16.5 to 1.21.11"
         default: join,survival
       scene:
         description: A scene as JSON, played instead of the scenario
@@ -38,7 +38,7 @@ on:
         type: boolean
         default: true
       at_once:
-        description: How many versions to play at the same time. The repository's other workflows share the machines
+        description: How many versions to play at the same time, and how many programs of bots. The repository's other workflows share the machines
         default: "4"
       per_machine:
         description: "How many versions share a machine, one or two"
@@ -57,7 +57,7 @@ on:
         description: A public Calcite release to play on, such as nightly-2026-12-22 (empty for the commit the SDK comes from)
         default: ""
       bots:
-        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5. More than one: a semicolon between them"
+        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5. More than one: a semicolon between them, and each has a machine of its own"
         default: ""
   # The same, for release-file.yml. `file_run` is then its own run, and the first job waits for the file.
   workflow_call:
@@ -87,6 +87,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       machines: ${{ steps.plan.outputs.machines }}
+      bots: ${{ steps.plan.outputs.bots }}
       calcite: ${{ steps.calcite.outputs.key }}
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +111,7 @@ jobs:
         id: plan
         env:
           VERSIONS: ${{ inputs.versions }}
+          BOTS: ${{ inputs.bots }}
           PER_MACHINE: ${{ inputs.together && '5' || inputs.per_machine }}
           TOGETHER: ${{ inputs.together }}
           GH_TOKEN: ${{ github.token }}
@@ -119,7 +121,7 @@ jobs:
           if [ "$VERSIONS" = reached ]; then
             changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$(git -C refract rev-parse HEAD)" --jq '.files[] | .filename, .previous_filename // empty')"
             # GitHub names 300 files at most, and nobody knows the rest.
-            if [ "$(wc -l <<< "$changed")" -ge 300 ]; then VERSIONS=all; else VERSIONS="$(node harness/.github/scripts/reached.mjs refract <<< "$changed")"; fi
+            if [ "$(wc -l <<< "$changed")" -ge 300 ]; then VERSIONS=all; else VERSIONS="$(node harness/tests/harness/bin/reach.js --root refract --files - --print versions <<< "$changed")"; fi
             echo "The change reaches: $VERSIONS" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           # One of each kind of client: where the way they are spoken to, or what they can show, changes most.
@@ -134,22 +136,21 @@ jobs:
             $v | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | . as $all
             | (($all | length) / $each | ceil) as $n | [range($n) as $i | [$all[range($i; $all | length; $n)]]]')" >> "$GITHUB_OUTPUT"
 
+          # Each program of the bots with its options, for a machine of its own.
+          echo "bots=$(jq -cn --arg b "$BOTS" '$b | split(";") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) | to_entries | map({number: (.key + 1), run: .value, program: (.value | split(" ")[0])})')" >> "$GITHUB_OUTPUT"
+
+      - name: See which test plugins the scene asks for
+        id: beside
+        env:
+          SCENE: ${{ inputs.scene }}
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          if [ -z "$SCENE" ]; then SCENE='{}'; if [ -f "harness/$SCENARIO" ]; then SCENE="$(cat "harness/$SCENARIO")"; fi; fi
+          echo "plugins=$(jq -r '.beside // [] | join(" ")' <<< "$SCENE")" >> "$GITHUB_OUTPUT"
+
       # The server the plugin is built and tested against, from the same line the SDK comes from.
       - name: Read the Calcite commit
         run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' refract/plugin/get-sdk.sh)" >> "$GITHUB_ENV"
-
-      - name: Cache Calx
-        if: inputs.file_run == ''
-        uses: actions/cache@v4
-        with:
-          path: ~/.calx
-          key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
-
-      - name: Install Calx
-        if: inputs.file_run == ''
-        run: |
-          bash harness/.github/scripts/install-calx.sh
-          echo "$HOME/.calx/bin" >> "$GITHUB_PATH"
 
       # The client jobs take it from the cache.
       - name: Get Calcite
@@ -159,7 +160,27 @@ jobs:
           release: ${{ inputs.calcite }}
           commit: ${{ env.COMMIT }}
 
+      # The same sources make the same file, so nobody builds it a second time: docs/dev/CI.md, "Caches".
+      - name: Name the file after its sources
+        id: built
+        if: inputs.file_run == ''
+        run: echo "key=$(bash harness/.github/scripts/built-key.sh plugin "${{ steps.calcite.outputs.key }}" refract)" >> "$GITHUB_OUTPUT"
+
+      - name: Look whether it is built already
+        id: file
+        if: inputs.file_run == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: bundle/refract.calcite
+          key: ${{ steps.built.outputs.key }}
+
+      - if: inputs.file_run == '' && steps.file.outputs.cache-hit != 'true' || steps.beside.outputs.plugins != ''
+        uses: ./harness/.github/actions/calx
+        with:
+          builds: plugin
+
       - name: Fetch the display's packages for the clients
+        if: steps.plan.outputs.machines != '[]'
         uses: ./harness/.github/actions/display
         with:
           store: true
@@ -186,12 +207,32 @@ jobs:
           { cat bundle/BUILD.txt; echo "Calcite ${{ inputs.calcite || env.COMMIT }}, Minecraft 26.4.1"; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build Refract
+        if: inputs.file_run == '' && steps.file.outputs.cache-hit != 'true'
+        run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" REFRACT_OUT="$GITHUB_WORKSPACE/bundle" bash refract/plugin/build.sh
+
+      - name: Keep the file
+        if: inputs.file_run == '' && steps.file.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bundle/refract.calcite
+          key: ${{ steps.built.outputs.key }}
+
+      - name: Say what it is built from
         if: inputs.file_run == ''
         run: |
-          CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash refract/plugin/build.sh
-          mkdir -p bundle
-          cp refract/build/plugin/refract.calcite bundle/
           { echo "Refract $(git -C refract rev-parse HEAD)"; echo "Calcite ${{ inputs.calcite || env.COMMIT }}, Minecraft 26.4.1"; } | tee bundle/BUILD.txt >> "$GITHUB_STEP_SUMMARY"
+          (cd bundle && sha256sum refract.calcite)
+
+      # They go to the clients of this run only, and never into a release.
+      - name: Build the test plugins the scene asks for
+        if: steps.beside.outputs.plugins != ''
+        env:
+          PLUGINS: ${{ steps.beside.outputs.plugins }}
+        run: |
+          for id in $PLUGINS; do
+            CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash harness/tests/harness/plugins/build.sh "$id"
+            cp "harness/build/plugin/$id.calcite" bundle/
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -282,7 +323,7 @@ jobs:
 
       - name: What was said as the display was installed
         if: always()
-        run: grep -nE '^(dpkg|E:|Err:|W:)|rror' "$RUNNER_TEMP/display.log" || true
+        run: grep -nE '^(dpkg|E:|Err:|W:|real)|rror' "$RUNNER_TEMP/display.log" || true
 
       # A version has an artifact of its own, with or without another on the same machine.
       - uses: actions/upload-artifact@v4
@@ -313,11 +354,16 @@ jobs:
 
   # Not the game but the harness's bots, for what only Linux shows, such as a hot restart.
   bots:
-    name: Bots
+    name: Bots ${{ matrix.number }} (${{ matrix.program }})
     needs: build
-    if: inputs.bots != ''
+    if: needs.build.outputs.bots != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.at_once) }}
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.bots) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -343,31 +389,23 @@ jobs:
 
       - name: Run
         env:
-          BOTS: ${{ inputs.bots }}
+          BOTS: ${{ matrix.run }}
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           mkdir -p build/plugin
           cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/
-          IFS=';' read -ra programs <<< "$BOTS"
-          failed=0
-          number=0
-          for program in "${programs[@]}"; do
-            number=$((number + 1))
-            read -ra args <<< "$program"
-            [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
-            # One has the folder for itself, more than one a folder each.
-            out="$RUNNER_TEMP/bots"
-            [ "${#programs[@]}" = 1 ] || out="$out/$number-${args[0]%.js}"
-            mkdir -p "$out"
-            node "tests/harness/bin/${args[0]}" --task bots "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; failed=1; }
-          done
-          exit $failed
+          read -ra args <<< "$BOTS"
+          [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
+          out="$RUNNER_TEMP/bots"
+          mkdir -p "$out"
+          # Ports from 31000 on. Linux hands out those from 32768 on to whoever connects, so a server may find one of them taken.
+          node "tests/harness/bin/${args[0]}" --slot 100 "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bots
+          name: bots-${{ matrix.number }}
           path: ${{ runner.temp }}/bots
           retention-days: 14
 

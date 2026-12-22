@@ -282,10 +282,10 @@ fn sign(texts: own List<Tag>) -> Tag {
     return compound([(String("is_waxed"), Tag.Byte(0i8)), (String("front_text"), front), (String("back_text"), back)])
 }
 
-fn old_sign(texts: own List<String>) -> Tag {
+fn old_sign(texts: List<str>) -> Tag {
     var all = List<(String, Tag)>()
     for (i, line) in texts.enumerate() {
-        all.push(("Text{i + 1usize}", Tag.String(line.copy())))
+        all.push(("Text{i + 1usize}", Tag.String("\{\"text\":\"{line}\"\}")))
     }
     all.push((String("Color"), st("black")))
     all.push((String("GlowingText"), Tag.Byte(0i8)))
@@ -297,9 +297,8 @@ fn chunks_map_states_and_block_entities() {
     var t = translator()
     // An oak sign (type 7 in both) reading "a" on the front and "b" on the back.
     let lines: List<Tag> = [st("\"a\""), st("\"\""), st("\"\""), st("\"\"")]
-    let old_lines: List<String> = [String("\"a\""), String("\"\""), String("\"\""), String("\"\"")]
     let got = down(mut t, "map_chunk", hex_of(chunk(CHERRY_LOG_763, 7, sign(lines), false)))
-    assert(got == [cb("map_chunk", chunk(CHERRY_LOG_762, 7, old_sign(old_lines), true))], "{got}")
+    assert(got == [cb("map_chunk", chunk(CHERRY_LOG_762, 7, old_sign(["a", "", "", ""]), true))], "{got}")
     // A calibrated sculk sensor (35) is a daylight detector (16) to 1.19.4; a decorated pot (40)
     // is 39 and keeps its other data.
     let sensor = compound([(String("last_vibration_frequency"), Tag.Int(0))])
@@ -321,7 +320,7 @@ fn a_sign_update_takes_the_old_lines() {
     var b = Writer.new()
     b.raw(from_hex(zeros(8)))
     b.varint(7)
-    nbt(mut b, old_sign([String("\"x\""), String("\"\""), String("\"\""), String("\"y\"")]))
+    nbt(mut b, old_sign(["x", "", "", "y"]))
     assert(down(mut t, "tile_entity_data", hex_of(a)) == [cb("tile_entity_data", b)])
 }
 

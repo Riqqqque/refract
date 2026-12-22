@@ -1,9 +1,12 @@
-# Runs on every pull request and every push to main:
+# Runs on every pull request and every push to main, and as a part of nightly.yml:
+#   reach   what can be red now. A pull request runs what its change reaches, main what has changed since all was green there, and the
+#           nightly everything (docs/dev/CI.md, "Only what a change reaches")
 #   check   calx check and fmt --check for engine/, plugin/ and tools/ (xlate and datagen included)
 #   test    calx test for the same, shared between machines
 #   plugin  the native plugin, on both systems
-#   sweeps, items and items-page: every packet and every item on every version
+#   sweeps and items: every packet and every item on every version
 #   harness the Node harness's unit tests (not `npm run selftest`, which starts Calcite)
+#   packs   every resource pack made from nothing, and compared with what the engine has of them
 #   calcite and tidy, on main only: the caches every other run reads (docs/dev/CI.md)
 #
 # Nothing here uses a secret or deploys anything.
@@ -13,10 +16,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Everything, whatever has changed: the nightly, and the round before a release.
+  workflow_call:
+  workflow_dispatch:
 
-# A new push to a pull request replaces the run in progress; runs on main always finish.
+# A new push to a pull request replaces the run in progress. On main a run that has begun always finishes, and of those that wait only
+# the newest stays: it runs what has changed since all was green, so it sees what the others would have.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -30,14 +37,62 @@ env:
   CALX_NO_UPDATE_CHECK: "1"
 
 jobs:
+  # Reads the imports, so it needs neither Calx nor `npm ci`. When it can't tell, everything runs.
+  reach:
+    name: What the change reaches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To find the last commit of main where all was green.
+      actions: read
+    outputs:
+      check: ${{ steps.plan.outputs.check }}
+      calx: ${{ steps.plan.outputs.calx }}
+      fmt: ${{ steps.plan.outputs.fmt }}
+      test: ${{ steps.plan.outputs.test }}
+      tests: ${{ steps.plan.outputs.tests }}
+      plugin: ${{ steps.plan.outputs.plugin }}
+      sweeps: ${{ steps.plan.outputs.sweeps }}
+      items: ${{ steps.plan.outputs.items }}
+      harness: ${{ steps.plan.outputs.harness }}
+      node: ${{ steps.plan.outputs.node }}
+      docs: ${{ steps.plan.outputs.docs }}
+      packs: ${{ steps.plan.outputs.packs }}
+    steps:
+      # The pull request merged into main, and main, which is its first parent.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="" since=()
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base="HEAD^1" ;;
+            push)
+              # Whoever is green there has seen everything, itself or by the green commit before it. No answer, and everything runs.
+              green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" -q '.workflow_runs[0].head_sha')" || green=""
+              if [[ "$green" =~ ^[0-9a-f]{40}$ ]] && git fetch -q --depth=1 origin "$green"; then base="$green" since=(--since "$green"); fi ;;
+          esac
+          reached=()
+          if [ -n "$base" ]; then
+            reached=("$RUNNER_TEMP/reach.json" "${since[@]}")
+            node tests/harness/bin/reach.js --base "$base" --head HEAD > "${reached[0]}" || echo "reach.js failed" > "${reached[0]}"
+          fi
+          node .github/scripts/ci-plan.mjs "${reached[@]}" >> "$GITHUB_OUTPUT"
+
   check:
     name: Calx check (${{ matrix.os }})
+    needs: reach
+    if: needs.reach.outputs.check != '[]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.reach.outputs.check) }}
     defaults:
       run:
         shell: bash
@@ -45,27 +100,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/calx
       - name: calx check
+        env: { ONLY: "${{ join(fromJSON(needs.reach.outputs.calx), ' ') }}" }
         run: bash .github/scripts/calx-ci.sh check
       # Also when the one above failed, so one run shows every kind of failure at once.
       - name: calx fmt --check
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.reach.outputs.fmt != '[]' }}
+        env: { ONLY: "${{ join(fromJSON(needs.reach.outputs.fmt), ' ') }}" }
         run: bash .github/scripts/calx-ci.sh fmt
 
   # Each file with @test functions, from the repository's root, which is where the tests that read a file expect to be
-  # run. Windows compiles slower, so it gets more machines.
+  # run. Windows compiles slower, so it gets more machines (ci-plan.mjs).
   test:
     name: Calx test (${{ matrix.os }}, ${{ matrix.part }})
+    needs: reach
+    if: needs.reach.outputs.test != '[]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, part: 1/2 }
-          - { os: ubuntu-latest, part: 2/2 }
-          - { os: windows-latest, part: 1/3 }
-          - { os: windows-latest, part: 2/3 }
-          - { os: windows-latest, part: 3/3 }
+        include: ${{ fromJSON(needs.reach.outputs.test) }}
     defaults:
       run:
         shell: bash
@@ -74,10 +128,15 @@ jobs:
       - uses: ./.github/actions/calx
         id: calx
         with:
-          builds: tests ${{ matrix.part }}
+          builds: tests ${{ matrix.builds }}
       - name: calx test
+        env: { ONLY: "${{ join(fromJSON(needs.reach.outputs.tests), ' ') }}" }
         run: bash .github/scripts/calx-ci.sh test ${{ matrix.part }}
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -87,12 +146,14 @@ jobs:
 
   plugin:
     name: Plugin (${{ matrix.os }})
+    needs: reach
+    if: needs.reach.outputs.plugin != '[]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.reach.outputs.plugin) }}
     defaults:
       run:
         shell: bash
@@ -110,8 +171,12 @@ jobs:
         run: |
           bash plugin/get-sdk.sh
           cd plugin
-          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          calx build --plugin --plugin-interrupt --release --cpu x86-64-v2 refract_plugin.calx
 
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
@@ -119,18 +184,15 @@ jobs:
           path: ${{ runner.temp }}/calx-cache
           key: ${{ steps.calx.outputs.key }}
 
-  # What each of these looks for is in docs/dev/TESTING.md. Each uses one processor, so they run at the same time.
-  #   block-states to commands: "Block state and inventory sweeps"
-  #   entities: fails when docs/ENTITIES.md no longer says what the engine does, and when a client would get data its
-  #     own entity has no place for. "Every entity"
-  #   sounds: fails when docs/SOUNDS.md no longer says what the engine does, and when a client would hear another sound
-  #     for one it has, or one it doesn't know. "Every sound"
-  #   slowest: fails when one packet of a large server takes so much work that a player would lose the connection. It
-  #     counts loop turns, which xlate has when it is built with --fuel and which are the same on a busy machine. "The slowest call"
-  #   refract_datagen: fails when a table or report of tools/datagen is out of date, and when the data they are made from
-  #     is not what the game itself has (data/registries). "Data that isn't a version's own" in docs/dev/MAPPINGS.md
+  # Ten programs, four on a machine, as each uses one processor. Which they are and what each looks for: ci-plan.mjs.
   sweeps:
-    name: Every packet on every version
+    name: Every packet on every version (${{ matrix.number }})
+    needs: reach
+    if: needs.reach.outputs.sweeps != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.reach.outputs.sweeps) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -139,103 +201,120 @@ jobs:
         id: calx
         with:
           builds: xlate
+          xlate: ${{ runner.temp }}/xlate
+          only-xlate: ${{ !matrix.calx }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
       - run: npm ci --prefix tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
-      - name: Verify block states, slots, texts, tags, statistics, commands, entities, sounds, the slowest call and the tables
+      # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the checks open
+        shell: bash
         run: |
-          bash .github/scripts/together.sh <<'COMMANDS'
-          node tests/harness/bin/block-states.js "$RUNNER_TEMP/xlate"
-          node tests/harness/bin/items.js "$RUNNER_TEMP/xlate"
-          node tests/harness/bin/texts.js "$RUNNER_TEMP/xlate"
-          node tests/harness/bin/tags.js "$RUNNER_TEMP/xlate"
-          node tests/harness/bin/statistics.js "$RUNNER_TEMP/xlate"
-          node tests/harness/bin/commands.js "$RUNNER_TEMP/xlate"
-          node tests/harness/bin/entities.js "$RUNNER_TEMP/xlate" --check
-          node tests/harness/bin/sounds.js "$RUNNER_TEMP/xlate" --check
-          node tests/harness/bin/slowest.js "$RUNNER_TEMP/xlate"
-          calx run tools/datagen/refract_datagen.calx -- --minecraft-data tests/harness/node_modules/minecraft-data/minecraft-data --check
-          COMMANDS
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
+      - name: ${{ matrix.names }}
+        env:
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+          COMMANDS: ${{ matrix.commands }}
+        run: bash .github/scripts/together.sh 4 <<< "$COMMANDS"
 
+      - name: Compare what they opened with what reach.js says
+        shell: bash
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
+
+      - name: Leave out what Calx hasn't used for longest
+        if: github.event_name == 'push' && matrix.calx && steps.calx.outputs.hit != 'true'
+        shell: bash
+        run: bash .github/scripts/keep-calx-builds.sh
       - name: Keep Calx's builds
-        if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
+        if: github.event_name == 'push' && matrix.calx && steps.calx.outputs.hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/calx-cache
           key: ${{ steps.calx.outputs.key }}
 
-  # Sends every item with its components to every client and back. It keeps four processors busy for two to four minutes,
-  # so three machines share the versions. "Every item" in docs/dev/TESTING.md.
+  # Sends every item with its components to every client and back. It keeps four processors busy for two minutes, so three
+  # machines share the versions. The last one puts the three reports together. It fails when docs/ITEMS.md no longer says what
+  # the engine does, and when a version is missing. "Every item" in docs/dev/TESTING.md. When a pull request reaches only some
+  # versions, one machine takes them and holds what the page says of those to what it found.
   items:
     name: Every item (${{ matrix.part }})
+    needs: reach
+    if: needs.reach.outputs.items != '[]'
+    permissions:
+      contents: read
+      # To see whether the other two are done.
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { number: 1, part: 1/3 }
-          - { number: 2, part: 2/3 }
-          - { number: 3, part: 3/3 }
+        include: ${{ fromJSON(needs.reach.outputs.items) }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/calx
-        id: calx
         with:
           builds: xlate
+          xlate: ${{ runner.temp }}/xlate
+          only-xlate: true
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
       - run: npm ci --prefix tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+      # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the checks open
+        shell: bash
+        run: |
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
       - name: Send every item to these versions and back
-        run: node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" --part ${{ matrix.part }} --out "$RUNNER_TEMP/items-${{ matrix.number }}.json"
+        env:
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+          PART: ${{ matrix.part }}
+          VERSIONS: ${{ matrix.versions }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/items"
+          if [ -n "$VERSIONS" ]; then what=($VERSIONS --check)
+          else what=(--part "$PART" --out "$RUNNER_TEMP/items/items-${{ matrix.number }}.json"); fi
+          node tests/harness/bin/item-table.js "$RUNNER_TEMP/xlate" "${what[@]}"
+      - name: Compare what they opened with what reach.js says
+        shell: bash
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
       - uses: actions/upload-artifact@v4
+        if: "!matrix.versions"
         with:
           name: items-${{ matrix.number }}
-          path: ${{ runner.temp }}/items-${{ matrix.number }}.json
+          path: ${{ runner.temp }}/items/items-${{ matrix.number }}.json
           if-no-files-found: error
           retention-days: 1
-
-  # Fails when docs/ITEMS.md no longer says what the engine does, and when a version is missing from the three parts.
-  items-page:
-    name: Every item, the page
-    needs: items
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tests/harness/package-lock.json
-      - run: npm ci --prefix tests/harness --no-audit --no-fund
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: items-*
-          path: ${{ runner.temp }}/items
-      - run: node tests/harness/bin/item-table.js --from "$RUNNER_TEMP/items" --check
+      - name: Compare docs/ITEMS.md with all three parts
+        if: matrix.last && !matrix.versions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in 1 2; do bash .github/scripts/wait-for-artifact.sh "items-$n" "$RUNNER_TEMP/items" "Every item ($n/3)"; done
+          node tests/harness/bin/item-table.js --from "$RUNNER_TEMP/items" --check
 
   harness:
     name: Harness unit tests (${{ matrix.os }})
+    needs: reach
+    if: needs.reach.outputs.harness != '[]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.reach.outputs.harness) }}
     defaults:
       run:
-        working-directory: tests/harness
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -246,34 +325,60 @@ jobs:
           cache: npm
           cache-dependency-path: tests/harness/package-lock.json
 
-      - name: npm ci
-        run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix tests/harness --no-audit --no-fund
 
-      - name: npm test
-        run: npm test
+      # Each program writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the checks open
+        run: |
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
 
-      - name: Test which caches are thrown away
-        run: node --test ../../.github/scripts/tidy-caches.test.mjs ../../.github/scripts/reached.test.mjs
-
-      - name: Test the texture packs and their table in the engine
-        run: npm test --prefix ../../tools/textures
-
-      - name: Tests of tools/registries
-        run: node --test ../../tools/registries/lists.test.js
-
-      - name: Test encrypted online login fixtures
-        run: node --test ../../upstream/older-client.test.mjs ../../upstream/legacy-client.test.mjs ../../upstream/online-session.test.mjs
+      # The harness, the packs, tools/registries, ci's own scripts and the logins of upstream/, each file as a program of its own.
+      - name: Node tests
+        if: needs.reach.outputs.node != '[]'
+        env:
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+          FILES: ${{ join(fromJSON(needs.reach.outputs.node), ' ') }}
+        run: |
+          read -ra files <<< "$FILES"
+          node --test "${files[@]}"
 
       - name: Check the compatibility chart and publish the protocol table
-        shell: bash
+        if: ${{ !cancelled() && needs.reach.outputs.docs == 'true' }}
+        env: { NODE_OPTIONS: "${{ env.NOTE_READS }}" }
         run: |
-          node bin/compatibility.js --check
-          cat ../../docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
+          node tests/harness/bin/compatibility.js --check
+          cat docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare what they opened with what reach.js says
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"
+
+  packs:
+    name: Resource packs
+    needs: reach
+    if: needs.reach.outputs.packs == 'true'
+    uses: ./.github/workflows/packs.yml
+
+  # One answer for all of it, as the jobs above have other names from one change to the next: red when one of them is red or was
+  # stopped, green when each passed or wasn't reached.
+  answer:
+    name: ci
+    needs: [reach, check, test, plugin, sweeps, items, harness, packs]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e '.reach.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
 
   # A branch can read what main has in the cache and nothing of another branch's. So the server at the commit
-  # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it.
+  # plugin/get-sdk.sh pins is built here, once for each new commit, and every run of real-client.yml finds it. So is
+  # refract.calcite itself, for the branches that change nothing in it.
   calcite:
-    name: Calcite and a display for the other workflows
+    name: Calcite, Refract and a display for the other workflows
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -282,11 +387,31 @@ jobs:
       - name: Read the Calcite commit
         run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
       - uses: ./.github/actions/calcite
+        id: calcite
         with:
           commit: ${{ env.COMMIT }}
       - uses: ./.github/actions/display
         with:
           store: true
+      - id: built
+        run: echo "key=$(bash .github/scripts/built-key.sh plugin "${{ steps.calcite.outputs.key }}")" >> "$GITHUB_OUTPUT"
+      - id: file
+        uses: actions/cache/restore@v4
+        with:
+          path: bundle/refract.calcite
+          key: ${{ steps.built.outputs.key }}
+          lookup-only: true
+      - if: steps.file.outputs.cache-hit != 'true'
+        uses: ./.github/actions/calx
+        with:
+          builds: plugin
+      - if: steps.file.outputs.cache-hit != 'true'
+        run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" REFRACT_OUT="$GITHUB_WORKSPACE/bundle" bash plugin/build.sh
+      - if: steps.file.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: bundle/refract.calcite
+          key: ${{ steps.built.outputs.key }}
 
   tidy:
     name: Throw away old caches

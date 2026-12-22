@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { itemReport, versions } from '../lib/item-report.js'
+import { itemReport, protocolsOf, saidOf, versions } from '../lib/item-report.js'
 import { FACTS, heldBack, itemName, kind, places } from '../lib/item-kinds.js'
 import { stacks, strangeEgg, wrongBar } from '../lib/item-sweep.js'
 
@@ -8,6 +8,7 @@ test('neighbouring protocols are one range of versions', () => {
   assert.equal(versions([47]), '1.8 to 1.8.9')
   assert.equal(versions([340, 47, 107, 108]), '1.8 to 1.9.1, 1.12.2')
   assert.equal(versions([779]), '26.4.1')
+  for (const some of [[47], [47, 107, 108, 340], [47, 340, 779]]) assert.deepEqual(protocolsOf(versions(some)), some)
 })
 
 test('older names are read as today\'s', () => {
@@ -57,4 +58,29 @@ test('an egg of a mob the old game doesn\'t have is not one of its own', () => {
   assert.equal(strangeEgg(340, stack('minecraft:zombie_pigman'), { id: 383 }), false)
   assert.equal(strangeEgg(110, stack('PigZombie'), { id: 383 }), false)
   assert.equal(strangeEgg(393, stack('minecraft:cod'), { id: 383 }), false, 'from 1.13 each mob has an egg of its own')
+})
+
+test('a page says the same of a version when it is made from a few of them', () => {
+  const colors = ['white', 'red', 'blue', 'lime', 'pink']
+  const made = [...colors.map(c => `${c}_bundle`), 'shield', 'mace'].map(item => ({ item, variant: 'plain' }))
+  const fault = (item, name = 'stack', detail = '1 as 64') => ({ class: name, item, variant: 'plain', nr: 0, detail })
+  // Of the bundles one is right in 1.9, so the page of all has them in two rows and names what a page of 1.8 alone counts.
+  const report = (protocol, faults) => ({ protocol, sent: made.length, rows: made.map(({ item }) => [item, { native: false, shown: 'leather' }]), faults })
+  const all = [
+    report(47, [...colors.map(c => fault(`${c}_bundle`)), fault('shield', 'use', 'guard as nothing'), fault('mace', 'lost', 'lore')]),
+    report(107, [...colors.slice(1).map(c => fault(`${c}_bundle`)), fault('shield', 'use', 'guard as nothing')]),
+    report(340, [fault('mace', 'failed', 'no word')])
+  ]
+  const page = itemReport(all, made, () => null)
+  const alone = some => itemReport(all.filter(r => some.includes(r.protocol)), made, () => 'Because.')
+  for (const some of [[47], [107], [340], [47, 340]]) {
+    const said = saidOf(page, some)
+    assert.ok(said.size >= some.length)
+    assert.deepEqual(new Map([...said].sort()), new Map([...saidOf(alone(some), some)].sort()))
+  }
+  assert.notDeepEqual(saidOf(page, [47]), saidOf(page, [107]))
+  const worse = structuredClone(all)
+  worse[1].faults.push(fault('white_bundle'))
+  assert.notDeepEqual(saidOf(itemReport(worse, made, () => null), [107]), saidOf(page, [107]))
+  assert.deepEqual(saidOf(itemReport(worse, made, () => null), [47]), saidOf(page, [47]))
 })

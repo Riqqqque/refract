@@ -60,6 +60,8 @@ export function stateProblem (protocol, source, target, names) {
   if (name !== target.name && names.has(name) && !(numeric && name.startsWith('potted_'))) return 'changed native block'
   if (target.name === 'vine' && !on(target.props) && !(numeric && props.up === 'true') && (on(props) || props.down !== 'false' && name !== 'vine')) return 'a vine on no side'
   const kind = shape(name)
+  // Two slabs on each other are a whole block, and may go as one.
+  if (kind === 'slab' && props.type === 'double' && !shape(target.name)) return
   if (kind && kind !== shape(target.name)) return 'changed shape'
   let fields = []
   if (kind === 'door') {

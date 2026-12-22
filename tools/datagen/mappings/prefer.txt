@@ -46,3 +46,13 @@ override s768_769 block down resin_clump[down=true,north=false,east=false,south=
 # The upper half of these two would otherwise become a second lower half.
 override s340_393 block down rose_bush[half=upper] -> 175:11 -- any upper half will do, the client draws the kind of the lower one
 override s340_393 block down peony[half=upper] -> 175:11 -- as above
+
+# Two numbers for one look: nothing else comes down to the second one, so it is free to show a newer block with the
+# resource pack (docs/dev/LEGACY_TEXTURES.md). The first five are never in a world, as two slabs on each other hold no water.
+override s340_393 block down petrified_oak_slab[type=double,waterlogged=true] -> 43:10 -- the same planks as 43:2
+override s340_393 block down cobblestone_slab[type=double,waterlogged=true] -> 43:11 -- the same cobblestone as 43:3
+override s340_393 block down brick_slab[type=double,waterlogged=true] -> 43:12 -- the same bricks as 43:4
+override s340_393 block down stone_brick_slab[type=double,waterlogged=true] -> 43:13 -- the same bricks as 43:5
+override s340_393 block down nether_brick_slab[type=double,waterlogged=true] -> 43:14 -- the same bricks as 43:6
+override s340_393 block down mushroom_stem[down=true,east=false,north=true,south=true,up=true,west=true] -> 100:15 -- the same stem as 99:15
+override s340_393 block down mushroom_stem[down=true,east=false,north=true,south=true,up=false,west=true] -> 100:10 -- the same stem as 99:10

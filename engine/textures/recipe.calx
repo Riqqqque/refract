@@ -21,11 +21,11 @@
 ///   files:    first byte, packed length times 4, plus 1 if it goes in the source and 2 if in the originals (in the jar's order)
 /// 2 changes:  bytes: 1 byte kind, where in the originals, packed length, length, 1 byte zip method, and
 ///               2 a tinted texture:  3 bytes RGB
-///               3 a cut-out model:   1 byte quarters, text
 ///               4 an edited text:    edits: bytes since the last, how many to drop, text to put there
 ///               5 a model in pieces: how (`cutout.calx`), pictures: text key, text name, then as the
 ///                                    file itself where in the originals, packed length, length and method,
-///                                    with a length of 0 for one without holes
+///                                    with a length of 0 for one without holes; and how many models more
+///                                    go into it, each as where in the originals and so on
 /// 3 index:    u32 for each entry: where it is in section 4
 /// 4 entries:  1 byte zip method, plus 1 if the bytes are in section 5 and not in the source, where,
 ///             packed length, length, u32 CRC, text path
@@ -39,7 +39,7 @@ module textures.recipe
 import gen.looks.{RECIPE}
 import std.hash.{sha256}
 import textures.cutout.{Cloth, cut_out}
-import textures.picture.{pieces, tinted}
+import textures.picture.{tinted}
 import textures.zip.{File, central, end, local, unpack}
 import wire.{MAX_STRING, Reader}
 
@@ -100,7 +100,7 @@ pub struct Piece {
     pub room: usize
 }
 
-const FORMAT: u8 = 4
+const FORMAT: u8 = 5
 const MOST: usize = 1048576
 
 /// Some of a pack ends at a multiple of this many files, so that the place to go on from can be written down short.
@@ -446,10 +446,6 @@ fn changed(kind: u8, r: mut Reader, plain: List<u8>, originals: List<u8>) -> Lis
     if kind == 2 {
         return try tinted(plain, try r.bytes(3))
     }
-    if kind == 3 {
-        let quarters = try r.u8()
-        return try pieces(plain, quarters, try r.string(MAX_STRING))
-    }
     if kind == 5 {
         let how = u32.wrap(try r.varint())
         var cloths = List<Cloth>()
@@ -458,7 +454,9 @@ fn changed(kind: u8, r: mut Reader, plain: List<u8>, originals: List<u8>) -> Lis
             let png = try original(mut r, originals)
             cloths.push(Cloth { key: key, name: name, png: if png.is_empty() { none } else { some(png) } })
         }
-        return try cut_out(plain, how, cloths)
+        var models: List<List<u8>> = [plain.copy()]
+        for _ in 0usize..(try r.count(MOST)) { models.push(try original(mut r, originals)) }
+        return try cut_out(models, how, cloths)
     }
     if kind != 4 {
         fail "nothing is done by {kind}"

@@ -112,6 +112,8 @@ fn source_mobs_objects_and_reused_ids() {
     check(mut t, "entity_metadata", "01 0a0101 0c0701 ff", "01 090101 0b0701 ff")
     check(mut t, "spawn_entity", "02{uuid}02{obj}00000016{velocity}", "02{uuid}3c{obj}00000017{velocity}")
     check(mut t, "entity_metadata", "02 090002 0a0107 ff", "02 080107 ff")
+    // A pose (18) goes wherever it stands, and what is after it stays.
+    check(mut t, "entity_metadata", "01 061202 071205 0c0701 ff", "01 0b0701 ff")
 }
 
 @test

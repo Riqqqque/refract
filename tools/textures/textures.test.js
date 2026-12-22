@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
-import { embedded, inputs, lackedWorn, resolve, runs } from './build.js'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { embedded, stale } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
-import { staysFor } from './items.js'
+import { dressWorn, restsFor, staysFor } from './items.js'
+import { sources } from './kept.js'
 import { faults } from './verify.js'
+import { lackedWorn, runs } from './version.js'
 import { wornModel } from './worn.js'
 
 const HERE = new URL('./', import.meta.url)
@@ -14,11 +20,32 @@ const engine = name => new URL(`../../engine/gen/${name}`, import.meta.url)
 const made = JSON.parse(fs.readFileSync(new URL('made.json', HERE), 'utf8'))
 
 test('the packs are made from what is here now', () => {
-  assert.equal(made.inputs, inputs(), 'run node tools/textures/build.js')
+  assert.deepEqual(stale(made), [], 'run node tools/textures/build.js')
   const [recipe, looks] = ['textures.bin', 'looks.bin'].map(f => fs.readFileSync(engine(f)))
   assert.equal(fs.readFileSync(engine('looks.calx'), 'utf8').replaceAll('\r\n', '\n'), embedded(recipe.length, looks.length))
   // The engine's table names the packs by the SHA-1s written down here.
   for (const { sha1 } of made.packs) assert.ok(looks.includes(Buffer.from(sha1, 'hex')), sha1)
+})
+
+test('what the packs were made from and is another now is named', () => {
+  const from = { ...made.from, 'tools/textures/match.js': '0', 'the mappings of 1.16.5': '0', 'tools/textures/gone.js': '0' }
+  assert.deepEqual(stale({ from }).sort(), ['the mappings of 1.16.5', 'tools/textures/gone.js', 'tools/textures/match.js'])
+})
+
+test('a version is made again for a change in any file its pack goes by', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-reads-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  // What the programs of lane.js open while they start. What they open for one version is in `keyOf`.
+  const reads = pathToFileURL(fileURLToPath(new URL('../../tests/harness/lib/reads.js', HERE))).href
+  const env = { ...process.env, NODE_OPTIONS: `--import=${reads}`, REFRACT_READS: folder, REFRACT_READS_FOR: 'lane.js' }
+  const programs = ['version.js', 'verify.js', 'report.js'].map(f => `import '${new URL(f, HERE).href}'`).join('\n')
+  execFileSync(process.execPath, ['--input-type=module', '-e', programs], { env })
+  const opened = fs.readdirSync(folder).flatMap(f => fs.readFileSync(path.join(folder, f), 'utf8').split('\n').slice(1).filter(Boolean))
+  assert.ok(opened.includes('tools/textures/match.js'))
+  const known = sources('lane.js')
+  // The mappings count by version, and the programs that ask for the facts by the folder of their answers.
+  const apart = f => f === 'engine/mappings/mappings.bin' || /^tools\/(textures\/facts|blocks)\//.test(f) || f === 'tests/harness/lib/reads.js' || f === '.git'
+  assert.deepEqual(opened.filter(f => !(f in known) && !apart(f)), [])
 })
 
 test('every item a game from 1.14 on lacks has a look', () => {
@@ -27,19 +54,26 @@ test('every item a game from 1.14 on lacks has a look', () => {
   for (const p of made.packs.filter(p => p.protocols[0] >= 477)) assert.equal(p.items, p.missingItems, p.version)
 })
 
-test('from 1.9 to 1.13.2 an item has a look unless its stand-in does more in the hand than a sword', () => {
-  const goes = (name, base) => !staysFor({ name, base }, items)
+test('from 1.9 to 1.13.2 an item is its stand-in in the hand if that one does more there than a sword', () => {
+  const rests = (name, base) => restsFor({ name, base }, items)
   // Not a block, or shown as something that isn't one.
-  for (const [name, base] of [['copper_ingot', 'iron_ingot'], ['lantern', 'glowstone_dust'], ['white_cushion', 'white_carpet'], ['blue_egg', 'egg'], ['bee_spawn_egg', 'pig_spawn_egg'], ['music_disc_pigstep', 'music_disc_cat']]) assert.ok(goes(name, base), name)
-  // Put down at once, eaten, drunk, a map to look at, a rest between two, what goes in a loom, and a boat.
-  for (const [name, base] of [['deepslate', 'stone'], ['lantern', 'torch'], ['sweet_berries', 'apple'], ['honey_bottle', 'potion'], ['jungle_pyramid_map', 'filled_map'], ['wind_charge', 'experience_bottle'], ['blue_dye', 'lapis_lazuli'], ['creeper_banner_pattern', 'paper'], ['cherry_boat', 'oak_boat']]) assert.ok(!goes(name, base), name)
+  for (const [name, base] of [['copper_ingot', 'iron_ingot'], ['lantern', 'glowstone_dust'], ['white_cushion', 'white_carpet'], ['blue_egg', 'egg'], ['bee_spawn_egg', 'pig_spawn_egg'], ['music_disc_pigstep', 'music_disc_cat']]) assert.equal(rests(name, base), undefined, name)
+  // Put down at once, eaten, drunk, a rest between two, what goes in a loom, and a boat.
+  for (const [name, base] of [['deepslate', 'stone'], ['lantern', 'torch'], ['sweet_berries', 'apple'], ['honey_bottle', 'potion'], ['wind_charge', 'experience_bottle'], ['blue_dye', 'lapis_lazuli'], ['creeper_banner_pattern', 'paper'], ['cherry_boat', 'oak_boat']]) assert.ok(rests(name, base), name)
+  // The game shows more of these than a picture. A box is just a block before there were any.
+  assert.deepEqual([['jungle_pyramid_map', 'filled_map'], ['shulker_box', 'purple_shulker_box'], ['shulker_box', 'trapped_chest'], ['deepslate', 'stone']].map(([name, base]) => staysFor({ name, base })), ['map', 'box', undefined, undefined])
+})
+
+test('from 1.9 to 1.13.2 every other item a game lacks has a look', () => {
   const all = CLIENTS.filter(c => c.protocols[0] > 47 && c.protocols[0] < 477)
   const packs = made.packs.filter(p => p.protocols[0] > 47 && p.protocols[0] < 477)
   assert.deepEqual(packs.map(p => p.version), all.map(c => c.version))
-  const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i, items)).map(i => i.name)
+  const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i)).map(i => i.name)
   for (const { version, protocols, items: count } of packs) {
     const has = looks(protocols.at(-1))
-    assert.equal(has.length, count, version)
+    // Before 1.13 up to six blocks go as a stone with a silverfish in it.
+    const stones = count - has.length
+    assert.ok(stones >= 0 && stones <= (protocols[0] < 393 ? 6 : 0), `${version}: ${count} of ${has.length}`)
     // 1.11 shares its pack with 1.11.2, which has iron nuggets.
     for (const p of protocols) assert.deepEqual(looks(p).filter(name => !has.includes(name)), p === 315 ? ['iron_nugget'] : [], `${p} in the pack of ${version}`)
   }
@@ -182,10 +216,23 @@ test('what is made of a model that has changed shape since gets the newer one', 
   assert.equal(files.files.get('assets/minecraft/models/block/b.json').kind, 1)
 })
 
+test('up to 1.12.2 an item whose model has the name of another one there gets the newer one', () => {
+  const stairs = side => ({ elements: [{ from: [0, 0, 0], to: [16, 8, 16], faces: {} }], textures: { side } })
+  const both = files => ({ ...jar(files), version: 'test' })
+  const newest = both({ 'block/stone_stairs': stairs('minecraft:block/stone') })
+  const definition = { model: { type: 'minecraft:model', model: 'minecraft:block/stone_stairs' } }
+  newest.json = (json => f => f.startsWith('items/') ? definition : json(f))(newest.json)
+  const files = new Files(newest, both({ 'block/stone_stairs': stairs('blocks/cobblestone'), 'item/diamond_pickaxe': {} }), 340)
+  files.texture = () => {}
+  const { id } = items.get('stone_stairs')
+  dressWorn(files, [{ name: 'stone_stairs', id, base: 'cobblestone_stairs' }], name => name, () => 1561, items)
+  assert.match(JSON.stringify(files.files.get('assets/minecraft/models/item/diamond_pickaxe.json')), /refract:block\/stone_stairs/)
+  assert.ok(files.files.has('assets/refract/models/block/stone_stairs.json'))
+})
+
 test('runs and pairs say the same', () => {
   const pairs = [[1, 9], [2, 9], [3, 9], [7, 20], [8, 21], [9, 22], [10, 5]]
   const back = runs(pairs).flatMap(([first, count, target, step]) => Array.from({ length: count }, (_, i) => [first + i, target + i * step]))
   assert.deepEqual(back, pairs)
-  assert.throws(() => resolve([[['stone', {}], ['dirt', {}]], [['stone', {}], ['gravel', {}]]]), /two states/)
-  assert.throws(() => resolve([[['leaf_litter', { facing: 'up' }], ['dirt', {}]]]), /no facing=up/)
+  assert.deepEqual(runs(pairs, id => id < 3 ? 'copper' : 'waxed_copper'), [[1, 2, 9, 0], [3, 1, 9, 0], [7, 3, 20, 1], [10, 1, 5, 0]])
 })

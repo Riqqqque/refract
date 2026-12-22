@@ -165,14 +165,20 @@ impl ItemLooks {
 
     /// The item `item` is sent as, with its name and how rare it is, if it isn't sent as its usual stand-in. One told by its
     /// wear that goes as its stand-in gets there by the steps below: they may have to know what it is,
-    /// as `steps.s773_774.spears` does.
+    /// as `steps.s773_774.spears` does. One without a number is not told by its wear.
     pub fn goes_as(self, item: i32) -> (i32, String, i32)? {
         let found = self.find(item) else return none
-        if self.how == How.Worn and not found.carried {
+        if self.how == How.Worn and not found.carried and found.look > 0 {
             return none
         }
         let other = found.goes_as else return none
         return some((other, found.title(), found.rarity()))
+    }
+
+    /// Whether `item` is its usual stand-in in the player's own hand, and not what `goes_as` says.
+    pub fn rests(self, item: i32) -> bool {
+        let found = self.find(item) else return false
+        return found.rests
     }
 
     /// What tells the client which model to draw for `item`: a component and its body.

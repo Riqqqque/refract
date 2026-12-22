@@ -19,8 +19,11 @@ const protocols = list(varint)
 const entries = list(() => ({ lo: protocols[varint()], registry: registries[data[at++]], down: data[at++] === 1, size: varint(), _: varint(), offset: varint(), length: varint() }))
 const start = at
 
+const tables = new Map()
 function table (entry) {
+  if (tables.has(entry)) return tables.get(entry)
   const out = []
+  tables.set(entry, out)
   at = start + entry.offset
   const end = at + entry.length
   while (at < end) {
@@ -31,14 +34,19 @@ function table (entry) {
   return out
 }
 
+// Through all steps from the first at `client`, each made of the one after it.
+const steps = protocols.filter(p => p < 778).sort((a, b) => a - b)
+const composed = new Map()
 function compose (client, registry, down) {
-  const steps = protocols.filter(p => p >= client && p < 778).sort((a, b) => down ? b - a : a - b)
-  let out
-  for (const lo of steps) {
-    const step = table(entries.find(e => e.lo === lo && e.registry === registry && e.down === down))
-    out = out ? out.map(id => step[id]) : step
+  const at = steps.findIndex(p => p >= client)
+  if (at < 0) return
+  const key = `${steps[at]} ${registry} ${down}`
+  if (!composed.has(key)) {
+    const step = table(entries.find(e => e.lo === steps[at] && e.registry === registry && e.down === down))
+    const rest = at + 1 < steps.length ? compose(steps[at + 1], registry, down) : null
+    composed.set(key, Object.freeze(!rest ? step : down ? rest.map(id => step[id]) : step.map(id => rest[id])))
   }
-  return out
+  return composed.get(key)
 }
 
 /** What each block state or item (`registry`) of 26.4 is on `client`, by the steps' tables. */

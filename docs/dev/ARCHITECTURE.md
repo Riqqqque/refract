@@ -311,8 +311,10 @@ look instead (`textures.looks`). While such a dig lasts, `engine/dig_speed.calx`
 digging speed that makes both take as long: a modifier on `block_break_speed` from 1.20.5 on, haste
 and mining fatigue without a picture before. It writes these packets as the server would and
 the steps translate them. It watches the server's own effects and modifiers to put them
-back afterwards, so the host has to tell the engine the time (`clock`) while `times` says so. How hard
-every block of every version is comes from the games ([tools/blocks](../../tools/blocks/README.md)).
+back afterwards, so the host has to tell the engine the time (`clock`) while `times` says so. A block the
+client breaks at one click is gone before any speed gets there. For that one the engine tells the server at
+once that the dig is done, which has the server dig on by itself until its own time is up, and shows the
+client the block again if that takes long. How hard every block of every version is comes from the games ([tools/blocks](../../tools/blocks/README.md)).
 
 A third is what a game does by itself when its player clicks a mob. It goes by the item it shows: an orange candle
 shown as a dye colors a sheep up to 1.15.2, and a bucket of powder snow becomes milk at a cow on every version that shows it as a
@@ -376,6 +378,10 @@ clients on 1.21.5 to 26.3. The other step leaves the text alone.
   player sees it as, an item its name and enchantments written out, a picture its fallback, a keybind its name. The file's header has the list.
 - Up to 1.12.2 the name of an item, a mob, an objective and a team is letters, and no key is looked up in it. For those `Words.letters`
   writes every key out in English, also one the client knows (`Words.naming`). 1.8 sees the title of a boss bar the same way.
+- A text without a style is a string in 26.4.1's NBT. As JSON it is written `{"text":"..."}` (`types/json_text.calx`), as Mojang's own
+  servers did from 1.9 to 1.20.2. 1.9 to 1.11.2 read a text with a Gson (2.2.4) that takes no string by itself: they closed the connection over
+  a chest with a name, a title, a line in the chat, a boss bar or the words over the player list, left a sign blank and put a book's words in quotes. 0.2.0 has that fault.
+  JSON from a sign goes through `not_alone`, and a book's pages through `stored_page`. The names and lore of items keep 1.20.4's form (`stored_json`), so that a stack comes back as it was.
 - The packets that only carry texts are declared once, in `engine/types/text_packets.calx`, and both steps use it. A new packet with a
   text in it goes there, and in `tests/harness/lib/text-places.js`, whose test fails until it does.
 - A step that makes a text itself, such as the chat frames of `s758_759`, runs it through

@@ -115,12 +115,12 @@ fn zeros(n: i32) -> String {
 @test
 fn text_components_become_json() {
     var t = translator(State.Play)
-    // system_chat: the string tag "hi", not an action bar → the JSON string "hi".
+    // system_chat: the string tag "hi", not an action bar → an object with "hi" (1.9 to 1.11.2 take no string).
     let chat = down(mut t, State.Play, "system_chat", String("080002686900"))
-    assert(chat == ["{cb("system_chat")}:042268692200"], "{chat}")
+    assert(chat == ["{cb("system_chat")}:0d7b2274657874223a226869227d00"], "{chat}")
     // open_window: window 3, a furnace (14, 1.20.2's 13), titled "c".
     let furnace = down(mut t, State.Play, "open_window", String("030e08000163"))
-    assert(furnace == ["{cb("open_window")}:030d03226322"], "{furnace}")
+    assert(furnace == ["{cb("open_window")}:030d0c7b2274657874223a2263227d"], "{furnace}")
 }
 
 @test
@@ -141,7 +141,7 @@ fn a_pack_answer_names_the_pack() {
     // add_resource_pack: url "u", no hash, forced, prompt "p" → resource_pack_send.
     let push = down(mut t, State.Configuration, "add_resource_pack", "{uuid}017500010108000170")
     let send = id_of(764, State.Configuration, Bound.Clientbound, "resource_pack_send")
-    assert(push == ["{send}:017500010103227022"], "{push}")
+    assert(push == ["{send}:01750001010c7b2274657874223a2270227d"], "{push}")
     // The client accepts it, then has loaded it: both answers name the pack.
     let answer = id_of(765, State.Configuration, Bound.Serverbound, "resource_pack_receive")
     assert(up(mut t, State.Configuration, "resource_pack_receive", String("03")) == ["{answer}:{uuid}03"])
@@ -163,7 +163,7 @@ fn scores_take_the_1_20_2_actions() {
     assert(one == ["{cb("scoreboard_score")}:016101016f"], "{one}")
     // scoreboard_objective "o" created, named "n", integer, fixed format "f".
     let objective = down(mut t, State.Play, "scoreboard_objective", String("016f000800016e00010208000166"))
-    assert(objective == ["{cb("scoreboard_objective")}:016f0003226e2200"], "{objective}")
+    assert(objective == ["{cb("scoreboard_objective")}:016f000c7b2274657874223a226e227d00"], "{objective}")
 }
 
 // A component that is only text, as 1.20.4 writes it.
@@ -225,6 +225,12 @@ fn a_team(name: str, mode: i8, prefix: str, members: List<str>) -> String {
     return to_hex(w.into_bytes())
 }
 
+// A text in JSON, or its words in quotes when it has no style.
+fn plainly(json: String) -> String {
+    let parts = json.split("\"")
+    return if parts.len() == 5usize and json.starts_with(#"{"text":""#) { "\"{parts[3usize]}\"" } else { json.copy() }
+}
+
 // What the client is told of its scoreboard when the server sends packet `name`, in words.
 fn told(t: mut Translator, name: str, hex: String) -> List<String> ! Error {
     var out = List<String>()
@@ -234,7 +240,7 @@ fn told(t: mut Translator, name: str, hex: String) -> List<String> ! Error {
         if parts[0usize] == "{cb("scoreboard_objective")}" {
             let its = try r.string(MAX_STRING)
             let mode = try r.i8()
-            out.push(if mode == 1 { "no {its}" } else { "{its} is {try r.string(MAX_STRING)}" })
+            out.push(if mode == 1 { "no {its}" } else { "{its} is {plainly(try r.string(MAX_STRING))}" })
             if mode != 1 { _ = try r.varint() }
         } else if parts[0usize] == "{cb("scoreboard_display_objective")}" {
             out.push("{try r.varint()} shows {try r.string(MAX_STRING)}")
@@ -257,7 +263,7 @@ fn told(t: mut Translator, name: str, hex: String) -> List<String> ! Error {
                 _ = try r.string(MAX_STRING)
                 _ = try r.string(MAX_STRING)
                 _ = try r.varint()
-                line = "{line} says {try r.string(MAX_STRING)}"
+                line = "{line} says {plainly(try r.string(MAX_STRING))}"
                 _ = try r.string(MAX_STRING)
             }
             if mode != 2 {
@@ -317,17 +323,17 @@ fn a_players_team_is_theirs_and_around_their_line_too() ! Error {
     is(try told(mut t, "scoreboard_display_objective", shows(15, "o")), ["15 shows refract.side.0"])
     is(try told(mut t, "teams", a_team("red", 0, "[R] ", ["Steve"])), [
         "red says \"[R] \" +Steve",
-        "refract.0.0 says \{\"text\":\"\",\"extra\":[\{\"text\":\"\",\"color\":\"red\",\"extra\":[\"[R] \",\"Steve\",\"\"]\},\" \",\"five\"]\}",
+        "refract.0.0 says \{\"text\":\"\",\"extra\":[\{\"text\":\"\",\"color\":\"red\",\"extra\":[\{\"text\":\"[R] \"\},\"Steve\",\{\"text\":\"\"\}]\},\" \",\{\"text\":\"five\"\}]\}",
     ])
     // A team of somebody without a line changes nothing.
     is(try told(mut t, "teams", a_team("blue", 0, "[B] ", ["Alex"])), ["blue says \"[B] \" +Alex"])
-    is(try told(mut t, "teams", a_team("red", 4, "", ["Steve"])), ["red -Steve", "refract.0.0 says \{\"text\":\"\",\"extra\":[\"Steve\",\" \",\"five\"]\}"])
+    is(try told(mut t, "teams", a_team("red", 4, "", ["Steve"])), ["red -Steve", "refract.0.0 says \{\"text\":\"\",\"extra\":[\"Steve\",\" \",\{\"text\":\"five\"\}]\}"])
     // It goes with the last sidebar that shows it.
     _ = try told(mut t, "scoreboard_objective", an_objective("p", "Other"))
     is(try told(mut t, "scoreboard_display_objective", shows(1, "p")), ["1 shows p"])
     is(try told(mut t, "scoreboard_display_objective", shows(15, "")), ["15 shows ", "no refract.side.0", "no refract.0.0"])
     // And with the objective.
-    is(try told(mut t, "scoreboard_display_objective", shows(1, "o")), ["refract.side.0 is \"Kills\"", "refract.0.0 says \{\"text\":\"\",\"extra\":[\"Steve\",\" \",\"five\"]\} +§0§0§0§r", "§0§0§0§r has 5 in refract.side.0", "1 shows refract.side.0"])
+    is(try told(mut t, "scoreboard_display_objective", shows(1, "o")), ["refract.side.0 is \"Kills\"", "refract.0.0 says \{\"text\":\"\",\"extra\":[\"Steve\",\" \",\{\"text\":\"five\"\}]\} +§0§0§0§r", "§0§0§0§r has 5 in refract.side.0", "1 shows refract.side.0"])
     is(try told(mut t, "scoreboard_objective", String("016f01")), ["no refract.side.0", "no refract.0.0", "no o"])
 }
 

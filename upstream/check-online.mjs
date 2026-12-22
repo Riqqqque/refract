@@ -36,7 +36,7 @@ import { runSessionBot } from '../tests/harness/lib/capture.js'
 import { cacheRoot } from '../tests/harness/lib/paths.js'
 import { assertFree, portsFor, waitForPort } from '../tests/harness/lib/ports.js'
 import { startProcess, waitForLine } from '../tests/harness/lib/proc.js'
-import { chatKeyService } from './chat-keys.mjs'
+import { chatKeyService } from '../tests/harness/lib/chat-keys.js'
 import { legacyLogin, loginEvidence, startSession } from './online-session.mjs'
 import { sessionBot } from './bot.mjs'
 

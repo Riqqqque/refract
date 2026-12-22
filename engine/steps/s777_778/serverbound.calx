@@ -5,12 +5,18 @@ module steps.s777_778.serverbound
 
 import step.{Ctx, Handler}
 import steps.s777_778.bundles.{NOTHING, only_moves}
+import steps.s777_778.clientbound.{show}
+import steps.s777_778.hand.{as_sent, item_of}
+import steps.s777_778.obstacles.{Place}
 import steps.s777_778.store.{Store}
 import types.fires.{beside}
 import wire.{Writer}
 
+/// Actions as 26.3 numbers them (`steps.player_action_test`): 1 is another side of the block and 2 a dig broken off.
 const START_DESTROY_BLOCK: i32 = 0
-const STOP_DESTROY_BLOCK: i32 = 2
+const STOP_DESTROY_BLOCK: i32 = 3
+const DROP_ALL_ITEMS: i32 = 4
+const DROP_ITEM: i32 = 5
 
 const MAX_LIST: usize = 65536
 
@@ -28,7 +34,8 @@ const LAST_ACTION: i32 = 8
 ///
 /// The start of a dig is also watched, for a fire being put out (`clientbound.BlockChange`), and
 /// both ends of one for a client that then changes the blocks around by itself (`Look.turns`): it takes
-/// a block away at the start if that breaks it, and else when it is done.
+/// a block away at the start if that breaks it, and else when it is done. So is throwing something out of the
+/// hand (`hand`).
 pub struct PlayerAction {}
 
 impl Handler<Store> for PlayerAction {
@@ -41,6 +48,8 @@ impl Handler<Store> for PlayerAction {
         let at = try ctx.r.position(ctx.from)
         if action == START_DESTROY_BLOCK {
             ctx.store.punch(at)
+        } else if (action == DROP_ALL_ITEMS or action == DROP_ITEM) and ctx.store.hand.wanted {
+            ctx.store.hand.toss(action == DROP_ALL_ITEMS)
         }
         ctx.w.position(at, ctx.to)
         ctx.w.u8(try ctx.r.u8())
@@ -75,13 +84,109 @@ impl Handler<Store> for UseItemOn {
     }
 }
 
+/// `held_item_slot` (vanilla `set_carried_item`), only watched (`hand`).
+pub struct SetCarriedItem {}
+
+impl Handler<Store> for SetCarriedItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if ctx.store.hand.wanted {
+            let slots = ctx.store.hand.take(i32(try ctx.r.i16()))
+            try show(mut ctx, slots)
+        }
+    }
+}
+
+/// `close_window` (vanilla `container_close`), only watched (`hand`).
+pub struct ContainerClose {}
+
+impl Handler<Store> for ContainerClose {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if ctx.store.hand.wanted {
+            let slots = ctx.store.hand.close()
+            try show(mut ctx, slots)
+        }
+    }
+}
+
+/// `position` and `position_look` (vanilla `move_player_pos` and `move_player_pos_rot`): the player's place, or one near it where
+/// the server lets them be (`obstacles`). What comes behind it is the same: where the player looks, in the second, and a byte
+/// of flags.
+pub struct Move {}
+
+impl Handler<Store> for Move {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let place = ctx.store.obstacles.lead((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
+        put(mut ctx.w, place)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// `look` and `flying` (vanilla `move_player_rot` and `move_player_status_only`): the client is where it was. The player goes on if
+/// the server doesn't have them there yet.
+pub struct Stay {}
+
+impl Handler<Store> for Stay {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let place = ctx.store.obstacles.catch_up() else {
+            ctx.pass()
+            return
+        }
+        var w = Writer.new()
+        put(mut w, place)
+        let looks = ctx.r.left() > 1usize
+        ctx.r.copy_rest_to(mut w)
+        ctx.to_server(if looks { "position_look" } else { "position" }, w)
+    }
+}
+
+fn put(w: mut Writer, place: Place) {
+    w.f64(place.0)
+    w.f64(place.1)
+    w.f64(place.2)
+}
+
+/// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client's
+/// next move says.
+pub struct Arrived {}
+
+impl Handler<Store> for Arrived {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.obstacles.put()
+        ctx.pass()
+    }
+}
+
 /// `set_creative_slot` (vanilla `set_creative_mode_slot`): the slot, then an `UntrustedSlot`.
 pub struct SetCreativeModeSlot {}
 
 impl Handler<Store> for SetCreativeModeSlot {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 2usize)
-        try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+        let slot = try ctx.r.i16()
+        ctx.w.i16(slot)
+        if not ctx.store.hand.wanted {
+            try ctx.store.up.untrusted_slot(mut ctx.r, mut ctx.w)
+            return
+        }
+        let start = ctx.r.mark()
+        let shown = if (try ctx.r.varint()) > 0 { try ctx.r.varint() } else { -1 }
+        ctx.r.seek(start)
+        var out = Writer.new()
+        try ctx.store.up.untrusted_slot(mut ctx.r, mut out)
+        let given = out.into_bytes()
+        ctx.w.raw(given)
+        let stack = try as_sent(given)
+        var other = false
+        if let looks = ctx.store.down.looks {
+            if let item = item_of(stack) {
+                if let (look, _, _) = looks.goes_as(item) {
+                    let as_itself = (try ctx.store.down.maps.item(look)) == shown
+                    other = looks.rests(item) and as_itself == ctx.store.hand.uses(0, i32(slot))
+                }
+            }
+        }
+        ctx.store.hand.put(i32(slot), stack, other)
     }
 }
 

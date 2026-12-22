@@ -6,6 +6,12 @@ inputs:
   builds:
     description: "Which builds to start from: plugin, xlate or a part of the tests, such as tests 1/3. None without it"
     default: ""
+  xlate:
+    description: "Also put the translator (tools/xlate) at this path. Built sources aren't built again: it comes from the cache then"
+    default: ""
+  only-xlate:
+    description: "Nothing else here needs Calx, so it is left out when the translator comes from the cache"
+    default: "false"
 outputs:
   hit:
     description: Whether main has the builds of these very sources
@@ -16,31 +22,65 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: translator
+      if: inputs.xlate != ''
+      shell: bash
+      env:
+        OPTIONS: --release --fuel
+      run: |
+        echo "options=$OPTIONS" >> "$GITHUB_OUTPUT"
+        echo "key=$(bash "$GITHUB_ACTION_PATH/../../scripts/built-key.sh" xlate "$OPTIONS")" >> "$GITHUB_OUTPUT"
+    - id: xlate
+      if: inputs.xlate != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ inputs.xlate }}
+        key: ${{ steps.translator.outputs.key }}
+    - id: need
+      shell: bash
+      run: echo "calx=${{ inputs.only-xlate != 'true' || steps.xlate.outputs.cache-hit != 'true' }}" >> "$GITHUB_OUTPUT"
     # The compiler and its clang/lld toolchain, 100 MB or so, which only a new release changes.
     - uses: actions/cache@v4
+      if: steps.need.outputs.calx == 'true'
       with:
         path: ~/.calx
         key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
-    - shell: bash
+    - if: steps.need.outputs.calx == 'true'
+      shell: bash
       run: |
         bash "$GITHUB_ACTION_PATH/../../scripts/install-calx.sh"
         # GITHUB_PATH takes a path the next steps' shells understand; on Windows that is C:\...
         if command -v cygpath > /dev/null; then cygpath -w "$HOME/.calx/bin" >> "$GITHUB_PATH"; else echo "$HOME/.calx/bin" >> "$GITHUB_PATH"; fi
         echo "CALX_CACHE=$RUNNER_TEMP/calx-cache" >> "$GITHUB_ENV"
+        # Calx keeps 64 programs and clears the others out as it builds, and each machine tests more than a hundred files.
+        # Now and then one was gone as it was about to start (run 51177697921). So nothing is cleared out in a run, and
+        # main does it before it keeps its builds (keep-calx-builds.sh).
+        echo "CALX_CACHE_MB=8192" >> "$GITHUB_ENV"
     # What calx compiled, so a pull request that changes one file builds little more than what hangs on it. Only main
     # keeps its builds: 400 to 500 MB for each push of each branch pushed everything else out of GitHub's 10 GB.
     - id: line
-      if: inputs.builds != ''
+      if: inputs.builds != '' && steps.need.outputs.calx == 'true'
       shell: bash
       env:
         BUILDS: ${{ inputs.builds }}
       # "tests 1/3" is tests_1_3 in the key, whose own parts have a dash between them.
       run: echo "name=${BUILDS//[^a-z0-9]/_}" >> "$GITHUB_OUTPUT"
     - id: builds
-      if: inputs.builds != ''
+      if: inputs.builds != '' && steps.need.outputs.calx == 'true'
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/calx-cache
         key: calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
         restore-keys: |
           calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-
+    # Several jobs may need the same one at the same time. Then each builds it, and the first that is done keeps it.
+    - if: inputs.xlate != '' && steps.xlate.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        XLATE: ${{ inputs.xlate }}
+      run: calx build ${{ steps.translator.outputs.options }} tools/xlate/xlate.calx -o "$XLATE"
+    - if: inputs.xlate != '' && steps.xlate.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ inputs.xlate }}
+        key: ${{ steps.translator.outputs.key }}

@@ -1,0 +1,8 @@
+{
+  "own": {"blocks": ["note_block", "tripwire"]},
+  "blocks": [
+    "cobblestone_slab[type=double]", "brick_slab[type=double]", "stone_brick_slab[type=double]", "nether_brick_slab[type=double]", "prismarine_slab[type=double]", "prismarine_brick_slab[type=double]", "dark_prismarine_slab[type=double]",
+    "oak_slab[type=double]", "spruce_slab[type=double]", "birch_slab[type=double]", "jungle_slab[type=double]", "acacia_slab[type=double]", "dark_oak_slab[type=double]", "red_mushroom_block[down=false,east=false,north=false,south=false,up=false,west=false]",
+    "sulfur", "cinnabar", "calcite", "basalt", "pale_oak_log", "waxed_copper_block", "note_block"
+  ]
+}

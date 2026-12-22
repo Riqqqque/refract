@@ -123,7 +123,8 @@ export async function putInByHand ({ version, port, game }) {
 export function newerItems (version) {
   const protocol = toProtocol(version)
   const [down, up] = [below(protocol, 'item'), above(protocol, 'item')]
-  return [...items.values()].filter(i => up[down[i.id]] !== i.id).map(i => i.name)
+  // The newest game has no table: it lacks nothing.
+  return down ? [...items.values()].filter(i => up[down[i.id]] !== i.id).map(i => i.name) : []
 }
 
 /** A scene's `items`: a list as it is, `newer` for what `version` lacks, `newer 1.14.4` for what that one lacks. */

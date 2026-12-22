@@ -1,13 +1,14 @@
 // What each block state of 1.13 and 1.13.2 is to the player, in the form BlockFacts.java gives:
-//   node tools/textures/facts/thirteen.mjs <the folder of fetch.mjs> <the folder of tools/blocks/old-facts.mjs>
-// after `old-facts.mjs <that folder> 1.13 1.13.2`. Mojang has no list of names for their code, so
+//   node tools/textures/facts/thirteen.mjs <the folder of fetch.mjs> <the folder of tools/blocks/old-facts.mjs> [version...]
+// after `old-facts.mjs <that folder> 1.13 1.13.2` (`all.mjs` runs both). Mojang has no list of names for their code, so
 // BlockFacts.java can't read them. Their blocks are those of 1.14.4, though, with the same states. So
 // classes, sounds and light are 1.14.4's, and what a game without names can tell, shapes and digging
 // time, is their own.
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeWhole } from '../places.js'
 
-const [folder, old] = process.argv.slice(2)
+const [folder, old, ...asked] = process.argv.slice(2)
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
 const next = read(path.join(folder, '1.14.4.json'))
 
@@ -18,7 +19,7 @@ const COLLISION = 0
 const OUTLINE = 1
 const HARD = 5
 
-for (const version of ['1.13', '1.13.2']) {
+for (const version of asked.length ? asked : ['1.13', '1.13.2']) {
   const own = read(path.join(old, `${version}.json`))
   const blocks = {}
   let first = 0
@@ -44,6 +45,6 @@ for (const version of ['1.13', '1.13.2']) {
     blocks[name] = { ...same, first, states }
     first += mine.length
   }
-  fs.writeFileSync(path.join(folder, `${version}.json`), JSON.stringify({ blocks, shapes: own.shapes }))
+  writeWhole(path.join(folder, `${version}.json`), JSON.stringify({ blocks, shapes: own.shapes }))
   console.log(version, Object.keys(blocks).length, 'blocks,', first, 'states')
 }

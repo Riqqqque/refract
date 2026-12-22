@@ -8,8 +8,8 @@ root="$(cd "$here/../../.." && pwd)"
 name="${1:?usage: build.sh <folder>}"
 bash "$root/plugin/get-sdk.sh"
 case "$(uname -s)" in
-  Linux*) lib=lib$name.so; to=linux-x64.so ;;
-  MINGW* | MSYS* | CYGWIN*) lib=$name.dll; to=windows-x64.dll ;;
+  Linux*) ext=so; to=linux-x64.so ;;
+  MINGW* | MSYS* | CYGWIN*) ext=dll; to=windows-x64.dll ;;
   *) echo "build.sh: unknown system $(uname -s)" >&2; exit 1 ;;
 esac
 id="$(sed -n 's/^id = "\(.*\)"/\1/p' "$here/$name/plugin.toml")"
@@ -19,7 +19,9 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/$id/native"
 cp "$here/$name/plugin.toml" "$tmp/$id/"
 (cd "$here/$name" && calx build --plugin --plugin-interrupt --release "$name.calx")
-mv "$here/$name/$lib" "$tmp/$id/native/$to"
+lib="$here/$name/$name.$ext"
+if [ ! -f "$lib" ]; then lib="$here/$name/lib$name.$ext"; fi
+mv "$lib" "$tmp/$id/native/$to"
 rm -f "$here/$name/$name".{h,lib,pdb,exp}
 (cd "$tmp" && "${CALCITE:?set CALCITE to a Calcite binary}" --pack-plugin "$id")
 mv "$tmp/$id.calcite" "$root/build/plugin/$id.calcite"

@@ -1,20 +1,14 @@
 // Sends each version a text with everything 26.4.1 can put in one, in every place a text can stand, and reads what
 // arrives as strictly as that version's own game (`strict-text.js`).
-import fs from 'node:fs'
 import { loadVersion } from './versions.js'
 import { parsePacket, serializePacket } from './protocol.js'
 import { TO_CLIENT, runBoth, runWhole } from './semantic-prelude.js'
 import { textFaults } from './strict-text.js'
-import { CASES, bytes, tag } from './text-cases.js'
-import { BEFORE, places } from './text-places.js'
+import { bytes, tag } from './text-cases.js'
+import { BEFORE, EVERYTHING, NEWEST, SENT, places } from './text-places.js'
 import { framePacket, readVarInt, splitFrames } from './framing.js'
 import { translate } from './sweep.js'
 
-const NEWEST = 779
-const refused = JSON.parse(fs.readFileSync(new URL('../../../tools/texts/refused.json', import.meta.url)))
-/** The texts the newest game reads, which its server may send. */
-const SENT = CASES.filter(([name]) => !refused[name]?.includes(NEWEST))
-const EVERYTHING = tag({ text: '', extra: SENT.map(([, text]) => typeof text === 'string' ? { text } : Array.isArray(text) ? { text: '', extra: text } : text) })
 const pack = (state, name, fields) => ({ way: TO_CLIENT, payload: serializePacket(loadVersion(NEWEST), state, 'toClient', name, fields) })
 
 /** Places older games have nothing for, and the first that does. */

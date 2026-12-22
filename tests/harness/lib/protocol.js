@@ -43,12 +43,22 @@ export function normBound (b) {
 }
 
 const cache = new Map()
+const tables = new WeakMap()
 
 /**
  * The packets of a state and direction: `{ byId, byName, types, paramTypes }`: ID to name, name
  * to ID, the section's type definitions, and each packet name's body type. Empty maps when the version lacks the state.
+ * It is made once for each version loaded, as every packet that is read asks for it. Don't change it.
  */
 export function packetTable (versionData, state, direction) {
+  let made = tables.get(versionData.protocolJson)
+  if (!made) tables.set(versionData.protocolJson, made = new Map())
+  const name = `${state}:${direction}`
+  if (!made.has(name)) made.set(name, tableOf(versionData, state, direction))
+  return made.get(name)
+}
+
+function tableOf (versionData, state, direction) {
   const section = versionData.protocolJson[state]?.[direction]
   const byId = new Map()
   const byName = new Map()

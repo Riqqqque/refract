@@ -12,6 +12,8 @@ const BUILDS = /^calx-build-/
 const LINE = /^calx-build-([^-]+-(?:tests_\d+_\d+|plugin|xlate))-/
 // A run takes the newest, and one that has just begun may still be fetching the one before.
 const KEPT = 2
+// A finished refract.calcite or translator, see built-key.sh. They are small, and a branch has its own.
+const FINISHED = /^built-([a-z]+)-/
 
 /** Those of `caches`, as GitHub lists them, that no run would take any more. */
 export function unread (caches) {
@@ -23,8 +25,14 @@ export function unread (caches) {
     builds.sort((a, b) => b.created_at.localeCompare(a.created_at))
     for (const c of builds.slice(0, KEPT)) kept.add(c.id)
   }
+  const newer = new Map()
+  for (const c of caches.filter(c => FINISHED.test(c.key)).sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+    const line = `${c.ref} ${FINISHED.exec(c.key)[1]}`
+    newer.set(line, (newer.get(line) ?? 0) + 1)
+    if (newer.get(line) <= KEPT) kept.add(c.id)
+  }
   // A branch can read what main has under the same key, so its own copy is one too many.
-  return caches.filter(c => BUILDS.test(c.key) ? !kept.has(c.id) : c.ref !== MAIN && keys.has(c.key))
+  return caches.filter(c => (BUILDS.test(c.key) || FINISHED.test(c.key)) && !kept.has(c.id) || c.ref !== MAIN && keys.has(c.key))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1,7 +1,8 @@
 // Every item of the newest version through the whole chain to one client and back, as a player in creative
 // mode sends a stack: what the client gets is read by that version's own packet schema and item list, and
 // what comes back is compared with what the server sent.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -64,22 +65,94 @@ export function stacks (variants) {
 
 export const both = (way, payload) => frame(Buffer.concat([Buffer.from([way]), payload]))
 
-/** Runs `packets`, `[way, payload]` with 0 for clientbound, through one session. Returns per packet what came of it. */
-export function converse (xlate, protocol, packets) {
-  const args = ['--server', String(SERVER), '--client', String(protocol), '--state', 'join', '--bound', 'both']
-  const run = spawnSync(xlate, args, { input: Buffer.concat(packets.map(([way, payload]) => both(way, payload))), maxBuffer: 1 << 30 })
-  if (run.error) throw run.error
-  const out = packets.map(() => ({ client: [], server: [], problems: [] }))
-  for (const { payload } of splitFrames(run.stdout)) {
+const session = protocol => ['--server', String(SERVER), '--client', String(protocol), '--state', 'join', '--bound', 'both']
+const input = packets => Buffer.concat(packets.map(([way, payload]) => both(way, payload)))
+
+/** Puts what xlate wrote on standard output with the packets it came of, each `{ client, server, problems }`. */
+function sort (stdout, out) {
+  for (const { payload } of splitFrames(stdout)) {
     const nr = readVarInt(payload, 1)
     out[nr.value][payload[0] ? 'server' : 'client'].push(payload.subarray(1 + nr.size))
   }
-  for (const line of run.stderr.toString().split('\n').filter(l => l.startsWith('{'))) {
+}
+/** The same for its problems, on standard error. */
+function sortProblems (stderr, out) {
+  for (const line of stderr.toString().split('\n').filter(l => l.startsWith('{'))) {
     const problem = JSON.parse(line)
     if (problem.packet < 0) throw new Error(line)
     out[problem.packet].problems.push(problem)
   }
+}
+const nothingYet = packets => packets.map(() => ({ client: [], server: [], problems: [] }))
+
+/** Runs `packets`, `[way, payload]` with 0 for clientbound, through one session. Returns per packet what came of it. */
+export function converse (xlate, protocol, packets) {
+  const run = spawnSync(xlate, session(protocol), { input: input(packets), maxBuffer: 1 << 30 })
+  if (run.error) throw run.error
+  const out = nothingYet(packets)
+  sort(run.stdout, out)
+  sortProblems(run.stderr, out)
   return out
+}
+
+/**
+ * The same for a conversation: sends `packets`, gives what came of them to `answer`, and sends the packets that returns in
+ * the same session. Returns what came of each, `[first, second]`. `first` has its `problems` only at the end, as standard error may lag behind.
+ */
+export async function converseTwice (xlate, protocol, packets, answer) {
+  // Every game gets a keep-alive, so when this one is through, so is all before it.
+  const last = Buffer.concat([encodeVarInt(packetTable(server, 'play', 'toClient').byName.get('keep_alive')), Buffer.alloc(8, 1)])
+  const asked = [...packets, [0, last]]
+  const child = spawn(xlate, session(protocol), { stdio: 'pipe' })
+  const [out, err] = [[], []]
+  const ended = once(child, 'close')
+  ended.catch(() => {})
+  child.stderr.on('data', d => err.push(d))
+  // Its own words say why it stopped, and not that nobody reads any more.
+  child.stdin.on('error', () => {})
+  let tail = Buffer.alloc(0)
+  let quiet
+  try {
+    await new Promise((resolve, reject) => {
+      const said = () => Buffer.concat(err).toString().trim().split('\n').at(-1)
+      const wait = () => {
+        clearTimeout(quiet)
+        quiet = setTimeout(() => reject(new Error(`no keep-alive came through, and nothing else for a minute: ${said()}`)), 60000)
+      }
+      child.once('error', reject)
+      child.once('close', () => reject(new Error(`xlate stopped before the answers: ${said()}`)))
+      child.stdout.on('data', d => {
+        out.push(d)
+        tail = Buffer.concat([tail, d.subarray(-64)]).subarray(-64)
+        if (ends(tail, asked.length - 1)) resolve()
+        else wait()
+      })
+      wait()
+      child.stdin.write(input(asked))
+    })
+    clearTimeout(quiet)
+    const first = nothingYet(asked)
+    const before = out.length
+    sort(Buffer.concat(out), first)
+    const answers = answer(first.slice(0, -1))
+    const all = [...first, ...nothingYet(answers)]
+    child.stdin.end(input(answers))
+    await ended
+    sort(Buffer.concat(out.slice(before)), all)
+    sortProblems(Buffer.concat(err), all)
+    return [all.slice(0, packets.length), all.slice(asked.length)]
+  } finally {
+    clearTimeout(quiet)
+    child.kill()
+  }
+}
+/** Whether `tail`, the last bytes there are, ends with a whole frame, of less than 64 bytes, that came of packet `number`. */
+function ends (tail, number) {
+  const label = Buffer.concat([Buffer.from([0]), encodeVarInt(number)])
+  for (let at = 1; at < tail.length; at++) {
+    if (tail[at - 1] === tail.length - at && tail.subarray(at, at + label.length).equals(label)) return true
+  }
+  return false
 }
 
 // The server's registries, which later packets' numbers point into, and the move to play on both sides.
@@ -301,30 +374,18 @@ export function wrongBar (item, damage, shown, seen) {
   return `${real} uses shown as ${fake}`
 }
 
-/**
- * Sends `cases` to `protocol` and back. Returns `{ protocol, sent, rows, faults }`: `rows` has per item
- * what the client gets for the plain stack, `faults` every difference as `{ item, variant, class, detail }`.
- */
-export function sweep (xlate, protocol, cases) {
-  const version = loadVersion(protocol)
-  const packet = packetTable(server, 'play', 'toClient').byName.get('set_slot')
-  const down = cases.map(({ item, count, components }) => {
-    const stack = { itemCount: count, itemId: ids.get(item).id, addedComponentCount: components.length, removedComponentCount: 0, components, removeComponents: [] }
-    return [0, Buffer.concat([encodeVarInt(packet), Buffer.from([0, 0, 0, SLOT]), codec(server, 'toClient').createPacketBuffer('Slot', stack)])]
-  })
-  const before = joined(protocol)
-  const first = converse(xlate, protocol, [...before, ...down])
-  const failed = first.slice(0, before.length).flatMap(p => p.problems).find(p => p.kind === 'handler_failed')
-  if (failed) throw new Error(`the player doesn't get in: ${failed.step}: ${failed.message}`)
-  const faults = []
-  const rows = new Map()
+/** Reads what `protocol` gets for each of `cases`, `came`, and puts down the `rows`, the stacks to send `back`, and the `faults` of each case. */
+function look (protocol, version, cases, came, { rows, back, faults: of }) {
   const names = itemRegistry(protocol)
-  const back = []
+  // Items whose durability is known to look wrong. Once is enough.
+  const wear = new Set()
   for (const [i, c] of cases.entries()) {
-    const { problems } = first[before.length + i]
-    const client = withoutPings(version, first[before.length + i].client)
-    const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
-    for (const p of problems) if (p.kind !== 'unhandled') fault('failed', `${p.step}: ${p.message}`)
+    const client = withoutPings(version, came[i].client)
+    const faults = of[i]
+    const fault = (kind, detail) => {
+      faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
+      if (kind === 'wear') wear.add(c.item)
+    }
     const payload = client[0]
     const read = payload && parsePacket(version, 'play', 'toClient', payload)
     if (client.length !== 1 || !read.consumed || read.name !== 'set_slot') {
@@ -344,7 +405,10 @@ export function sweep (xlate, protocol, cases) {
     const native = (today === c.item && !strangeEgg(protocol, stack, shown)) || (names.names.has(c.item) && !notYet(c.item, protocol))
     if (c.variant === 'worn' && !native && !stack.components?.some(x => x.type === 'max_damage')) {
       const wrong = wrongBar(c.item, c.components[0].data, today, shown.damage)
-      if (wrong && !faults.some(f => f.item === c.item && f.class === 'wear')) faults.push({ item: c.item, variant: 'plain', nr: 0, class: 'wear', detail: wrong })
+      if (wrong && !wear.has(c.item)) {
+        faults.push({ item: c.item, variant: 'plain', nr: 0, class: 'wear', detail: wrong })
+        wear.add(c.item)
+      }
     }
     // Boxes came in 1.11 and bundles in 1.17. Their stand-ins before that don't say what is in them.
     const held = c.components.find(x => x.type === 'container' || x.type === 'bundle_contents')?.data.contents
@@ -370,32 +434,56 @@ export function sweep (xlate, protocol, cases) {
     const header = packetTable(version, 'play', 'toClient').byName.get('set_slot') > 127 ? 2 : 1
     back.push([i, echo(protocol, version, payload, header + (protocol >= 756 ? 4 : 3), stack)])
   }
-  if (protocol !== SERVER || back.length) {
-    // The client's stacks go up in the session that sent them down.
-    const second = converse(xlate, protocol, [...before, ...down, ...back.map(([, payload]) => [1, payload])])
-    for (const [j, [i]] of back.entries()) {
-      const c = cases[i]
-      const { server: got, problems } = second[before.length + down.length + j]
-      const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
-      for (const p of problems) fault('failed', `${p.step} going up: ${p.message}`)
-      const read = got[0] && parsePacket(server, 'play', 'toServer', got[0])
-      if (got.length !== 1 || !read.consumed || read.name !== 'set_creative_slot') {
-        fault('lost', got.length !== 1 ? `${got.length} packets go up` : read.error ?? read.name)
-        continue
-      }
-      const stack = open(read.data.item)
-      const name = names779.get(stack.itemId)
-      if (name !== c.item) fault('other item', `comes back as ${name ?? 'nothing'}`)
-      if (stack.itemCount !== c.count) fault('other count', `${c.count} comes back as ${stack.itemCount}`)
-      const [had, has] = [patch({ components: c.components }), patch(stack)]
-      // Not worn at all is what a thing that wears is without saying so.
-      if (FACTS[c.item].wears && !had.has('damage') && has.get('damage') === '0') has.delete('damage')
-      for (const [type, value] of had) {
-        if (!has.has(type)) fault('lost', type)
-        else if (has.get(type) !== value) fault('changed', `${type}: ${value.slice(0, 160)} -> ${has.get(type).slice(0, 160)}`)
-      }
-      for (const [type, value] of has) if (!had.has(type)) fault('added', `${type}: ${value.slice(0, 160)}`)
+}
+
+/**
+ * Sends `cases` to `protocol` and back. Returns `{ protocol, sent, rows, faults }`: `rows` has per item
+ * what the client gets for the plain stack, `faults` every difference as `{ item, variant, class, detail }`.
+ */
+export async function sweep (xlate, protocol, cases) {
+  const version = loadVersion(protocol)
+  const packet = packetTable(server, 'play', 'toClient').byName.get('set_slot')
+  const down = cases.map(({ item, count, components }) => {
+    const stack = { itemCount: count, itemId: ids.get(item).id, addedComponentCount: components.length, removedComponentCount: 0, components, removeComponents: [] }
+    return [0, Buffer.concat([encodeVarInt(packet), Buffer.from([0, 0, 0, SLOT]), codec(server, 'toClient').createPacketBuffer('Slot', stack)])]
+  })
+  const before = joined(protocol)
+  const rows = new Map()
+  const back = []
+  // What is wrong on the way down, with each case, and on the way up.
+  const shown = cases.map(() => [])
+  const [first, second] = await converseTwice(xlate, protocol, [...before, ...down], came => {
+    look(protocol, version, cases, came.slice(before.length), { rows, back, faults: shown })
+    return back.map(([, payload]) => [1, payload])
+  })
+  const failed = first.slice(0, before.length).flatMap(p => p.problems).find(p => p.kind === 'handler_failed')
+  if (failed) throw new Error(`the player doesn't get in: ${failed.step}: ${failed.message}`)
+  const faults = cases.flatMap(({ item, variant, nr }, i) => [
+    ...first[before.length + i].problems.filter(p => p.kind !== 'unhandled').map(p => ({ item, variant, nr, class: 'failed', detail: `${p.step}: ${p.message}` })),
+    ...shown[i]
+  ])
+  for (const [j, [i]] of back.entries()) {
+    const c = cases[i]
+    const { server: got, problems } = second[j]
+    const fault = (kind, detail) => faults.push({ item: c.item, variant: c.variant, nr: c.nr, class: kind, detail })
+    for (const p of problems) fault('failed', `${p.step} going up: ${p.message}`)
+    const read = got[0] && parsePacket(server, 'play', 'toServer', got[0])
+    if (got.length !== 1 || !read.consumed || read.name !== 'set_creative_slot') {
+      fault('lost', got.length !== 1 ? `${got.length} packets go up` : read.error ?? read.name)
+      continue
     }
+    const stack = open(read.data.item)
+    const name = names779.get(stack.itemId)
+    if (name !== c.item) fault('other item', `comes back as ${name ?? 'nothing'}`)
+    if (stack.itemCount !== c.count) fault('other count', `${c.count} comes back as ${stack.itemCount}`)
+    const [had, has] = [patch({ components: c.components }), patch(stack)]
+    // Not worn at all is what a thing that wears is without saying so.
+    if (FACTS[c.item].wears && !had.has('damage') && has.get('damage') === '0') has.delete('damage')
+    for (const [type, value] of had) {
+      if (!has.has(type)) fault('lost', type)
+      else if (has.get(type) !== value) fault('changed', `${type}: ${value.slice(0, 160)} -> ${has.get(type).slice(0, 160)}`)
+    }
+    for (const [type, value] of has) if (!had.has(type)) fault('added', `${type}: ${value.slice(0, 160)}`)
   }
   return { protocol, sent: cases.length, rows, faults }
 }

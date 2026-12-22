@@ -43,20 +43,16 @@ makes the same moves on the server with clicks. From 1.21.2 on the client gets t
 
 ## What has been tried
 
-Bots play 17 checks in survival against Calcite 26.4.1, without latency and with 100 ms there and back, when an answer can come after the
-next click. [TESTING](dev/TESTING.md#the-stages) says what each does: `storage`, `crafting`, `furnaces`, `brewing`, `anvil`, `enchanting`,
-`beacon`, `trading`, `riding`, `lectern`, `workshop`, `closing`, `pockets`, `smithing`, `stonecutter`, `bundle` and `recipe-book`. None of them
-fails on any version below. 1.8.9, 1.12.2, 1.13.2, 1.14.4, 1.15.2 and 1.16.5 have passed all of theirs with 200 ms too.
+Bots play 17 checks in survival against Calcite 26.4.1: `storage`, `crafting`, `furnaces`, `brewing`, `anvil`, `enchanting`, `beacon`, `trading`, `riding`,
+`lectern`, `workshop`, `closing`, `pockets`, `smithing`, `stonecutter`, `bundle` and `recipe-book`. [TESTING](dev/TESTING.md#the-stages) says what each does.
 
-| Client | Passed without latency | Passed with 100 ms |
-|---|---:|---:|
-| 1.8.9, which has no recipe book | 16 | 16 |
-| 1.11.2, which has none either | 16 | not played |
-| 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.18.2, 1.20.1, 1.21.1, 1.21.4 | 17 | 17 |
-| 1.19.3, 1.20.4, 26.4.1 | 17 | not played |
-| 1.17.1, 1.20.6, 1.21.8, 1.21.11, 26.3 | not played | 17 |
+| Time there and back | Versions that pass all of them |
+|---|---|
+| 100 ms, when an answer can come after the next click | all 52, from 1.8.9 to 26.4.1 |
+| 200 ms | 1.8.9, 1.12.2, 1.13.2, 1.14.4, 1.15.2 and 1.16.5 |
+| none | 1.8.9, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.3, 1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.3 and 26.4.1 |
 
-The others in between go through the same steps, but nobody has played these checks on them.
+Up to 1.11.2 it is 16 of them, as those games have no recipe book.
 
 Stacks keep all they carry. A check of its own moves fifteen of them about in a chest and in the player's own window: enchanted and worn
 tools, a filled shulker box and bundle, potions, tipped arrows, books, trimmed armor, rockets, a loaded crossbow, and items an older client only
@@ -68,7 +64,7 @@ The anvil shows the real name of an item the client has a stand-in for, and give
 ## Blocks that take items without a window
 
 Decorated pots before 1.19.4, chiselled bookshelves before 1.20 and shelves before 1.21.9 are shown as a plain block. Putting items in and taking them out works,
-also in the right one of a bookshelf's six spots.
+also in the right one of a bookshelf's six spots. With the texture pack, a chiselled bookshelf shows its books on 1.14 to 1.18.2.
 
 The player's own game doesn't know that the block took the click, and goes on: it uses the held item as well, or the one in the other hand.
 Only the server knows better, so Refract has Calcite leave the rest of such a click out. That goes for every block and mob that takes a click

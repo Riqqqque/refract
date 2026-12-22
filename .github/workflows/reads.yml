@@ -1,6 +1,6 @@
-# Has the code of every game from 1.14.4 on read every value a server can send, as Refract passes it on: "What the games
+# Has the code of every game from 1.8 on read every value a server can send, as Refract passes it on: "What the games
 # themselves read" in docs/dev/TESTING.md. It runs every night (nightly.yml) and before a release (release-file.yml), and by hand
-# for a branch. At four to five minutes it is too long for `ci`.
+# for a branch. It is too long for `ci`.
 #
 # The games come from Mojang into a folder that is deleted again before the job ends: nothing of them may go in a cache or an
 # artifact.
@@ -33,9 +33,13 @@ defaults:
 
 jobs:
   reads:
-    name: Every value, read by the games
+    name: Every value, read by the games (${{ matrix.part }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,6 +55,7 @@ jobs:
       - uses: ./workflow/.github/actions/calx
         with:
           builds: xlate
+          xlate: ${{ runner.temp }}/xlate
       # It only sends the packets of a login. A commit that isn't main's has to be built, which takes five minutes.
       - uses: ./workflow/.github/actions/calcite
         with:
@@ -67,10 +72,10 @@ jobs:
           cache: npm
           cache-dependency-path: workflow/tests/harness/package-lock.json
       - run: npm ci --prefix workflow/tests/harness --no-audit --no-fund
-      - name: Build the translator
-        run: calx build --release --fuel tools/xlate/xlate.calx -o "$RUNNER_TEMP/xlate"
+      - name: Build the test plugin that shows a player things
+        run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash workflow/tests/harness/plugins/build.sh shown
       - name: Have each game read every value
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --jobs 4
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --jobs 4 --part ${{ matrix.part }}/2

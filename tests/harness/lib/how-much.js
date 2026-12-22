@@ -79,8 +79,9 @@ function windows () {
 
 /** The releases on which bots played every check of windows. */
 function windowsPlayed () {
-  const rows = rowsOf(read('docs/WINDOWS.md'), ['Client', 'Passed without latency', 'Passed with 100 ms'])
-  return new Set(rows.flatMap(row => row.Client.split(/,\s*/).filter(v => releases.includes(v))))
+  const rows = rowsOf(read('docs/WINDOWS.md'), ['Time there and back', 'Versions that pass all of them'])
+  return new Set(rows.flatMap(row => row['Versions that pass all of them'].replace(/^all \d+, from /, '').split(/, | and /).flatMap(range =>
+    range.includes(' to ') ? protocolsOf(range).flatMap(id => RELEASES.get(id)) : releases.filter(v => v === range))))
 }
 
 /**

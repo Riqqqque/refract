@@ -1,14 +1,18 @@
 // What a client with the pack gets in place of what, read back from the table the engine has.
 import fs from 'node:fs'
-import { stateOf } from './data.js'
+import { items as newest, stateOf } from './data.js'
 
 const TABLE = new URL('../../engine/gen/looks.bin', import.meta.url)
 /** `How.Worn` of the engine: such a table says more of each item, and what the items go as. */
 const WORN = 3
 
+let names
+const named = id => (names ??= new Map([...newest].map(([name, i]) => [i.id, name]))).get(id)
+
 /**
  * The block states of the pack for `protocol`, as pairs of 26.4's IDs: `looks` are newer blocks, each with
- * the state it borrows, and `real` are states that lent theirs, each with the one that looks the same.
+ * the state it borrows, and `real` are states that lent theirs, each with the one that looks the same. `items` are the
+ * names of the items that go as another one because of the pack, name => name.
  */
 export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
   let at = 9
@@ -24,7 +28,14 @@ export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
     const worn = table[at] === WORN
     at += 5
     const skip = (rows, numbers) => { for (let n = rows * numbers; n > 0; n--) varint() }
-    skip(varint(), worn ? 4 : 2)
+    const items = new Map()
+    let item = 0
+    for (let rows = varint(); rows > 0; rows--) {
+      item += varint()
+      const as = varint()
+      if (as) items.set(named(item), named(as - 1))
+      if (worn) skip(1, 2)
+    }
     if (worn) skip(varint(), 4)
     const pairs = []
     let first = 0
@@ -34,9 +45,9 @@ export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
       for (let i = 0; i < count; i++) pairs.push([first + i, target + i * step])
     }
     const lent = new Set(pairs.map(p => p[0]))
-    return { looks: pairs.filter(p => lent.has(p[1])), real: pairs.filter(p => !lent.has(p[1])) }
+    return { looks: pairs.filter(p => lent.has(p[1])), real: pairs.filter(p => !lent.has(p[1])), items }
   }
-  return { looks: [], real: [] }
+  return { looks: [], real: [], items: new Map() }
 }
 
 /** State `id` of 26.4 as a command has it: `oak_log[axis=x]`. */

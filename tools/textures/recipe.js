@@ -34,7 +34,7 @@ const FETCHED = 2
  */
 const PIECE = 84 * 1024
 /** How many of them the plugin has numbers for (`making.calx`). */
-const MOST_PIECES = 14
+const MOST_PIECES = 30
 
 const textOf = json => JSON.stringify(json) + '\n'
 const keyOf = f => JSON.stringify(f)
@@ -75,7 +75,7 @@ export function plan (jar, where, packs) {
   }
   // Where the plugin keeps each file: `at` among those that go into a pack as they are, and `from` among those it changes.
   const asIs = new Set([...entries.values()].filter(e => e.f.kind === 1).map(e => e.f.file))
-  const toChange = new Set([...made.values()].flatMap(f => [f.file, ...(f.pictures ?? []).map(p => p.file)]))
+  const toChange = new Set([...made.values()].flatMap(f => [f.file, ...(f.pictures ?? []).map(p => p.file), ...(f.more ?? [])]))
   const raw = new Map()
   const pieces = []
   let at = 0
@@ -132,11 +132,6 @@ function madeTable (p) {
     const place = (to, { original, packed, size, method }) => to.varint(original).varint(packed).varint(size).raw([method])
     const body = place(new Bytes().raw([f.kind]), p.raw.get(f.file))
     if (f.kind === 2) body.raw([f.color >> 16, (f.color >> 8) & 255, f.color & 255])
-    if (f.kind === 3) {
-      const s = textOf(f.json)
-      if (s.split('"elements":[]').length !== 2) throw new Error(`${f.file}: a cut-out model needs one empty "elements"`)
-      body.raw([f.quarters]).text(s)
-    }
     if (f.kind === 4) {
       body.varint(f.edits.length)
       let at = 0
@@ -145,6 +140,8 @@ function madeTable (p) {
     if (f.kind === 5) {
       body.varint(f.how).varint(f.pictures.length)
       for (const { key, name, file } of f.pictures) place(body.text(key).text(name), file ? p.raw.get(file) : { original: 0, packed: 0, size: 0, method: STORED })
+      body.varint(f.more?.length ?? 0)
+      for (const file of f.more ?? []) place(body, p.raw.get(file))
     }
     out.varint(body.length).raw(body.done())
   }
@@ -207,7 +204,7 @@ export function recipe (p) {
     }
     packs.push(measure(own.map(n => entries[n])))
   }
-  const head = new Bytes().raw('RFTX').raw([4]).text(p.where.version).text(p.where.url)
+  const head = new Bytes().raw('RFTX').raw([5]).text(p.where.version).text(p.where.url)
   const pieces = new Bytes().varint(p.pieces.length)
   for (const { from, to, parts, changed } of p.pieces) pieces.varint(to - from).varint(parts).varint(changed)
   pieces.raw(places.done())

@@ -245,7 +245,7 @@ Told by the tool that digs it best. The game hears from Refract how fast the ser
 | `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
-| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | The game breaks it with one click. It comes back until the server is through. |
+| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | One click is enough to break it. It is gone when the server is through. |
 | `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
 | `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Dug at the server's speed. |
 | `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
@@ -306,7 +306,7 @@ Told by the tool that digs it best. The game hears from Refract how fast the ser
 | `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | The game breaks it with one click. It comes back until the server is through. |
+| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | One click is enough to break it. It is gone when the server is through. |
 | `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Snow has no such shape then, and this is the whitest. |
 | `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Dug at the server's speed. |
@@ -333,19 +333,27 @@ It is shown in English.
 ## With the pack on 1.9 to 1.13.2
 
 From 1.14 on Refract's resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes
-as a sword, a tool or a piece of armor whose wear stands for it. That gives 262 to 319 of the 896 to 1090 missing items their own look. The others keep the
-stand-in they have without the pack, because their stand-in does something in the player's hand that a sword doesn't, and being usable goes before looks:
+as a sword, a tool or a piece of armor whose wear stands for it. That gives 880 to 1074 of the 896 to 1090 missing items their own look. The others keep the
+stand-in they have without the pack, because the game shows more of that one than a picture:
 
 | Item | How many | Why |
 |---|---|---|
-| A block shown as a block | 578 to 693 | The game puts it down at once. A sword would show nothing until the server has answered. |
+| A map | 16 | The game draws the map, in the hand and in a frame. |
+| A shulker box without a color, from 1.11 on | 0 to 1 | The game says what is in it when the player points at it. |
+
+Of those with a look 618 to 755 are their stand-in in the player's own hands, in the slot of the hotbar that is chosen and in the other hand. It does
+something there that a sword or a tool doesn't, and being usable goes before looks. They look like themselves in every other slot, in chests, on the ground, in frames and in
+the hands of others:
+
+| Item | How many | Why |
+|---|---|---|
+| A block shown as a block | 578 to 693 | The game puts it down at once. |
 | Food and drink | 4 to 5 | The game itself holds it to the mouth. |
-| A map | 16 | The game draws the map in the hand. |
-| A wind charge | 1 | It rests between two, which every other item shown as a sword would show too. |
-| A dye or a banner pattern | 14 | These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are. |
+| A wind charge | 1 | It rests between two, which every other item shown as that tool would show too. |
+| A dye or a banner pattern | 14 | These games have no loom. Refract shows it in a chest, and has to know what lies in it. It is its stand-in there too. |
 | A boat or raft | 16 | The game puts it down at once. |
 | A bucket with something in it | 4 to 8 | The game pours it out or drinks it by itself. |
-| A shulker box | 0 to 17 | A block, which the game puts down at once. |
+| A shulker box, up to 1.10.2 | 0 to 17 | A block, which the game puts down at once. |
 | Suspicious stew | 1 | The game itself holds it to the mouth. |
 
 ## What a creative player's stack loses

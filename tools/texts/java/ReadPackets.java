@@ -7,7 +7,7 @@ import java.util.HexFormat;
 import java.util.function.Function;
 
 /**
- * Has a Minecraft version's own client code read the packets a server sends it, from 1.14.4 on:
+ * Has a Minecraft version's own client code read the packets a server sends it, from 1.8 on:
  *
  *     java -cp <client jar and its libraries> ReadPackets.java <mappings.txt or -> [again]  < packets  > answers
  *
@@ -37,13 +37,18 @@ public final class ReadPackets {
 
   private static Reader configuration;
   private static Reader play;
+  /** The bytes of a packet, as the game writes it. */
+  private static Reader writer = ReadPackets::encoded;
   private static Object collector;
   private static Object playCodec;
 
   public static void main(String[] args) {
     Game.run(answers -> {
-      Game.start(args[0]);
-      if (Game.has(GAME)) since766(); else before766();
+      if (args[0].equals("-") && !Game.has(PROTOCOL)) before498();
+      else {
+        Game.start(args[0]);
+        if (Game.has(GAME)) since766(); else before766();
+      }
       var in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
       for (String line; (line = in.readLine()) != null;) {
         if (line.isBlank()) continue;
@@ -83,10 +88,15 @@ public final class ReadPackets {
     return bytes -> Game.cls("net.minecraft.network.codec.StreamDecoder").getMethod(decode(), Object.class).invoke(codec, bytes);
   }
 
-  private static String written(Object packet) throws Exception {
+  private static Object encoded(Object packet) throws Exception {
     Object bytes = Class.forName("io.netty.buffer.Unpooled").getMethod("buffer").invoke(null);
     String encoder = "net.minecraft.network.codec.StreamEncoder";
     Game.method(encoder, "encode", bytes, packet).invoke(playCodec, bytes, packet);
+    return bytes;
+  }
+
+  private static String written(Object packet) throws Exception {
+    Object bytes = writer.read(packet);
     byte[] out = new byte[(int) Class.forName("io.netty.buffer.ByteBuf").getMethod("readableBytes").invoke(bytes)];
     Class.forName("io.netty.buffer.ByteBuf").getMethod("readBytes", byte[].class).invoke(bytes, (Object) out);
     return HexFormat.of().formatHex(out);
@@ -116,6 +126,13 @@ public final class ReadPackets {
       }
       default -> {}
     }
+  }
+
+  /** Until 1.14.3 nobody but Mojang knows what anything is called. */
+  private static void before498() throws Exception {
+    Unnamed.start();
+    play = Unnamed::read;
+    writer = packet -> Unnamed.written(packet);
   }
 
   /** Until 1.20.4 a packet is made from its number, and since 1.17 by a constructor that reads. */

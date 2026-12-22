@@ -86,6 +86,8 @@ export function faults (text, protocol) {
       text: () => string(`${at}.text`, v.text),
       translate: () => {
         string(`${at}.translate`, v.translate)
+        // Every other game reads past one that is no string.
+        if (protocol >= 762 && protocol <= 764 && isMap(v.fallback)) bad(`${at}.fallback`, 'no string')
         for (const [i, a] of [v.with ?? []].flat().entries()) if (typeof a === 'object') component(a, `${at}.with[${i}]`)
       },
       keybind: () => string(`${at}.keybind`, v.keybind),
@@ -228,6 +230,8 @@ export function textFaults (protocol, state, name, data) {
   }
   // A string that holds a text as JSON.
   const stored = (at, s) => {
+    // The Gson of 1.9 to 1.11.2 takes no string by itself.
+    if (protocol >= 107 && protocol <= 316 && /^"(?:[^"\\]|\\.)*"$/s.test(s)) out.push(`${at.replace(/^\./, '')} text: a string alone`)
     if (!/^\s*(?:\{"|\["|\[\{")/.test(s)) return
     let v
     try { v = JSON.parse(s, (_, y) => protocol >= NBT_FROM && typeof y === 'boolean' ? Number(y) : y) } catch { return }

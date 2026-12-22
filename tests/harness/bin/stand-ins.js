@@ -36,7 +36,7 @@ for (const protocol of PROTOCOLS.filter(p => p !== 779)) {
     const x = Number(p.payload.readBigUInt64BE(p.idSize) >> 38n)
     shown.block[blocks[x].name] = states.get(readVarInt(p.payload, p.idSize + 8).value)?.name ?? '?'
   }
-  for (const [item, row] of sweep(xlate, protocol, stacks(['plain'])).rows) shown.item[item] = row.shown
+  for (const [item, row] of (await sweep(xlate, protocol, stacks(['plain']))).rows) shown.item[item] = row.shown
   now[protocol] = shown
 }
 if (out) fs.writeFileSync(out, JSON.stringify(now))
