@@ -2,7 +2,7 @@
 ///
 /// ```
 /// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--settings <toml>] [--strict]
+///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--strict]
 /// ```
 ///
 /// Standard input is a stream of packets going `bound`, in the format of the side they come
@@ -31,6 +31,11 @@
 /// loop turns and calls if xlate was built with `calx build --fuel`. Calcite counts a plugin's work in both.
 /// With `--login` the calls that set the translator up come first.
 ///
+/// `--memory` runs the engine in a heap of its own, as Calcite runs a player's. Standard output then has a line for
+/// the start and for each input packet instead of the translated packets: the bytes in use, the bytes the heap
+/// has taken from the system and, for a packet, the processor time in microseconds, the loop turns and the most it has held at once. Such a heap gives
+/// nothing back until the player leaves, so the second number is what the player costs.
+///
 /// Exit status: 0 if no handler failed, 1 if a handler failed or the input wasn't a stream of
 /// frames, 2 if the arguments were wrong or the chain couldn't be built.
 module xlate
@@ -46,6 +51,7 @@ import refract.wire.{Reader, Writer, from_hex, to_hex}
 import std.cli.{cli}
 import std.fs
 import std.io.{flush, read, write}
+import std.plugin.{Heap, memory}
 import std.process.{exit}
 import std.time.{ThreadClock}
 
@@ -70,6 +76,8 @@ struct Args {
     login: String?
     /// The plugin's settings, as in its config.toml: `true_heights = true`.
     settings: String?
+    /// Write what a player's heap holds after each input packet, in place of what the packets became.
+    memory: bool
     /// Refuse to start if any step of the chain leaves a packet unhandled.
     strict: bool
 }
@@ -274,6 +282,70 @@ fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64
     }
 }
 
+// As much as Calcite lets a player's heap grow to when its owner sets nothing.
+const PLAYER_HEAP: usize = 268435456
+
+// The plugin lets go of the catalog of steps once the chain is made, and so does this.
+fn started(args: Args, state: State, join: bool) -> Translator? {
+    var catalog = atlas()
+    let ok(made) = Translator.new(mut catalog, args.client, args.server, Mode.Lenient) else return none
+    var t = made
+    if let settings = args.settings {
+        t.configure(Settings.read(settings.copy()))
+    }
+    if state != State.Handshake {
+        t.set_state(state)
+    }
+    if join {
+        logins_over(mut t)
+    }
+    return some(t)
+}
+
+// Room for what `weigh` has read and not yet sent through the engine.
+const INPUT: usize = 262144
+
+// Translates standard input inside `heap` and writes what the heap comes to. Gives how many handlers failed, or none
+// if the input can't be read.
+fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64? {
+    var t = started(args, state, join) else return none
+    var times = Times { wanted: true, spent: [] }
+    var out = Output.new()
+    println("{heap.used()} {memory().0} 0 0 {heap.peak()}")
+    // In a block of one size all along, so that reading the input leaves nothing behind in what is measured.
+    var input = List<u8>()
+    input.reserve(INPUT)
+    var failed: i64 = 0
+    loop {
+        let got = read(mut input, 65536usize)
+        var at = 0usize
+        loop {
+            let ok(found) = next_frame(input, at) else return none
+            let span = found else break
+            at = span.end
+            let bound = only ?? (if input[span.start] == 1 { Bound.Serverbound } else { Bound.Clientbound })
+            let start = if only == none { span.start + 1usize } else { span.start }
+            let ok(head) = packet_id(input, start, span.end) else return none
+            let body = input[head.1..span.end]
+            let began = times.begin()
+            let routed = if bound == Bound.Clientbound { t.clientbound(head.0, body, mut out) } else { t.serverbound(head.0, body, mut out) }
+            times.end(began)
+            let (nanos, turns) = times.spent.pop() ?? (0u64, 0i64)
+            if let Routed.Translated = routed {
+                for problem in out.problems {
+                    if problem.kind == ProblemKind.HandlerFailed { failed += 1 }
+                }
+            }
+            println("{heap.used()} {memory().0} {nanos / 1000} {turns} {heap.peak()}")
+        }
+        var rest = List<u8>()
+        rest.reserve(INPUT)
+        rest.extend(input[at..input.len()])
+        input = rest
+        if got == 0usize { return some(failed) }
+    }
+}
+
 fn usage_error(message: String) -> never {
     eprintln(note_line("usage", -1, message))
     exit(2)
@@ -298,6 +370,18 @@ fn main() {
     let bound = parse_bound(args.bound)
     if bound == none and args.bound != "both" {
         usage_error("--bound must be clientbound, serverbound or both, not `{args.bound}`")
+    }
+    if args.memory {
+        let heap = Heap.new(PLAYER_HEAP)
+        let failed = match heap.run(|| weigh(heap, args, state, join, bound)) {
+            ok(done) => done,
+            err(why) => {
+                eprintln(note_line("stopped", -1, "{why}"))
+                exit(1)
+            },
+        }
+        flush()
+        exit(if failed == some(0) { 0 } else { 1 })
     }
     var times = Times { wanted: args.times != none, spent: [] }
     let login = args.login ?? String("none")

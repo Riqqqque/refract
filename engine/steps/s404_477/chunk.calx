@@ -91,7 +91,8 @@ impl Handler<Store> for Chunk {
         ctx.w.varint(mask)
         try skip(mut ctx.r, Form.Named)
         var data = Reader.new(try ctx.r.byte_array(2097152usize))
-        var out = Writer.new()
+        // Each section gets its light back, two layers of 2,048 bytes.
+        var out = Writer.room(data.left() + usize.wrap(mask.count_ones()) * 4096usize)
         for y in 0..16 {
             if mask & (1 << y) == 0 { continue }
             try data.skip(2usize)

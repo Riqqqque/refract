@@ -9,7 +9,7 @@
 /// packs: bytes: protocols, 20 bytes SHA-1, size, turns, 1 byte how, u32 of the items' stand-ins, and
 ///   turns:  states the client changes by itself: first since the end of the last, count
 ///   items:  item since, 0 or 1 + the item it goes as, and where they are told apart by wear: its number
-///           times 2, plus 1 if it is only carried by that item, and how many uses it has
+///           times 4, plus 1 if it is only carried by that item and 2 if it isn't in the hand, and how many uses it has
 ///   bases:  only there: item, uses, items that go as it, and how many of them wear out
 ///   states: first since, count, target, step
 /// names: item since, text name in the game's registry or nothing, text English name or nothing, how rare it is,
@@ -63,6 +63,8 @@ pub struct Item {
     pub look: i32
     /// It is nothing like that one, which only carries its look.
     pub carried: bool
+    /// In the player's own hand it is its usual stand-in, which does there what the item does.
+    pub rests: bool
     /// How often it can be used, 0 if it doesn't wear out. Known where they are told apart by wear.
     pub uses: i32
     // Where its names are.
@@ -131,7 +133,7 @@ pub struct Looks {
     pub bases: u32
 }
 
-const FORMAT: u8 = 4
+const FORMAT: u8 = 5
 const MOST: usize = 65536
 
 // The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
@@ -276,7 +278,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         let other = try r.varint()
         let number = if how == How.Worn { try r.varint() } else { 0 }
         let uses = if how == How.Worn { try r.varint() } else { 0 }
-        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, look: number / 2, carried: number % 2 == 1, uses: uses, names: if named == id { at } else { 0 } })
+        items.push(Item { id: id, goes_as: if other == 0 { none } else { some(other - 1) }, look: number / 4, carried: number % 2 == 1, rests: number / 2 % 2 == 1, uses: uses, names: if named == id { at } else { 0 } })
     }
     var worn = List<Base>()
     if how == How.Worn {

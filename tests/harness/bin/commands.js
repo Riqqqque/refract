@@ -62,7 +62,9 @@ for (const protocol of (clients.length ? clients.map(toProtocol) : PROTOCOLS).fi
   const { name, data, consumed, error } = trees[0]
   if (name !== 'declare_commands' || !consumed) throw new Error(`${protocol}: ${error || `${name}, not all of it read`}`)
   const errors = unreadable(protocol, data)
-  if (data.nodes.length !== nodes.length + first) errors.push(`${data.nodes.length} nodes of ${nodes.length + first} are left`)
+  // Before 1.21.6 a dialog is answered with `/refract answer <answer>`, three nodes the server doesn't have.
+  const all = nodes.length + first + (protocol < 771 ? 3 : 0)
+  if (data.nodes.length !== all) errors.push(`${data.nodes.length} nodes instead of ${all}`)
   const known = parsersOf(protocol) ?? new Set(Object.values(JSON.stringify(version.protocolJson.types.command_node).match(/"name":"parser","type":\["mapper",.*?"mappings":(\{.*?\})/).slice(1).map(JSON.parse)[0]))
   const standIns = new Set()
   sent.forEach(({ name, parser }, i) => {

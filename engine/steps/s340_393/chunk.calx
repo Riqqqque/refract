@@ -222,7 +222,7 @@ pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) -
     w.bool(full)
     w.varint(mask)
     var src = Reader.new(try r.byte_array(2097152usize))
-    var dst = Writer.new()
+    var dst = Writer.room(src.left())
     var tiles = Map<i32, i32>()
     for y in 0..16 {
         if mask & (1 << y) != 0 {

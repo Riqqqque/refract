@@ -16,6 +16,8 @@ export const RULES = [
 /** Clears the ground, the drops and the inventory, and brings the player home. */
 export async function resetWorld (server, client) {
   const { x, y, z } = HOME
+  // Out of sight at once. A mob that dies lies there for a second more, near the next one.
+  await server.ask('tp @e[type=!minecraft:player] ~ -300 ~')
   await server.ask('kill @e[type=!minecraft:player]')
   await server.order(`tp ${server.username} ${x}.5 ${y} ${z}.5 0 0`)
   await server.order(`fill ${x - 6} ${y} ${z - 6} ${x + 6} ${y + 3} ${z + 6} minecraft:air`)

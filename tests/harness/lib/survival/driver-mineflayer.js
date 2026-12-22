@@ -12,6 +12,7 @@ import { blockNames } from './compare.js'
 import { OwnScreen, Screens, craftsItself, dragClicks, localResult, predictDrag, predictIn } from './menu.js'
 import { hashed } from './checksum.js'
 import { isEmpty, tellable } from './items.js'
+import { total } from './player.js'
 import { BlockPredictions } from './predictions.js'
 import { RecipeBook } from './recipe-book.js'
 import { shownText } from './text.js'
@@ -245,7 +246,13 @@ export class MineflayerDriver {
     await sleep(100)
   }
 
-  digMs (pos) { return this.bot.digTime(this.bot.blockAt(this.toClient(pos))) }
+  digMs (pos) { return this.bot.digTime(this.bot.blockAt(this.toClient(pos))) / this.breakSpeed() }
+
+  /** What the attribute `block_break_speed` (1.20.5 and newer) comes to. mineflayer leaves it out of its digging time. */
+  breakSpeed () {
+    const own = Object.entries(this.bot.entity.attributes ?? {}).find(([name]) => name.endsWith('block_break_speed'))
+    return own ? total(own[1]) : 1
+  }
 
   sequence () { return this.bot._nextSequence() }
 

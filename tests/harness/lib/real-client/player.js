@@ -189,6 +189,9 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       if (moves) t.toSee.push(shot.file)
     },
 
+    /** What the game says it played for each sound of a scene's `sounds` (heard.js). */
+    sounds: [],
+
     /** The times of day at which the player came into another world, or left the server's. */
     worldChanges: [],
     worldChanged () { t.worldChanges.push(timeOfDay()) },
@@ -223,7 +226,7 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     },
     /** Points at `label` in the chat, which has to be open, and clicks. Pictures of before and after. */
     async clickInChat (label) {
-      display.pointer(...chatPoint(display, client.lines, label))
+      display.pointer(...chatPoint(display, client.lines, label, client.version))
       await pause(400)
       t.shot(`on ${label}`)
       await client.leftClick()

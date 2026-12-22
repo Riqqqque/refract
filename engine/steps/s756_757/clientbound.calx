@@ -75,7 +75,7 @@ impl Handler<Store> for Chunk {
         try nbt(mut ctx.r, mut heightmaps)
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var sections = Writer.new()
+        var sections = Writer.room(size)
         var biomes = List<i32>()
         let mask = try v117.sections_down(ctx.store.down, mut data, mut sections, ctx.store.sections, mut biomes)
         let n = try ctx.r.count(MAX_LIST)
@@ -92,13 +92,13 @@ impl Handler<Store> for Chunk {
             write(mut entities, Form.Named, some(tag))
             kept += 1
         }
-        var light = Writer.new()
+        var light = Writer.room(ctx.r.left())
         light.varint(x)
         light.varint(z)
         ctx.r.copy_rest_to(mut light)
         ctx.to_client("update_light", light)
 
-        var w = Writer.new()
+        var w = Writer.room(sections.len() + heightmaps.len() + entities.len() + biomes.len() * 2usize)
         w.i32(x)
         w.i32(z)
         w.varint(i32.wrap(mask.len()))

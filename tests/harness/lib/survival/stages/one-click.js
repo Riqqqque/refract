@@ -1,6 +1,6 @@
 // Blocks an older game breaks at one click, such as a lantern shown as a torch, and the server doesn't. The player clicks once
 // and stands still. The block is gone when its time is up on the server, no later, and one that takes long is back in sight until
-// then, so that nobody walks into what they think is gone.
+// then, so that nobody walks into what they think is gone. Then three in a row, clicked faster than the server breaks them.
 import { at } from '../context.js'
 
 const HERE = at(2, 0, 0)
@@ -10,6 +10,10 @@ const CASES = [
   ['candle', null, 3], ['bamboo', null, 30], ['oak_wall_hanging_sign[facing=north]', null, 30]
 ]
 const TICK = 50
+/** Three of each, as quickly as a player clicks: the server digs on at one block at a time. */
+const ROWS = [['lantern', 'iron_pickaxe', 18], ['turtle_egg', null, 15], ['candle', null, 3]]
+const ROW = [at(2, 0, -1), HERE, at(2, 0, 1)]
+const NEXT_CLICK = 250
 /** From so many ticks on the engine shows the block again (`LONG` in `engine/dig_speed.calx`). */
 const LONG = 30
 /** The most ticks this stage waits for. */
@@ -54,6 +58,37 @@ export default {
       else if (wait && clear == null) ctx.problem(`${what}: broken on the server after ${gone} ms, but the client still shows it`, evidence())
       else if (gone != null && gone < due * 0.7 - TICK) ctx.problem(`${what}: takes the server ${due} ms, and is gone after ${gone} ms`, evidence())
       await server.setBlock(HERE, 'air')
+      await server.ask('kill @e[type=minecraft:item]')
+      await ctx.idle(300)
+    }
+    for (const [block, tool, ticks] of ROWS) {
+      if (tool) await ctx.give(36, tool)
+      await client.select(tool ? 0 : 8)
+      for (const pos of ROW) await ctx.put(pos, block)
+      await ctx.idle(300)
+      const start = Date.now()
+      const ms = client.digMs(ROW[0])
+      for (const pos of ROW) {
+        await client.dig(pos, { ms })
+        await ctx.idle(NEXT_CLICK)
+      }
+      const latest = 3 * (Math.max(ticks * TICK, ms) * 1.2 + NEXT_CLICK) + slack
+      const back = new Set()
+      const left = new Set(ROW)
+      while (left.size && Date.now() - start < latest) {
+        for (const pos of ROW) {
+          if (!client.block(pos)?.air) back.add(pos)
+          if (left.has(pos) && await server.hasBlock(pos, 'air')) left.delete(pos)
+        }
+        await ctx.idle(25)
+      }
+      const took = Date.now() - start
+      const what = `three of ${block} by ${tool ?? 'hand'}`
+      rows.push(`${what} ${ms} ms each: through ${left.size ? `with ${3 - left.size}` : took}, back ${back.size}`)
+      const evidence = () => ctx.packets(/block_dig|block_change|acknowledge/, start, 30)
+      if (left.size) ctx.problem(`${what}: ${left.size} still there after ${took} ms`, evidence())
+      else if (back.size && ms === 0) ctx.problem(`${what}: ${back.size} of them came back for a moment`, evidence())
+      for (const pos of ROW) await server.setBlock(pos, 'air')
       await server.ask('kill @e[type=minecraft:item]')
       await ctx.idle(300)
     }

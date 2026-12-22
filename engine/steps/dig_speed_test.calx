@@ -28,6 +28,11 @@ const CLUSTER: i32 = 27611
 /// A copper chest, which a pickaxe digs, and a chest to clients before 1.21.9, which an axe digs.
 const CHEST: i32 = 35002
 
+/// The first and the last thing a client says of a dig, as 26.4.1 counts them.
+const BEGIN: i32 = 0
+const LEAVE: i32 = 2
+const END: i32 = 3
+
 /// Attributes of 26.4.1.
 const BREAK_SPEED: i32 = 7
 const MINING_EFFICIENCY: i32 = 24
@@ -60,6 +65,8 @@ struct Player {
     /// The finishes the server got, and the blocks the client was shown.
     finished: i32 = 0
     shown: i32 = 0
+    /// Every dig the server got: what it says and the block's x.
+    digs: List<(i32, i32)> = []
 }
 
 impl Player {
@@ -97,12 +104,13 @@ impl Player {
         for packet in out.to_server {
             if packet.id != id_of(SERVER, Bound.Serverbound, "block_dig") { continue }
             var r = Reader.new(out.body(packet).copy())
-            if try r.varint() == 3 {
-                assert(try r.i64() == AT.pack_xzy() and try r.u8() == 1u8)
-                _ = try r.varint()
-                assert(r.left() == 0usize)
-                self.finished += 1
-            }
+            let action = try r.varint()
+            let at = Position.unpack_xzy(try r.i64())
+            assert(at.y == AT.y and at.z == AT.z and try r.u8() == 1u8)
+            _ = try r.varint()
+            assert(r.left() == 0usize)
+            self.digs.push((action, at.x))
+            if action == END { self.finished += 1 }
         }
     }
 
@@ -144,10 +152,12 @@ impl Player {
         }
     }
 
-    fn dig(mut self, action: u8) ! Error {
+    fn dig(mut self, action: u8) ! Error { try self.dig_at(AT.x, action) }
+
+    fn dig_at(mut self, x: i32, action: u8) ! Error {
         var body = Writer.new()
         body.u8(action)
-        body.position(AT, self.client)
+        body.position(Position { x: x, y: AT.y, z: AT.z }, self.client)
         body.u8(1)
         if self.client >= 759 { body.varint(1) }
         var out = Output.new()
@@ -157,11 +167,24 @@ impl Player {
         }
     }
 
+    // The block is air on the server.
+    fn gone(mut self, x: i32) ! Error { try self.there(x, 0) }
+
+    // The block is `state` on the server.
+    fn there(mut self, x: i32, state: i32) ! Error {
+        var body = Writer.new()
+        body.i64((Position { x: x, y: AT.y, z: AT.z }).pack_xzy())
+        body.varint(state)
+        try self.server("block_change", body)
+    }
+
     // What the plugin's `blocks.answer` sends.
-    fn answer(mut self, state: i32, item: str) ! Error {
+    fn answer(mut self, state: i32, item: str) ! Error { try self.answer_at(AT.x, state, item) }
+
+    fn answer_at(mut self, x: i32, state: i32, item: str) ! Error {
         var body = Writer.new()
         body.string(String(CHANNEL), 32767)
-        body.i64(AT.pack_xzy())
+        body.i64((Position { x: x, y: AT.y, z: AT.z }).pack_xzy())
         body.varint(state)
         body.string(String(item), 32767)
         try self.server("custom_payload", body)
@@ -516,6 +539,112 @@ fn the_server_is_told_at_once_to_finish_what_breaks_at_one_click() ! Error {
             assert(p.shown == (if one_click and long { 1 } else { 0 }), "{client}: {state} is shown {p.shown} times")
         }
     }
+}
+
+// What the server is told of digs from here on.
+fn since(p: Player, n: usize) -> List<(i32, i32)> {
+    var out = List<(i32, i32)>()
+    out.extend(p.digs[n..p.digs.len()])
+    return out
+}
+
+// Three lanterns, clicked one after the other.
+fn three_clicks(client: i32) -> Player ! Error {
+    var p = try Player.join(client)
+    for x in [1, 2, 3] {
+        try p.dig_at(x, 0)
+        try p.answer_at(x, LANTERN, "minecraft:iron_pickaxe")
+    }
+    return p
+}
+
+@test
+fn clicks_in_a_row_wait_for_their_turn() ! Error {
+    for client in [47, 340, 404] {
+        var p = try three_clicks(client)
+        // The step finishes the first two as the next one starts, which is all a server busy with the first makes nothing of.
+        assert(since(p, 0) == [(BEGIN, 1), (END, 1), (END, 1), (BEGIN, 2), (END, 2), (BEGIN, 3)], "{client}: {since(p, 0)}")
+        // The server says that the second is still there as the third begins, and the client doesn't get to see it.
+        for x in [1, 2, 3] { try p.there(x, LANTERN) }
+        assert(p.shown == 0, "{client} is shown {p.shown}")
+        // It still knows the third, and has to be told of the second again.
+        var n = p.digs.len()
+        try p.gone(1)
+        assert(since(p, n) == [(END, 3)], "{client}: {since(p, n)}")
+        n = p.digs.len()
+        try p.gone(3)
+        assert(since(p, n) == [(BEGIN, 2), (END, 2)], "{client}: {since(p, n)}")
+        n = p.digs.len()
+        let shown = p.shown
+        try p.gone(2)
+        assert(since(p, n) == [], "{client}: {since(p, n)}")
+        p.t.clock(1000)
+        try p.gone(1)
+        // Its three blocks are gone, and nothing else is told.
+        assert(p.shown == shown + 2, "{client}: {p.shown} of {shown}")
+    }
+}
+
+@test
+fn a_click_that_goes_on_to_the_ground_is_not_begun_again() ! Error {
+    for client in [47, 340, 404] {
+        var p = try Player.join(client)
+        // The button is down a moment longer than the first lantern lasts, so the game begins on what is behind it (5).
+        try p.dig_at(1, 0)
+        try p.dig_at(5, 0)
+        try p.answer_at(1, LANTERN, "minecraft:iron_pickaxe")
+        try p.answer_at(5, STONE, "minecraft:iron_pickaxe")
+        try p.dig_at(5, 1)
+        assert(since(p, 0) == [(BEGIN, 1), (END, 1), (BEGIN, 5), (LEAVE, 5)], "{client}: {since(p, 0)}")
+        var n = p.digs.len()
+        try p.dig_at(2, 0)
+        try p.answer_at(2, LANTERN, "minecraft:iron_pickaxe")
+        try p.dig_at(5, 0)
+        try p.dig_at(5, 1)
+        assert(since(p, n) == [(BEGIN, 2), (END, 2), (BEGIN, 5), (LEAVE, 5)], "{client}: {since(p, n)}")
+        n = p.digs.len()
+        try p.gone(1)
+        assert(since(p, n) == [(BEGIN, 2), (END, 2)], "{client}: {since(p, n)}")
+    }
+}
+
+@test
+fn what_the_server_does_not_break_is_in_sight_again() ! Error {
+    for client in [47, 340, 404] {
+        var p = try three_clicks(client)
+        let shown = p.shown
+        // Nothing of the server's in five seconds, as when the player has gone too far away.
+        p.t.clock(1000)
+        try p.dig_at(4, 0)
+        assert(p.shown == shown + 3, "{client}: {p.shown} of {shown}")
+    }
+}
+
+@test
+fn a_click_on_what_is_gone_by_then_is_forgotten() ! Error {
+    var p = try three_clicks(340)
+    // Somebody else breaks the second one.
+    try p.gone(2)
+    try p.gone(1)
+    let n = p.digs.len()
+    try p.gone(3)
+    assert(since(p, n) == [], "{since(p, n)}")
+}
+
+@test
+fn a_click_waits_while_the_client_digs_and_not_for_ever() ! Error {
+    var p = try three_clicks(404)
+    try p.dig_at(4, 0)
+    try p.answer_at(4, STONE, "minecraft:iron_pickaxe")
+    var n = p.digs.len()
+    try p.gone(1)
+    assert(since(p, n) == [])
+    try p.dig_at(4, 2)
+    assert(since(p, n) == [(END, 4), (BEGIN, 2), (END, 2)], "{since(p, n)}")
+    n = p.digs.len()
+    p.t.clock(1000)
+    try p.gone(2)
+    assert(since(p, n) == [], "{since(p, n)}")
 }
 
 @test

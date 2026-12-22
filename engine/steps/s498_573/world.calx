@@ -25,7 +25,7 @@ impl Handler<Store> for Chunk {
         if full { try biomes(mut ctx.r, tops(heightmaps), mut columns) }
         write(mut ctx.w, Form.Named, heightmaps)
         var data = Reader.new(try ctx.r.byte_array(2097152usize))
-        var out = Writer.new()
+        var out = Writer.room(data.left() + columns.len())
         for y in 0..16 {
             if mask & (1 << y) != 0 { try section(ctx.store.down, mut data, mut out) }
         }

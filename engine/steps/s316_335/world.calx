@@ -40,7 +40,7 @@ fn chunk(s: Store, r: mut Reader, w: mut Writer) ! Error {
     w.bool(full)
     w.varint(mask)
     var data = Reader.new(try r.byte_array(2097152usize))
-    var result = Writer.new()
+    var result = Writer.room(data.left())
     var tiles = Map<i32, i32>()
     for y in 0..16 {
         if mask & (1 << y) == 0 { continue }

@@ -107,9 +107,9 @@ export function table (packs, sizes) {
     one.u32(crc32(list.reduce((b, { id }) => b.varint(how(protocols[0]) === 3 ? up[down[id]] : down[id]), new Bytes()).done()))
     one.varint(list.length)
     last = 0
-    for (const { id, as, look, carried, uses } of list) {
+    for (const { id, as, look, carried, rests, uses } of list) {
       one.varint(id - last).varint(as ? itemId(as) + 1 : 0)
-      if (how(protocols[0]) === 3) one.varint(look * 2 + (carried ? 1 : 0)).varint(uses)
+      if (how(protocols[0]) === 3) one.varint(look * 4 + (rests ? 2 : 0) + (carried ? 1 : 0)).varint(uses)
       last = id
     }
     if (how(protocols[0]) === 3) {
