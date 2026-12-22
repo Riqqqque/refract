@@ -1,7 +1,8 @@
 // What an older player costs: sends what a 26.4.1 player was sent in a real evening through the engine for each older version, in
 // a heap like the one Calcite gives a player. It says what the heap holds and has taken, and how long each packet took.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { splitFrames } from '../framing.js'
 import { gameVersionOf, loadVersion } from '../versions.js'
@@ -9,7 +10,7 @@ import { gameVersionOf, loadVersion } from '../versions.js'
 const MB = 1048576
 const mb = n => (n / MB).toFixed(1)
 
-/** The heap after each packet and what it took: `[[used, taken, microseconds], ...]`, the first before any. */
+/** The heap after each packet and what it took: `[[used, taken, microseconds, turns, most held], ...]`, the first before any. */
 function weigh (xlate, protocol, stream) {
   return new Promise((resolve, reject) => {
     const child = spawn(xlate, ['--server', '779', '--client', String(protocol), '--state', 'join', '--bound', 'clientbound', '--memory'], { stdio: ['pipe', 'pipe', 'pipe'] })
@@ -57,21 +58,53 @@ export async function weighAll ({ xlate, record, clients, times = 1, steps = 6, 
     const [start, ...packets] = rows
     const quarters = k => [1, 2, 3, 4].map(q => rows[Math.min(rows.length - 1, Math.floor(rows.length * q / 4))][k])
     const spent = packets.map(r => r[2])
+    const turns = packets.map(r => r[3])
+    const sum = list => list.reduce((a, b) => a + b, 0)
     const named = (list, of) => list.map((r, i) => [of(r, i), i]).filter(([d]) => d > 0).sort((a, b) => b[0] - a[0]).slice(0, steps).map(([d, i]) => [d, said(i)])
     const w = {
       start: start[0],
       held: quarters(0),
       taken: quarters(1),
-      micros: { ...spread(spent), all: spent.reduce((a, b) => a + b, 0), packets: spent.length },
+      most: rows.at(-1)[4],
+      takenAtStart: start[1],
+      micros: { ...spread(spent), all: sum(spent), packets: spent.length },
+      turns: { ...spread(turns), all: sum(turns) },
       grew: named(packets, (r, i) => r[1] - rows[i][1]),
       dearest: named(packets, r => r[2]),
       fault: code ? `ended with ${code} ${err}` : null
     }
     all[protocol] = w
-    log(`${gameVersionOf(protocol)}: ${mb(w.start)} MiB before the first packet; held ${w.held.map(mb).join(', ')} at each quarter; taken ${w.taken.map(mb).join(', ')}${w.fault ? `; ${w.fault}` : ''}`)
+    log(`${gameVersionOf(protocol)}: ${mb(w.start)} MiB before the first packet, with ${mb(w.takenAtStart)} taken; held ${w.held.map(mb).join(', ')} at each quarter, ${mb(w.most)} at most; taken ${w.taken.map(mb).join(', ')}${w.fault ? `; ${w.fault}` : ''}`)
     log(`    a packet took ${w.micros.middle} µs in the middle, ${w.micros.p99} at the 99th of 100, ${w.micros.p999} at the 999th of 1,000, ${w.micros.longest} at most, ${(w.micros.all / 1000).toFixed(0)} ms in all`)
+    if (w.turns.all) log(`    in loop turns ${w.turns.middle}, ${w.turns.p99}, ${w.turns.p999} and ${w.turns.longest}, ${(w.turns.all / 1e6).toFixed(1)} million in all`)
     for (const [d, what] of w.grew) log(`    +${mb(d)} MiB: ${what}`)
     for (const [d, what] of w.dearest) log(`    ${d} µs: ${what}`)
   }
+  return all
+}
+
+/**
+ * Which functions the engine spends its work in for each protocol, in instructions that valgrind counts: the same on every
+ * machine and every time, unlike time. `own` is what a function did itself, `with` what it did with all it called.
+ */
+export function countInstructions ({ xlate, record, clients, packets = 20000, top = 30, log = () => {} }) {
+  const once = fs.readFileSync(record)
+  const frames = splitFrames(once)
+  const input = once.subarray(0, frames[Math.min(packets, frames.length) - 1].offset)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-count-'))
+  const all = {}
+  try {
+    for (const protocol of clients) {
+      const file = path.join(dir, String(protocol))
+      const run = spawnSync('valgrind', ['--tool=callgrind', `--callgrind-out-file=${file}`, path.resolve(xlate), '--server', '779', '--client', String(protocol), '--state', 'join', '--bound', 'clientbound'], { input, maxBuffer: 2 ** 31 - 1 })
+      const total = Number(/Collected : (\d+)/.exec(String(run.stderr))?.[1])
+      if (!total) throw new Error(`valgrind said: ${String(run.error ?? run.stderr).slice(-600)}`)
+      const table = inclusive => execFileSync('callgrind_annotate', ['--auto=no', '--threshold=100', `--inclusive=${inclusive}`, file], { encoding: 'utf8', maxBuffer: 2 ** 28 }).split('\n')
+        .map(l => /^\s*([\d,]+) \([\s\d.]+%\)\s+(?:\S*:)?(.+?)(?: \[.*\])?$/.exec(l)).filter(Boolean).map(([, n, name]) => [Number(n.replaceAll(',', '')), name]).filter(([, name]) => name !== 'PROGRAM TOTALS')
+      all[protocol] = { total, own: table('no').slice(0, 200), with: table('yes').slice(0, 200) }
+      log(`${gameVersionOf(protocol)}: ${(total / 1e6).toFixed(0)} million instructions for ${Math.min(packets, frames.length)} packets`)
+      for (const [n, name] of all[protocol].own.slice(0, top)) log(`    ${(100 * n / total).toFixed(1).padStart(5)} %  ${name}`)
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   return all
 }

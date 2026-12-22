@@ -399,6 +399,9 @@ jobs:
           xlate: ${{ runner.temp }}/xlate
           only-xlate: true
 
+      - if: contains(matrix.run, '--count')
+        run: sudo apt-get install -qq -y valgrind > /dev/null
+
       - name: Run
         env:
           BOTS: ${{ matrix.run }}

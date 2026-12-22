@@ -12,7 +12,7 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
 import { machineLoad, watchProcess } from '../lib/evening/measure.js'
 import { summarize, told } from '../lib/evening/summary.js'
-import { weighAll } from '../lib/evening/weigh.js'
+import { countInstructions, weighAll } from '../lib/evening/weigh.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { overBudget } from '../lib/survival/diagnostics.js'
@@ -34,6 +34,7 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --at-once           they all join in the same second, as after a restart, and not one after the other
   --record            keep what the server sent the first 26.4.1 player, for tools/xlate
   --weigh             and send it through the translator for each older version (bin/weigh.js)
+  --count <a,b,..>    and count its instructions, function by function, for these versions. Needs valgrind
   --xlate <exe>       that translator, default $REFRACT_XLATE or build/xlate
   --plugin <path>     default build/plugin/refract.calcite
   --no-plugin         a server without Refract, for 26.4.1 players only
@@ -42,6 +43,7 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --out <file>        the report, default report.json in that folder`
 
 const HALF = 47
+const OLDER = ['1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.1', '1.21.8']
 /** As many houses as the village has room for, but for the last street, where the portal is. */
 const MOST = 110
 
@@ -84,7 +86,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -173,7 +175,9 @@ run(async () => {
   if (values.weigh) {
     // The longest visit says the most.
     const visits = fs.readdirSync(dir).filter(f => /^Eve\d+-\d+\.bin$/.test(f)).sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size)
-    if (visits.length) report.weights = await weighAll({ xlate: values.xlate || process.env.REFRACT_XLATE || path.join(repoRoot(), 'build/xlate'), record: path.join(dir, visits[0]), clients: [...new Set(protocols)].filter(p => p < 779), log })
+    const what = { xlate: values.xlate || process.env.REFRACT_XLATE || path.join(repoRoot(), 'build/xlate'), record: path.join(dir, visits[0]), log }
+    report.weights = await weighAll({ ...what, clients: OLDER.map(toProtocol) })
+    if (values.count) report.counts = countInstructions({ ...what, clients: values.count.split(',').map(v => toProtocol(v.trim())) })
   }
   writeJson(values.out || path.join(dir, 'report.json'), report)
   for (const l of told(report.summary)) log(l)
