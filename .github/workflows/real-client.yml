@@ -379,7 +379,8 @@ jobs:
       # For evening.js, which weighs what an older player costs.
       - name: Name the compiler
         if: contains(inputs.bots, '--weigh')
-        run: echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+        run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
       - if: contains(inputs.bots, '--weigh')
         uses: ./.github/actions/calx
         with:
