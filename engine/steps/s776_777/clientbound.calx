@@ -5,22 +5,22 @@ module steps.s776_777.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
+import steps.s776_777.cushions
 import steps.s776_777.store.{CUSHION, FALLING_BLOCK, MAP_DECORATIONS_776, PLAYER, SLEEP_IN_STRAW_BED, Store, Teleport}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.lpvec
+import types.map_marks.{older_mark}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{heard, sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
-/// `ui.button.click`, the sound the mapping data gives every 26.3 sound event that 26.2 lacks
-/// (registry reports: 1672 in 26.3, 1668 in 26.2), and 26.2's `intentionally_empty` (1115).
-const CLICK_777: i32 = 1672
-const CLICK_776: i32 = 1668
+/// `intentionally_empty`, which plays nothing (registry report).
 const SILENCE_776: i32 = 1115
 
 /// `level_event` types whose data is a block state: 2001 (block broken) and 3008 (brushing
@@ -138,8 +138,7 @@ impl Handler<Store> for PlayerPosition {
 }
 
 /// `spawn_entity`: the entity type mapped and remembered, and a falling block's state mapped. A
-/// cushion has no 26.2 counterpart and isn't spawned (inferred: 26.2 has no entity that looks
-/// like it); the packets about it that carry 26.3-only data are dropped too.
+/// cushion has no 26.2 counterpart: `cushions` has what the client gets for it.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -147,10 +146,13 @@ impl Handler<Store> for SpawnEntity {
         var out = Writer.new()
         let id = try ctx.r.varint()
         out.varint(id)
-        try ctx.r.copy_to(mut out, 16usize)
+        let uuid = try ctx.r.uuid()
+        out.uuid(uuid)
         let kind = try ctx.r.varint()
         ctx.store.entities.insert(id, kind)
         if kind == CUSHION {
+            let at = try place(mut ctx.r)
+            cushions.spawn(mut ctx, id, uuid, at)
             return
         }
         out.varint(try ctx.store.down.ids.entity(kind))
@@ -163,33 +165,46 @@ impl Handler<Store> for SpawnEntity {
     }
 }
 
-/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the entities.
+/// `entity_destroy` (vanilla `remove_entities`): watched, to forget the entities. What is seen of a cushion goes
+/// with it.
 pub struct RemoveEntities {}
 
 impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
+        var gone = List<i32>()
         for _ in 0usize..n {
-            _ = ctx.store.entities.remove(try ctx.r.varint())
+            let id = try ctx.r.varint()
+            _ = ctx.store.entities.remove(id)
+            gone.push(id)
+            if let seen = cushions.remove(mut ctx, id) { gone.push(seen) }
         }
-        ctx.pass()
+        if gone.len() == n {
+            ctx.pass()
+            return
+        }
+        cushions.destroy(mut ctx, gone)
     }
 }
 
 /// `entity_metadata`: serializers and IDs in values mapped; `dye_color` entries, which only a
-/// cushion has, left out, and a cushion's packets dropped.
+/// cushion has, left out. Of a cushion's only the color is told (`cushions`): what else it has are the entries of
+/// every entity, and it burns, glows or has a name only by command.
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.hidden(entity) {
-            return
-        }
+        let cushion = ctx.store.cushions.contains(entity)
         var out = Writer.new()
         out.varint(entity)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
+            if cushion and entry.index == cushions.COLOR and entry.serializer == cushions.DYE_COLOR {
+                let color = try ctx.r.varint()
+                cushions.dye(mut ctx, entity, color)
+                continue
+            }
             let serializer = try metadata.serializer(777, 776, entry.serializer)
             if serializer == none {
                 var scrap = Writer.new()
@@ -199,6 +214,9 @@ impl Handler<Store> for EntityMetadata {
             out.u8(entry.index)
             out.varint(serializer ?? 0)
             try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut out)
+        }
+        if cushion {
+            return
         }
         out.u8(metadata.END)
         ctx.to_client("entity_metadata", out)
@@ -251,34 +269,38 @@ pub struct SyncEntityPosition {}
 impl Handler<Store> for SyncEntityPosition {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if ctx.store.hidden(entity) {
-            return
-        }
         var out = Writer.new()
         out.varint(entity)
         let kind = try ctx.r.varint()
+        var at = (0.0, 0.0, 0.0)
         if kind == 0 {
-            try ctx.r.copy_to(mut out, 24usize)
+            at = try place(mut ctx.r)
         } else if kind == 1 {
             let n = try ctx.r.count(MAX_LIST)
             if n == 0usize {
                 fail "a stepped position path has no steps"
             }
-            var last = List<u8>()
             for _ in 0usize..n {
-                last = try ctx.r.bytes(24usize)
+                at = try place(mut ctx.r)
                 _ = try ctx.r.varint()
             }
-            out.raw(last)
         } else {
             fail "position path type {kind} doesn't exist"
         }
+        out.f64(at.0)
+        out.f64(at.1)
+        out.f64(at.2)
         out.f64(0.0)
         out.f64(0.0)
         out.f64(0.0)
         ctx.r.copy_rest_to(mut out)
         ctx.to_client("sync_entity_position", out)
+        cushions.moved(mut ctx, entity, at)
     }
+}
+
+fn place(r: mut Reader) -> (f64, f64, f64) ! Error {
+    return (try r.f64(), try r.f64(), try r.f64())
 }
 
 // The moves of a `move_entity_pos` or `move_entity_pos_rot` (26.3, `VecDelta`): a VarInt whose
@@ -304,9 +326,6 @@ fn moves(r: mut Reader) -> (bool, List<List<u8>>) ! Error {
 // rotation goes with the last, which is then an `entity_move_look`.
 fn send_moves(ctx: mut Ctx<Store>, rotated: bool) ! Error {
     let entity = try ctx.r.varint()
-    if ctx.store.hidden(entity) {
-        return
-    }
     let (on_ground, steps) = try moves(mut ctx.r)
     let turn = try ctx.r.bytes(if rotated { 2usize } else { 0usize })
     let n = steps.len()
@@ -322,6 +341,16 @@ fn send_moves(ctx: mut Ctx<Store>, rotated: bool) ! Error {
         }
         out.bool(on_ground)
         ctx.to_client("rel_entity_move", out)
+    }
+    if let old = ctx.store.cushions.find(entity) {
+        var at = old.at
+        for delta in steps {
+            var r = Reader.new(delta.copy())
+            at.0 += f64(try r.i16()) / 4096.0
+            at.1 += f64(try r.i16()) / 4096.0
+            at.2 += f64(try r.i16()) / 4096.0
+        }
+        cushions.moved(mut ctx, entity, at)
     }
 }
 
@@ -359,38 +388,12 @@ impl Handler<Store> for EntityLook {
     }
 }
 
-// A sound event holder. False if the event is one 26.3 added: the mapping data sends those to
-// `ui.button.click`, which would be wrong to play.
-fn known_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try s.down.ids.sound(v - 1)
-    if to == CLICK_776 and v - 1 != CLICK_777 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; one 26.2 lacks is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 26.2 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try known_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -400,11 +403,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try known_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }
@@ -425,7 +424,7 @@ impl Handler<Store> for Explode {
         }
         try particle(ctx.store.down, mut ctx.r, mut ctx.w)
         var sound = Writer.new()
-        let known = try known_sound(ctx.store, mut ctx.r, mut sound)
+        let known = try heard(ctx.store.down.ids, mut ctx.r, mut sound)
         var blocks = Writer.new()
         let n = try ctx.r.count(MAX_LIST)
         blocks.varint(i32.wrap(n))
@@ -654,8 +653,7 @@ fn stat(s: Store, category: i32, id: i32) -> i32? ! Error {
     return some(id)
 }
 
-/// `map` (vanilla `map_item_data`): decorations of the five types 26.3 added are left out
-/// (inferred: 26.2 has nothing that looks like them).
+/// `map` (vanilla `map_item_data`): the five marks 26.3 added become a red cross.
 pub struct MapData {}
 
 impl Handler<Store> for MapData {
@@ -666,25 +664,17 @@ impl Handler<Store> for MapData {
         ctx.w.present(has)
         if has {
             let n = try ctx.r.count(MAX_LIST)
-            var kept = 0
-            var body = Writer.new()
+            ctx.w.varint(i32.wrap(n))
             for _ in 0usize..n {
-                var one = Writer.new()
-                let kind = try ctx.r.varint()
-                one.varint(kind)
-                try ctx.r.copy_to(mut one, 3usize)
+                ctx.w.varint(older_mark(try ctx.r.varint(), MAP_DECORATIONS_776))
+                // X, Z, rotation.
+                try ctx.r.copy_to(mut ctx.w, 3usize)
                 let named = try ctx.r.present()
-                one.present(named)
+                ctx.w.present(named)
                 if named {
-                    try copy_nbt(mut ctx.r, mut one)
-                }
-                if kind < MAP_DECORATIONS_776 {
-                    body.raw(one.into_bytes())
-                    kept += 1
+                    try copy_nbt(mut ctx.r, mut ctx.w)
                 }
             }
-            ctx.w.varint(kept)
-            ctx.w.raw(body.into_bytes())
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }

@@ -11,11 +11,14 @@ import steps.s767_768.choices.{CHEST, CHOICES, FIRST}
 import steps.s767_768.cutting.{MENU, recipe_name}
 import steps.s767_768.lectern.{LECTERN, readable}
 import steps.s767_768.recipes.{declare, sets_as_recipes}
+import steps.s767_768.sizes
 import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, MINECART_BLOCK, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type, minecart}
 import types.chunk.{sections}
 import types.cutting.{item_set}
 import types.metadata
 import types.particle.{particle}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import types.window.{NOWHERE, NO_STATE}
 import wire.{MAX_STRING, Reader, Writer}
@@ -29,11 +32,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
-const STAT_MINED: i32 = 0
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 /// `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action` of the 1.21.3 jar, bit =
 /// 1 << ordinal): 1.21.2 appended `update_list_order` (0x40, a VarInt) to 1.21.1's six.
@@ -116,6 +114,7 @@ pub struct Login {}
 impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities.clear()
+        ctx.store.sizes.clear()
         try ctx.r.copy_to(mut ctx.w, 5usize)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
@@ -138,6 +137,7 @@ pub struct Respawn {}
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities.clear()
+        ctx.store.sizes.clear()
         try spawn_info(mut ctx.r, mut ctx.w)
         let kept = try ctx.r.u8()
         ctx.w.u8(kept)
@@ -441,6 +441,7 @@ impl Handler<Store> for SpawnEntity {
         out.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
         try ctx.r.copy_to(mut out, 6usize)
         ctx.store.entities.insert(id, Mob { kind: kind, x: x, y: y, z: z, yaw: degrees(yaw), pitch: degrees(pitch) })
+        _ = ctx.store.sizes.remove(id)
         ctx.to_client("spawn_entity", out)
         if let wood = boat_type(kind) {
             var meta = Writer.new()
@@ -476,7 +477,9 @@ impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
         for _ in 0usize..n {
-            _ = ctx.store.entities.remove(try ctx.r.varint())
+            let id = try ctx.r.varint()
+            _ = ctx.store.entities.remove(id)
+            _ = ctx.store.sizes.remove(id)
         }
         ctx.pass()
     }
@@ -487,8 +490,8 @@ impl Handler<Store> for RemoveEntities {
 ///
 /// - arrows and the trident: `AbstractArrow.IN_GROUND` (10) is new;
 /// - dolphin, squid and glow squid: they are `AgeableWaterCreature`s with `AgeableMob`'s baby flag
-///   (16) from 1.21.2;
-/// - salmon: `Salmon.DATA_TYPE` (17) is new;
+///   (16) from 1.21.2, which `sizes` reads;
+/// - salmon: `Salmon.DATA_TYPE` (17) is new, and `sizes` reads it;
 /// - creaking (a wither skeleton in 1.21.1): its `CAN_MOVE` (16) and `IS_ACTIVE` (17) go, as that
 ///   has no entry after `Mob`'s flags (15);
 /// - boats: 1.21.1's `type` (11) comes before the paddles and the bubble time.
@@ -525,6 +528,10 @@ impl Handler<Store> for EntityMetadata {
         }
         loop {
             let entry = try metadata.next(mut ctx.r) else break
+            if let by = try sizes.told(kind, entry.index, mut ctx.r) {
+                sizes.becomes(mut ctx, entity, by)
+                continue
+            }
             let index = metadata_index(kind, entry.index) else {
                 var scrap = Writer.new()
                 try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
@@ -566,20 +573,21 @@ impl Handler<Store> for EntityStatus {
 }
 
 /// `entity_update_attributes` (vanilla `update_attributes`): attribute IDs mapped; `tempt_range`,
-/// which 1.21.1 lacks, goes with its modifiers.
+/// which 1.21.1 lacks, goes with its modifiers. A young or small one stays small (`sizes`).
 pub struct UpdateAttributes {}
 
 impl Handler<Store> for UpdateAttributes {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         let n = try ctx.r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
         for _ in 0usize..n {
             let to = try ctx.store.down.ids.attribute(try ctx.r.varint())
             var one = Writer.new()
-            // Base value.
-            try ctx.r.copy_to(mut one, 8usize)
+            let base = try ctx.r.f64()
+            one.f64(if to == some(sizes.SCALE_767) { sizes.resize(mut ctx.store, entity, base) } else { base })
             let modifiers = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(modifiers))
             for _ in 0usize..modifiers {
@@ -757,39 +765,32 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the block, item or entity type each statistic counts.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category == STAT_MINED {
-                try ctx.store.down.ids.block(id)
-            } else if category >= STAT_CRAFTED and category <= STAT_DROPPED {
-                try ctx.store.down.ids.item(id)
-            } else if category == STAT_KILLED or category == STAT_KILLED_BY {
-                try ctx.store.down.ids.entity(id)
-            } else {
-                id
-            })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
-/// event, mapped as the mapping data says.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.1 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

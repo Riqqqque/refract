@@ -2,6 +2,7 @@
 // put `refract.calcite` in `plugins/` and nothing else. Newer blocks, tools and mobs are used all the way,
 // so an older game meets its stand-ins and its pack. Each part asks the server what came of it.
 
+import { inHotbar, inWindow, ofBlock } from './looks.js'
 import { expect, fromMiddle } from './player.js'
 
 /** The height of the player's feet there: over the hills of the world, and where 1.16.5 and older still see. */
@@ -11,6 +12,9 @@ const PLAYER = [0.5, 0, 0.5]
 // Two blocks east of the player, at the height of the feet, with grass under it.
 const TARGET = [2, 0, 0]
 const HALF = 12
+
+/** The front and the top of a block a player at `PLAYER` sees who looks at `look`. */
+const block = (spot, look) => ({ front: ofBlock(spot, PLAYER, look, 'front'), top: ofBlock(spot, PLAYER, look, 'top') })
 
 const health = async (t, who) => Number(/([\d.]+)f\s*$/.exec(await t.server.ask(`data get entity ${who} Health`, /entity data/))?.[1])
 
@@ -50,27 +54,36 @@ export async function tour (t) {
   })
 
   await t.check('run a command as an operator', async () => {
+    // The hotbar lets the ground through, and every walk ends somewhere else.
+    await t.stand(PLAYER, [2.5, 0, 0.5])
     const from = server.lines.length
     server.command(`op ${t.name}`)
     await server.waitFor(/Made .* a server operator/, 5000, from)
     await t.sleep(1000)
     await client.say('/give @s minecraft:copper_ingot 3')
     await t.until('the ingots coming', async () => await t.count('copper_ingot') === 3, 5000)
-    await t.sleep(500)
-    t.shot('chat and a command')
+    // New items hop in the hotbar.
+    await t.sleep(1200)
+    await t.judge('chat and a command', { 'hotbar 1': inHotbar(0) })
   })
 
-  for (const [block, tool, height] of [['pale_oak_log', 'copper_axe', 0.5], ['sulfur', 'copper_pickaxe', 0.5], ['leaf_litter', null, 0.03]]) {
-    await t.check(`break ${block}${tool ? ` with a ${tool}` : ''}`, async (notes) => {
+  for (const [name, tool, height] of [['pale_oak_log', 'copper_axe', 0.5], ['sulfur', 'copper_pickaxe', 0.5], ['leaf_litter', null, 0.03]]) {
+    await t.check(`break ${name}${tool ? ` with a ${tool}` : ''}`, async (notes) => {
+      // What the last one dropped would lie in the picture.
+      server.command('kill @e[type=minecraft:item]')
       server.command(`clear ${t.name}`)
       if (tool) await t.give('hotbar.0', tool)
-      server.command(`setblock ${t.at(TARGET)} minecraft:${block}`)
+      // Grass dies under a block now and then, and leaf litter shows the ground.
+      server.command(`setblock ${t.at([2, -1, 0])} minecraft:grass_block`)
+      server.command(`setblock ${t.at(TARGET)} minecraft:${name}`)
       display.key('1')
-      await t.stand(PLAYER, [2.5, height, 0.5])
-      await t.sleep(900)
-      t.shot(`breaking ${block}`)
+      const look = [2.5, height, 0.5]
+      await t.stand(PLAYER, look)
+      // The crumbs of the block before fly for two seconds, and there is only ground to look at behind leaf litter.
+      await t.sleep(tool ? 900 : 2100)
+      await t.judge(`breaking ${name}`, tool ? { ...block(TARGET, look), 'hotbar 1': inHotbar(0) } : { floor: ofBlock(TARGET, PLAYER, look, 'floor') })
       display.buttonDown(1)
-      try { notes.ms = await t.until(`${block} breaking on the server`, () => t.has(TARGET, 'air'), 8000) } finally { display.buttonUp(1) }
+      try { notes.ms = await t.until(`${name} breaking on the server`, () => t.has(TARGET, 'air'), 8000) } finally { display.buttonUp(1) }
     })
   }
 
@@ -89,8 +102,17 @@ export async function tour (t) {
       if (!await t.has(at, block)) wrong.push(`the server has no ${block} there`)
       if (await t.count(block)) wrong.push(`the server did not take the ${block} from the hand`)
     }
-    await t.stand(PLAYER, [2.5, 0.3, 0.5])
-    t.shot('three blocks placed')
+    const look = [2.5, 0.3, 0.5]
+    await t.stand(PLAYER, look)
+    const [planks, bricks] = [block([2, 0, -1], look), block(TARGET, look)]
+    await t.judge('three blocks placed', {
+      'planks, front': planks.front,
+      'planks, top': planks.top,
+      'bricks, front': bricks.front,
+      'bricks, top': bricks.top,
+      // Its left third is behind the bricks.
+      'leaf litter': ofBlock([2, 0, 1.3], PLAYER, look, 'floor')
+    })
     expect(!wrong.length, wrong.join(', '))
   })
 
@@ -101,7 +123,7 @@ export async function tour (t) {
     await t.sleep(500)
     await client.rightClick()
     await t.sleep(1200)
-    t.shot('chest')
+    await t.judge('chest', { planks: inWindow('chest', { chest: 0 }), sword: inWindow('chest', { chest: 1 }), wildflowers: inWindow('chest', { chest: 13 }) })
     await t.click('chest', { chest: 0 })
     await t.click('chest', { hotbar: 0 })
     await t.click('chest', { chest: 1 }, 1, { held: 'shift' })
@@ -121,7 +143,7 @@ export async function tour (t) {
     await t.click('crafting', { grid: 4 }, 3)
     display.pointer(5, 5)
     await t.sleep(600)
-    t.shot('crafting')
+    await t.judge('crafting', { 'upper planks': inWindow('crafting', { grid: 1 }), 'lower planks': inWindow('crafting', { grid: 4 }), sticks: inWindow('crafting', { result: 0 }) })
     await t.click('crafting', { result: 0 }, 1, { held: 'shift' })
     display.key('Escape')
     await t.sleep(500)
@@ -140,7 +162,7 @@ export async function tour (t) {
     server.command(`summon minecraft:copper_golem 4 ${y} 3 {NoAI:1b,Rotation:[90f,0f]}`)
     await t.stand(PLAYER, [2.8, 0.9, 0.5])
     await t.sleep(1500)
-    t.shot('a cow and a copper golem')
+    await t.judge('a cow and a copper golem', { 'hotbar 1': inHotbar(0) }, { moves: true })
     await client.leftClick()
     await t.sleep(200)
     t.shot('the cow is hit')
@@ -172,9 +194,11 @@ export async function tour (t) {
     display.keyUp('w')
     const where = async () => /the_nether/.test(await server.ask(`data get entity ${t.name} Dimension`, /entity data/))
     await t.until('the player being in the Nether', where, 30000)
+    t.worldChanged()
     await t.sleep(4000)
     t.shot('the Nether')
     await t.stand(PLAYER, [0.5, 1, 10])
+    t.worldChanged()
     await t.sleep(2500)
     expect(!await where(), 'the player is still in the Nether')
     t.shot('back from the Nether')
@@ -186,11 +210,13 @@ export async function tour (t) {
     server.command(`clear ${t.name}`)
     await t.give('hotbar.0', 'pale_oak_planks')
     display.key('1')
+    // What the cow dropped would hang in front of the planks.
+    server.command('kill @e[type=minecraft:item]')
     await t.stand(PLAYER, [2.5, 0, 0.5])
     await t.sleep(1000)
     await client.rightClick()
     await t.sleep(700)
-    t.shot('played on')
+    await t.judge('played on', block(TARGET, [2.5, 0, 0.5]))
     expect(await t.has(TARGET, 'pale_oak_planks'), 'the server has no planks there')
   })
 }

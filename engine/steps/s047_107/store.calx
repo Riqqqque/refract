@@ -3,6 +3,7 @@
 module steps.s047_107.store
 
 import mappings.lookup.{IdMap, Registry, load}
+import steps.s047_107.off_hand.{Pockets}
 import steps.s047_107.teleports.{Teleports}
 import steps.s047_107.thin.{ThinBlocks}
 
@@ -18,7 +19,7 @@ pub struct Entity {
     pub using_item: bool = false
 }
 
-/// A boss bar has no native 1.8 representation. Updates use the action bar.
+/// A boss bar has no native 1.8 representation: it is a line above the hotbar.
 pub struct Boss {
     pub title: String
     pub health: f32
@@ -37,12 +38,17 @@ pub struct Store {
     /// The open enchanting table, and the enchantment and level it hints at for each offer, -1 for none.
     pub enchanting: i32 = -1
     pub hints: [i32; 6] = [-1, -1, -1, -1, -1, -1]
-    pub shield: bool = false
+    /// What the player has in the off hand, and which of their slots are free.
+    pub pockets: Pockets
     /// The client swung its arm, and the server hasn't been told yet (see `gameplay.Swing`).
     pub swing: bool = false
     /// Client ticks since it used an item its game doesn't hold, or -1 (see `gameplay.let_go`).
     pub loose: i32 = -1
-    pub bosses: Map<String, Boss>
+    pub bosses: LinkedMap<String, Boss>
+    /// The boss bar that is shown, the one that changed last.
+    pub boss: String
+    /// How many more times the server tells the time, once a second, before the line it wrote above the hotbar itself is gone.
+    pub own_line: i32 = 0
     /// Teleports the client has not been heard of about.
     pub teleports: Teleports
     /// Where the blocks are that the client has thinner than the server.
@@ -58,7 +64,9 @@ pub fn create() -> Store {
         particles: maps.table(107, 47, Registry.Particle) ?? panic("missing particles"),
         entities: Map<i32, Entity>(),
         riders: Map<i32, i32>(),
-        bosses: Map<String, Boss>(),
+        pockets: Pockets {},
+        bosses: LinkedMap<String, Boss>(),
+        boss: String(""),
         teleports: Teleports.new(),
         thin: ThinBlocks.new(),
     }

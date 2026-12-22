@@ -16,10 +16,12 @@ pub const DOLPHIN: i32 = 33
 pub const DONKEY: i32 = 34
 pub const EXPERIENCE_ORB: i32 = 47
 pub const FALLING_BLOCK: i32 = 49
+pub const FIREWORK_ROCKET: i32 = 51
 pub const FROG: i32 = 53
 pub const FURNACE_MINECART: i32 = 54
 pub const HOPPER_MINECART: i32 = 62
 pub const HORSE: i32 = 63
+pub const ITEM: i32 = 68
 pub const LLAMA: i32 = 75
 pub const MINECART: i32 = 81
 pub const MOOSHROOM: i32 = 82
@@ -28,16 +30,33 @@ pub const PIG: i32 = 94
 pub const SKELETON_HORSE: i32 = 110
 pub const SPAWNER_MINECART: i32 = 116
 pub const STRIDER: i32 = 123
+pub const TNT: i32 = 126
 pub const TNT_MINECART: i32 = 127
 pub const TRADER_LLAMA: i32 = 128
 pub const TURTLE: i32 = 131
 pub const WOLF: i32 = 142
 pub const ZOMBIE_HORSE: i32 = 145
 
+/// The other types that aren't mobs and move by a speed (registry report), whose first one 1.21.4's
+/// server sends on its own (`EntityType.trackDeltas`, `ServerEntity.sendPairingData`, 1.21.4 jar).
+/// A mob's client reads it from the spawn. Llama spit (76) has none sent. Displays, frames,
+/// paintings, knots, fangs, crystals and markers stay where they are.
+const MOVED: [i32; 41] = [
+    0, 1, 8, 9, 12, 13, 22, 23, 31, 32, 71, 72, 78, 79, 84, 85, 89, 90, 119, 120, // boats and rafts
+    6, 18, 35, 37, 42, 46, 50, 99, 100, 107, 112, 114, 117, 129, 137, 141, 149, // shot or thrown
+    48, 3, 87, 74, // eye of ender, area effect cloud, ominous item spawner, lightning
+]
+
 /// `cat_variant` and `frog_variant` of 1.21.4, built-in registries in ID order (registry report).
 /// 1.21.5 made both synchronized, sent in `registry_data` in the server's order.
 const CATS_769: str = "minecraft:tabby minecraft:black minecraft:red minecraft:siamese minecraft:british_shorthair minecraft:calico minecraft:persian minecraft:ragdoll minecraft:white minecraft:jellie minecraft:all_black"
 const FROGS_769: str = "minecraft:temperate minecraft:warm minecraft:cold"
+
+/// Where an experience orb is (three f64s) and how it moves (three i16s), as they were sent.
+pub struct Orb {
+    pub at: List<u8>
+    pub speed: List<u8>
+}
 
 pub struct Store {
     /// Item stacks, particles, block states and the rest from 1.21.5 to 1.21.4, with the trim
@@ -47,9 +66,8 @@ pub struct Store {
     pub up: Items
     /// Entity ID → entity type (1.21.5's), from `spawn_entity`.
     pub entities: Map<i32, i32>
-    /// Experience orbs spawned and not shown yet: entity ID → their position (three f64s), until
-    /// their value arrives in `entity_metadata`.
-    pub orbs: Map<i32, List<u8>>
+    /// Experience orbs spawned and not shown yet, until their value arrives in `entity_metadata`.
+    pub orbs: Map<i32, Orb>
     /// Entities with a saddle in their saddle slot (`set_equipment` slot 7).
     pub saddled: Map<i32, bool>
     /// The last flags byte (metadata entry 17) of each horse-like entity, without the saddle bit.
@@ -86,7 +104,26 @@ pub fn new_store() -> Store {
         types.push(if id < BLOCK_ENTITY_TYPES_769 { id } else { -1 })
     }
     lower.block_entities = some(IdMap { map: types, dst_len: usize.wrap(BLOCK_ENTITY_TYPES_769) })
-    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
+    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, Orb>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
+}
+
+/// Whether 1.21.4's client has to be told the first speed of a new entity of type `kind`. A client
+/// up to 1.16.5 throws a new item, lit TNT, rocket and orb in a direction of its own choice
+/// (`ItemEntity`, `PrimedTnt`, `FireworkRocketEntity` and `ExperienceOrb`, 1.16.5 jar), so
+/// theirs is sent even if they rest; any other starts at rest.
+pub fn needs_speed(kind: i32, speed: List<u8>) -> bool {
+    if kind == ITEM or kind == TNT or kind == FIREWORK_ROCKET {
+        return true
+    }
+    if speed.all(|b| b == 0u8) {
+        return false
+    }
+    for one in MOVED {
+        if one == kind {
+            return true
+        }
+    }
+    return kind == FALLING_BLOCK or minecart(kind)
 }
 
 /// Tells the item codec which client the texts on its items are for.

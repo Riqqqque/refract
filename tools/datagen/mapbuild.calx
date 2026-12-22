@@ -6,6 +6,7 @@
 ///    stable, and new ones were only ever added;
 /// 2. to the entry of the same name;
 /// 3. through a rename the rules give for this step;
+///    or, for a sound, to the one that plays the same recordings;
 /// 4. through the fallback rules, searched breadth first, and only if they lead nowhere through
 ///    the `shape` rules with them;
 /// 5. to the registry's default.
@@ -13,7 +14,7 @@
 /// A block state then picks, among the destination block's states, the one with the same
 /// properties, or else the nearest. Numeric halves and attachment faces take priority
 /// over derived fields. Other ties use matching properties, defaults and the lowest ID.
-import regdata.{BLOCK_STATE, ENTITY_TYPE, ITEM, Space, parse_state, state_key}
+import regdata.{BLOCK_STATE, ENTITY_TYPE, ITEM, SOUND, Space, parse_state, state_key}
 import maprules.{Fallback, Pattern, Rules, parse_rules}
 
 /// A fallback the table uses, for the report.
@@ -204,6 +205,18 @@ fn rename_of(name: String, reg: usize, step: String, down: bool, rules: Rules, d
     return none
 }
 
+/// The sound of `dst` that plays the recordings of `name`.
+fn recording_of(name: String, step: String, down: bool, rules: Rules, dst: Space) -> Resolved? {
+    for r in rules.recordings {
+        if r.step != step { continue }
+        let (from, to) = if down { (r.hi.copy(), r.lo.copy()) } else { (r.lo.copy(), r.hi.copy()) }
+        if from == name and dst.index.contains(to) {
+            return some(Resolved { name: to, how: How.Fallback, text: String("the same recordings") })
+        }
+    }
+    return none
+}
+
 /// The first name `dst` has that the rules lead to from `name`, breadth first and at most four deep.
 fn search(name: String, reg: usize, rules: Rules, dst: Space, shapes: bool) -> Resolved? {
     var level: List<(String, String)> = [(name.copy(), String())]
@@ -236,6 +249,9 @@ pub fn resolve(name: String, solid: bool, reg: usize, step: String, down: bool, 
     }
     if let r = rename_of(name, reg, step, down, rules, dst) {
         return r
+    }
+    if reg == SOUND {
+        if let r = recording_of(name, step, down, rules, dst) { return r }
     }
     // A name can take several rules to get right: polished tuff stairs lose "polished" before they are
     // stone stairs. The plain stairs one rule away must not end that search.

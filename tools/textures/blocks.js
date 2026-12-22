@@ -3,7 +3,8 @@ import { carriers, idle } from './carriers.js'
 import { stateOf } from './data.js'
 import { bare, lastOf, resolve, text, tint } from './files.js'
 import { match, prepare } from './match.js'
-import { drawings, holed, locks } from './states.js'
+import { FLAT, joined, oldCarriers, partsOfLine, upright } from './old.js'
+import { drawer, drawings, holed, locks } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
 
@@ -17,15 +18,17 @@ const SINCE = {
 
 /**
  * What `version` shows of the blocks it lacks. `newest` and `client` are { jar, facts }, `list` the
- * version's blocks as minecraft-data has them, `down` and `up` its mappings, and `often` what `met` gives.
+ * version's blocks as minecraft-data has them, `down` and `up` its mappings, and `often` what `met` gives. Before
+ * 1.13 `old` are its states, as old.js gives them, in place of `list` and the client's facts.
  * Returns match.js's answer, and the block states a client with the pack gets as others (`pairs`).
  */
-export function chooseBlocks ({ newest, client, list, protocol, down, up, often }) {
-  const { spare, states } = carriers(client.jar, client.facts, list)
+export function chooseBlocks ({ newest, client, list, old, protocol, down, up, often }) {
+  const { spare, states } = old ? { spare: oldCarriers(client.jar, old, down), states: old } : carriers(client.jar, client.facts, list)
   // A state the mappings never give, or give as another, is no use.
-  const usable = spare.filter(s => down[up[s.id]] === s.id && down[up[s.to]] === s.to)
+  const usable = old ? spare : spare.filter(s => down[up[s.id]] === s.id && down[up[s.to]] === s.to)
   const now = look => states[down[look.states[0]]]
-  const missing = inOrder(wanted(newest.jar, newest.facts, down, up, idle).map(prepare), often)
+  const lacks = wanted(newest.jar, newest.facts, down, up, idle).map(prepare)
+  const missing = old ? inOrder(lacks.map(upright), often, true) : inOrder(lacks, often)
   const right = alreadyRight(newest.jar, client.jar, now, up)
   for (const b of missing) {
     if (b.looks.every(l => right(b, l))) b.why = 'same'
@@ -38,16 +41,19 @@ export function chooseBlocks ({ newest, client, list, protocol, down, up, often 
 // Whether a look is what the client draws of the stand-in anyway: a cauldron of water where water has no
 // cauldron of its own yet, or copper with wax where it is known without.
 function alreadyRight (newest, client, now, up) {
-  const [theirs, its] = [drawings(newest, true), drawings(client, true)]
+  const theirs = drawings(newest, true)
+  const [by, line] = [drawings(client, true), drawer(client, true)]
+  const its = state => state.line === undefined ? by(state.block, state.props) : state.line && line(partsOfLine(client, state.line))
   return (block, look) => {
     const drawn = theirs(block.name, look.props)
-    const { id, block: name, props } = now(look)
-    return drawn !== null && (drawn === its(name, props) || drawn === theirs(...stateOf(up[id])))
+    const state = now(look)
+    return drawn !== null && (drawn === its(state) || drawn === theirs(...stateOf(up[state.id])))
   }
 }
 
 // Whether the game of `protocol` can read what draws a look.
 function reads (jar, look, protocol) {
+  if (protocol < FLAT && look.parts.length > 1 && !joined(jar, look.parts)) return false
   return look.parts.flat().every(({ model, x, y, uvlock, weight, ...rest }) => {
     if (Object.keys(rest).some(k => k !== 'z' || protocol < SINCE.z)) return false
     return protocol >= SINCE.turns || (resolve(jar, model).elements ?? []).every(({ rotation: r }) => !r || (r.axis && r.angle % 22.5 === 0 && Math.abs(r.angle) <= 45))
@@ -61,12 +67,12 @@ function pairsOf (shown, down, up) {
   const taken = new Map()
   for (const { looks } of shown) {
     for (const { look, carrier } of looks) {
-      taken.set(carrier.id, carrier)
-      for (const id of look.states) map.set(id, up[carrier.id])
+      for (const [id, twin] of carrier.twins ?? [[carrier.id, carrier.to]]) taken.set(id, up[twin])
+      for (const id of look.states) map.set(id, carrier.as ?? up[carrier.id])
     }
   }
   for (const [id, end] of down.entries()) {
-    if (taken.has(end) && !map.has(id)) map.set(id, up[taken.get(end).to])
+    if (taken.has(end) && !map.has(id)) map.set(id, taken.get(end))
   }
   return [...map].sort((a, b) => a[0] - b[0])
 }
@@ -82,16 +88,18 @@ export function dressBlocks (files, shown) {
       const color = look.shape.tinted && tintOf(block.name, block.facts)
       const colored = color && !carrier.facts.tinted && color
       const bleached = look.shape.tinted && !color && carrier.facts.tinted
-      const dress = model => colored ? painted(files, model, colored) : bleached ? files.untinted(model) : named(files, model)
-      const drawn = parts.map(p => {
+      const dress = model => colored ? painted(files, model, colored) : bleached ? files.untinted(model) : files.named(model)
+      const one = carrier.line && parts.length > 1
+      const drawn = one ? [together(files, parts, colored, bleached)] : parts.map(p => {
         const all = [p].flat().map(({ model, ...turned }) => {
           const { uvlock, ...free } = turned
           return how === 'pieces' ? { model: inPieces(files, model, colored, bleached, uvlock && free), ...free } : { model: dress(model), ...turned }
         })
         return all.length > 1 ? all : all[0]
       })
-      if (!own.has(carrier.block)) own.set(carrier.block, new Map())
-      const said = own.get(carrier.block)
+      const file = carrier.line?.split('#')[0] ?? carrier.block
+      if (!own.has(file)) own.set(file, new Map())
+      const said = own.get(file)
       if (said.has(carrier) && JSON.stringify(said.get(carrier)) !== JSON.stringify(drawn)) throw new Error(`two looks on ${carrier.block} ${keyOf(carrier.props)}`)
       said.set(carrier, drawn)
     }
@@ -104,6 +112,7 @@ export function dressBlocks (files, shown) {
 // file repeats what the client says of the others, and the game goes by that first.
 function stateFile (files, name, said) {
   const states = [...said].sort((a, b) => a[0].id - b[0].id)
+  if (states[0][0].line) return { variants: Object.fromEntries(states.map(([{ line }, [look]]) => [line.split('#')[1], inBlocks(look)])) }
   const variants = {}
   const multipart = []
   for (const [{ props }, parts] of states) {
@@ -114,6 +123,14 @@ function stateFile (files, name, said) {
   const file = files.client.json(`blockstates/${name}.json`)
   if (!file.variants) throw new Error(`${name} is made of parts already`)
   return { variants: { ...others(file.variants, states.map(([c]) => c)), ...variants }, multipart }
+}
+
+// Up to 1.12.2 a blockstates file leaves out that its models are in the folder `block`.
+function inBlocks (look) {
+  if (Array.isArray(look)) return look.map(inBlocks)
+  const model = look.model.replace(/^(\w+:)block\//, '$1')
+  if (model === look.model) throw new Error(`${look.model} is no model of a block`)
+  return { ...look, model }
 }
 
 // The client's own `variants` for the states that aren't in `taken`, each state by its full name where one
@@ -132,11 +149,6 @@ function others (variants, taken) {
   return out
 }
 
-function named (files, model) {
-  files.model(model)
-  return `minecraft:${bare(model)}`
-}
-
 // The keys of a model's pictures that the game colors by the biome.
 function gray ({ elements = [], textures }) {
   return new Set(elements.flatMap(e => Object.values(e.faces)).filter(f => f.tintindex !== undefined).map(f => lastOf(textures, f.texture.slice(1))))
@@ -153,24 +165,30 @@ function paint (files, name, kind) {
 function painted (files, name, kind) {
   const model = resolve(files.newest, name)
   const keys = gray(model)
-  if (!keys.size) return named(files, name)
-  files.model(name)
+  if (!keys.size) return files.named(name)
+  const parent = files.named(name)
   const path = `${bare(name)}_${kind}`
   files.put(`assets/refract/models/${path}.json`, text({
-    parent: `minecraft:${bare(name)}`,
+    parent,
     textures: Object.fromEntries([...keys].map(key => [key, paint(files, model.textures[key], kind)]))
   }))
   return `refract:${path}`
 }
 
+// Several models that are turned alike as one.
+function together (files, parts, kind, plain) {
+  const [{ model, uvlock, ...free }] = parts
+  return { model: inPieces(files, model, kind, plain, uvlock && free, parts.slice(1).map(p => p.model)), ...free }
+}
+
 // A model cut along the holes in its pictures, in one color if `kind` names one. `locked`: how the model is turned,
 // if its pictures aren't to turn with it.
-function inPieces (files, name, kind, plain, locked) {
+function inPieces (files, name, kind, plain, locked, more = []) {
   const model = resolve(files.newest, name)
-  if (!model.elements) return named(files, name)
-  const keys = kind ? gray(model) : new Set()
+  if (!model.elements) return files.named(name)
+  const keys = new Set(kind ? [model, ...more.map(m => resolve(files.newest, m))].flatMap(m => [...gray(m)]) : [])
   const as = keys.size ? { as: (t, key) => keys.has(key) ? paint(files, t, kind) : `minecraft:${t}`, mark: `_${kind}` } : {}
-  return files.pieces(name, t => holed(files.newest, t), { plain, lock: locked && locks(locked), ...as })
+  return files.pieces(name, t => holed(files.newest, t), { plain, lock: locked && locks(locked), more, ...as })
 }
 
 function nothing (files) {

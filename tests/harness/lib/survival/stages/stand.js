@@ -43,6 +43,7 @@ export default {
   timeoutMs: 150000,
   async run (ctx) {
     const { server, client } = ctx
+    if (ctx.protocol > 775) return { skipped: 'the bot for 26.1 and newer knows no walls, so it walks into every block' }
     const rows = []
     const home = async () => {
       await server.order(`tp ${ctx.username} ${HOME.x + 0.5} ${HOME.y} ${HOME.z + 0.5} -90 0`)
@@ -74,8 +75,7 @@ export default {
       ctx.touched.delete(spot(pos))
     }
     await home()
-    // The driver for 26.1 and newer walks, but doesn't climb.
-    if (ctx.protocol <= 775) rows.push(await climb(ctx))
+    rows.push(await climb(ctx))
     for (const block of OVER) await walk('over', block, IN_FLOOR)
     for (const block of INTO) await walk('into', block, IN_THE_WAY)
     await home()

@@ -12,15 +12,11 @@ import types.lpvec
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
-
-/// `ui.button.click`, the sound the mapping data gives every 26.1 sound event that 1.21.11 lacks
-/// (vanilla registry reports: 1658 in 26.1, 1601 in 1.21.11).
-const CLICK_775: i32 = 1658
-const CLICK_774: i32 = 1601
 
 /// `level_event` types whose data is a block state: 2001 (block broken) and 3008 (brushing
 /// finished), from every 26.1 server call of `levelEvent` with `Block.getId`.
@@ -318,38 +314,12 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder for a sound packet. False if the event is one 26.1 added: the mapping
-// data sends those to `ui.button.click`, which would be wrong to play.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try s.down.ids.sound(v - 1)
-    if to == CLICK_774 and v - 1 != CLICK_775 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; one 1.21.11 lacks is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.11 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -359,11 +329,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }

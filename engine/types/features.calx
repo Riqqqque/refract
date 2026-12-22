@@ -1,0 +1,53 @@
+/// The features a server names in `feature_flags`, for an older client: only those its own game knows,
+/// and the one its game keeps blocks, items and mobs behind that the server simply has.
+///
+/// A client that meets a name it doesn't know writes "Unknown feature flag" in its log. One that isn't told the
+/// other name has the content and refuses it: a creaking isn't drawn (`EntityType.create`), an item says it
+/// is turned off and isn't in the creative menu, and a door of such wood doesn't move until the server answers
+/// (`MultiPlayerGameMode.performUseItemOn`).
+module types.features
+
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1024
+
+/// `(protocol, what its game knows, what it is always told)`, from `FeatureFlags` of each client's jar, for each
+/// protocol whose list isn't the next one's. 1.21.4 and newer know what 26.4.1 knows.
+///
+/// `bundle` only decides whether bundles are in the creative menu.
+const KNOWN: [(i32, str, str); 6] = [
+    (768, "vanilla winter_drop trade_rebalance redstone_experiments minecart_improvements", "winter_drop"),
+    (767, "vanilla bundle trade_rebalance", "bundle"),
+    (766, "vanilla bundle trade_rebalance update_1_21", "update_1_21"),
+    (764, "vanilla bundle trade_rebalance", ""),
+    (763, "vanilla bundle", ""),
+    (762, "vanilla bundle update_1_20", "update_1_20"),
+]
+
+/// `feature_flags` for a client of protocol `lo`: the names, each once.
+pub fn copy_features(lo: i32, r: mut Reader, w: mut Writer) ! Error {
+    var known = List<String>()
+    var always = String("")
+    for (at, names, told) in KNOWN {
+        if at == lo {
+            for name in names.split(" ") {
+                known.push("minecraft:{name}")
+            }
+            always = String(told)
+        }
+    }
+    var features = List<String>()
+    for _ in 0usize..try r.count(MAX_LIST) {
+        let name = try r.string(MAX_STRING)
+        if known.contains(name) and not features.contains(name) {
+            features.push(name)
+        }
+    }
+    if always != "" and not features.contains("minecraft:{always}") {
+        features.push("minecraft:{always}")
+    }
+    w.varint(i32.wrap(features.len()))
+    for name in features {
+        w.string(name, MAX_STRING)
+    }
+}

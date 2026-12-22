@@ -10,9 +10,9 @@ module steps.s764_765.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s764_765.clientbound.{BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityMetadata, Explode, GameEvent, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, RemoveEntities, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes}
+import steps.s764_765.clientbound.{BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityMetadata, Explode, GameEvent, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, RemoveEntities, SetEquipment, Sound, SoundEntity, SpawnEntity, Statistics, UpdateRecipes}
 import steps.s764_765.commands.{Commands}
-import steps.s764_765.packs.{AddPack, PackAnswer, UpdateTags}
+import steps.s764_765.packs.{AddPack, FeatureFlags, PackAnswer, UpdateTags}
 import steps.s764_765.scoreboard.{DisplayObjective, Login, Objective, ResetScore, SetScore, Teams}
 import steps.s764_765.serverbound.{ContainerClick, SetCreativeModeSlot, SetJigsawBlock}
 import steps.s764_765.store.{Store, new_store}
@@ -34,6 +34,7 @@ pub fn step() -> Step {
         t.rewrite<PackAnswer>(down, state, sb, "resource_pack_receive")
     }
     t.rewrite<Text>(down, config, cb, "disconnect")
+    t.rewrite<FeatureFlags>(down, config, cb, "feature_flags")
 
     // Clientbound play: text.
     for name in ["kick_disconnect", "action_bar", "set_title_text", "set_title_subtitle", "system_chat", "server_data"] {
@@ -63,7 +64,7 @@ pub fn step() -> Step {
     t.rewrite<Explode>(down, play, cb, "explosion")
     t.rewrite<Commands>(down, play, cb, "declare_commands")
     t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
-    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
     t.custom<ContainerClose>(down, play, cb, "close_window")
@@ -78,8 +79,8 @@ pub fn step() -> Step {
     t.rewrite<BlockAction>(down, play, cb, "block_action")
     t.rewrite<Statistics>(down, play, cb, "statistics")
     t.custom<LevelParticles>(down, play, cb, "world_particles")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
     t.rewrite<ContainerContent>(down, play, cb, "window_items")
     t.custom<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")

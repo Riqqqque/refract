@@ -10,6 +10,8 @@ node tools/blocks/old-facts.mjs <folder>          # 1.8.9 to 1.13.2, from their 
 node tools/blocks/table.mjs build/xlate <folder>  # the counts, one column per version
 node tools/blocks/table.mjs build/xlate <folder> --only 'lower for the client' --clients 47
 node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or with --check whether they are up to date
+node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/BLOCKS.md is counted
+node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 ```
 
 The folder has to lie outside the repository. The first two need Java 25 and fetch from Mojang. The table takes ten seconds.
@@ -19,12 +21,19 @@ The folder has to lie outside the repository. The first two need Java 25 and fet
   its types and by blocks whose answer is known. The boxes of 1.8.9 were compared with those read from the client by hand:
   1,382 of 1,394 states are the same, and the other twelve are anvils, which that reading had not turned.
 - **What the client is shown** comes from the real chain, through `xlate`. From 1.17 on the tools come from the tags the chain sends.
-- **A class says what differs, not how bad it is.** A block that is lower, narrower or not solid for the client puts the player back:
-  the server takes no move into a shape that wasn't touched before. One that is higher or solid only for the client is just in the
-  way. The survival stage `stand` walks over and into one of each.
+- **A class says what differs, not how bad it is.** A block that is lower, narrower or not solid for the client would put the player
+  back: the server takes no move into a shape that wasn't touched before. So the engine tells the server a place outside of it, for the blocks in
+  `engine/gen/obstacles.calx`. One that is higher or solid only for the client is just in the way. The survival stages `stand` and `walk-through` try both.
 - Before 1.13 the client works out connections, corners and doors from the blocks around, so those states are left out.
 - Digging is compared for a diamond tool of the server's kind and for the bare hand. "Too early" is less than 0.7 of the
   server's time, "too slow" more than half as much again.
+
+## The shapes in the repository
+
+`shapes.bin` has the boxes of every block state of every version, and whether it breaks at one click: numbers measured in the games, nothing of
+Mojang's. With it [BLOCKS](../../docs/BLOCKS.md) and the [table of all versions](../../docs/COMPATIBILITY.md) are counted anywhere in a second, by
+`node tests/harness/bin/compatibility.js`. Its count was compared with the one through the real chain for 30 versions on 22 December 2026: the same blocks
+on each, but for the six infested stones, which the engine sends as plain stone to the versions that need it. Make it again for a new version of the game, or a new fact.
 
 ## The digging speed
 

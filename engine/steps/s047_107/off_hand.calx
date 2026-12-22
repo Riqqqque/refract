@@ -1,0 +1,96 @@
+/// The off hand, which 1.8 doesn't have, and a shield that must not end up there out of the player's reach.
+///
+/// From 1.9 on a shift click in the player's own window puts a shield in the off hand if that is empty
+/// (`ContainerPlayer.transferStackInSlot`, 1.9.4 jar). 1.8 shows a shield as a sword, and moves that between the
+/// hotbar and the rest of the inventory. There is no slot in which its player would see the shield again. So the
+/// server is told of other clicks, which put the shield where 1.8 does. That takes knowing which slots are free.
+module steps.s047_107.off_hand
+
+pub const SHIELD: i32 = 442
+
+/// The slots of the player's own window: the main inventory from 9, the hotbar from 36, and the off hand.
+const MAIN: i32 = 9
+const HOTBAR: i32 = 36
+pub const OFF_HAND: i32 = 45
+
+/// The modes of a click: with shift, and with a number key, whose button is the hotbar slot.
+const SHIFT: u8 = 1
+const NUMBER_KEY: i32 = 2
+
+/// What the server has said of the player's own slots, whichever window it said it of.
+pub struct Pockets {
+    /// The item in the off hand, -1 for none.
+    pub off_hand: i32 = -1
+    full: [bool; 45] = [false; 45]
+    /// The first of the player's own 36 slots in the open window.
+    first: i32 = 9
+}
+
+impl Pockets {
+    /// The open window has `count` slots, of which the last 36 are the player's own.
+    pub fn sized(mut self, window: i32, count: i32) {
+        if window > 0 { self.first = count - 36 }
+    }
+
+    /// The server put item `id` (-1 for none) in slot `index` of a window. Its window 0 is the player's own.
+    pub fn put(mut self, window: i32, index: i32, id: i32) {
+        let slot = if window == 0 { index } else { index - self.first + MAIN }
+        if window == 0 and slot == OFF_HAND {
+            self.off_hand = id
+        } else if slot >= (if window == 0 { 0 } else { MAIN }) and slot < OFF_HAND {
+            self.full[usize.wrap(slot)] = id != -1
+        }
+    }
+
+    // The first free slot from `from` up to `to`.
+    fn free(self, from: i32, to: i32) -> i32? {
+        for slot in from..to { if not self.full[usize.wrap(slot)] { return some(slot) } }
+        return none
+    }
+}
+
+/// The clicks that do for the server what a click on item `id` in slot `slot` of the player's own window does in
+/// 1.8, each as slot, button and mode. None if that click does the same in 1.9.
+pub fn instead(p: mut Pockets, slot: i32, mode: u8, id: i32) -> List<(i32, i32, i32)>? {
+    if mode != SHIFT or id != SHIELD or p.off_hand != -1 or slot < MAIN or slot >= OFF_HAND { return none }
+    let held = slot >= HOTBAR
+    // 1.8 leaves a sword alone that has nowhere to go.
+    let to = p.free(if held { MAIN } else { HOTBAR }, if held { HOTBAR } else { OFF_HAND }) else return some([])
+    p.full[usize.wrap(slot)] = false
+    p.full[usize.wrap(to)] = true
+    // Out of the off hand a shift click takes it to the first free slot of the main inventory.
+    if held { return some([(slot, 0, i32(SHIFT)), (OFF_HAND, 0, i32(SHIFT))]) }
+    return some([(slot, to - HOTBAR, NUMBER_KEY)])
+}
+
+@test
+fn a_shield_goes_where_a_sword_goes_in_1_8() {
+    var p = Pockets {}
+    // From the hotbar by way of the off hand, from the main inventory with a number key.
+    p.put(0, 36, SHIELD)
+    assert(instead(mut p, 36, 1, SHIELD) == some([(36, 0, 1), (45, 0, 1)]))
+    p.put(0, 36, 1)
+    assert(instead(mut p, 9, 1, SHIELD) == some([(9, 1, 2)]))
+    // The next one right behind it goes to the next slot, and no click is left when all are taken.
+    assert(instead(mut p, 10, 1, SHIELD) == some([(10, 2, 2)]))
+    for slot in 36..45 { p.put(0, slot, 1) }
+    assert(instead(mut p, 11, 1, SHIELD) == some([]))
+    // Other clicks and items are the same in both, and so is a shield once the off hand is taken.
+    assert(instead(mut p, 40, 0, SHIELD) == none and instead(mut p, 40, 1, 267) == none and instead(mut p, 5, 1, SHIELD) == none)
+    p.put(0, OFF_HAND, 50)
+    assert(instead(mut p, 40, 1, SHIELD) == none)
+}
+
+@test
+fn an_open_chest_tells_of_the_players_slots_too() {
+    var p = Pockets {}
+    // A chest of 27: its slot 27 is the player's 9, and its last the end of the hotbar.
+    p.sized(1, 63)
+    p.put(1, 0, 1)
+    p.put(1, 26, 1)
+    assert(p.free(0, 45) == some(0) and p.free(9, 36) == some(9))
+    p.put(1, 27, 1)
+    p.put(1, 62, 1)
+    assert(p.free(9, 36) == some(10) and p.full[44] and not p.full[43])
+    assert(p.off_hand == -1)
+}

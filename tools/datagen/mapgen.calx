@@ -11,9 +11,11 @@ import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
 import mobnames.{MobStep, mobs_source, read_mobs}
 import games.{LISTS_DIR, Lists, differences, read_lists}
-import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
+import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, space_of_list, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
 import report.{step_name}
+import soundnames.{Quiet, SoundStep, by_name, quiet_of, sound_step, sounds_source}
 import sources.{PROTOCOLS, game_versions}
+import stacksizes.{LAST, sizes_source}
 
 pub const RULES_DIR: str = "tools/datagen/mappings"
 pub const MAP_DIR: str = "docs/steps/mappings"
@@ -21,6 +23,8 @@ pub const BIN_PATH: str = "engine/mappings/mappings.bin"
 pub const DATA_PATH: str = "engine/mappings/data.calx"
 pub const NAMES_PATH: str = "engine/mappings/names.calx"
 pub const MOBS_PATH: str = "engine/mappings/mobs.calx"
+pub const SIZES_PATH: str = "engine/mappings/stack_sizes.calx"
+pub const SOUNDS_PATH: str = "engine/mappings/sounds.calx"
 
 /// What the mappings come to.
 pub struct MapOut {
@@ -109,6 +113,16 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
             out.push(none)
             continue
         }
+        // minecraft-data has no list of sounds for a third of the versions and a neighbour's for some, so all of them are
+        // the games' own. 1.8 has none: it calls its sounds by name.
+        if reg == SOUND {
+            if let names = lists[SOUND].each.find(p) {
+                out.push(some(space_of_list(names, "{LISTS_DIR}/sound.txt")))
+            } else {
+                out.push(none)
+            }
+            continue
+        }
         var found = find_file(mcdata, supplement, paths, versions[i], FILES[reg])
         if let why = distrusted(rules, p, reg) {
             let origin = if let f = found { f.origin.copy() } else { String("nothing") }
@@ -128,9 +142,7 @@ fn load(i: usize, mcdata: String, supplement: String, paths: Json, versions: Lis
             }
         }
         let f = found else {
-            if not (reg == SOUND and p < 107) {
-                notes.push("{p} {REGISTRIES[reg]}: no data")
-            }
+            notes.push("{p} {REGISTRIES[reg]}: no data")
             out.push(none)
             continue
         }
@@ -399,6 +411,8 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     index.push_str("\n")
     var item_steps: List<ItemStep> = []
     var mob_steps: List<MobStep> = []
+    var sound_steps: List<SoundStep> = []
+    var quiet: List<Quiet> = []
     var flat_items: List<String> = []
     var lo_sp = try load(0, mcdata, supplement, paths, versions, legacy, rules, lists, mut wrong, mut met, mut notes)
     for i in 1usize..PROTOCOLS.len() {
@@ -466,7 +480,15 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
             if d.reg == ITEM and not d.down { item_up = d.built.table.copy() }
             if d.reg == ITEM and d.down { item_down = some(d.built.copy()) }
             if d.reg == ENTITY_TYPE and d.down { mobs = some(d.built.copy()) }
+            if d.reg == SOUND and d.down {
+                if let newer = hi_sp[SOUND] {
+                    if let older = lo_sp[SOUND] { sound_steps.push(sound_step(hi, d.built.table, newer, older)) }
+                }
+            }
             if d.reg == ENTITY_TYPE and not d.down { mobs_up = d.built.table.copy() }
+        }
+        if let sounds = hi_sp[SOUND] {
+            if let q = quiet_of(hi, sounds) { quiet.push(q) }
         }
         if let m = mobs {
             mob_steps.push(MobStep { hi: hi, up: mobs_up, down: m.table.copy() })
@@ -503,6 +525,16 @@ pub fn generate_mappings(root: String, mcdata: String, supplement: String) -> Ma
     files.insert(String(NAMES_PATH), names_source(try collect(item_steps, shown_names, try numbers_of(newest, "maxDurability"), try numbers_of(newest, "stackSize"), try rarities_of(rarities)), eggs))
     let types = find_file(mcdata, supplement, paths, versions[last], FILES[ENTITY_TYPE]) else { fail "the newest version has no entities" }
     files.insert(String(MOBS_PATH), mobs_source(try read_mobs(types), mob_steps, PROTOCOLS[last]))
+    var sizes: List<(i32, List<i32>)> = []
+    for (i, protocol) in protocols.enumerate() {
+        if protocol > LAST { break }
+        // One without data of its own (1.14.2) has the items of the one before.
+        let items = find_file(mcdata, supplement, paths, versions[i], FILES[ITEM]) else continue
+        sizes.push((protocol, try numbers_of(items, "stackSize")))
+    }
+    files.insert(String(SIZES_PATH), sizes_source(sizes))
+    let sounds_now = lo_sp[SOUND].copy() ?? panic("the newest version has a list of sounds")
+    files.insert(String(SOUNDS_PATH), sounds_source(sound_steps, quiet, PROTOCOLS[last], by_name(rules.named, sounds_now)))
     let data = encode(protocols, entries)
     files.insert(String(DATA_PATH), data_source(data, HEADER))
     return MapOut { files, bin: data.bytes, notes }

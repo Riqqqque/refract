@@ -1,0 +1,47 @@
+/// A map with every color of the newest game, for every client: it may only get colors its own game has, or it
+/// draws nothing.
+module steps.maps_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Writer}
+
+const SERVER: i32 = 779
+
+/// The colors of 26.4.1 (`MapColor`).
+const COLORS: usize = 62
+
+// How many colors the game of `client` has.
+fn colors_of(client: i32) -> i32 {
+    return if client < 335 { 36 } else if client < 735 { 52 } else if client < 755 { 59 } else { 62 }
+}
+
+@test
+fn every_client_gets_colors_its_game_has() {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    let map = packet_names(SERVER, State.Play, Bound.Clientbound).position(|p| p == "map")!
+    var w = Writer.new()
+    // Map 7, scale 0, not locked, no decorations, one row of 62 pixels from the corner on, in the third shade.
+    w.raw([7, 0, 0, 0, 62, 1, 0, 0, 62])
+    for color in 0usize..COLORS { w.u8(u8.wrap(color * 4usize + 2usize)) }
+    let sent = w.into_bytes()
+    for client in protocols() {
+        var t = Translator.new(mut atlas, client, SERVER, Mode.Strict)!
+        t.set_state(State.Play)
+        var out = Output.new()
+        var body = sent.copy()
+        if t.clientbound(i32.wrap(map), sent.copy(), mut out) == Routed.Translated {
+            assert(out.problems.is_empty() and out.to_client.len() == 1usize, "{client}")
+            body = out.body(out.to_client[0]).copy()
+        }
+        let start = body.len() - COLORS
+        for color in 0usize..COLORS {
+            let got = i32(body[start + color])
+            assert((got & 3) == 2 and (got >> 2) < colors_of(client), "{client}: color {color} is {got >> 2}")
+            assert((got >> 2) == i32.wrap(color) or i32.wrap(color) >= colors_of(client), "{client}: color {color} is {got >> 2}")
+        }
+    }
+}

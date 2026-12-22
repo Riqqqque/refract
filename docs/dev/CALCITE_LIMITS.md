@@ -1,7 +1,7 @@
 # Compatibility boundaries
 
 Refract is an in-process plugin for Calcite 26.4.1 (779). The release SDK and test host
-are pinned to [6bfbf5c3](https://github.com/ellipog/calcite/commit/6bfbf5c37cf63735936027f4c68e2987d6812013). The original login wait bug
+are pinned to [1fe34cec](https://github.com/ellipog/calcite/commit/1fe34cecc82611364120aa51e3d54500521fa626). The original login wait bug
 was fixed in [Calcite #1296](https://github.com/ellipog/calcite/pull/1296).
 [Calcite #1329](https://github.com/ellipog/calcite/pull/1329) adds the per-connection heap
 used here and has merged. See [Building Refract](BUILDING.md) for the builds.
@@ -31,6 +31,8 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   it doesn't know. Its game goes on after a click that the real one took, and uses the item in the hand as well. Only the server knows
   better, so Refract calls `connection_use_once` ([Calcite #1457](https://github.com/ellipog/calcite/pull/1457)) for every
   client it translates. What takes time, such as eating or drawing a bow, the client starts to show until the server stops it.
+  From a boat it holds for 1.17 to 1.20.1 since [Calcite #1487](https://github.com/ellipog/calcite/pull/1487), which the pinned commit has. On the
+  nightly of 22 December 2026, built before that was merged, a click there can still use the item as well.
 - **Calcite compares a stack of an older client by its item and count.** A click says since 1.21.5 what the client has in each slot, with
   a checksum for each component, and Refract can't make the server's checksums for an older client's stack. It gives none and calls
   `connection_clicks_by_item` ([Calcite #1452](https://github.com/ellipog/calcite/pull/1452)). Without it Calcite sends an
@@ -65,6 +67,13 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   protocols. They do not establish compatibility with every official client build,
   live account, profile policy, item, block or entity. Separate [real-client checks](TESTING.md#real-client-checks)
   used one account with secure profiles enabled on four releases.
+- With `online-mode=true` and `enforce-secure-profile=true`, which is Calcite's default as it is vanilla's, the server refuses every
+  unsigned chat message and every command with a signed argument (`/msg`, `/me`, `/say` and the like). Games through 1.18.2 sign nothing, and what 1.19 to
+  1.19.2 sign is made another way than 26.4.1 checks, so [step 760_761](../../engine/steps/s760_761/chat.calx) drops it. Those players get in
+  and play, but nobody hears them. Nobody can sign for them, and Refract doesn't go around the owner's setting: the
+  log says once what to set (`plugin/unsigned.calx`). Chat of 1.19.3 through 1.21.11 keeps its signature through every step.
+  `check-online.mjs --secure-chat` tests both, and `--any-chat` the same with the setting off: Calcite still takes the chat sessions of newer players then
+  and passes their signatures on. Servers with `online-mode=false`, such as those behind a proxy, aren't affected.
 - [Calcite #1340](https://github.com/ellipog/calcite/pull/1340) adds an opt-in notification
   for translators that own login. Refract still uses host authentication. The callback
   alone cannot make a legacy client answer a modern challenge.

@@ -2,7 +2,6 @@
 module steps.s485_490.entry
 
 import gen.packets.{packet_names}
-import mappings.lookup.{identity}
 import pipeline.{Atlas, Mode, Output, Translator}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
@@ -12,8 +11,7 @@ import types.v1161.{MAX_LIST}
 import wire.{MAX_STRING, Writer, from_hex}
 
 fn ids() -> Ids {
-    // Recipes contain no sound events. Neither release has a sound table.
-    return Ids.with_sounds(490, 485, identity(0usize))!
+    return Ids.between(490, 485)!
 }
 
 /// The rest of play, including every serverbound packet, has the same format.

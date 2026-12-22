@@ -43,6 +43,23 @@ export default {
       }
     }
 
+    // A shield goes in the empty off hand. 1.8 has none, and moves it as the sword it shows: to the rest of the inventory and back.
+    await server.order(`clear ${ctx.username}`)
+    await ctx.give(38, 'shield')
+    await step('shift click a shield', () => click(38, 0, 1), false)
+    await holds(38, null)
+    if (protocol >= 107) await holds(45, 'shield')
+    else {
+      await holds(45, null)
+      await holds(9, 'shield')
+      await ctx.give(36, 'dirt', 7)
+      await step('shift click the shield back', () => click(9, 0, 1), false)
+      await holds(37, 'shield')
+      await ctx.give(40, 'shield')
+      await step('shift click two shields', () => { click(37, 0, 1); click(40, 0, 1) }, false)
+      for (const [slot, item] of [[9, 'shield'], [10, 'shield'], [37, null], [40, null], [45, null]]) await holds(slot, item)
+    }
+
     await server.order(`clear ${ctx.username}`)
     await ctx.give(10, 'stone', 40)
     await ctx.give(12, 'stone', 30)

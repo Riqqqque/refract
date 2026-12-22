@@ -20,15 +20,11 @@ import types.lpvec
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
-
-/// `ui.button.click`, the sound the mapping data gives the 1.21.10 sound events that 1.21.8
-/// lacks and has no closer stand-in for (registry reports: 1550 in 1.21.10, 1508 in 1.21.8).
-const CLICK_773: i32 = 1550
-const CLICK_772: i32 = 1508
 
 /// The statistic types (`stat_type` registry, the same in both reports) whose statistic IDs are
 /// blocks, entity types and custom statistics; 1 to 5 are items.
@@ -430,38 +426,12 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-// A sound event holder for a sound packet. False if the event is one 1.21.9 added that the
-// mapping data sends to `ui.button.click`, which would be wrong to play.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try s.down.ids.sound(v - 1)
-    if to == CLICK_772 and v - 1 != CLICK_773 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; one 1.21.8 has no stand-in for is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.8 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -471,11 +441,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }

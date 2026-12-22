@@ -26,13 +26,14 @@ Calx is a new language. You have not seen it before, so do not guess its syntax.
   errors, optionals, modules, packages and strictness matter most.
 - Read real code. Calcite's `src/protocol/wire.calx`, `frame.calx` and `play.calx` show how a
   protocol codec is written in Calx.
-- `calx check <file>` after every change. `calx test <file>` runs that file's `@test` functions.
-  `calx fmt <folder>` before you commit.
+- **`node tests/harness/bin/check.js` after every change and before every push.** It runs what your change can have
+  broken, the nearest first, and nothing that has passed on the same contents before, here or in another worktree
+  ([how](TESTING.md#while-you-work)). For one file by hand: `calx check <file>`, `calx test <file>` for its `@test` functions, and `calx fmt <folder>`.
 - Read [CALX.md](CALX.md) first: the field guide to Calx for this project, with the compiler's errors,
   how tests are run and the traps earlier workers hit. Every sample in it is compiled; `sh
   docs/dev/calx-examples/check.sh` runs them. If you learn something that would have saved you time,
   add it there.
-- The toolchain is `calx 0.1.0-nightly.202612201104`. Do not run `calx update`.
+- The toolchain is `calx 0.1.0-nightly.202612201104`. Do not run `calx update`. `check.js` fetches that release for itself when the machine has another.
 
 ## Rules
 
@@ -103,7 +104,7 @@ Every task ends in one pull request against `main` on GitHub.
    lines, "Generated with" lines, session links or any other tool attribution to commits, pull
    request titles or bodies. Do not change `user.name` or `user.email`.
 4. Before opening the pull request: `git fetch origin && git rebase origin/main`, then
-   `calx fmt`, `calx check` and `calx test` on everything you touched.
+   `node tests/harness/bin/check.js`, which runs all that your branch can have broken.
 5. Open the pull request with a body that says what it adds, how it was verified (in the words
    above) and what is left.
 6. Merge it yourself with a squash merge and delete the branch, once your checks pass, the `ci`
@@ -124,22 +125,26 @@ PR <full URL>, head <SHA>, <merged | open: reason>
 ## Updating the compatibility chart
 
 When a direct client route is enabled or re-tested, use the [recording workflow](TESTING.md#recording-compatibility)
-and include the results and both generated views in the PR. Protocol steps alone do
+and include the results and what the script writes in the PR. Protocol steps alone do
 not establish that a client can join Calcite. Run `node tests/harness/bin/compatibility.js --check`
 before pushing a change to recorded results.
+
+**Did you mend something a player notices, or find something new?** Change its line in `docs/what-differs.json` in the same pull request
+and run `node tests/harness/bin/compatibility.js`, which writes [COMPATIBILITY](../COMPATIBILITY.md). The numbers there come from the tables and
+the other generated pages, so run it after their generators too ([how](TESTING.md#the-numbers-on-that-page)).
 
 ## A new Minecraft version
 
 Besides its step and tables, bring [newer textures](LEGACY_TEXTURES.md) up to date: change the version in
 `tools/textures/jar.js` and the folder in `data.js`, run `node tools/textures/build.js` and commit what it wrote.
-It fetches the new client, notes where its textures lie now and stops if one has a new name.
+It fetches the new client, notes where its textures lie now and stops if one has a new name. Run it after a change in the mappings as
+well: it only works through the versions they say something new of, and `ci` is red without it.
 [Its README](../../tools/textures/README.md) has the rest. Until this is done, servers go on fetching from the
 version before, which Mojang keeps up.
 
 ## Running things
 
-- Builds are slow when many run at once. Prefer `calx check` while you work and build the
-  binaries only when you need them.
+- Build the binaries only when you need them. `check.js` builds what it uses, once for all worktrees.
 - Pick free ports. The harness gives each task a port range. Never use 25565.
 - Stop every process you start. Do not leave servers running when you finish.
 - Do not install global tools or change machine-wide settings.

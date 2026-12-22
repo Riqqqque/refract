@@ -1,0 +1,24 @@
+/// What a player has done with the variants the older client counts as one, such as the colours of wool.
+/// The server sends everything once and then only what has changed since (`ServerStatsCounter.getDirty`),
+/// so the others have to be remembered for the sum.
+module steps.s340_393.counted
+
+pub struct Counted {
+    values: Map<i64, i32>
+    sums: Map<String, i64>
+}
+
+impl Counted {
+    pub fn new() -> Counted {
+        return Counted { values: Map<i64, i32>(), sums: Map<String, i64>() }
+    }
+
+    /// The sum under `name` now that one of its variants is at `value`.
+    pub fn add(mut self, name: String, category: i32, id: i32, value: i32) -> i32 {
+        let key = (i64(category) << 32) | i64(id)
+        let sum = (self.sums.get(name) ?? 0i64) - i64(self.values.get(key) ?? 0) + i64(value)
+        self.values.insert(key, value)
+        self.sums.insert(name.copy(), sum)
+        return if sum > i64(i32.MAX) { i32.MAX } else { i32.wrap(sum) }
+    }
+}

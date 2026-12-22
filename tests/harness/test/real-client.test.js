@@ -1,14 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import { allowed, fill, librariesOf, offlineUuid, startLine } from '../lib/real-client/mojang.js'
 import { chatPoint, rowsOf } from '../lib/real-client/chat.js'
 import { LOADED, serverList } from '../lib/real-client/client.js'
+import { SPOT, off, place, targets } from '../lib/real-client/clicks.js'
+import { toolsReady } from '../lib/real-client/display.js'
+import { meeting, shared } from '../lib/real-client/several.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, shape, troubles } from '../lib/real-client/logs.js'
-import { expected } from '../lib/real-client/packs.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
+import { outcome, table } from '../lib/real-client/table.js'
+import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
+import { statesOf } from '../../../tools/textures/data.js'
 
 test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed(undefined), true)
@@ -103,10 +111,85 @@ test('an error in the log counts, but not what a client without an account says 
   assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
 })
 
+test('what the sound engine says by itself at a change of world is let through, on the versions known for it', () => {
+  const at = (h, m, s) => h * 3600 + m * 60 + s
+  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+  const words = 'Stop: Invalid name parameter.'
+  assert.deepEqual(withoutSoundEngine([line, ...LOG], [at(13, 59, 50)], '1.16.5'), { kept: LOG, heard: { [words]: 1 } })
+  assert.deepEqual(withoutSoundEngine(['[00:00:01] [Sound engine/ERROR]: Stop: Invalid name parameter.'], [at(23, 59, 58)], '1.14.3').kept, [])
+  // A version that hasn't said it on Mojang's own server stays red, and the line is counted.
+  assert.deepEqual(withoutSoundEngine([line], [at(13, 59, 50)], '1.21.4'), { kept: [line], heard: { [words]: 1 } })
+  // Six seconds away, with no change of world at all, or with anything else in it, it is an error.
+  for (const [said, changes] of [[line, [at(13, 59, 43), at(13, 59, 55)]], [line, []],
+    ['[13:59:49] [Sound engine/ERROR]: Play: Invalid name parameter.', [at(13, 59, 50)]],
+    ['[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter. Again', [at(13, 59, 50)]],
+    ['[13:59:49] [Render thread/ERROR]: Stop: Invalid name parameter.', [at(13, 59, 50)]]]) {
+    assert.deepEqual(withoutSoundEngine([said], changes, '1.16.5'), { kept: [said], heard: {} })
+    assert.equal(errors(troubles([said])).length, 1)
+  }
+
+  // 1.13 gives its sound engine a thread without a name, a new one each time the sound starts.
+  const start = (n) => `[13:07:3${n % 10}] [Thread-${n}/INFO]: OpenAL initialized.`
+  const pair = (n) => [`[13:07:59] [Thread-${n}/ERROR]: Error in class 'Source'`, `[13:07:59] [Thread-${n}/ERROR]: Channel null in method 'stop'`]
+  const left = [at(13, 7, 58)]
+  assert.deepEqual(withoutSoundEngine([start(2), start(6), ...pair(6)], left, '1.13.1'), { kept: [start(2), start(6)], heard: { "Error in class 'Source'": 1, "Channel null in method 'stop'": 1 } })
+  for (const [lines, version] of [[[start(2), start(6), ...pair(2)], '1.13.1'], [pair(6), '1.13.1'], [[start(6), ...pair(6)], '1.12.2']]) {
+    assert.deepEqual(withoutSoundEngine(lines, left, version).kept, lines)
+  }
+})
+
+test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {
+  const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
+  const judge = (lines, version) => {
+    const { kept, heard } = withoutSoundEngine(lines, [13 * 3600 + 59 * 60 + 50], version)
+    return inWords(errors(troubles(kept)), heard, version)
+  }
+  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, 1.19.3, not on this one)', onlySound: true })
+  assert.deepEqual(judge([line], '1.16.5'), { error: null, onlySound: false })
+  assert.deepEqual(judge([], '1.21.4'), { error: null, onlySound: false })
+  // Not with another error, and not when it came at another time as well.
+  assert.equal(judge([line, '[13:59:50] [Render thread/ERROR]: Something else'], '1.21.4').onlySound, false)
+  const later = line.replace('13:59:49', '14:10:00')
+  assert.deepEqual(judge([line, later], '1.21.4'), { error: 'Stop: Invalid name parameter.', onlySound: false })
+  assert.deepEqual(judge([line, later], '1.16.5'), { error: 'Stop: Invalid name parameter.', onlySound: false })
+})
+
+test('the table counts how often the sound engine said it, and where', () => {
+  const report = (heard, changes) => ({ checks: [], crashes: [], faults: [], troubles: [], joinedMs: 1, cleanLeave: true, soundEngine: { heard, changes } })
+  const rows = [['1.14.3', report({ 'Stop: x.': 1 }, 3)], ['1.8.9', report({}, 3)], ['1.21.4', { ...report({}, 0), soundEngine: undefined }]].map(([version, r]) => ({ version, ...outcome(r, null) }))
+  assert.match(table(rows), /The sound engine said "Stop: x\." 1 times in 6 changes of world, on 1\.14\.3\n$/)
+  assert.doesNotMatch(table(rows.slice(1)), /sound engine/)
+})
+
+test('a packet left over when the player is gone is no error, and one in the game is', () => {
+  const task = (second) => [`[12:01:0${second}] [Client thread/FATAL]: Error executing task`,
+    'java.util.concurrent.ExecutionException: java.lang.NullPointerException',
+    '\tat java.util.concurrent.FutureTask.report(FutureTask.java:122) ~[?:1.8.0_202]',
+    'Caused by: java.lang.NullPointerException', '\tat bcy.a(SourceFile:444) ~[1.8.9.jar:?]', '\t... 3 more']
+  const other = '[12:01:03] [Client thread/ERROR]: Something else'
+  const lines = [...task(1), ...task(2), ...task(3), other, '[12:01:09] [Client thread/INFO]: Connecting to 127.0.0.1, 31001']
+  // The player left after the first.
+  const left = withoutUnread(lines, [[6, 19]])
+  assert.deepEqual(errors(troubles(left)).map(t => [t.text, t.count]), [['Error executing task', 1], ['Something else', 1]])
+  assert.deepEqual(withoutUnread(lines, []), lines)
+})
+
 test('only a server whose settings say so offers 1.8 a pack', () => {
   assert.equal(expected('1.8.9', 'yes').late, 1)
   assert.deepEqual(expected('1.8.9', 'yes', { untouched: true }), { early: 0, late: 0, unasked: 0, fetched: 0 })
   assert.equal(expected('1.16.5', 'yes', { untouched: true }).late, 1)
+})
+
+test('a server with a pack of its own hands out one of both where the game holds only one', () => {
+  for (const version of ['1.8.9', '1.12.2', '1.16.5', '1.20.2']) assert.deepEqual(expected(version, 'own'), { early: 1, late: 0, unasked: 0, fetched: 1, own: 0 }, version)
+  for (const version of ['1.20.4', '1.21.4']) assert.deepEqual(expected(version, 'own'), { early: 1, late: 0, unasked: 0, fetched: 1, own: 1 }, version)
+})
+
+test("the server's own pack is written as each game reads it", () => {
+  const changes = { items: ['saddle'], blocks: ['tnt'] }
+  const [older, newer] = ['1.12.2', '1.16.5'].map(version => ownPack(version, changes).toString('latin1'))
+  assert.ok(older.includes('"layer0":"minecraft:items/diamond"') && older.includes('textures/blocks/own.png') && older.includes('{"variants":{"normal":{"model":"own"}}}'))
+  assert.ok(newer.includes('"layer0":"minecraft:item/diamond"') && newer.includes('textures/block/own.png') && newer.includes('{"variants":{"":{"model":"minecraft:block/own"}}}'))
 })
 
 test('the server list is written as the game reads it', () => {
@@ -212,5 +295,82 @@ test('a gallery has every look of a pack once, and each block has a place of its
     assert.ok(looks.some(s => s.startsWith('leaf_litter[')))
   }
   assert.equal(new Set(Array.from({ length: PICTURE }, (_, i) => spot(i).join())).size, PICTURE)
-  assert.deepEqual(pictures('1.12.2'), [])
+  assert.deepEqual(pictures('26.4.1'), [])
+})
+
+test('a scene shows the items a game lacks, and the newest game lacks none', () => {
+  assert.deepEqual(itemsOf('newer', '26.4.1'), [])
+  assert.ok(itemsOf('newer', '1.12.2').includes('trident'))
+  assert.deepEqual(itemsOf('newer 1.12.2', '26.4.1'), itemsOf('newer', '1.12.2'))
+  assert.deepEqual(itemsOf(['stone'], '26.4.1'), ['stone'])
+})
+
+test('a block to click has a place where the game moves no plant, and the player on its open side', () => {
+  // Read in Mojang's own clients: a plant at 0 0 stands a quarter of a block to the west and north.
+  assert.deepEqual(off(0, 0), [-0.25, -0.25])
+  assert.ok(off(...SPOT).every(n => Math.abs(n) < 0.02))
+  assert.deepEqual(['d', 'u', 'w', 'n', 'weds', ''].map(place), [
+    { way: [0, 1], up: 0 }, { way: [0, 1], up: 2 }, { way: [1, 0], up: 1 }, { way: [0, 1], up: 1 }, { way: [0, -1], up: 0 }, { way: [0, 1], up: 1 }
+  ])
+})
+
+test('each block is clicked in a few places on each kind of block it goes as', () => {
+  const [litter] = statesOf('leaf_litter', { facing: 'north', segment_amount: '1' })[0]
+  const [wire] = statesOf('tripwire', {})[0]
+  const [stone] = statesOf('stone', {})[0]
+  const aims = { leaf_litter: [[1, [4, 0.5, 4], 'd'], [1, [4, 0.5, 8], 'd'], [2, [8, 0.5, 8], 'd'], [12]] }
+  const looks = Array.from({ length: 16 }, (_, i) => [litter + i, wire + i])
+  const found = targets('1.19.2', { looks: [...looks, [stone, wire + 20]] }, aims)
+  assert.deepEqual(found.map(f => [f.state, f.point, f.sides]), [
+    ['leaf_litter[segment_amount=1,facing=north]', [0.25, 0.03125, 0.25], 'd'],
+    ['leaf_litter[segment_amount=2,facing=north]', [0.25, 0.03125, 0.5], 'd'],
+    ['leaf_litter[segment_amount=3,facing=north]', [0.5, 0.03125, 0.5], 'd']
+  ])
+})
+
+test('the display is started when it is installed, and a failed installation is told', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tools-'))
+  const file = path.join(dir, 'display')
+  try {
+    await assert.rejects(toolsReady(file, 150), /Xvfb was not installed within/)
+    setTimeout(() => fs.writeFileSync(file, '0\n'), 50)
+    await toolsReady(file, 5000)
+    fs.writeFileSync(file, '100\n')
+    fs.writeFileSync(`${file}.log`, 'Get:1\nE: Unable to locate package xvfb\n')
+    await assert.rejects(toolsReady(file, 5000), /Xvfb could not be installed: .*Unable to locate/)
+  } finally {
+    fs.rmSync(dir, { recursive: true })
+  }
+})
+
+test('several players wait for each other, and not for one who has left', async () => {
+  const meet = meeting(3)
+  const seen = []
+  const player = async (name, rounds) => {
+    for (let round = 1; round <= rounds; round++) {
+      await meet.all()
+      seen.push(`${name}${round}`)
+    }
+    meet.leave()
+  }
+  await Promise.all([player('a', 3), player('b', 1), player('c', 3)])
+  assert.deepEqual(seen.map(s => s.slice(1)), ['1', '1', '1', '2', '2', '3', '3'])
+})
+
+test('players on one server ask its console one after the other', async () => {
+  let asking = 0
+  const server = shared({
+    ask: async (line) => {
+      assert.equal(++asking, 1)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      asking--
+      if (line === 'bad') throw new Error('no answer')
+      return line
+    },
+    stop: () => 'stopped'
+  })
+  const answers = await Promise.allSettled(['one', 'bad', 'two'].map(line => server.ask(line)))
+  assert.deepEqual(answers.map(a => a.value ?? a.reason.message), ['one', 'no answer', 'two'])
+  await server.stop()
+  assert.equal(server.end(), 'stopped')
 })

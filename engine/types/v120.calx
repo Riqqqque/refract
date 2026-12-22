@@ -25,7 +25,6 @@
 ///   JSON string before 765 and an NBT component from 765 (`types.json_text`).
 module types.v120
 
-import mappings.lookup.{IdMap}
 import nbt.tag.{copy, form_of}
 import types.ids.{Ids}
 import types.json_text.{copy_as_json, copy_optional_as_json}
@@ -55,6 +54,8 @@ const FALLING_DUST: usize = 4
 const SCULK_CHARGE: usize = 5
 const ITEM: usize = 6
 const VIBRATION: usize = 7
+/// `position_source_type`, by number.
+const SOURCES: [str; 2] = ["minecraft:block", "minecraft:entity"]
 const SHRIEK: usize = 8
 
 // Entity data serializers (`EntityDataSerializers`, all three jars).
@@ -156,17 +157,21 @@ fn data_of(ids: Ids, id: i32, r: mut Reader, w: mut Writer) ! Error {
         ITEM => try slot(ids, mut r, mut w, false),
         VIBRATION => {
             // `VibrationParticleOption`: the position source's type, its data, then the ticks.
+            // The type is a number from 1.20.3 on and a name before (`PositionSourceType.fromNetwork`, 1.20.4 and
+            // 1.20.2 jars; minecraft-data has a name in both).
             // An entity source is the entity's ID and a float Y offset
             // (`EntityPositionSource.Type.write`, 1.20.2 jar; minecraft-data says VarInt).
-            let source = try r.string(MAX_STRING)
-            w.string(source, MAX_STRING)
-            if source == "minecraft:block" {
+            let source = if ids.from >= 765 { try r.varint() } else {
+                let name = try r.string(MAX_STRING)
+                i32.wrap(SOURCES.position(|s| s == name) ?? SOURCES.len())
+            }
+            if source < 0 or source >= i32.wrap(SOURCES.len()) { fail "vibration particle with position source {source}" }
+            if ids.to >= 765 { w.varint(source) } else { w.string(SOURCES[usize.wrap(source)], MAX_STRING) }
+            if source == 0 {
                 try r.copy_to(mut w, 8usize)
-            } else if source == "minecraft:entity" {
+            } else {
                 w.varint(try r.varint())
                 try r.copy_to(mut w, 4usize)
-            } else {
-                fail "vibration particle with position source {source}"
             }
             w.varint(try r.varint())
         },
@@ -189,23 +194,6 @@ pub fn skip_particle(ids: Ids, r: mut Reader) ! Error {
     let id = try r.varint()
     var gone = Writer.new()
     try data_of(ids, id, mut r, mut gone)
-}
-
-/// Copies a sound event: an inline one as it is, a registry one mapped.
-pub fn sound(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
-    try check(ids)
-    let id = try r.varint()
-    if id == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return
-    }
-    w.varint(1 + (try ids.sound(id - 1)))
 }
 
 /// Pose `p` of `ids.from` in `ids.to` (`Pose`, the enum's own number): 1.20.3 added `SLIDING`,
@@ -473,6 +461,20 @@ fn particle_data_kinds_follow_the_protocol() {
 }
 
 @test
+fn a_vibration_says_where_it_goes_by_number_from_1_20_3_on() ! Error {
+    let ids = try Ids.between(765, 764)
+    // `vibration` (43 in 1.20.4, 41 in 1.20.2) to entity 5 at 1.0 above its feet, 20 ticks away.
+    var r = Reader.new([43, 1, 5, 0x3F, 0x80, 0, 0, 20])
+    var w = Writer.new()
+    try particle(ids, mut r, mut w)
+    var want = Writer.new()
+    want.varint(41)
+    want.string("minecraft:entity", MAX_STRING)
+    want.raw([5, 0x3F, 0x80, 0, 0, 20])
+    assert(w.into_bytes() == want.into_bytes())
+}
+
+@test
 fn a_fallback_that_needs_data_the_source_lacks_does_not_fit() ! Error {
     let ids = try Ids.between(765, 764)
     // dust_plume (98 in 1.20.4, no data) falls back to dust (14 in 1.20.2, a colour and a size);
@@ -509,24 +511,6 @@ fn an_item_moves_down_with_its_id_and_nbt_form() ! Error {
 }
 
 @test
-fn a_registry_sound_is_mapped_and_an_inline_one_kept() ! Error {
-    let ids = try Ids.between(765, 764)
-    // `entity.generic.explode`: registry ID 546 in 1.20.4 and 517 in 1.20.2 (registry reports;
-    // the 1.20.4 list has 29 new sounds before it), so 547 and 518 on the wire.
-    var r = Reader.new([0xA3, 0x04])
-    var w = Writer.new()
-    try sound(ids, mut r, mut w)
-    let bytes = w.into_bytes()
-    var back = Reader.new(bytes)
-    let id = try back.varint()
-    assert(id == 518, "{id}")
-    var inline = Reader.new([0, 1, 0x61, 1, 0x40, 0, 0, 0])
-    var out = Writer.new()
-    try sound(ids, mut inline, mut out)
-    assert(out.into_bytes() == [0, 1, 0x61, 1, 0x40, 0, 0, 0])
-}
-
-@test
 fn a_shaped_recipe_takes_the_order_of_its_destination() ! Error {
     let ids = try Ids.between(765, 764)
     // One shaped 1x1 recipe "a" of dripstone_block (26 in 1.20.4, 13 in 1.20.2) giving one; no
@@ -548,7 +532,7 @@ fn a_shaped_recipe_takes_the_order_of_its_destination() ! Error {
 
 @test
 fn recipes_1_19_3_lacks_go_and_the_toast_flag_too() ! Error {
-    let ids = try Ids.with_sounds(762, 761, IdMap { map: [], dst_len: 0usize })
+    let ids = try Ids.between(762, 761)
     // A trim recipe of three empty ingredients, then a shaped 1x1 recipe "a" of stone (1 in
     // both) giving one stone, no group, category 0, with the toast.
     var input = Writer.new()
@@ -578,5 +562,8 @@ fn a_component_entry_turns_into_json_going_down() ! Error {
     var r = Reader.new([1, 0x08, 0, 1, 0x6E])
     var w = Writer.new()
     try value(ids, S_OPTIONAL_COMPONENT, mut r, mut w)
-    assert(w.into_bytes() == [1, 3, 0x22, 0x6E, 0x22])
+    var want = Writer.new()
+    want.present(true)
+    want.string(String(#"{"text":"n"}"#), 32767)
+    assert(w.into_bytes() == want.into_bytes())
 }

@@ -139,13 +139,22 @@ export class Mounts {
     this.tell('vehicle_move', { x, y, z, yaw: 0, pitch: 0, onGround: true })
   }
 
+  /** Has `send` tell the server where the player is too, which `drive` else keeps mineflayer from. */
+  pressed (send) {
+    const { wire } = this.client
+    const quiet = wire.write
+    wire.write = this.write
+    try { send() } finally { wire.write = quiet }
+  }
+
   /**
    * Rides for `ticks` ticks with `keys` held and `rest` more with none, looking along +z, as this version's own
    * client does. Returns where its game has the vehicle in the end, or null if it doesn't move it itself. For a mount
    * the server moves, `yaw` looks elsewhere and `jump` lets go of a full jump bar first; `top` is then how high the
-   * client saw it go, and `answered` how many milliseconds after the first key it saw it move.
+   * client saw it go, and `answered` how many milliseconds after the first key it saw it move. `clicks` is called at the
+   * start of each tick, when a game reads its buttons, with the tick and where its game has the vehicle.
    */
-  async drive (id, keys, { ticks, rest = 0, held = null, yaw = 0, jump = false }) {
+  async drive (id, keys, { ticks, rest = 0, held = null, yaw = 0, jump = false, clicks = null }) {
     const { client, ctx } = this
     const old = ctx.protocol <= 767
     const { type, speed } = this.known.get(id)
@@ -169,6 +178,7 @@ export class Mounts {
       for (let tick = 0; tick < ticks + rest; tick++) {
         const now = tick < ticks ? keys : {}
         client.alive()
+        if (clicks) clicks(tick, this.moving)
         if (!old && (tick === 0 || tick === ticks)) new Keys(client).input(now)
         this.tell('look', { yaw, pitch: 0, onGround: false, flags: { onGround: false, hasHorizontalCollision: false } })
         if (old) this.tell('steer_vehicle', { sideways: 0, forward: now.forward ? 0.98 : 0, jump: (now.jump ? 1 : 0) | (now.shift ? 2 : 0) })

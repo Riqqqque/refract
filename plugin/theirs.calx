@@ -3,76 +3,129 @@
 /// server's pack changes a file it needs.
 ///
 /// A connection's calls can't wait for a download, so the address goes to the plugin's global part as a
-/// message. That fetches the end of the pack, where a zip has the list of its files, works out what stays
-/// hidden, and answers every connection that waits with a `custom_payload`, which comes through the
-/// connection's translator as a packet of the server's. What it found is kept while the server runs.
+/// message. What that does is `refract.textures.looking`, and here is what it needs of the server: files, the web, a word that lasts from one call to
+/// the next, and a way back to the connections that wait, by a `custom_payload` that comes through the
+/// connection's translator as a packet of the server's.
 ///
 /// Only the address in the server's `resource-pack` is ever looked at. The game gets that one before it is
 /// in the world, and a pack of a plugin's afterwards (`refract.steps.s777_778.packs`).
 module theirs
 
-import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, Connection, DATA_OWNER_GLOBAL, GlobalCtx, LIFETIME_SESSION, LOG_LEVEL_INFO, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx, PROTOCOL_STATE_PLAY}
-import calcite.kit.{FileOp, IoResult, Request, compound, file, from_bytes, http, input, result, to_bytes, u64_le}
+import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, Connection, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx, PROTOCOL_STATE_PLAY, REGISTRY_ITEM, RegistryEntry, Task}
+import calcite.kit.{FileOp, Request, TaskOn, cancel_task, compound, file, from_bytes, http, input, recall as recall_number, remember as remember_number, result, schedule, u64_le}
+import joined
+import joined.{whole_size}
+import kept.{keep_as, kept_as}
 import refract.gen.packets.{packet_names}
 import refract.state.{Bound, State}
-import refract.textures.looks.{Looks, looks_for, pack_for}
-import refract.textures.theirs.{Found, TAIL, files_in, hidden_beneath, left_message}
-import refract.version.{describe}
-import refract.wire.{MAX_STRING, Reader, WireError, Writer}
+import refract.textures.joined.{Own}
+import refract.textures.looking
+import refract.textures.looking.{Answer, Ask, Host, STEP}
+import refract.textures.looks.{Looks}
+import refract.wire.{MAX_STRING, Reader, Writer}
 import std.nbt.{Tag}
 import translate.{NEW}
 
 /// The message a connection sends: `blocks` has the numbers before it.
 pub const ASKED: u64 = 4
 
-// Callback numbers: the step a result belongs to, and the number of its job.
-const STEP: u32 = 0x56000000
-const LISTED: u32 = 1
-const READ: u32 = 2
+/// The callback number of `watch`, and how many ticks lie between two looks.
+pub const WATCH: u32 = 0x59000000
+/// That of the answer to `prepare`.
+const LAST_TIME: u32 = 0x5A000000
+const LOOK_EVERY: u32 = 20
+/// Where the task that looks is remembered.
+const LOOKS: str = "theirs_task"
 
-/// How many packs are looked into while the server runs, times the versions that need it.
-const JOBS: u32 = 64
-/// After so many ticks a look that failed or got stuck is taken again for the next player: 60 seconds.
-const AGAIN: i64 = 1200
-
-// One pack for one version.
-struct Job {
-    url: String
-    protocol: i32
-    /// The tick it began.
-    since: i64
-    /// The connections that wait for it.
-    waiting: List<u64> = []
-    /// Of the server's pack, those that matter.
-    files: List<String> = []
-    /// What the connections are told, once that is known.
-    answer: List<u8> = []
-    failed: bool = false
+struct Server {
+    g: GlobalCtx
 }
 
-impl Job {
-    fn write(self) -> List<u8> {
-        var w = Writer.new()
-        w.string(self.url, MAX_STRING)
-        w.varint(self.protocol)
-        w.i64(self.since)
-        w.varint(i32.wrap(self.waiting.len()))
-        for c in self.waiting { w.u64(c) }
-        w.varint(i32.wrap(self.files.len()))
-        for f in self.files { w.string(f, MAX_STRING) }
-        w.bool(self.failed)
-        w.raw(self.answer)
-        return w.into_bytes()
+impl Host for Server {
+    fn recall(self, name: String) -> List<u8> {
+        return kept_as(self.g, name) ?? []
     }
 
-    fn read(bytes: own List<u8>) -> Job ! WireError {
-        var r = Reader.new(bytes)
-        var job = Job { url: try r.string(MAX_STRING), protocol: try r.varint(), since: try r.i64() }
-        for _ in 0usize..(try r.count(65536)) { job.waiting.push(try r.u64()) }
-        for _ in 0usize..(try r.count(1048576)) { job.files.push(try r.string(MAX_STRING)) }
-        job.failed = try r.bool()
-        job.answer = r.rest()
-        return job
+    fn remember(mut self, name: String, what: List<u8>) {
+        _ = keep_as(self.g, name, what)
+    }
+
+    fn ask(mut self, what: own Ask, number: u32) ! String {
+        let ok(true) = self.g.has_capability(CAP_FILES) else fail String("Refract isn't granted `files`")
+        let ok(true) = self.g.has_capability(CAP_NET_HTTP) else fail String("Refract isn't granted `net_http`")
+        if let err(e) = self.does(what, number) { fail "Calcite answered {e.name()}" }
+    }
+
+    fn tell(mut self, connection: u64, what: List<u8>) {
+        say(self.g, connection, what)
+    }
+
+    fn say(mut self, line: String) {
+        if let err(_) = self.g.log(LOG_LEVEL_INFO, line) { return }
+    }
+
+    fn warn(mut self, line: String) {
+        if let err(_) = self.g.log(LOG_LEVEL_WARN, line) { return }
+    }
+
+    fn watch(mut self, on: bool) {
+        let task = recall_number(self.g.token, String(LOOKS)) ?? 0
+        if on == (task != 0) {
+            return
+        }
+        var now: u64 = 0
+        if on {
+            let ok(made) = schedule(self.g, TaskOn.Global, LOOK_EVERY, LOOK_EVERY, WATCH, []) else return
+            now = made.raw
+        } else {
+            // One that is gone already is as good.
+            if let err(_) = cancel_task(self.g, Task { raw: task }) { now = 0 }
+        }
+        if let err(_) = remember_number(self.g.token, String(LOOKS), now) { return }
+    }
+
+    fn names(self, first: i32, count: i32, step: i32) -> List<String> {
+        let (one, last) = (name_of(self.g, first), name_of(self.g, first + (count - 1) * step))
+        var names: List<String> = [one.copy()]
+        if one != last {
+            for i in 1..count {
+                let name = name_of(self.g, first + i * step)
+                if not names.contains(name) { names.push(name) }
+            }
+        }
+        return names
+    }
+
+    // An entry's number is that of the first and its place.
+    fn bases(self, looks: Looks) -> List<String> {
+        let first = match self.g.id_resolve(REGISTRY_ITEM, String("minecraft:air")) { ok(entry) => entry.raw, err(_) => 0 }
+        var out = List<String>()
+        for base in looks.worn {
+            let name = match self.g.id_name(RegistryEntry { raw: first + u64.wrap(base.id) }) { ok(name) => name, err(_) => String() }
+            out.push(if name.starts_with("minecraft:") { name["minecraft:".len()..].copy() } else { name })
+        }
+        return out
+    }
+
+    fn join(mut self, url: String, protocol: i32, theirs: Own) {
+        joined.want(self.g, url, protocol, theirs)
+    }
+}
+
+impl Server {
+    fn does(self, what: Ask, number: u32) ! AbiError {
+        _ = match what {
+            Read(path) => try file(self.g, FileOp.Read, path, [], number),
+            Write(path, bytes) => try file(self.g, FileOp.Write, path, bytes, number),
+            End(url, len) => try self.fetch(url, "bytes=-{len}", number),
+            Fetch(url, from, to) => try self.fetch(url, "bytes={from}-{to - 1}", number),
+        }
+    }
+
+    fn fetch(self, url: String, range: String, number: u32) -> AsyncOp ! AbiError {
+        var request = Request.get(url.copy())
+        request.headers.push((String("Range"), range.copy()))
+        return try http(self.g, request, number)
     }
 }
 
@@ -80,10 +133,7 @@ impl Job {
 /// leaves the client with its usual stand-ins, which is no reason to fail the frame.
 pub fn ask_packs(net: NetCtx, current: Connection, protocol: i32, urls: List<String>) {
     for url in urls {
-        let ok(info) = net.connection_info(current) else return
-        let ok(tag) = from_bytes(info) else return
-        let ok(fields) = compound(tag) else return
-        let handle = long(fields, "handle") else return
+        let handle = handle_of(net, current) else return
         var w = Writer.new()
         w.i64(handle)
         w.varint(protocol)
@@ -92,49 +142,52 @@ pub fn ask_packs(net: NetCtx, current: Connection, protocol: i32, urls: List<Str
     }
 }
 
+/// What the plugin's global part can name the connection by.
+pub fn handle_of(net: NetCtx, current: Connection) -> i64? {
+    let ok(info) = net.connection_info(current) else return none
+    let ok(tag) = from_bytes(info) else return none
+    let ok(fields) = compound(tag) else return none
+    return long(fields, "handle")
+}
+
 /// A connection's question arrived.
 pub fn asked(g: GlobalCtx) ! AbiError {
     var r = Reader.new(try g.invocation_input())
     let ok(connection) = r.u64() else return
     let ok(protocol) = r.varint() else return
     let ok(url) = r.string(MAX_STRING) else return
-    let now = try g.server_tick()
-    for at in 0..JOBS {
-        var job = job_at(g, at) ?? Job { url: url.copy(), protocol: protocol, since: -AGAIN - 1, failed: true }
-        if job.url != url or job.protocol != protocol {
-            continue
-        }
-        if not job.waiting.contains(connection) { job.waiting.push(connection) }
-        if not job.answer.is_empty() and not job.failed {
-            tell(g, mut job)
-            return
-        }
-        if now - job.since <= AGAIN and now >= job.since {
-            // It has just failed, or is under way.
-            if job.failed { tell(g, mut job) }
-            _ = keep(g, at, job)
-            return
-        }
-        job.since = now
-        job.failed = false
-        job.answer = []
-        _ = keep(g, at, job)
-        try fetch(g, at, mut job, TAIL)
-        return
-    }
-    // A server that gives each player an address of their own.
-    var one = Job { url: url, protocol: protocol, since: now, waiting: [connection], answer: left_message(none) }
-    tell(g, mut one)
+    var s = Server { g: g }
+    looking.wanted(mut s, url, protocol, some(connection), try g.server_tick())
 }
 
-fn job_at(g: GlobalCtx, at: u32) -> Job? {
-    let ok(kept) = g.data_read(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, "theirs {at}") else return none
-    let ok(tag) = from_bytes(kept) else return none
-    let ok(fields) = compound(tag) else return none
-    if let Tag.ByteArray(signed) = fields.find(String("v")) {
-        if let ok(job) = Job.read(signed.map(|b| u8.wrap(b))) { return some(job) }
+/// Once Refract's packs are there: looks into the pack the server had last time, for the versions its players came
+/// with, so that a joined one is there before the first of them.
+pub fn prepare(g: GlobalCtx) ! AbiError {
+    try joined.recall(g, LAST_TIME)
+}
+
+/// Takes the result of something `looking` or `prepare` asked for. False if `target` isn't one of their numbers.
+pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
+    let number = u32.wrap(target)
+    if number & 0xFF000000 != STEP and number != LAST_TIME {
+        return false
     }
-    return none
+    let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
+    var s = Server { g: g }
+    if number == LAST_TIME {
+        if let (url, protocols) = joined.known(g, r) {
+            let now = try g.server_tick()
+            for protocol in protocols { looking.wanted(mut s, url, protocol, none, now) }
+        }
+        return true
+    }
+    return looking.took(mut s, number, Answer { ok: r.ok, error: r.error.copy(), status: r.status, whole: whole_size(r.headers), data: r.data })
+}
+
+/// About a second has passed.
+pub fn watch(g: GlobalCtx) {
+    var s = Server { g: g }
+    looking.look(mut s)
 }
 
 fn long(fields: LinkedMap<String, Tag>, key: str) -> i64? {
@@ -142,130 +195,10 @@ fn long(fields: LinkedMap<String, Tag>, key: str) -> i64? {
     return none
 }
 
-fn keep(g: GlobalCtx, at: u32, job: Job) -> bool {
-    var m = LinkedMap<String, Tag>()
-    m.insert(String("v"), Tag.ByteArray(job.write().map(|b| i8.wrap(b))))
-    match g.data_write(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, "theirs {at}", to_bytes(Tag.Compound(m))) {
-        ok => return true,
-        err(_) => return false,
-    }
-}
-
-// Sends the connections that wait what is known. That reaches those in the world. Who isn't there yet
-// asks again on the way in.
-fn tell(g: GlobalCtx, job: mut Job) {
+// Sends a connection a `custom_payload` for its translator.
+pub fn say(g: GlobalCtx, connection: u64, what: List<u8>) {
     let payload = packet_names(NEW, State.Play, Bound.Clientbound)[..].position(|n| n == "custom_payload")!
-    for connection in job.waiting {
-        if let err(_) = g.packet_send(Connection { raw: connection }, PROTOCOL_STATE_PLAY, u32.wrap(payload), job.answer.copy()) { continue }
-    }
-    job.waiting = []
-}
-
-fn fail_job(g: GlobalCtx, at: u32, job: mut Job, why: String) {
-    if let err(_) = g.log(LOG_LEVEL_WARN, "Players on {describe(job.protocol)} see stand-ins for newer items: Refract can't tell which files the server's own resource pack has ({why})") { return }
-    job.failed = true
-    job.files = []
-    job.answer = left_message(none)
-    tell(g, mut job)
-    _ = keep(g, at, job)
-}
-
-// Asks for the last `len` bytes of the pack.
-fn fetch(g: GlobalCtx, at: u32, job: mut Job, len: usize) ! AbiError {
-    if not try g.has_capability(CAP_NET_HTTP) or not try g.has_capability(CAP_FILES) {
-        fail_job(g, at, mut job, String("it isn't granted `net_http` and `files`"))
-        return
-    }
-    var request = Request.get(job.url.copy())
-    request.headers.push((String("Range"), "bytes=-{len}"))
-    if let err(e) = http(g, request, STEP | (LISTED << 16) | at) {
-        fail_job(g, at, mut job, "its address can't be asked: {e.name()}")
-    }
-}
-
-/// Takes the result of one of a job's operations. False if `target` isn't one of this file's callbacks.
-pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
-    let number = u32.wrap(target)
-    if number & 0xFF000000 != STEP {
-        return false
-    }
-    let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
-    let at = number & 0xFFFF
-    let found = job_at(g, at) else return true
-    var job = found
-    if (number >> 16) & 0xFF == LISTED {
-        try listed(g, at, mut job, r)
-    } else {
-        looked(g, at, mut job, r)
-    }
-    return true
-}
-
-fn listed(g: GlobalCtx, at: u32, job: mut Job, r: IoResult) ! AbiError {
-    // 206 is a part. A server that doesn't know ranges answers 200 with the whole file.
-    if not r.ok or (r.status != 206 and r.status != 200) {
-        fail_job(g, at, mut job, if r.ok { "its server answered {r.status}" } else { r.error.copy() })
-        return
-    }
-    match files_in(r.data) {
-        ok(Found.Files(files)) => job.files = files,
-        ok(Found.Longer(len)) => {
-            if r.status == 200 or len <= r.data.len() {
-                fail_job(g, at, mut job, String("its list of files can't be read"))
-            } else {
-                try fetch(g, at, mut job, len)
-            }
-            return
-        },
-        err(e) => {
-            fail_job(g, at, mut job, e)
-            return
-        },
-    }
-    let pack = pack_for(job.protocol) else return
-    if not keep(g, at, job) {
-        fail_job(g, at, mut job, String("it has too many files"))
-        return
-    }
-    _ = try file(g, FileOp.Read, "textures/{pack.sha1}.zip", [], STEP | (READ << 16) | at)
-}
-
-fn looked(g: GlobalCtx, at: u32, job: mut Job, r: IoResult) {
-    if not r.ok {
-        fail_job(g, at, mut job, "Refract's own can't be read: {r.error}")
-        return
-    }
-    let looks = looks_for(job.protocol)
-    let hidden = match hidden_beneath(looks, r.data.copy(), job.files, carriers(g, looks)) {
-        ok(found) => found,
-        err(e) => {
-            fail_job(g, at, mut job, "Refract's own can't be read: {e}")
-            return
-        },
-    }
-    let left = looks.items.len() - hidden.items.len()
-    if let err(_) = g.log(LOG_LEVEL_INFO, "Beside the server's own resource pack, players on {describe(job.protocol)} see {left} of {looks.items.len()} newer items as they are") { return }
-    job.files = []
-    job.answer = left_message(some(hidden))
-    tell(g, mut job)
-    _ = keep(g, at, job)
-}
-
-// The names of the blocks each run of states goes as.
-fn carriers(g: GlobalCtx, looks: Looks) -> List<List<String>> {
-    var out = List<List<String>>()
-    for run in looks.states {
-        let (first, last) = (name_of(g, run.target), name_of(g, run.target + (run.count - 1) * run.step))
-        var names: List<String> = [first.copy()]
-        if first != last {
-            for i in 1..run.count {
-                let name = name_of(g, run.target + i * run.step)
-                if not names.contains(name) { names.push(name) }
-            }
-        }
-        out.push(names)
-    }
-    return out
+    if let err(_) = g.packet_send(Connection { raw: connection }, PROTOCOL_STATE_PLAY, u32.wrap(payload), what.copy()) { return }
 }
 
 // A block state's block, without its namespace. Nothing if the host doesn't know it, and no file has that name.
@@ -273,11 +206,4 @@ fn name_of(g: GlobalCtx, state: i32) -> String {
     let ok(text) = g.block_state_name(u32.wrap(state)) else return String()
     let name = text.split("[")[0].copy()
     return if name.starts_with("minecraft:") { name["minecraft:".len()..] } else { name }
-}
-
-@test
-fn a_job_reads_back() ! WireError {
-    let job = Job { url: String("http://a/b.zip"), protocol: 767, since: -5, waiting: [1, 1 << 60], files: [String("models/item/paper.json")], answer: left_message(none), failed: true }
-    let back = try Job.read(job.write())
-    assert(back.url == job.url and back.protocol == 767 and back.since == -5 and back.waiting == job.waiting and back.files == job.files and back.answer == job.answer and back.failed)
 }

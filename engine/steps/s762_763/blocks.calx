@@ -6,6 +6,7 @@ import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import steps.s762_763.names.{SHARDS_762, SHERDS_763}
 import steps.s762_763.store.{DECORATED_POT, HANGING_SIGN, SIGN}
+import types.json_text.{not_alone}
 import wire.{Reader, Writer}
 
 /// A sign line with no text, as JSON.
@@ -56,10 +57,10 @@ fn front_lines(text: Tag, out: mut LinkedMap<String, Tag>) {
         if let f = filtered.copy() {
             let shown = line_of(some(f), i)
             if shown != line {
-                out.insert("FilteredText{i + 1usize}", Tag.String(shown))
+                out.insert("FilteredText{i + 1usize}", Tag.String(not_alone(shown)))
             }
         }
-        out.insert("Text{i + 1usize}", Tag.String(line))
+        out.insert("Text{i + 1usize}", Tag.String(not_alone(line)))
     }
     out.insert(String("Color"), text.get(String("color")) ?? Tag.String(String("black")))
     let glowing = (text.get(String("has_glowing_text")) ?? Tag.Byte(0i8)).as_bool() ?? false
@@ -120,9 +121,9 @@ fn a_sign_keeps_its_front() {
     sign.insert(String("back_text"), Tag.Compound(back))
     sign.insert(String("is_waxed"), Tag.Byte(0i8))
     let old = old_sign(Tag.Compound(sign))
-    assert(old.get(String("Text1")) == some(Tag.String(String("\"a\""))))
-    assert(old.get(String("Text2")) == some(Tag.String(String("\"b\""))))
-    assert(old.get(String("FilteredText2")) == some(Tag.String(String("\"*\""))))
+    assert(old.get(String("Text1")) == some(Tag.String(String(#"{"text":"a"}"#))))
+    assert(old.get(String("Text2")) == some(Tag.String(String(#"{"text":"b"}"#))))
+    assert(old.get(String("FilteredText2")) == some(Tag.String(String(#"{"text":"*"}"#))))
     assert(old.get(String("FilteredText1")) == none)
     assert(old.get(String("Color")) == some(Tag.String(String("red"))))
     assert(old.get(String("GlowingText")) == some(Tag.Byte(1i8)))

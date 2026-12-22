@@ -60,6 +60,12 @@ pub struct Mob {
     pub pitch: f32
 }
 
+/// How large an entity is on the client: the server's own `scale`, and what the step multiplies it by (`sizes`).
+pub struct Size {
+    pub scale: f64
+    pub by: f64
+}
+
 pub struct Store {
     /// Item stacks, particles, block states and the rest from 1.21.3 to 1.21.1.
     pub down: Items
@@ -67,6 +73,8 @@ pub struct Store {
     pub up: Items
     /// Entity ID → what the step knows of it, from the spawn and movement packets.
     pub entities: Map<i32, Mob>
+    /// Those of them whose size the client can't know by itself.
+    pub sizes: Map<i32, Size>
     /// Teleport IDs of the `position` packets the step made itself, whose `teleport_confirm` the
     /// server must not get.
     pub issued: List<i32>
@@ -78,6 +86,8 @@ pub struct Store {
     pub input: u8
     pub sneaking: bool
     pub sprinting: bool
+    /// A `position_look` came, and nothing since has said whether the client rides: see `serverbound.Moved`.
+    pub unsure: bool
     /// The state ID of the player's inventory menu (container 0), from `window_items` and
     /// `set_slot`.
     pub inventory_state: i32
@@ -131,7 +141,7 @@ pub fn new_store() -> Store {
     down_ids.particles.map[BLOCK_CRUMBLE] = BLOCK
     let down = Items.new(down_ids)!
     let up = Items.new(ids(767, 768)!)!
-    return Store { down: down, up: up, entities: Map<i32, Mob>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0 }
+    return Store { down: down, up: up, entities: Map<i32, Mob>(), sizes: Map<i32, Size>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, unsure: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0 }
 }
 
 /// Tells the stonecutter which client counts its rows, the recipe book which one reads it, and the windows

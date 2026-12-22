@@ -2,7 +2,6 @@
 /// mapping data doesn't have.
 module steps.s760_761.store
 
-import mappings.lookup.{IdMap}
 import types.ids.{Ids}
 
 /// `camel`, entity type 11 in 1.19.3 (registry report). The mapping data shows it as a horse,
@@ -55,56 +54,6 @@ pub fn old_block_entity(id: i32) -> i32? {
     return some(if id > HANGING_SIGN { id - 1 } else { id })
 }
 
-/// The sound events 1.19.3 added to 1.19.2's list, as runs of (first ID, count) in 1.19.3; it
-/// removed none and kept the order of the rest (registry reports of both: 1,321 and 1,392
-/// events). minecraft-data has no 1.19.3 sound list, so the mapping data has no table for this
-/// step (MAPPINGS.md, "Coverage").
-const ADDED: [i32; 12] = [97, 15, 192, 11, 239, 9, 542, 15, 773, 15, 849, 6]
-
-/// For each added event in order, the 1.19.2 event played instead, or -1 for none. A camel sounds
-/// like the horse it is shown as, and its getting up, lying down and `dash_ready` are silent. Bamboo and nether wood, hanging signs and the chiseled bookshelf's own block
-/// sounds fall back to the wooden ones (`block.wood.*`, `block.wooden_door.*`, ...), putting a
-/// book in a chiseled bookshelf to `item.book.put`, taking one out to `item.book.page_turn`, and
-/// a note block imitating a mob to that mob's ambient sound (the creeper's: `primed`).
-const FALLBACKS: [i32; 71] = [1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, 532, 540, -1, 536, 537, 539, 542, -1, -1, 543, 543, 1278, 1281, 1282, 145, 145, 1286, 144, 144, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1286, 1278, 1281, 1282, 1283, 1278, 1281, 1282, 1283, 1286, 1274, 1275, 1276, 1277, 1279, 1280, 1284, 1285, 366, 367, 1298, 1027, 247, 332, 1260, 851]
-
-const SOUNDS_760: usize = 1321
-const SOUNDS_761: usize = 1392
-
-/// The sound event map from 1.19.3 to 1.19.2: -1 for an event with no fallback.
-pub fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    var added = 0
-    var run = 0usize
-    for id in 0..i32.wrap(SOUNDS_761) {
-        if run < 6usize and id >= ADDED[run * 2usize] + ADDED[run * 2usize + 1usize] {
-            run += 1usize
-        }
-        if run < 6usize and id >= ADDED[run * 2usize] {
-            map.push(FALLBACKS[usize.wrap(added)])
-            added += 1
-        } else {
-            map.push(id - added)
-        }
-    }
-    return IdMap { map: map, dst_len: SOUNDS_760 }
-}
-
-/// The sound event map from 1.19.2 to 1.19.3.
-pub fn sounds_up() -> IdMap {
-    var map = List<i32>()
-    var shift = 0
-    var run = 0usize
-    for id in 0..i32.wrap(SOUNDS_760) {
-        while run < 6usize and id + shift >= ADDED[run * 2usize] {
-            shift += ADDED[run * 2usize + 1usize]
-            run += 1usize
-        }
-        map.push(id + shift)
-    }
-    return IdMap { map: map, dst_len: SOUNDS_761 }
-}
-
 pub struct Store {
     /// Registry IDs from 1.19.3 to 1.19.2.
     pub down: Ids
@@ -114,6 +63,8 @@ pub struct Store {
     pub camels: Map<i32, bool>
     /// The same of the boats, with and without a chest.
     pub boats: Map<i32, bool>
+    /// The player's own entity ID, from `login`.
+    pub me: i32
     /// The section count of each dimension type of the last `login` (its `height` over 16).
     pub dimensions: Map<String, i32>
     /// The section count of the player's dimension, or -1 before the `login`.
@@ -130,7 +81,7 @@ impl Store {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.with_sounds(761, 760, sounds_down())!, up: Ids.with_sounds(760, 761, sounds_up())!, camels: Map<i32, bool>(), boats: Map<i32, bool>(), dimensions: Map<String, i32>(), sections: -1 }
+    return Store { down: Ids.between(761, 760)!, up: Ids.between(760, 761)!, camels: Map<i32, bool>(), boats: Map<i32, bool>(), me: 0, dimensions: Map<String, i32>(), sections: -1 }
 }
 
 @test
@@ -145,7 +96,7 @@ fn sounds_move_past_the_added_runs() ! Error {
     assert((try s.down.sound(0)) == 0 and (try s.down.sound(1391)) == 1320 and (try s.up.sound(1320)) == 1391)
     // `block.bamboo_wood.break` (97) is `block.wood.break`; `entity.camel.ambient` (192) is
     // `entity.horse.ambient` (532) and `entity.camel.sit` (199) has none; `block.note_block.imitate.piglin` (854) is `entity.piglin.ambient` (851).
-    assert((try s.down.sound(97)) == 1278 and (try s.down.sound(192)) == 532 and (try s.down.sound(199)) == -1 and (try s.down.sound(854)) == 851)
+    assert((try s.down.sound(97)) == 1278 and (try s.down.sound(192)) == 532 and (try s.down.played(199)) == none and (try s.down.sound(854)) == 851)
     // Up and down again is the identity on 1.19.2's events.
     for id in 0..1321 {
         assert((try s.down.sound(try s.up.sound(id))) == id, "{id}")

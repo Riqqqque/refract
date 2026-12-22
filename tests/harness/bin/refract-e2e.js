@@ -5,7 +5,8 @@ import path from 'node:path'
 import { cli, run, writeJson } from '../lib/cli.js'
 import { directClients, directResults, refresh } from '../lib/compatibility.js'
 import { runE2E } from '../lib/e2e.js'
-import { taskFrom } from '../lib/ports.js'
+import { sideBySide } from '../lib/side-by-side.js'
+import { SLOTS, slotFor, taskFrom } from '../lib/ports.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { toProtocol, gameVersionOf } from '../lib/versions.js'
 
@@ -20,8 +21,12 @@ Connects each bot directly to Calcite with Refract installed.
   --no-compression     disable network compression on the test server
   --record             update the compatibility chart with these results
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}
+  --at-once <n>        how many of them play at the same time, each in a process and on a server of its own.
+                       They take the port slots from the given one on. Default 1
   --plugin <path>      default build/plugin/refract.calcite
   --calcite <exe>      default $REF/calcite-server/calcite/calcite[.exe]
+  --budget <ms>        count a call of Refract that takes longer than this as a fault, to see how near it comes to
+                       Calcite's own limits (docs/dev/CALCITE_LIMITS.md)
   --stay <ms>          how long the bot idles in its stay stage, default 20000
   --timeout <ms>       per bot stage, default 20000
   --log-dir <dir>      default tests/harness/.cache/refract-e2e/<time>, one folder per client
@@ -36,8 +41,10 @@ run(async () => {
     'dig-first': { type: 'boolean' },
     'no-compression': { type: 'boolean' },
     clients: { type: 'string', default: DEFAULT_CLIENTS },
+    'at-once': { type: 'string', default: '1' },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
+    budget: { type: 'string' },
     stay: { type: 'string', default: '20000' },
     timeout: { type: 'string', default: '20000' },
     'log-dir': { type: 'string' },
@@ -58,8 +65,28 @@ run(async () => {
       throw new Error('Use --clients with protocols through 768 for --dig-first')
     }
   }
+  const clients = values.clients.split(',').map(s => s.trim()).filter(Boolean)
+  const atOnce = Number(values['at-once'])
+  if (!(Number.isInteger(atOnce) && atOnce >= 1)) throw new Error(`--at-once is a number from 1 on, not ${values['at-once']}`)
+  if (atOnce > 1) {
+    if (new Set(clients.map(toProtocol)).size !== clients.length) throw new Error('Name each version once with --at-once')
+    const slot = slotFor(task)
+    const passed = ['translations', 'dig-first', 'no-compression'].filter(name => values[name]).map(name => `--${name}`)
+    for (const name of ['calcite', 'budget']) if (values[name]) passed.push(`--${name}`, values[name])
+    fs.mkdirSync(logDir, { recursive: true })
+    summary.clients = await sideBySide(clients, atOnce, {
+      command: (client, worker, out) => [import.meta.filename, '--slot', String((slot + worker) % SLOTS), '--clients', client, '--plugin', plugin,
+        '--stay', values.stay, '--timeout', values.timeout, '--log-dir', logDir, '--out', out, ...passed],
+      outDir: logDir,
+      log
+    })
+    summary.ok = summary.clients.every(c => c.ok)
+    if (values.record) refresh(directResults(summary.clients, installation))
+    writeJson(values.out, summary)
+    return summary.ok ? 0 : 1
+  }
   const attempts = new Map()
-  for (const client of values.clients.split(',').map(s => s.trim()).filter(Boolean)) {
+  for (const client of clients) {
     const protocol = toProtocol(client)
     const name = gameVersionOf(protocol)
     const attempt = (attempts.get(protocol) ?? 0) + 1
@@ -70,6 +97,7 @@ run(async () => {
       plugin,
       task,
       calcite: values.calcite,
+      budgetMs: values.budget,
       logDir: path.join(logDir, attempt === 1 ? String(protocol) : `${protocol}-${attempt}`),
       stages: values.translations
         ? ['login', 'spawn', 'chunks', 'blocks', 'inventory', 'entities', 'container', 'leave']
@@ -89,10 +117,12 @@ run(async () => {
       error: report.error ?? (failed ? `${failed.name}: ${failed.error}` : null),
       stages: report.bot?.stages.map(s => `${s.name}:${s.ok ? 'pass' : 'FAIL'}`) ?? [],
       leftCleanly: report.backend.leftCleanly ?? false,
+      profile: report.backend.profile ?? null,
       logDir: report.logDir
     })
     if (!report.ok) summary.ok = false
-    log(`${name}: ${report.ok ? 'PASS' : `FAIL (${summary.clients.at(-1).error})`}`)
+    const { calls, meanUs, slowestMs } = report.backend.profile ?? {}
+    log(`${name}: ${report.ok ? 'PASS' : `FAIL (${summary.clients.at(-1).error})`}${calls ? `, ${calls} calls of Refract, ${meanUs} µs each, the slowest ${slowestMs} ms` : ''}`)
   }
   if (values.record) refresh(directResults(summary.clients, installation))
   writeJson(values.out, summary)

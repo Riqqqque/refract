@@ -12,7 +12,7 @@ import { casesFor } from './semantic-cases.js'
 import { runInGame, TO_CLIENT } from './semantic-prelude.js'
 import { spawnPacket, sweepMetadata } from './semantic-metadata.js'
 import { entityFields, entityTypes, oldBox, registry } from './semantics.js'
-import { draws, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
+import { draws, ELSEWHERE, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
 
 const minecraftData = createRequire(import.meta.url)('minecraft-data')
 export const NEWEST = PROTOCOLS.at(-1)
@@ -96,7 +96,7 @@ export async function clientRows (xlate, protocol) {
   return rows.map(r => {
     const lost = {}
     const unread = new Set(refusals(r, protocol).filter(p => p.known >= 0).map(p => p.field))
-    for (const { field, has } of r.lost.filter(l => !l.instead.length && !(l.has && unread.has(l.field)))) {
+    for (const { field, has } of r.lost.filter(l => !l.instead.length && !ELSEWHERE.some(e => e.type === r.type && e.field === l.field && (!e.clients || protocol >= e.clients[0] && protocol <= e.clients[1])) && !(l.has && unread.has(l.field)))) {
       const kind = group(field)
       if (kind) (lost[kind] ??= []).push({ field, has })
       else if (!UNSEEN.some(u => u.test(field))) throw new Error(`${field} is in neither list of lib/entity-looks.js`)
@@ -105,8 +105,8 @@ export async function clientRows (xlate, protocol) {
       const gone = (WEARS[r.type] ?? []).filter(slot => !worn[r.type][slot] || !draws(r.as, slot, protocol))
       if (gone.length) lost.wears = gone
     }
-    const made = MADE[r.type]
-    if (made && r.spawned && r.as === made.as) return { type: r.type, as: r.as, itself: false, spawned: true, named: false, real: box(r.type, NEWEST), box: box(r.type, NEWEST), lost: {}, problems: r.problems, made }
+    const made = r.spawned && MADE[r.type]?.find(m => m.as === r.as)
+    if (made) return { type: r.type, as: r.as, itself: false, spawned: true, named: false, real: box(r.type, NEWEST), box: box(r.type, NEWEST), lost: {}, problems: r.problems, made }
     return { type: r.type, as: r.as, itself: r.spawned && (r.as === r.type || isKind(r, protocol)), spawned: r.spawned, named: r.spawned && protocol < namedBefore.get(r.type), real: box(r.type, NEWEST), box: r.as && box(r.as, protocol), lost, problems: r.problems }
   })
 }

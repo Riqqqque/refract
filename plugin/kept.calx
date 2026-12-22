@@ -1,0 +1,25 @@
+/// Bytes that last from one call of the plugin to the next, while the server runs.
+module kept
+
+import calcite.{DATA_OWNER_GLOBAL, GlobalCtx, LIFETIME_SESSION}
+import calcite.kit.{compound, from_bytes, to_bytes}
+import std.nbt.{Tag}
+
+/// Keeps bytes while the server runs. False if the host won't.
+pub fn keep_as(g: GlobalCtx, name: String, bytes: List<u8>) -> bool {
+    var m = LinkedMap<String, Tag>()
+    m.insert(String("v"), Tag.ByteArray(bytes.map(|b| i8.wrap(b))))
+    match g.data_write(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, name, to_bytes(Tag.Compound(m))) {
+        ok => return true,
+        err(_) => return false,
+    }
+}
+
+/// The bytes `keep_as` kept under `name`, if any.
+pub fn kept_as(g: GlobalCtx, name: String) -> List<u8>? {
+    let ok(kept) = g.data_read(DATA_OWNER_GLOBAL, 0, LIFETIME_SESSION, name) else return none
+    let ok(tag) = from_bytes(kept) else return none
+    let ok(fields) = compound(tag) else return none
+    if let Tag.ByteArray(signed) = fields.find(String("v")) { return some(signed.map(|b| u8.wrap(b))) }
+    return none
+}

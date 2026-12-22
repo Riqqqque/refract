@@ -11,6 +11,8 @@ import steps.s761_762.displays.{board, displayed, metadata, remove, spawn, step_
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
 import types.chunk.{sections_counted}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import types.v120
 import types.window.{NOWHERE}
@@ -28,9 +30,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry, the same nine in both (registry reports): `mined` counts blocks,
 /// `crafted` to `dropped` items, `killed` and `killed_by` entity types, `custom` its own.
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED_BY: i32 = 7
 
 /// Entity data serializers (`EntityDataSerializers`, both jars): 1.19.4 inserted `BLOCK_STATE`
 /// at 14 (1.19.3's 14 is the optional block state, 1.19.4's 15), so 1.19.4's 15 to 24 are
@@ -535,7 +534,7 @@ impl Handler<Store> for LevelParticles {
 }
 
 /// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
-/// sound event (`store.sounds_down`). A sound played as none (`intentionally_empty`) isn't sent.
+/// sound event; nothing if 1.19.3 has nothing like it.
 pub struct SoundEffect {}
 
 impl Handler<Store> for SoundEffect {
@@ -553,16 +552,8 @@ impl Handler<Store> for EntitySoundEffect {
 }
 
 fn sound(ctx: mut Ctx<Store>, name: str) ! Error {
-    let start = ctx.r.mark()
-    let id = try ctx.r.varint()
-    if id > 0 and ctx.store.down.sounds.get(id - 1) == some(-1) {
-        return
-    }
-    ctx.r.seek(start)
-    var w = Writer.new()
-    try v120.sound(ctx.store.down, mut ctx.r, mut w)
-    ctx.r.copy_rest_to(mut w)
-    ctx.to_client(name, w)
+    let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+    ctx.to_client(name, out)
 }
 
 /// `window_items` (vanilla `container_set_content`).
@@ -729,42 +720,11 @@ impl Handler<Store> for Advancements {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): blocks, items and entity types mapped; one 1.19.3 lacks
-/// is left out rather than counted as its fallback.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var out = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            let stat = try ctx.r.varint()
-            let value = try ctx.r.varint()
-            var old = stat
-            if category == STAT_MINED {
-                old = try ctx.store.down.block(stat)
-                if (try ctx.store.up.block(old)) != stat {
-                    continue
-                }
-            } else if category > STAT_MINED and category <= STAT_DROPPED {
-                old = try ctx.store.down.item(stat)
-                if (try ctx.store.up.item(old)) != stat {
-                    continue
-                }
-            } else if category > STAT_DROPPED and category <= STAT_KILLED_BY {
-                old = try ctx.store.down.entity(stat)
-                if (try ctx.store.up.entity(old)) != stat {
-                    continue
-                }
-            }
-            out.varint(category)
-            out.varint(old)
-            out.varint(value)
-            kept += 1
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(out.into_bytes())
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }

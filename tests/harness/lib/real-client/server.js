@@ -50,7 +50,8 @@ export function worldOf (name) {
   return { 'level-type': 'minecraft:normal', 'generator-settings': '{}', 'generate-structures': true, 'view-distance': 8, 'simulation-distance': 4 }
 }
 
-export async function calciteServer ({ port, dir, calcite, plugin, settings, operator, logFile, properties }) {
+/** `beside` are other plugins on the server, as .calcite files. */
+export async function calciteServer ({ port, dir, calcite, plugin, beside, settings, operator, logFile, properties, args }) {
   if (settings) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), settings)
@@ -60,7 +61,7 @@ export async function calciteServer ({ port, dir, calcite, plugin, settings, ope
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{ uuid: offlineUuid(operator), name: operator, level: 4, bypassesPlayerLimit: false }]))
   }
-  const backend = await startCalcite({ port, calcite, plugin, dir, gamemode: 'survival', copyLogTo: logFile, properties })
+  const backend = await startCalcite({ port, calcite, plugin, beside, dir, gamemode: 'survival', copyLogTo: logFile, properties, args })
   return translating(backend, { port, dir, feet: -60 })
 }
 
@@ -68,11 +69,12 @@ export async function calciteServer ({ port, dir, calcite, plugin, settings, ope
  * A server nobody has set up: Calcite has run there once by itself, then its owner put `refract.calcite` in
  * `plugins/` and started it again. Only the port, the login and the seed are ours. The world is an ordinary one.
  */
-export async function freshServer ({ port, dir, calcite, plugin, feet, logFile }) {
+export async function freshServer ({ port, dir, calcite, plugin, feet, budgetMs, logFile }) {
   const common = { port, calcite, dir, fresh: true, properties: { 'level-seed': 'refract' } }
   const first = await startCalcite({ ...common, keep: true })
   await first.stop()
-  return translating(await startCalcite({ ...common, plugin, copyLogTo: logFile }), { port, dir, feet })
+  const capabilities = budgetMs && `[plugins.refract]\ntick-budget-ms = ${Number(budgetMs)}\n`
+  return translating(await startCalcite({ ...common, plugin, capabilities, copyLogTo: logFile }), { port, dir, feet })
 }
 
 /** The server's handle, once Refract has loaded. `feet` is the height of the player's feet where the scene is. */
@@ -89,6 +91,8 @@ async function translating (backend, { port, dir, feet }) {
     lines: backend.proc.lines,
     command: backend.command,
     crashes: () => crashReports(dir),
+    /** How long Refract's calls took, once the server has stopped. */
+    profile: () => backend.profile,
     stop: () => backend.stop()
   })
 }

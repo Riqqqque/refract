@@ -5,6 +5,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s768_769.store.{Store}
+import types.features.{copy_features}
 import types.item.{trim_index}
 import types.tags.{every_member, restore}
 import wire.{MAX_STRING, Writer}
@@ -222,4 +223,13 @@ fn a_biome_keeps_its_first_music() {
     q.insert(String("effects"), Tag.Compound(quiet))
     let silent = "{some(old_biome(Tag.Compound(q)))}"
     assert(not silent.contains("music"), silent)
+}
+
+/// `feature_flags`: with 1.21.3's `winter_drop`, which it keeps the pale garden behind.
+pub struct FeatureFlags {}
+
+impl Handler<Store> for FeatureFlags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_features(768, mut ctx.r, mut ctx.w)
+    }
 }

@@ -111,11 +111,42 @@ fn an_experience_orb_waits_for_its_value() {
     var t = translator(State.Play)
     // spawn_entity 7: experience_orb (47) at x 1.0; nothing yet.
     let at = "3ff000000000000000000000000000000000000000000000"
-    assert(down(mut t, State.Play, "spawn_entity", "07{UUID}2f{at}00000000000000000000").len() == 0usize)
-    // Its value (entry 8, int 5) makes 1.21.4's orb packet, a short of 5; the metadata is left
-    // with nothing.
+    assert(down(mut t, State.Play, "spawn_entity", "07{UUID}2f{at}00000000010002000300").len() == 0usize)
+    // Its value (entry 8, int 5) makes 1.21.4's orb packet, a short of 5, with the speed after it;
+    // the metadata is left with nothing.
     let sent = down(mut t, State.Play, "entity_metadata", String("07080105ff"))
-    assert(sent == ["{cb("spawn_entity_experience_orb")}:07{at}0005", "{cb("entity_metadata")}:07ff"], "{sent}")
+    assert(sent == ["{cb("spawn_entity_experience_orb")}:07{at}0005", "{cb("entity_velocity")}:07010002000300", "{cb("entity_metadata")}:07ff"], "{sent}")
+}
+
+// spawn_entity 7 of type `kind` (hex) at the origin with `speed` (hex): what follows the spawn, or
+// nothing.
+fn first_speed(kind: str, speed: str) -> String {
+    var t = translator(State.Play)
+    let still = spawn("07", kind)
+    let sent = down(mut t, State.Play, "spawn_entity", "{still[0usize..still.len() - 12usize]}{speed}")
+    assert(sent[0].starts_with("{cb("spawn_entity")}:07"), "{sent}")
+    return if sent.len() > 1usize { sent[1usize].copy() } else { String("") }
+}
+
+@test
+fn what_is_not_a_mob_gets_its_first_speed_on_its_own() {
+    // An item (68), an arrow (6), a falling block (49), a minecart (81), a rocket (51).
+    for kind in ["44", "06", "31", "51", "33"] {
+        assert(first_speed(kind, "010002000300") == "{cb("entity_velocity")}:07010002000300", "{kind}")
+    }
+    // A pig (94) reads it from the spawn, and llama spit (76) and an item frame (70) have none.
+    for kind in ["5e", "4c", "46"] {
+        assert(first_speed(kind, "010002000300") == "", "{kind}")
+    }
+}
+
+@test
+fn what_an_old_client_would_throw_itself_is_told_to_rest() {
+    // An item (68), lit TNT (126), a rocket (51); a resting arrow (6) needs nothing.
+    for kind in ["44", "7e", "33"] {
+        assert(first_speed(kind, "000000000000") == "{cb("entity_velocity")}:07000000000000", "{kind}")
+    }
+    assert(first_speed("06", "000000000000") == "")
 }
 
 @test

@@ -6,12 +6,13 @@
 /// these (`connection_clicks_by_item`, which the plugin asks for). A click changes nothing else about a stack, with
 /// two exceptions that keep their hashes:
 ///
-/// - **A filled bundle.** What a click does to it the client works out by its own rules, so the server
-///   has to see that.
+/// - **A filled bundle**, where the click puts something in or takes something out. The client works that out by its own
+///   rules, so the server has to see it. The last step leaves the hash out where a click only moves the bundle (`steps.s777_778.bundles`).
 /// - **A stack with `custom_data`** from 1.21.5 on. It may stand in for another item (`types.substitute`), and
-///   the mark that names it can't be read in a hash.
+///   the mark that names it can't be read in a hash. If the client got that stack from Refract, `checksums` has put what the mark says
+///   in the place of the hash.
 ///
-/// Up to 1.21.4 the mark can be read. It goes up as a component no game has, of type `MARK + hi` and with the item
+/// Up to 1.21.4 the mark can be read. Read either way, it goes up as a component no game has, of type `MARK + hi` and with the item
 /// as its hash, until the step that replaced the item takes it off.
 module types.hashed
 
@@ -19,6 +20,11 @@ import wire.{Writer, to_hex}
 
 /// Far above the number of any component.
 const MARK: i32 = 1000000
+
+/// The type of the component that says which item the step below `hi` shows as another one.
+pub fn mark_kind(hi: i32) -> i32 {
+    return MARK + hi
+}
 
 pub struct Hashed {
     /// The item this step's own mark names.
@@ -36,7 +42,7 @@ impl Hashed {
 
     /// Notes that the step below `hi` shows item `id` as another one.
     pub fn mark(mut self, hi: i32, id: i32) {
-        self.marks.push((MARK + hi, id))
+        self.marks.push((mark_kind(hi), id))
     }
 
     /// Whether `kind` is a mark, which is then taken: as `real` if it is for the step up to `hi`.

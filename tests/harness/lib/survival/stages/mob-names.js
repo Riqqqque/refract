@@ -54,6 +54,11 @@ export default {
       const { name } = nameOf(client, named.id)
       if (!says(name, PLAYER_NAME) || name.includes('Frostbite')) ctx.problem(`a frostbite named ${PLAYER_NAME} reached the client as ${name}`)
       await server.ask(`kill ${named.selector}`)
+      // And one named after something the game has a word for. Up to 1.12.2 a name is letters, so the word itself has to come.
+      const after = await summon(ctx, heard, 'cow', { ...at, nbt: ',CustomName:{translate:"entity.minecraft.zombie"}' })
+      const word = () => { const { name } = nameOf(client, after.id); return ctx.protocol <= 340 ? name === 'Zombie' : says(name, 'Zombie', 'zombie', ctx.protocol) }
+      if (!await ctx.until(word, 1500)) ctx.problem(`a cow named after a zombie reached the client as ${nameOf(client, after.id).name}`)
+      await server.ask(`kill ${after.selector}`)
     } finally {
       heard.stop()
       await server.ask('kill @e[type=!minecraft:player]')

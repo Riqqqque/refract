@@ -1,0 +1,15 @@
+{
+  "own": {"items": ["saddle"], "blocks": ["tnt", "jungle_slab", "prismarine_slab"]},
+  "blocks": ["tnt", "poplar_planks", "cinnabar", "sulfur", "chiseled_packed_ice", "polished_calcite", "packed_ice_bricks", "snow_bricks", "target"],
+  "items": ["diamond", "saddle", "white_harness", "red_harness", "poppy", "red_shrub", "tnt", "sulfur", "poplar_planks", "cinnabar", "leaf_litter", "copper_sword", "copper_spear", "ice_crystal", "music_disc_flurry", "copper_chest", "white_bundle", "pale_oak_door", "bush", "copper_torch", "copper_nugget", "wildflowers", "netherite_nautilus_armor", "dried_ghast", "frostbite_spawn_egg", "blue_egg", "paper"],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1, 9]},
+    {"key": "1"},
+    {"command": "item replace entity {player} hotbar.0 with minecraft:diamond"},
+    {"wait": 1500},
+    {"shot": "the server's own diamond in the hand"},
+    {"command": "item replace entity {player} hotbar.0 with minecraft:ice_crystal"},
+    {"wait": 1500},
+    {"shot": "ice crystal in the hand"}
+  ]
+}

@@ -10,7 +10,7 @@ module steps.s766_767.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s766_767.clientbound.{Advancements, CloseWindow, ContainerContent, ContainerSetSlot, CraftProgressBar, EntityMetadata, EntityVelocity, Explode, HorseWindow, LevelEvent, LevelParticles, MerchantOffers, OpenWindow, PlayerChat, Position, ProfilelessChat, RemoveEntities, SetCooldown, SetEquipment, SetProjectilePower, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s766_767.clientbound.{Advancements, BundleDelimiter, CloseWindow, ContainerContent, ContainerSetSlot, CraftProgressBar, EntityMetadata, EntityVelocity, Explode, HorseWindow, LevelEvent, LevelParticles, MerchantOffers, OpenWindow, PlayerChat, Position, ProfilelessChat, RemoveEntities, SetCooldown, SetEquipment, SetProjectilePower, Sound, SoundEntity, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
 import steps.s766_767.registries.{FeatureFlags, RegistryData, UpdateTags}
 import steps.s766_767.serverbound.{ContainerClick, Look, SetCreativeModeSlot, UseItem}
 import steps.s766_767.store.{Store, new_store}
@@ -43,7 +43,8 @@ pub fn step() -> Step {
     t.discard(down, play, cb, "server_links")
 
     // Clientbound play: watched.
-    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<BundleDelimiter>(down, play, cb, "bundle_delimiter")
     t.custom<EntityVelocity>(down, play, cb, "entity_velocity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<Position>(down, play, cb, "position")
@@ -64,8 +65,8 @@ pub fn step() -> Step {
     t.rewrite<Explode>(down, play, cb, "explosion")
     t.rewrite<LevelParticles>(down, play, cb, "world_particles")
     t.custom<LevelEvent>(down, play, cb, "world_event")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
 
     // Serverbound play.
     t.custom<Look>(down, play, sb, "position_look")

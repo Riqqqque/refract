@@ -47,7 +47,8 @@ export function loginAt ({ port, version, announce = null, username = 'RefractBo
       if (finished) return
       finished = true
       clearTimeout(timer)
-      try { client.end('probe done') } catch {}
+      // Told to end once it has, minecraft-protocol starts a timer of 30 seconds that nothing stops, and the program stays.
+      if (!client.ended) try { client.end('probe done') } catch {}
       resolve(result)
     }
     const timer = setTimeout(() => {

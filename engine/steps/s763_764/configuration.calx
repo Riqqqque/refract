@@ -13,6 +13,7 @@ module steps.s763_764.configuration
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s763_764.registries.{tags}
+import types.features.{copy_features}
 import std.hash.{md5}
 import steps.s763_764.store.{Held, Kept, Store}
 import wire.{MAX_STRING, Uuid, Writer}
@@ -83,12 +84,14 @@ impl Handler<Store> for HoldPayload {
     }
 }
 
-/// `feature_flags`: kept for after `login` (1.20.1 sends it in play).
+/// `feature_flags`: those 1.20.1 knows, kept for after `login` (1.20.1 has it in play).
 pub struct HoldFeatures {}
 
 impl Handler<Store> for HoldFeatures {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        hold(mut ctx.store, Kept.Features, ctx.r.rest())
+        var out = Writer.new()
+        try copy_features(763, mut ctx.r, mut out)
+        hold(mut ctx.store, Kept.Features, out.into_bytes())
     }
 }
 

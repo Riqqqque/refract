@@ -1,0 +1,449 @@
+/// What a game up to 1.16.5 shows after a click in a window, by its own rules.
+///
+/// Such a game shows the result of a click at once and never tells the server what that is. `steady` has to
+/// know it, to see whether the server's answer says anything new. The rules here are `Container.slotClick` of
+/// 1.8.9, 1.12.2 and 1.16.5 and the shift clicks of the player's own window and of windows like a chest.
+/// Where a rule isn't the same in all of them, or hangs on more than the stacks (a furnace's fuel, a
+/// villager's price), there is no guess: `after` gives none, and the client gets the server's answer.
+///
+/// A wrong guess costs nothing as long as the server doesn't happen to make the same mistake. So what the
+/// client and the server agree on needs no rule here: both put a helmet on with a shift click, the guess says
+/// it goes to the hotbar, and the server's answer is sent as something new. What only the client puts on needs
+/// one, since the server does make that mistake (`PUMPKIN`).
+module guess
+
+import mappings.stack_sizes.{FROM, SIZES}
+
+/// The first protocol (1.12) whose game leaves the result of a recipe to the server.
+const LEAVES_RECIPES_FROM: i32 = 335
+/// The first protocol (1.12) whose game says nothing of a stack that a shift click moved all of.
+const TELLS_LEFTOVERS_FROM: i32 = 335
+/// The first protocol (1.13.2) whose stacks begin with a byte that says whether there is one.
+const FLAGGED_FROM: i32 = 404
+
+/// A pumpkin of the games before the first that has some without a face (1.13). From 1.9 on, the first with an off
+/// hand, they put any on with a shift click, while the newest game takes one without a face to the hotbar.
+const PUMPKIN: i32 = 86
+const FACELESS_FROM: i32 = 393
+const OFF_HAND_FROM: i32 = 107
+
+/// How many of an item go in a slot at most.
+const FULL: i32 = 64
+
+/// The slot of a click outside the window.
+pub const OUTSIDE: i32 = -999
+
+/// The modes of a click.
+const PICK: i32 = 0
+const SHIFT: i32 = 1
+const NUMBER: i32 = 2
+const THROW: i32 = 4
+const DRAG: i32 = 5
+const GATHER: i32 = 6
+
+/// Where a `Screen` has the stack at the cursor, the slots of the player's own window, and those of the open
+/// one before the player's.
+pub const CURSOR: usize = 0
+pub const OWN: usize = 1
+pub const BOX: usize = 47
+/// How many slots the player's own window has. In 1.8 it lacks the off hand, the last.
+pub const OWN_SLOTS: usize = 46
+/// The slots of the player that every window shows: how many, and the first in their own window.
+pub const PACK: i32 = 36
+const PACK_AT: i32 = 9
+/// The first slot of the hotbar in the player's own window, and the one after its last.
+const BAR: i32 = 36
+const BAR_END: i32 = 45
+
+/// What a window lets a player do with its own slots.
+pub enum Kind {
+    /// Anything goes anywhere, and shift moves between the window and the player.
+    Chest
+    /// The result, then nine slots that take anything.
+    Crafting
+    Other
+}
+
+/// A stack that a click leaves in a cell.
+pub struct Change {
+    pub cell: usize
+    pub stack: List<u8>
+}
+
+/// A client's click, with the item it says was there, or -1, and how many.
+pub struct Press {
+    pub window: i32
+    pub slot: i32
+    pub button: i32
+    pub mode: i32
+    pub item: i32 = -1
+    pub count: i32 = 0
+}
+
+/// The slots a player has drawn a stack over so far, and whether each gets one or an even share.
+pub struct Drag {
+    one: bool
+    cells: List<usize>
+}
+
+/// The stacks a client shows, as the bytes they were sent in.
+pub struct Screen {
+    /// By cell. An empty list where it isn't known.
+    pub cells: List<List<u8>>
+    /// How many slots the player's own window has.
+    pub mine: usize = OWN_SLOTS
+    /// The window the client has open, or 0, what it is, and how many slots it has before the player's.
+    pub open: i32 = 0
+    pub kind: Kind = Kind.Other
+    pub size: usize = 0
+    /// The cells with something on its way to them.
+    pub moving: List<usize>
+    /// Whether that is every cell.
+    pub changing: bool = false
+}
+
+impl Screen {
+    pub fn new() -> Screen {
+        var cells: List<List<u8>> = []
+        for _ in 0usize..BOX { cells.push([]) }
+        return Screen { cells: cells, moving: [] }
+    }
+
+    /// How many slots window `window` has.
+    pub fn slots(self, window: i32) -> usize {
+        return if window == 0 { self.mine } else { self.size + usize.wrap(PACK) }
+    }
+
+    /// The cell of slot `slot` of window `window`, which has to be the player's own or the open one.
+    pub fn cell(self, window: i32, slot: i32) -> usize? {
+        if slot < 0 or usize.wrap(slot) >= self.slots(window) { return none }
+        let at = usize.wrap(slot)
+        if window == 0 { return some(OWN + at) }
+        if at < self.size { return some(BOX + at) }
+        return some(OWN + usize.wrap(PACK_AT) + at - self.size)
+    }
+
+    // The stack in a cell, if it is known and nothing is on its way there.
+    fn look(self, cell: usize) -> List<u8>? {
+        if self.changing or self.cells[cell].is_empty() or self.moving.contains(cell) { return none }
+        return some(self.cells[cell].copy())
+    }
+}
+
+// What a stack is, and where in its bytes the count is.
+struct Pile {
+    item: i32
+    count: i32
+    at: usize
+}
+
+/// The rules of one client.
+pub struct Rules {
+    client: i32
+    /// The items of which not 64 go in a slot: the first and the last in a row, and how many.
+    sizes: List<(i32, i32, i32)>
+}
+
+impl Rules {
+    pub fn new(client: i32) -> Rules {
+        var sizes: List<(i32, i32, i32)> = []
+        for (protocol, first, after) in FROM {
+            if protocol > client { break }
+            sizes.clear()
+            for i in first..after { sizes.push(SIZES[usize(i)]) }
+        }
+        return Rules { client: client, sizes: sizes }
+    }
+
+    /// Whether a stack begins with a byte that says that there is one.
+    pub fn flagged(self) -> bool {
+        return self.client >= FLAGGED_FROM
+    }
+
+    /// No stack, as bytes.
+    pub fn nothing(self) -> List<u8> {
+        return if self.flagged() { [0] } else { [0xFF, 0xFF] }
+    }
+
+    fn size(self, item: i32) -> i32 {
+        for (first, last, size) in self.sizes {
+            if item <= last { return if item >= first { size } else { FULL } }
+        }
+        return FULL
+    }
+
+    fn pile(self, stack: List<u8>) -> Pile? {
+        if not self.flagged() {
+            if stack.len() < 3usize or stack[0] >= 0x80 { return none }
+            return some(Pile { item: i32(stack[0]) << 8 | i32(stack[1]), count: i32(stack[2]), at: 2 })
+        }
+        if stack[0] == 0 { return none }
+        var item = 0
+        var at = 1usize
+        for shift in 0..5 {
+            if at + 1usize >= stack.len() { return none }
+            let next = stack[at]
+            at += 1
+            item |= i32(next & 0x7F) << (shift * 7)
+            if next < 0x80 { break }
+        }
+        return some(Pile { item: item, count: i32(stack[at]), at: at })
+    }
+
+    // The same stack with `count` in it.
+    fn with(self, stack: List<u8>, pile: Pile, count: i32) -> List<u8> {
+        if count <= 0 { return self.nothing() }
+        var out = stack.copy()
+        out[pile.at] = u8.wrap(count)
+        return out
+    }
+
+    /// What is left of a stack once one of it is gone, or all.
+    pub fn less(self, stack: List<u8>, all: bool) -> List<u8> {
+        if stack.is_empty() { return [] }
+        let p = self.pile(stack) else return self.nothing()
+        return self.with(stack, p, if all { 0 } else { p.count - 1 })
+    }
+
+    // Whether the game has more in a slot than it would put there itself.
+    fn over(self, pile: Pile?) -> bool {
+        let p = pile else return false
+        return p.count < 1 or p.count > self.size(p.item)
+    }
+
+    // The cell of a slot that takes any stack and gives it back, in one the client can click.
+    fn plain(self, s: Screen, window: i32, slot: i32) -> usize? {
+        if window != 0 and window != s.open { return none }
+        let grid = self.client >= LEAVES_RECIPES_FROM
+        var fine = false
+        if window == 0 {
+            fine = (slot >= PACK_AT and slot < BAR_END) or (slot >= 1 and slot <= 4 and grid)
+        } else if slot >= i32.wrap(s.size) {
+            fine = true
+        } else {
+            fine = match s.kind {
+                Kind.Chest => true,
+                Kind.Crafting => slot >= 1 and slot <= 9 and grid,
+                Kind.Other => false,
+            }
+        }
+        return if fine { s.cell(window, slot) } else { none }
+    }
+
+    /// What the click changes on a client that shows `s`, or none if that isn't sure. `drag` is what the player
+    /// is drawing a stack over, and is kept for the next click.
+    pub fn after(self, s: Screen, drag: mut Drag?, press: Press) -> List<Change>? {
+        let drawn = drag.take()
+        if press.mode == DRAG {
+            return self.draw(s, mut drag, drawn, press)
+        }
+        // Another click in the middle of it only ends it.
+        if drawn != none { return none }
+        if press.mode == PICK { return self.pick(s, press) }
+        if press.mode == SHIFT { return self.shift(s, press) }
+        if press.mode == NUMBER { return self.number(s, press) }
+        if press.mode == THROW { return self.throw_out(s, press) }
+        if press.mode == GATHER { return self.gather(s, press) }
+        return none
+    }
+
+    fn pick(self, s: Screen, press: Press) -> List<Change>? {
+        if press.button != 0 and press.button != 1 { return none }
+        let held = s.look(CURSOR) else return none
+        let hand = self.pile(held)
+        if self.over(hand) { return none }
+        if press.slot == OUTSIDE {
+            let h = hand else return some([])
+            return some([Change { cell: CURSOR, stack: self.with(held, h, if press.button == 0 { 0 } else { h.count - 1 }) }])
+        }
+        let cell = self.plain(s, press.window, press.slot) else return none
+        let there = s.look(cell) else return none
+        let lies = self.pile(there)
+        if self.over(lies) { return none }
+        // The client says what it had there.
+        if let l = lies {
+            if press.item != l.item or press.count != l.count { return none }
+        } else if press.item != -1 {
+            return none
+        }
+        let h = hand else {
+            let l = lies else return some([])
+            let taken = if press.button == 0 { l.count } else { (l.count + 1) / 2 }
+            return some([Change { cell: cell, stack: self.with(there, l, l.count - taken) }, Change { cell: CURSOR, stack: self.with(there, l, taken) }])
+        }
+        let put = if press.button == 0 { h.count } else { 1 }
+        let l = lies else {
+            return some([Change { cell: cell, stack: self.with(held, h, put) }, Change { cell: CURSOR, stack: self.with(held, h, h.count - put) }])
+        }
+        if not same(held, h, there, l) {
+            return some([Change { cell: cell, stack: held }, Change { cell: CURSOR, stack: there }])
+        }
+        let more = put.min(self.size(l.item) - l.count)
+        return some([Change { cell: cell, stack: self.with(there, l, l.count + more) }, Change { cell: CURSOR, stack: self.with(held, h, h.count - more) }])
+    }
+
+    fn shift(self, s: Screen, press: Press) -> List<Change>? {
+        if press.button != 0 and press.button != 1 { return none }
+        let cell = self.plain(s, press.window, press.slot) else return none
+        let there = s.look(cell) else return none
+        // The slots it can go to, and whether the last comes first.
+        let (first, after, back) = reach(s, press) else return none
+        let l = self.pile(there) else return if press.item == -1 { some([]) } else { none }
+        if self.over(some(l)) { return none }
+        if press.window == 0 and l.item == PUMPKIN and self.client >= OFF_HAND_FROM and self.client < FACELESS_FROM { return none }
+        let size = self.size(l.item)
+        var left = l.count
+        var changes: List<Change> = []
+        var free: usize? = none
+        for i in 0..after - first {
+            if left == 0 { break }
+            let at = s.cell(press.window, if back { after - 1 - i } else { first + i }) else return none
+            let found = s.look(at) else return none
+            let p = self.pile(found) else {
+                if free == none { free = some(at) }
+                continue
+            }
+            if size == 1 or not same(there, l, found, p) { continue }
+            if p.count > size { return none }
+            let more = left.min(size - p.count)
+            if more == 0 { continue }
+            left -= more
+            changes.push(Change { cell: at, stack: self.with(found, p, p.count + more) })
+        }
+        if left > 0 {
+            if let at = free {
+                changes.push(Change { cell: at, stack: self.with(there, l, left) })
+                left = 0
+            }
+        }
+        // The client says what it had there if any of it went. From 1.12 on only if some of it is left, too.
+        let tells = left != l.count and (left > 0 or self.client < TELLS_LEFTOVERS_FROM)
+        if (press.item, press.count) != (if tells { (l.item, l.count) } else { (-1, 0) }) { return none }
+        if left != l.count { changes.push(Change { cell: cell, stack: self.with(there, l, left) }) }
+        return some(changes)
+    }
+
+    fn number(self, s: Screen, press: Press) -> List<Change>? {
+        if press.button < 0 or press.button > 8 { return none }
+        let cell = self.plain(s, press.window, press.slot) else return none
+        let bar = OWN + usize.wrap(BAR + press.button)
+        let there = s.look(cell) else return none
+        let has = s.look(bar) else return none
+        let (l, b) = (self.pile(there), self.pile(has))
+        if self.over(l) or self.over(b) { return none }
+        if cell == bar or (l == none and b == none) { return some([]) }
+        // 1.8 puts what was in the hotbar where there is room among the player's things.
+        if self.client < OFF_HAND_FROM and cell >= BOX and l != none and b != none { return none }
+        return some([Change { cell: cell, stack: has }, Change { cell: bar, stack: there }])
+    }
+
+    fn throw_out(self, s: Screen, press: Press) -> List<Change>? {
+        let held = s.look(CURSOR) else return none
+        if self.pile(held) != none or press.slot == OUTSIDE { return some([]) }
+        let cell = self.plain(s, press.window, press.slot) else return none
+        let there = s.look(cell) else return none
+        let l = self.pile(there) else return some([])
+        return some([Change { cell: cell, stack: self.with(there, l, if press.button == 0 { l.count - 1 } else { 0 }) }])
+    }
+
+    fn gather(self, s: Screen, press: Press) -> List<Change>? {
+        let held = s.look(CURSOR) else return none
+        let h = self.pile(held) else return some([])
+        let cell = self.plain(s, press.window, press.slot) else return none
+        let there = s.look(cell) else return none
+        if self.over(some(h)) { return none }
+        if self.pile(there) != none { return some([]) }
+        // The result of a recipe stays where it is.
+        var first = 1usize
+        if press.window != 0 {
+            match s.kind {
+                Kind.Chest => first = 0,
+                Kind.Crafting => {},
+                Kind.Other => return none,
+            }
+        }
+        let size = self.size(h.item)
+        let slots = s.slots(press.window)
+        var count = h.count
+        var changes: List<Change> = []
+        // Stacks that aren't full first.
+        for full in [false, true] {
+            for i in first..slots {
+                if count >= size { break }
+                let slot = if press.button == 0 { i } else { slots - 1usize - (i - first) }
+                let at = s.cell(press.window, i32.wrap(slot)) else return none
+                let found = s.look(at) else return none
+                let p = self.pile(found) else continue
+                if not same(held, h, found, p) or (p.count == size) != full { continue }
+                // What is worn may be stuck, and a grid changes its result.
+                if p.count > size or (press.window == 0 and slot < usize.wrap(PACK_AT) and (slot > 4usize or self.client < LEAVES_RECIPES_FROM)) { return none }
+                let more = p.count.min(size - count)
+                count += more
+                changes.push(Change { cell: at, stack: self.with(found, p, p.count - more) })
+            }
+        }
+        if count != h.count { changes.push(Change { cell: CURSOR, stack: self.with(held, h, count) }) }
+        return some(changes)
+    }
+
+    // The start of a drag, a slot, or its end.
+    fn draw(self, s: Screen, drag: mut Drag?, drawn: Drag?, press: Press) -> List<Change>? {
+        let held = s.look(CURSOR) else return none
+        let h = self.pile(held) else return none
+        if self.over(some(h)) { return none }
+        let (part, kind) = (press.button & 3, press.button >> 2 & 3)
+        if part == 0 {
+            if kind > 1 or drawn != none { return none }
+            drag = some(Drag { one: kind == 1, cells: [] })
+            return some([])
+        }
+        let before = drawn else return none
+        var d = Drag { one: before.one, cells: before.cells.copy() }
+        if part == 1 {
+            let cell = self.plain(s, press.window, press.slot) else return none
+            let there = s.look(cell) else return none
+            if self.takes(held, h, there) and h.count > i32.wrap(d.cells.len()) and not d.cells.contains(cell) { d.cells.push(cell) }
+            drag = some(d)
+            return some([])
+        }
+        if part != 2 { return none }
+        if d.cells.is_empty() { return some([]) }
+        let share = if d.one { 1 } else { h.count / i32.wrap(d.cells.len()) }
+        let size = self.size(h.item)
+        var left = h.count
+        var changes: List<Change> = []
+        for cell in d.cells {
+            let there = s.look(cell) else return none
+            if not self.takes(held, h, there) { return none }
+            let had = if let p = self.pile(there) { p.count } else { 0 }
+            let now = (had + share).min(size)
+            left -= now - had
+            changes.push(Change { cell: cell, stack: self.with(held, h, now) })
+        }
+        changes.push(Change { cell: CURSOR, stack: self.with(held, h, left) })
+        return some(changes)
+    }
+
+    // Whether a drag of `held` can go over a slot with `there` in it.
+    fn takes(self, held: List<u8>, h: Pile, there: List<u8>) -> bool {
+        let p = self.pile(there) else return true
+        return same(held, h, there, p) and p.count <= self.size(p.item)
+    }
+}
+
+// Whether two stacks are of the same thing, but for how many there are.
+fn same(a: List<u8>, p: Pile, b: List<u8>, q: Pile) -> bool {
+    return a.len() == b.len() and p.at == q.at and a[..p.at] == b[..q.at] and a[p.at + 1usize..] == b[q.at + 1usize..]
+}
+
+// The slots a shift click can move a stack to: the first, the one after the last, and whether the last
+// comes first.
+fn reach(s: Screen, press: Press) -> (i32, i32, bool)? {
+    if press.window == 0 {
+        if press.slot < PACK_AT { return none }
+        return some(if press.slot < BAR { (BAR, BAR_END, false) } else { (PACK_AT, BAR, false) })
+    }
+    let Kind.Chest = s.kind else return none
+    let size = i32.wrap(s.size)
+    return some(if press.slot < size { (size, size + PACK, true) } else { (0, size, false) })
+}

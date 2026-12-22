@@ -153,10 +153,29 @@ const kindOf = s => stringify([s.itemId ?? s.blockId, s.itemDamage ?? 0, s.nbtDa
 const same = (a, b) => kindOf(a) === kindOf(b)
 const some = (stack, itemCount) => itemCount > 0 ? { ...stack, itemCount } : null
 
+/** The slots of the player's own window that a shift click on `slot` fills, in their order. */
+const ownOrder = slot => {
+  const [first, after] = slot < 9 || slot === 45 ? [9, 45] : slot < 36 ? [36, 45] : [9, 36]
+  return Array.from({ length: after - first }, (_v, n) => first + n)
+}
+
+/** The slot of the player's own window where a client up to 1.16.5 wears an item it is shift clicked, or null. */
+export function wornAt (protocol, stack) {
+  const name = itemRegistry(protocol).rows.get(stack.itemId ?? stack.blockId)?.name ?? ''
+  const armor = ['helmet', 'chestplate', 'leggings', 'boots'].findIndex(part => name.endsWith(`_${part}`))
+  if (armor >= 0) return 5 + armor
+  if (protocol < 107) return null
+  if (name === 'elytra') return 6
+  if (name === 'shield') return 45
+  // Before 1.13 every pumpkin has a face.
+  return name === (protocol < 393 ? 'pumpkin' : 'carved_pumpkin') || /(^|_)(skull|head)$/.test(name) ? 5 : null
+}
+
 /**
  * `{ slots, cursor }` after a click in `screen`, like predictClick. A shift click is only worked
- * out in windows that just store, and taking a result does not use up what made it: elsewhere the
- * prediction is short, as a slow client's would be, and the server has to put it right.
+ * out in windows that just store and, for the games that never tell the server what they show, in the
+ * player's own. Taking a result does not use up what made it. Elsewhere the prediction is short, as a
+ * slow client's would be, and the server has to put it right.
  */
 export function predictIn (screen, cursor, slot, button, mode) {
   const held = isEmpty(cursor) ? null : cursor
@@ -184,11 +203,14 @@ export function predictIn (screen, cursor, slot, button, mode) {
     return { slots: { [slot]: held }, cursor: there }
   }
   if (mode === 1) {
-    if (!there || !STORAGE.test(screen.kind)) return nothing
+    const own = screen.kind === 'inventory' && screen.protocol <= 754 && slot !== result
+    if (!there || !(own || STORAGE.test(screen.kind))) return nothing
     const inside = slot < screen.size
-    const order = Array.from({ length: inside ? 36 : screen.size }, (_v, n) => inside ? screen.total - 1 - n : n)
+    const order = own ? ownOrder(slot) : Array.from({ length: inside ? 36 : screen.size }, (_v, n) => inside ? screen.total - 1 - n : n)
     const out = { slots: {}, cursor: held }
     let left = there.itemCount
+    const worn = own && slot >= 9 ? wornAt(screen.protocol, there) : null
+    if (worn !== null && !screen.read(worn)) { out.slots[worn] = some(there, 1); left-- }
     const move = (n, count) => { out.slots[n] = some(there, (screen.read(n)?.itemCount ?? 0) + count); left -= count }
     for (const n of order) { const s = screen.read(n); if (left && s && same(s, there) && s.itemCount < most(s)) move(n, Math.min(left, most(s) - s.itemCount)) }
     for (const n of order) if (left && !screen.read(n)) move(n, left)

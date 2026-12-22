@@ -68,7 +68,7 @@ export function visit (types, type, value, leaf, path = '', scope = null, depth 
     case 'array':
     case 'topBitSetTerminatedArray':
     case 'entityMetadataLoop':
-      for (const v of value ?? []) visit(types, args.type, v, leaf, path + '[]', { parent: scope, obj: v && typeof v === 'object' ? v : {} }, depth + 1)
+      for (const v of value ?? []) visit(types, args.type, v, leaf, path + '[]', scope, depth + 1)
       return
     case 'count': return
     case 'mapper': {
@@ -187,7 +187,7 @@ class Builder {
       }
       switch (type) {
         case 'bool': return this.choose(path, [true, false])
-        case 'string': return this.choose(path, keys?.size ? [...keys] : ['minecraft:stone'])
+        case 'string': return this.choose(path, (keys?.size ? [...keys] : this.hints(path, type)) ?? ['minecraft:stone'])
         case 'UUID': return '00112233-4455-6677-8899-aabbccddeeff'
         case 'restBuffer': return Buffer.alloc(0)
         case 'nbt': return { type: 'compound', name: '', value: {} }
@@ -240,7 +240,7 @@ class Builder {
         const deep = depth > MAX_DEPTH - 8
         const n = fixed ?? this.choose(path, this.hints(path, 'array') ?? (deep ? [0] : [1, 0, 2]), '#')
         const out = []
-        for (let i = 0; i < n; i++) out.push(this.build(args.type, path + '[]', { parent: scope, obj: {} }, depth + 1))
+        for (let i = 0; i < n; i++) out.push(this.build(args.type, path + '[]', scope, depth + 1))
         if (typeof args.count === 'string') {
           const target = scope && String(args.count).split('/').length === 1 ? scope.obj : null
           if (target) target[args.count] = n
@@ -248,9 +248,9 @@ class Builder {
         return out
       }
       case 'topBitSetTerminatedArray':
-        return [this.build(args.type, path + '[]', { parent: scope, obj: {} }, depth + 1)]
+        return [this.build(args.type, path + '[]', scope, depth + 1)]
       case 'entityMetadataLoop':
-        return Array.from({ length: this.choose(path, [1, 0], '#') }, () => this.build(args.type, path + '[]', { parent: scope, obj: {} }, depth + 1))
+        return Array.from({ length: this.choose(path, [1, 0], '#') }, () => this.build(args.type, path + '[]', scope, depth + 1))
       case 'count': return undefined
       case 'mapper': {
         const hint = this.hints(path, 'mapper')
@@ -259,7 +259,7 @@ class Builder {
         return this.choose(path, hint ? hint.map(byRaw).filter(v => v !== undefined) : all)
       }
       case 'pstring': return this.choose(path, this.hints(path, 'string') ?? (keys?.size ? [...keys] : ['minecraft:stone']))
-      case 'buffer': return Buffer.alloc(typeof args.count === 'number' ? args.count : 0)
+      case 'buffer': return this.hints(path, 'buffer')?.[0] ?? Buffer.alloc(typeof args.count === 'number' ? args.count : 0)
       case 'bitfield': {
         const o = {}
         for (const f of args) o[f.name] = this.choose(join(path, f.name), this.hints(join(path, f.name), 'bits') ?? (f.size === 1 ? [0, 1] : [1, 0, 2 ** Math.min(f.size - (f.signed ? 1 : 0), 7) - 1]))

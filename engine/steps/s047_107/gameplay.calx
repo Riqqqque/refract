@@ -6,7 +6,9 @@ import state.{Bound, Dir, State}
 import std.json.{Json}
 import step.{Ctx, Handler, Table}
 import steps.s047_107.inventory.{plain}
+import steps.s047_107.off_hand.{SHIELD}
 import steps.s047_107.store.{Boss, Entity, Store}
+import steps.s340_393.legacy.{legacy}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 fn world(store: mut Store, dimension: i32) {
@@ -16,7 +18,6 @@ fn world(store: mut Store, dimension: i32) {
     store.riders.clear()
     store.brewing = -1
     store.enchanting = -1
-    store.bosses.clear()
     store.thin.clear()
 }
 
@@ -28,6 +29,8 @@ impl Handler<Store> for Join {
         _ = try ctx.r.u8()
         let dimension = try ctx.r.i8()
         ctx.store.player = id
+        // The boss bars stay when the player dies or goes to another world (`BossHealthOverlay`, 1.16.5 jar), but not here.
+        ctx.store.bosses.clear()
         world(mut ctx.store, i32(dimension))
         ctx.pass()
     }
@@ -248,7 +251,7 @@ impl Handler<Store> for Use {
             // A legacy sword block can use a shield already equipped by the
             // server. Never swap or invent an item in the player's inventory.
             let sword = item == 267 or item == 268 or item == 272 or item == 276 or item == 283
-            body.varint(if sword and ctx.store.shield { 1 } else { 0 })
+            body.varint(if sword and ctx.store.pockets.off_hand == SHIELD { 1 } else { 0 })
             ctx.forward("use_item", body)
         } else {
             if face > 5 { fail "invalid placement face {face}" }
@@ -327,6 +330,9 @@ impl Handler<Store> for Teams {
     fn run(ctx: mut Ctx<Store>) ! Error { try team(mut ctx.r, mut ctx.w) }
 }
 
+/// How many seconds a line above the hotbar stays in 1.8 (`GuiIngame.setRecordPlaying`: 60 ticks).
+const LINE_STAYS: i32 = 3
+
 struct Bar {}
 
 impl Handler<Store> for Bar {
@@ -335,7 +341,7 @@ impl Handler<Store> for Bar {
         let action = try ctx.r.varint()
         match action {
             0 => {
-                let title = plain(try ctx.r.string(32767))
+                let title = legacy(try ctx.r.string(32767), 32767)
                 let health = try ctx.r.f32()
                 _ = try ctx.r.varint()
                 _ = try ctx.r.varint()
@@ -345,28 +351,65 @@ impl Handler<Store> for Bar {
             },
             1 => {
                 _ = ctx.store.bosses.remove(key.copy())
-                if not ctx.store.bosses.is_empty() { return }
+                if ctx.store.boss != key { return }
+                // The newest of the others, or an empty line.
+                ctx.store.boss = String("")
+                for (other, _) in ctx.store.bosses { ctx.store.boss = other.copy() }
+                show_boss(mut ctx)
+                return
             },
             2 => {
                 let health = try ctx.r.f32()
                 if let bar = mut ctx.store.bosses.find(key.copy()) { bar.health = health } else { return }
             },
             3 => {
-                let title = plain(try ctx.r.string(32767))
+                let title = legacy(try ctx.r.string(32767), 32767)
                 if let bar = mut ctx.store.bosses.find(key.copy()) { bar.title = title } else { return }
             },
             // Styling and environment flags have no action bar equivalent.
             4 | 5 => return,
             _ => fail "unknown boss bar action {action}",
         }
-        var body = Writer.new()
-        let text = if let bar = ctx.store.bosses.find(key) {
-            let percent = i32.saturate(bar.health * 100.0)
-            "{bar.title} {percent}%"
-        } else { String("") }
-        body.string("\{\"text\":{Json.Str(text)}\}", 32767)
-        body.u8(2)
-        ctx.to_client("chat", body)
+        ctx.store.boss = key
+        show_boss(mut ctx)
+    }
+}
+
+// Writes the boss bar above the hotbar, unless the server's own line is there.
+fn show_boss(ctx: mut Ctx<Store>) {
+    if ctx.store.own_line > 0 { return }
+    let text = if let bar = ctx.store.bosses.find(ctx.store.boss) {
+        let percent = i32.saturate(bar.health * 100.0)
+        "{bar.title}§r {percent}%"
+    } else { String("") }
+    var body = Writer.new()
+    body.string("\{\"text\":{Json.Str(text)}\}", 32767)
+    body.u8(ABOVE_HOTBAR)
+    ctx.to_client("chat", body)
+}
+
+/// Where `chat` puts a text: above the hotbar.
+const ABOVE_HOTBAR: u8 = 2
+
+/// `chat`: passes, and what the server writes above the hotbar itself stays there for its three seconds.
+struct Chat {}
+
+impl Handler<Store> for Chat {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = try ctx.r.string(32767)
+        if (try ctx.r.u8()) == ABOVE_HOTBAR { ctx.store.own_line = LINE_STAYS }
+        ctx.pass()
+    }
+}
+
+/// `update_time`, once a second: writes the boss bar again, which the client would drop after three.
+struct Second {}
+
+impl Handler<Store> for Second {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if ctx.store.own_line > 0 { ctx.store.own_line -= 1 }
+        if not ctx.store.bosses.is_empty() { show_boss(mut ctx) }
     }
 }
 
@@ -385,6 +428,8 @@ pub fn register(t: mut Table<Store>) {
     t.rewrite_as<Teams>(Dir.Down, State.Play, Bound.Clientbound, "teams", "scoreboard_team")
     t.rename(State.Play, Bound.Clientbound, "update_attributes", "entity_update_attributes")
     t.custom<Bar>(Dir.Down, State.Play, Bound.Clientbound, "boss_bar")
+    t.custom<Chat>(Dir.Down, State.Play, Bound.Clientbound, "chat")
+    t.custom<Second>(Dir.Down, State.Play, Bound.Clientbound, "update_time")
     // 1.8 has no cooldown indicator. The server still enforces use limits.
     t.discard(Dir.Down, State.Play, Bound.Clientbound, "set_cooldown")
     t.rewrite<Settings>(Dir.Down, State.Play, Bound.Serverbound, "settings")

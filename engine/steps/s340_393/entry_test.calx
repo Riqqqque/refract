@@ -310,3 +310,38 @@ fn a_team_of_players_keeps_its_prefix_and_suffix_apart() ! Error {
     is(try told(mut t, 0x47, a_team("vip", 4, "", "", ["Alex"])), ["vip 4 Alex"])
     is(try told(mut t, 0x48, a_score("Steve", 0, "kills", 3)), ["Steve has 3 in kills"])
 }
+
+// Statistics as (kind, ID in 1.13, count), and what 1.12.2 is told of them.
+fn counts(t: mut Translator, all: List<(i32, i32, i32)>) -> List<String> ! Error {
+    var w = Writer.new()
+    w.count(all.len())
+    for (kind, id, value) in all {
+        w.varint(kind)
+        w.varint(id)
+        w.varint(value)
+    }
+    var said: List<String> = []
+    var out = Output.new()
+    _ = t.clientbound(id_of(393, "statistics"), w.into_bytes(), mut out)
+    for problem in out.problems { panic("{problem}") }
+    for packet in out.to_client {
+        assert(packet.id == id_of(340, "statistics"))
+        var r = Reader.new(out.body(packet))
+        for _ in 0usize..try r.count(100usize) {
+            let name = try r.string(100)
+            said.push("{name} {try r.varint()}")
+        }
+    }
+    return said
+}
+
+@test
+fn the_colours_of_wool_stay_one_sum_when_only_one_of_them_changes() ! Error {
+    var t = session(340)
+    // Mined: stone, granite, red and white wool, kelp and blue ice. 1.12.2 lacks the last two.
+    is(try counts(mut t, [(0, 1, 500), (0, 2, 20), (0, 115, 7), (0, 101, 3), (0, 547, 9), (0, 587, 4)]), ["stat.mineBlock.minecraft.stone 520", "stat.mineBlock.minecraft.wool 10"])
+    // The server says only what has changed.
+    is(try counts(mut t, [(0, 2, 21), (0, 101, 5)]), ["stat.mineBlock.minecraft.stone 521", "stat.mineBlock.minecraft.wool 12"])
+    // Used: kelp and stone; jumps.
+    is(try counts(mut t, [(2, 554, 6), (2, 1, 40), (8, 19, 8)]), ["stat.useItem.minecraft.stone 40", "stat.jump 8"])
+}

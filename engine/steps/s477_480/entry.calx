@@ -3,7 +3,6 @@
 module steps.s477_480.entry
 
 import gen.packets.{packet_names}
-import mappings.lookup.{identity}
 import pipeline.{Atlas, Mode, Output, Translator}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
@@ -23,7 +22,7 @@ struct Store {
 
 fn new_store() -> Store {
     // Sounds do not occur in this era's metadata.
-    return Store { ids: Ids.with_sounds(480, 477, identity(0usize))!, merchants: Map<i32, i32>(), dimension: none }
+    return Store { ids: Ids.between(480, 477)!, merchants: Map<i32, i32>(), dimension: none }
 }
 
 /// Only merchant spawns and subsequent metadata updates need new bytes.

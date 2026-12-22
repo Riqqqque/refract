@@ -1,0 +1,44 @@
+{
+  "commands": [
+    "gamerule spawn_mobs false",
+    "gamerule advance_time false",
+    "time set noon",
+    "difficulty normal"
+  ],
+  "steps": [
+    {"stand":[0.5,0,0.5],"look":[0.5,1.6,-8]},
+    {"wait":2000},
+    {"key":"F3"},{"wait":800},
+    {"shot":"normal, with the coordinates"},
+    {"command":"difficulty peaceful"},{"wait":800},
+    {"shot":"peaceful, so the local difficulty is 0"},
+    {"command":"difficulty hard"},
+    {"command":"gamerule reduced_debug_info true"},{"wait":800},
+    {"shot":"hard, and the coordinates are hidden"},
+    {"command":"gamerule reduced_debug_info false"},{"wait":800},
+    {"shot":"the coordinates are back"},
+    {"key":"F3"},{"wait":500},
+
+    {"command":"dialog show {player} {type:\"minecraft:notice\",title:\"The server says\",body:{type:\"minecraft:plain_message\",contents:\"Welcome\"}}"},
+    {"wait":1500},
+    {"shot":"a dialog, where the game has them"},
+    {"command":"dialog clear {player}"},{"wait":800},
+    {"shot":"without the dialog"},
+
+    {"command":"gamerule limited_crafting true"},{"wait":300},
+    {"command":"gamerule limited_crafting false"},{"wait":300},
+    {"command":"gamerule immediate_respawn true"},{"wait":300},
+    {"command":"gamerule immediate_respawn false"},{"wait":300},
+    {"command":"defaultgamemode creative"},{"wait":300},
+    {"command":"tick freeze"},{"wait":800},
+    {"command":"tick unfreeze"},{"wait":300},
+    {"command":"tick rate 10"},{"wait":800},
+    {"command":"tick rate 20"},{"wait":300},
+    {"command":"worldborder warning distance 5"},{"wait":300},
+    {"command":"weather thunder"},{"wait":2500},
+    {"shot":"a storm"},
+    {"command":"weather clear"},{"wait":2500},
+    {"shot":"clear again"},
+    {"expect":"entity {player}"}
+  ]
+}

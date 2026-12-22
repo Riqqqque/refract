@@ -125,6 +125,8 @@ export default {
       for (const dy of [0, 1]) await server.setBlock({ ...HERE, y: HERE.y + dy }, 'air')
       // What it dropped, and the silverfish that was in an infested one: it pushes the bot around.
       await server.ask('kill @e[type=!minecraft:player]')
+      // It stands there for a second more, and nothing can be placed where it is.
+      if (block.startsWith('infested_')) await ctx.idle(1200)
     }
 
     // From 1.13 to 1.18.2 the game changes some of them by itself when the player builds beside them. Here

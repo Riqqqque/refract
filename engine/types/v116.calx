@@ -28,7 +28,6 @@
 ///   bits and 1.17's `ceil(log2(20342))` = 15 too.
 module types.v116
 
-import mappings.lookup.{IdMap, identity}
 import nbt.tag.{Form, copy}
 import types.chunk.{bits_for}
 import types.ids.{Ids}
@@ -425,19 +424,15 @@ fn the_data_particles_are_the_registry_reports() {
 
 @test
 fn poses_go_around_the_long_jump() ! Error {
-    let down = try Ids.with_sounds(755, 754, identity_sounds())
-    let up = try Ids.with_sounds(754, 755, identity_sounds())
+    let down = try Ids.between(755, 754)
+    let up = try Ids.between(754, 755)
     assert(pose(down, 5) == 5 and pose(down, 6) == 0 and pose(down, 7) == 6)
     assert(pose(up, 5) == 5 and pose(up, 6) == 7)
 }
 
-fn identity_sounds() -> IdMap {
-    return identity(1usize)
-}
-
 @test
 fn a_colour_transition_shows_as_dust_and_a_vibration_loses_its_path() ! Error {
-    let ids = try Ids.with_sounds(755, 754, identity_sounds())
+    let ids = try Ids.between(755, 754)
     // dust_color_transition (16) falls back to dust (14 in 1.16.5).
     let to = try ids.particle(16)
     assert(to == 14)
@@ -459,7 +454,7 @@ fn a_colour_transition_shows_as_dust_and_a_vibration_loses_its_path() ! Error {
 
 @test
 fn a_direct_section_is_unpacked_mapped_and_packed() ! Error {
-    let ids = try Ids.with_sounds(755, 754, identity_sounds())
+    let ids = try Ids.between(755, 754)
     // 15 bits: stone (1 in both) in every block.
     var w = Writer.new()
     w.i16(4096)
@@ -483,7 +478,7 @@ fn a_direct_section_is_unpacked_mapped_and_packed() ! Error {
 fn other_protocols_are_refused() {
     var r = Reader.new(from_hex("00"))
     var w = Writer.new()
-    match value(Ids.with_sounds(756, 755, identity_sounds())!, S_BYTE, mut r, mut w) {
+    match value(Ids.between(756, 755)!, S_BYTE, mut r, mut w) {
         ok => panic("756 was taken"),
         err(e) => assert("{e}".contains("not handled"), "{e}"),
     }

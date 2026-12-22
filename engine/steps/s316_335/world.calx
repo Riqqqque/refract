@@ -8,6 +8,7 @@ import steps.s316_335.entities.{combined}
 import steps.s316_335.items.{legacy, tile}
 import steps.s316_335.store.{Store, make}
 import steps.s340_393.chunk.{section}
+import types.map_colors.{copy_colors}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 /// The dimension is the source of the sky light flag, even for partial chunks.
@@ -174,12 +175,28 @@ fn pitch(r: mut Reader, w: mut Writer) ! Error {
     w.u8(if scaled < 0 { 0u8 } else if scaled > 255 { 255u8 } else { u8.wrap(scaled) })
 }
 
-/// Numeric sounds change order at three boundaries.
+/// The first map color 1.11.2 lacks, white terracotta (`MapColor`).
+const COLORS_316: usize = 36
+
+/// `map`: the colors 1.11.2 lacks become the nearest it has.
+pub struct MapData {}
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        // Scale, and whether it follows the player.
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let icons = try ctx.r.count(65536usize)
+        ctx.w.varint(i32.wrap(icons))
+        try ctx.r.copy_to(mut ctx.w, 3usize * icons)
+        try copy_colors(COLORS_316, mut ctx.r, mut ctx.w)
+    }
+}
+
+/// `sound_effect`: nothing if the older version has nothing like it.
 pub struct Sound {}
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.ids.sound(try ctx.r.varint())
-        if id < 0 { return }
+        let id = (try ctx.store.ids.played(try ctx.r.varint())) else { return }
         var out = Writer.new()
         out.varint(id)
         if ctx.to == 110 { try pitch(mut ctx.r, mut out) }

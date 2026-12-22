@@ -1,13 +1,18 @@
-// A client of 1.16.5 or older shows the result of a click at once and never says what it was. Here
-// it has guessed wrong before each kind of click: the answer has to put every slot and the cursor
-// right, and the server may not gain or lose an item.
+// A client of 1.16.5 or older shows the result of a click at once and never says what it was. Here it shows
+// three wrong stacks before each kind of click, which nothing it sends has told. The answer has to put every
+// slot and the cursor right if the click is on one of them, since the client says what it had there. After the
+// others it has to be right once the player closes the window. The server may not gain or lose an item.
 import { inventoryDiff } from '../compare.js'
 import { describe } from '../context.js'
 
 const drag = (type, ...slots) => [[-999, type, 5], ...slots.map(s => [s, type + 1, 5]), [-999, type + 2, 5]]
 
-/** Slot, button and mode of each click. The logs are in slots 20 and 40, a helmet in slot 24. */
+/**
+ * Slot, button and mode of each click. The logs are in slots 20 and 40, a helmet in slot 24, and the client
+ * wrongly shows wool in slot 33 and at the cursor.
+ */
 export const KINDS = {
+  'left click on a wrong stack': [[33, 0, 0]],
   'left click': [[20, 0, 0], [21, 0, 0]],
   'right click': [[20, 1, 0], [21, 1, 0], [22, 0, 0]],
   'shift click': [[20, 0, 1]],
@@ -28,6 +33,8 @@ export const KINDS = {
 }
 const SINCE = { 'offhand slot': 107, 'offhand key': 735 }
 const LOGS = 21
+/** The slot with a stack only the client shows. */
+const WRONG = 33
 
 export default {
   name: 'guesses',
@@ -52,11 +59,12 @@ export default {
         if (n === clicks.length - 1) {
           // One stack that is not there, one that is missing, and one on the cursor.
           const wool = Item.fromNotch(client.slots()[41])
-          bot.inventory.updateSlot(33, wool)
+          bot.inventory.updateSlot(WRONG, wool)
           bot.inventory.updateSlot(41, null)
           client.window().selectedItem = wool
         }
-        client.wire.write('window_click', { windowId: 0, slot, mouseButton: button, action: ++client.clicks, mode, item: Item.toNotch(null) })
+        const item = Item.toNotch(slot === WRONG ? Item.fromNotch(client.slots()[slot]) : null)
+        client.wire.write('window_click', { windowId: 0, slot, mouseButton: button, action: ++client.clicks, mode, item })
         await ctx.idle(ctx.options.clicks?.gap ?? 30)
       }
       const read = async () => {
@@ -65,13 +73,19 @@ export default {
         if (client.cursor()) wrong.push('a stack stays on the cursor')
         return { slots, wrong }
       }
-      await ctx.until(async () => !(await read()).wrong.length, 1500)
+      const right = () => ctx.until(async () => !(await read()).wrong.length, 1500)
+      const answered = await right()
+      if (!answered) {
+        if (clicks.at(-1)[0] === WRONG) ctx.problem(`${kind}: the answer didn't put the client right`)
+        client.closeInventory()
+        await right()
+      }
       const { slots, wrong } = await read()
       const drops = await server.drops()
       const logs = [...slots, ...drops].reduce((n, s) => n + (s?.name === 'birch_log' ? s.count : 0), 0)
       for (const w of wrong) ctx.problem(`${kind}: ${w}`, ctx.packets(/set_slot|window_items/, start))
       if (logs !== LOGS) ctx.problem(`${kind}: the server has ${logs} logs afterwards, not ${LOGS}`)
-      rows[kind] = `${slots.map((s, n) => s && `${n}: ${describe(s)}`).filter(Boolean).join(', ')}${drops.length ? `, dropped ${drops.map(describe).join(', ')}` : ''}`
+      rows[kind] = `right ${answered ? 'with the answer' : 'once closed'}: ${slots.map((s, n) => s && `${n}: ${describe(s)}`).filter(Boolean).join(', ')}${drops.length ? `, dropped ${drops.map(describe).join(', ')}` : ''}`
     }
     await server.ask(`clear ${ctx.username}`)
     await server.ask('kill @e[type=minecraft:item]')

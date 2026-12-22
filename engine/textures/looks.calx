@@ -30,7 +30,7 @@ pub enum How {
     Number
     /// By `item_model`, which names the model to draw.
     Model
-    /// By how worn a stack is (`textures.worn`), for items that don't stack.
+    /// By how worn a stack is (`textures.worn`). An item goes as one that wears out, with a number of its own.
     Worn
 }
 
@@ -58,7 +58,8 @@ pub struct Item {
     pub id: i32
     /// The item it goes as, if not as its usual stand-in.
     pub goes_as: i32?
-    /// Its number among the items that go as that one, from 1, where they are told apart by wear.
+    /// Its number among the items that go as that one, from 1, where they are told apart by wear. 0 if it
+    /// is just sent as that one.
     pub look: i32
     /// It is nothing like that one, which only carries its look.
     pub carried: bool
@@ -128,15 +129,6 @@ pub struct Looks {
     /// A checksum of the stand-ins these items had when the pack was made, which a test holds against
     /// the mappings: CRC32 of their IDs in the client, as VarInts.
     pub bases: u32
-}
-
-impl Looks {
-    /// Whether the pack only adds files to the game, so that it takes nothing from what another pack shows:
-    /// each item has a model of its own name, and no block state is lent. tools/textures/build.js holds that
-    /// against the files of the game.
-    pub fn only_adds(self) -> bool {
-        return self.how == How.Model and self.states.is_empty()
-    }
 }
 
 const FORMAT: u8 = 4
@@ -315,7 +307,7 @@ fn the_table_reads_to_its_end() {
                 assert(looks.how != How.Model or not item.key().is_empty())
                 assert(item.goes_as == none or not item.title().is_empty())
                 assert(item.rarity() >= 0 and item.rarity() <= 4)
-                if looks.how == How.Worn {
+                if looks.how == How.Worn and item.look > 0 {
                     let base = looks.worn[looks.worn.position(|b| some(b.id) == item.goes_as)!]
                     assert(item.look >= 1 and item.look <= base.looks and (item.uses > 0) == (item.look <= base.worn))
                 }
@@ -335,9 +327,11 @@ fn the_table_reads_to_its_end() {
 
 @test
 fn a_client_up_to_1_18_2_turns_what_goes_as_a_note_block() {
-    // 26.4's note blocks and cherry planks, which 1.16.5 has as one of them; and stone.
-    let (note_block, planks, stone) = (680, 20, 1)
-    assert(looks_for(754).turns and turns(754, note_block) and turns(754, planks) and not turns(754, stone))
+    // 26.4's first note block, stone, and what 1.16.5 has as one of the 800 note blocks it knows.
+    let (note_block, stone) = (680, 1)
+    let looks = looks_for(754)
+    let shown = looks.states[looks.states.position(|r| r.target >= note_block and r.target < note_block + 800)!].first
+    assert(looks.turns and turns(754, note_block) and turns(754, shown) and not turns(754, stone))
     // 1.21.1 asks the server about each dig, and 26.4 has no pack.
     assert(not looks_for(767).turns and not turns(767, note_block) and not turns(778, note_block))
 }

@@ -1,0 +1,19 @@
+Needs Calcite's nightly build of 22 December 2026 or newer, and a processor with AVX2. On an older one, where you run Calcite's Legacy build, leave it out: the server crashes as it starts. If you run 0.1.0, please update: it kept some versions out, and players on 26.2 and older could not break most blocks in survival.
+
+New
+- Newer items look like themselves on 1.14 and newer, most that aren't blocks on 1.9 to 1.13.2, and many newer blocks on 1.14 and newer. The server makes the resource pack from Minecraft's own textures and hands it out by itself. Players are asked once and can say no.
+- Older players can ride and steer everything, and see floating texts, displays and cushions.
+- The recipe book from 1.12 on. Smithing table, stonecutter, loom, lectern and crafter on versions that never had them.
+- Deaths, advancements and command answers in words. Stand-ins carry the real name.
+- 1.13 and newer can join through a Velocity proxy. Nobody needs one.
+- Settings in plugins/refract/config.toml, all at good defaults, with a debug mode and true heights for 1.16.5 and older.
+
+Fixed
+- Mojang's own game can join on 1.16.2 to 1.18.1, 1.19 to 1.20.4, 1.21.2 and 1.21.3.
+- 1.8 to 26.2: digging and dropping in survival. 1.8: weak blows, ladders and boats.
+- Many sounds that were wrong or missing on older versions.
+- Players thrown out by certain mobs, death messages, full chests, for knowing nearly every recipe or for being an operator.
+
+To update, stop the server, replace refract.calcite and start again. World and settings stay.
+
+Not yet: after a restart, players on older versions have to join again. 1.16.5 and older see 256 of 384 blocks of height. Many newer blocks and all newer mobs are shown as the closest old one. On a slow connection a stack can jump back for a moment after quick clicks.

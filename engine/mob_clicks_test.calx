@@ -63,7 +63,10 @@ fn shown(client: i32, out: Output) -> List<String> {
     for p in out.problems { panic("{p.step}: {p.message}") }
     let names = packet_names(client, State.Play, Bound.Clientbound)
     var all = List<String>()
-    for p in out.to_client { all.push("{names[usize.wrap(p.id)]} {to_hex(out.body(p))}") }
+    for p in out.to_client {
+        // What `steady` asks the client doesn't show.
+        if names[usize.wrap(p.id)] != "transaction" { all.push("{names[usize.wrap(p.id)]} {to_hex(out.body(p))}") }
+    }
     return all
 }
 

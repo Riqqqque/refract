@@ -9,10 +9,10 @@ import { fly, roam } from './land.js'
 
 /** The floor of the village stands at this height, over all but the highest mountains. */
 export const FLOOR = 140
-const WIDE = 9
-const APART = 9
+const WIDE = 11
+const APART = 8
 const EDGE = 40
-export const homeOf = n => ({ x: (n % WIDE - 4) * APART, y: FLOOR + 1, z: (Math.floor(n / WIDE) % WIDE - 4) * APART })
+export const homeOf = n => ({ x: (n % WIDE - 5) * APART, y: FLOOR + 1, z: (Math.floor(n / WIDE) % WIDE - 5) * APART })
 export const PORTAL = { x: 0, y: FLOOR + 1, z: EDGE + 4 }
 
 /** The same numbers in each run. */
@@ -194,12 +194,12 @@ export class EveningPlayer {
   }
 
   /** Plays until `end`, or until `stop()`. Every `stay` seconds or so the player leaves and comes back. */
-  async play (stop) {
+  async play (stop, joined = () => {}) {
     const { report } = this
     let leaves = Date.now() + this.stay * 1000 * (0.5 + this.random())
     while (!stop()) {
       try {
-        if (!this.client || this.client.ended) await this.join()
+        if (!this.client || this.client.ended) { await this.join(); joined() }
         if (Date.now() > leaves) {
           await this.client.quit()
           this.client = null

@@ -6,6 +6,7 @@ module steps.s578_735.texts
 import step.{Ctx, Handler}
 import steps.s578_735.store.{Store}
 import steps.s578_735.text.{copy, copy_optional}
+import types.map_colors.{copy_colors}
 import types.v1161.{MAX_LIST}
 import wire.{MAX_STRING}
 
@@ -51,6 +52,29 @@ impl Handler<Store> for Title {
             try copy(mut ctx.r, mut ctx.w)
         }
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+/// The first map color 1.15.2 lacks, crimson nylium (`MaterialColor`).
+const COLORS_578: usize = 52
+
+/// `map` (vanilla `map_item_data`): the names of its decorations, and the colors 1.15.2 lacks as the nearest it has.
+pub struct MapData {}
+
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        // Scale, whether it follows the player, locked.
+        try ctx.r.copy_to(mut ctx.w, 3usize)
+        let n = try ctx.r.count(MAX_LIST)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            // Type, x, z, rotation.
+            ctx.w.varint(try ctx.r.varint())
+            try ctx.r.copy_to(mut ctx.w, 3usize)
+            try copy_optional(mut ctx.r, mut ctx.w)
+        }
+        try copy_colors(COLORS_578, mut ctx.r, mut ctx.w)
     }
 }
 

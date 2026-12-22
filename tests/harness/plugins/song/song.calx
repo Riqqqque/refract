@@ -1,0 +1,85 @@
+/// Another plugin on the server, for scenes: `/own-song` puts a music disc in the player's inventory whose song
+/// is written out in the stack. The game's own commands only make discs with a song of the registry.
+/// "Scenes" in docs/dev/REAL_CLIENTS.md.
+import calcite.{AbiError, CALL_KIND_COMMAND, GlobalCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, REGISTRY_DATA_COMPONENT_TYPE, REGISTRY_ITEM, STATUS_OK}
+import calcite.kit.{CommandInput, command_spec, input_of}
+
+/// `container_set_slot` in protocol 779.
+const CONTAINER_SET_SLOT: u32 = 21
+
+fn varint(out: mut List<u8>, value: u32) {
+    var v = value
+    while v >= 128 {
+        out.push(u8.wrap(v & 127) | 128)
+        v = v >> 7
+    }
+    out.push(u8.wrap(v))
+}
+
+fn string(out: mut List<u8>, text: str) {
+    varint(mut out, u32.wrap(text.len()))
+    out.extend(String(text).to_bytes())
+}
+
+/// The number `name` has in `registry`, whose first entry is `first`.
+fn number(c: RegionCtx, registry: u32, first: str, name: str) -> u32 ! AbiError {
+    let from = try c.id_resolve(registry, String(first))
+    let at = try c.id_resolve(registry, String(name))
+    return u32.wrap(at.raw - from.raw)
+}
+
+/// `container_set_slot` with the disc, as Calcite writes it for 26.4.1.
+fn disc(c: RegionCtx) -> List<u8> ! AbiError {
+    let item = try number(c, REGISTRY_ITEM, "minecraft:air", "minecraft:music_disc_cat")
+    let playable = try number(c, REGISTRY_DATA_COMPONENT_TYPE, "minecraft:custom_data", "minecraft:jukebox_playable")
+    var out: List<u8> = []
+    varint(mut out, 0) // the player's own inventory
+    varint(mut out, 0) // the state ID
+    out.push(0)
+    out.push(13) // the fifth slot of the first row, which the pointer is over as the inventory opens
+    varint(mut out, 1) // how many
+    varint(mut out, item)
+    varint(mut out, 1) // components added
+    varint(mut out, 0) // components taken away
+    varint(mut out, playable)
+    varint(mut out, 0) // the song is written out
+    varint(mut out, 0) // and so is its sound
+    string(mut out, "minecraft:music_disc.cat")
+    out.push(0) // which has no range of its own
+    out.push(8) // the description, a string in NBT
+    let title = "The Server's Own Song"
+    out.push(0)
+    out.push(u8.wrap(title.len()))
+    out.extend(String(title).to_bytes())
+    out.extend([66, 200, 0, 0]) // 100 seconds
+    varint(mut out, 7) // what a comparator reads
+    return out
+}
+
+fn give(c: RegionCtx, player: Player) ! AbiError {
+    let to = try c.player_connection(player)
+    try c.packet_send(to, PROTOCOL_STATE_PLAY, CONTAINER_SET_SLOT, try disc(c))
+}
+
+@export_c("calcite_v1_on_load")
+fn load(ctx: u64) -> i32 {
+    let spec = command_spec([String("own-song")], [], 0, String(), "region")
+    match (GlobalCtx { token: ctx }).command_register(spec) {
+        ok(_) => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+@export_c("calcite_v1_on_call")
+fn call(ctx: u64, kind: u32, _target: u64, _len: u32) -> i32 {
+    if kind != CALL_KIND_COMMAND {
+        return STATUS_OK
+    }
+    let ok(bytes) = input_of(ctx) else return STATUS_OK
+    let ok(input) = CommandInput.read(bytes) else return STATUS_OK
+    let player = input.sender.player() else return STATUS_OK
+    match give(RegionCtx { token: ctx }, player) {
+        ok => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}

@@ -144,6 +144,22 @@ export async function describe (id) {
   return JSON.parse(await fetchChecked(entry.url, entry.sha1))
 }
 
+/**
+ * Puts what it takes to run a version's own classes in two folders, for `tools/texts/games.mjs`: `<id>.jar`, `<id>.json` and, before
+ * 26.1, `<id>.txt` with its mappings, and the libraries side by side. What is there already stays.
+ */
+export async function fetchGame (id, jars, libraries) {
+  const [jar, about, mappings] = ['jar', 'json', 'txt'].map(end => path.join(jars, `${id}.${end}`))
+  fs.mkdirSync(jars, { recursive: true })
+  const version = fs.existsSync(about) ? JSON.parse(fs.readFileSync(about, 'utf8')) : await describe(id)
+  const { client, client_mappings: names } = version.downloads
+  await downloadAll([
+    { ...client, file: jar }, ...(names ? [{ ...names, file: mappings }] : []),
+    ...librariesOf(version).classpath.map(a => ({ ...a, file: path.join(libraries, path.basename(a.path)) }))
+  ])
+  if (!fs.existsSync(about)) fs.writeFileSync(about, JSON.stringify(version))
+}
+
 async function installJava (root, component) {
   const all = JSON.parse(await fetchChecked(RUNTIMES))
   const [runtime] = all.linux[component] ?? []

@@ -17,7 +17,7 @@ const hands = protocol => protocol < 210 ? 5 : protocol < 477 ? 6 : protocol < 7
  * read in 1.12.2 to 1.20.1). 1.8 is never told. `press` is what the button does, a use of the item alone unless
  * given. `during` runs just before the button is let go.
  */
-async function hold (ctx, ms, { press = () => ctx.client.useItem(), during } = {}) {
+export async function hold (ctx, ms, { press = () => ctx.client.useItem(), during } = {}) {
   const { client, protocol } = ctx
   const item = itemName(clientStack(protocol, client.slots()[36])?.name ?? 'air', protocol)
   let using = HELD.has(use(item, protocol))
@@ -41,7 +41,7 @@ async function hold (ctx, ms, { press = () => ctx.client.useItem(), during } = {
 }
 
 /** Whether `other` sees the player use something. */
-function uses ({ client: other }, id, protocol) {
+export function uses ({ client: other }, id, protocol) {
   if (other.bot) {
     const data = other.bot.entities[id]?.metadata
     return Boolean(protocol < 107 ? data?.[0] & 16 : data?.[hands(protocol)] & 1)

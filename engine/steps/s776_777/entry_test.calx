@@ -204,22 +204,80 @@ fn custom_statistics_move_down_past_the_straw_bed() {
 }
 
 @test
-fn new_map_decorations_are_left_out() {
+fn new_map_marks_are_a_red_cross() {
     // Map 1, scale 0, unlocked: an abandoned camp (35) and a frame (1), no colours.
     let camp = "2300000000"
     let frame = "0100000000"
     let out = play("map", "0100000102{camp}{frame}00")
-    assert(out == ["{cb("map")}:0100000101{frame}00"], "{out}")
+    assert(out == ["{cb("map")}:01000001021a00000000{frame}00"], "{out}")
+}
+
+// Entity 9, a cushion (33), at 8.5 64 -2.5, and what the client is told of its place.
+const AT: str = "40210000000000004050000000000000c004000000000000"
+const SEEN: str = "808080800c"
+const SEEN_UUID: str = "0000000000000001ffffffffffffffff"
+
+fn cushion() -> (Translator, List<String>) {
+    var t = translator(State.Play)
+    let sent = down(mut t, State.Play, "spawn_entity", "09{zeros(16)}21{AT}{zeros(5)}")
+    return (t, sent)
 }
 
 @test
-fn a_cushion_is_not_spawned_and_dye_colours_go() {
+fn a_cushion_is_a_place_to_click_and_a_tall_carpet() {
+    let (made, sent) = cushion()
+    var t = made
+    let spawn = cb("spawn_entity")
+    let data = cb("entity_metadata")
+    // An interaction 0.25 high, and a block display of a white carpet, four carpets high, half a block back.
+    let shape = "0b27bf00000000000000bf0000000c273f800000408000003f800000"
+    assert(sent == [
+        "{spawn}:09{zeros(16)}45{AT}{zeros(5)}",
+        "{data}:0909033e800000ff",
+        "{spawn}:{SEEN}{SEEN_UUID}0f{AT}{zeros(5)}",
+        "{data}:{SEEN}{shape}170ee064ff",
+    ], "{sent}")
+    // Light blue. The rest of its data is what every entity has.
+    let dyed = down(mut t, State.Play, "entity_metadata", String("09000000082b03ff"))
+    assert(dyed == ["{data}:{SEEN}170ee364ff"], "{dyed}")
+    assert(down(mut t, State.Play, "entity_metadata", String("09082b03ff")).is_empty())
+    // Who sits on it sits on the interaction.
+    let ride = down(mut t, State.Play, "set_passengers", String("090107"))
+    assert(ride == ["{cb("set_passengers")}:090107"], "{ride}")
+    let gone = down(mut t, State.Play, "entity_destroy", String("020809"))
+    assert(gone == ["{cb("entity_destroy")}:030809{SEEN}"], "{gone}")
+    let again = down(mut t, State.Play, "entity_destroy", String("0109"))
+    assert(again == ["{cb("entity_destroy")}:0109"], "{again}")
+}
+
+@test
+fn a_click_on_what_is_seen_of_a_cushion_is_one_on_it() {
+    let (made, _) = cushion()
+    var t = made
+    assert(up(mut t, "attack", String(SEEN)) == ["{sb("attack")}:09"])
+    assert(up(mut t, "attack", String("08")) == ["{sb("attack")}:08"])
+    let click = up(mut t, "use_entity", "{SEEN}000000")
+    assert(click == ["{sb("use_entity")}:09000000"], "{click}")
+}
+
+@test
+fn a_cushion_moves_with_what_is_seen_of_it() {
+    let (made, _) = cushion()
+    var t = made
+    let sync = cb("sync_entity_position")
+    // Two blocks up, on the ground.
+    let up_two = "40210000000000004050800000000000c004000000000000"
+    let moved = down(mut t, State.Play, "sync_entity_position", "0900{up_two}{zeros(8)}01")
+    assert(moved == ["{sync}:09{up_two}{zeros(32)}01", "{sync}:{SEEN}{up_two}{zeros(33)}"], "{moved}")
+    // And two down again, by 8192 of a block's 4096.
+    let back = down(mut t, State.Play, "rel_entity_move", String("09010000e0000000"))
+    assert(back == ["{cb("rel_entity_move")}:090000e000000001", "{sync}:{SEEN}{AT}{zeros(33)}"], "{back}")
+}
+
+@test
+fn a_dye_color_of_anything_else_goes() {
     var t = translator(State.Play)
-    // Entity 9, a cushion (33).
-    let spawn = "09{zeros(16)}21{zeros(28)}00"
-    assert(down(mut t, State.Play, "spawn_entity", spawn).len() == 0usize)
-    assert(down(mut t, State.Play, "entity_metadata", String("09082b03ff")).len() == 0usize)
-    // Any other entity: a dye colour entry (serializer 43) goes, the rest stays.
+    // A dye color entry (serializer 43) goes, the rest stays.
     let sent = down(mut t, State.Play, "entity_metadata", String("0a082b03000001ff"))
     assert(sent == ["{cb("entity_metadata")}:0a000001ff"], "{sent}")
 }

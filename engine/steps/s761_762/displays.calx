@@ -26,6 +26,7 @@ module steps.s761_762.displays
 import step.{Ctx}
 import steps.s761_762.areas.{INTERACTION, area, cleared}
 import steps.s761_762.display.{Form, Kind, MOST_DEEP, Shown, Vec3, quarters}
+import steps.s761_762.heads.{on_head}
 import steps.s761_762.lines.{lines}
 import steps.s761_762.stands.{FLAGS, GLOWING, TEXT_DISPLAY, contents, destroy, line, posture, put, ride, stand, teleported, wear}
 import steps.s761_762.store.{Store}
@@ -141,7 +142,7 @@ fn item(ctx: mut Ctx<Store>, shown: mut Shown) ! Error {
     let start = ctx.r.mark()
     var w = Writer.new()
     let present = try ctx.r.present()
-    if present { shown.worn = ctx.store.displays.heads.of_item(try ctx.r.varint()) }
+    if present { shown.worn = on_head(ctx.store.displays.heads.of_item(try ctx.r.varint()), ctx.words.client) }
     ctx.r.seek(start)
     try v120.slot(ctx.store.down, mut ctx.r, mut w, false)
     shown.stack = if present { w.into_bytes() } else { [] }
@@ -157,7 +158,7 @@ fn block(ctx: mut Ctx<Store>, shown: mut Shown) ! Error {
         w.u8(1)
         w.u8(0)
         shown.stack = w.into_bytes()
-        shown.worn = look.kind
+        shown.worn = on_head(look.kind, ctx.words.client)
         shown.state = quarters(look.turn)
     }
 }

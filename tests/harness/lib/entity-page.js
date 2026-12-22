@@ -50,7 +50,7 @@ function losses (table, which) {
   for (const [protocol, rows] of table) {
     for (const row of rows.filter(which)) {
       const words = new Set(Object.entries(row.lost).flatMap(([kind, list]) => list.map(l => kind === 'wears' ? gear(row.type, l) : SEEN[kind][l.field])))
-      if (row.made) words.add(row.made.lost)
+      if (row.made?.lost) words.add(row.made.lost)
       for (const w of words) (all.get(row.type) ?? all.set(row.type, []).get(row.type)).push([w, protocol])
     }
   }
@@ -157,11 +157,27 @@ On 1.8:
 - A boat turns with the left and right keys, as in the newest game, and not with the player's look as it did in 1.8.
 - A camel walks and dashes, but doesn't run: 1.8 doesn't tell the server of the sprint key in a saddle.
 
+From 1.9 to 1.19.2 a camel is a horse to the player's own game, so the jump key makes it hop as a horse does, and not dash.
+
 ## Poses
 
 A pose the client doesn't have is sent as standing. Clients before 1.14 have no poses, but flags for sneaking, swimming (1.13 on)
 and gliding.
 
 ${lines(['Pose', 'From'], poses)}
+
+## Fighting
+
+The server decides every fight by the newest game's rules, for players on every version alike. Refract only translates. So the
+same blow does the same damage from 1.8 as from 26.4, and these differ from what an old game taught its players:
+
+- **A weapon charges between blows on 1.8 too**, and a quick second blow does little. 1.8 has no meter for it. A sword takes
+  about 0.6 seconds, an axe a second or more.
+- **Guarding with a sword doesn't help.** A shield does: 1.8 shows one as a sword, and holding the right button raises it. With
+  a shield in the off hand, the right button raises that one, whatever sword is in the main hand.
+- **A spear only hits from 2 to 3 blocks away** up to 1.21.10. It hits from 2 to 4.5, but the older game picks what
+  is within 3. Its charge is on [the page of items](ITEMS.md).
+- Critical hits, sweeps, the mace's fall, knockback, arrows, crossbows, tridents, wind charges, potions and the fishing rod do what they do in
+  the newest game, and other players see them.
 `
 }

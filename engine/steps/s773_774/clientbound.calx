@@ -18,27 +18,17 @@ import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note, peek}
 import types.window.{NOWHERE}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
-/// `ui.button.click`, the sound the mapping data gives every 1.21.11 sound event that 1.21.10
-/// lacks and has no closer stand-in for (registry reports: 1601 in 1.21.11, 1550 in 1.21.10).
-const CLICK_774: i32 = 1601
-const CLICK_773: i32 = 1550
-
 /// `breath_of_the_nautilus`, the mob effect 1.21.11 added at the end of the list (registry
 /// reports: 40 effects in 1.21.11, 39 in 1.21.10).
 const NAUTILUS_BREATH: i32 = 39
-
-/// The statistic types (`stat_type` registry, the same in both reports) whose statistic IDs are
-/// items, entity types and custom statistics.
-const STAT_MINED: i32 = 0
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
-const STAT_CUSTOM: i32 = 8
 
 /// `nautilus_one_cm`, the custom statistic 1.21.11 inserted (registry reports: 77 in 1.21.11, 76
 /// in 1.21.10, the same order otherwise).
@@ -254,38 +244,18 @@ impl Handler<Store> for RemoveEntityEffect {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): item and entity type statistics mapped, the new custom
-/// statistic left out and the later ones moved down. Mined blocks are the same on both sides.
+// The older side's number for a custom statistic (registry reports).
+fn custom_stat(id: i32) -> i32? {
+    if id == NAUTILUS_ONE_CM { return none }
+    return some(if id > NAUTILUS_ONE_CM { id - 1 } else { id })
+}
+
+/// `statistics` (vanilla `award_stats`): `types.stats`, and `nautilus_one_cm` is left out.
 pub struct AwardStats {}
 
 impl Handler<Store> for AwardStats {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            var stat = try ctx.r.varint()
-            let value = try ctx.r.varint()
-            if category == STAT_CUSTOM {
-                if stat == NAUTILUS_ONE_CM {
-                    continue
-                }
-                if stat > NAUTILUS_ONE_CM {
-                    stat -= 1
-                }
-            } else if category == STAT_KILLED or category == STAT_KILLED_BY {
-                stat = try ctx.store.down.ids.entity(stat)
-            } else if category != STAT_MINED {
-                stat = try ctx.store.down.ids.item(stat)
-            }
-            body.varint(category)
-            body.varint(stat)
-            body.varint(value)
-            kept += 1
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(body.into_bytes())
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, custom_stat)
     }
 }
 
@@ -344,38 +314,12 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder for a sound packet. False if the event is one 1.21.11 added that the
-// mapping data sends to `ui.button.click`, which would be wrong to play.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try s.down.ids.sound(v - 1)
-    if to == CLICK_773 and v - 1 != CLICK_774 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; one 1.21.10 has no stand-in for is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.10 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -385,11 +329,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }

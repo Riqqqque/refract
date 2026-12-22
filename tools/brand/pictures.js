@@ -9,10 +9,10 @@ const TAGLINE = 'Many versions. One server.'
 const ON_BAND = [INK, INK, INK, WHITE]
 const SOFT = BANDS[1]
 
-// Protocols, newest first, from the generated compatibility table.
+// Protocols, newest first, from the generated compatibility table. `passed` is about the bots, which the protocols picture speaks of.
 const PROTOCOLS = fs.readFileSync(new URL('../../docs/COMPATIBILITY.md', import.meta.url), 'utf8')
-  .split('\n').map(line => line.match(/^\| ([\d.]+)(?:–([\d.]+))? \| (\d+) \| (.+) \|$/)).filter(Boolean)
-  .map(([, first, last, id, checks]) => ({ first, last: last ?? first, id: Number(id), passed: checks.split(' | ').every(c => c === '✅') }))
+  .split('\n').map(line => line.match(/^\| ([\d.]+)(?: to ([\d.]+))? \| (\d+) \| ([^|]+) \|/)).filter(Boolean)
+  .map(([, first, last, id, bots]) => ({ first, last: last ?? first, id: Number(id), passed: bots === '✅' }))
 const release = v => v.split('.').map(Number)
 const between = (v, lo, hi) => {
   const order = (a, b) => [0, 1, 2].map(i => (a[i] ?? 0) - (b[i] ?? 0)).find(Boolean) ?? 0
@@ -144,12 +144,12 @@ function limits () {
   }))
   return document(1920, 1080, 'Older clients see less: blocks above Y 191 are missing through 1.16.5, and newer blocks get stand-ins.', c.svg(15) +
     text('What older clients see', 105, 225, 7, WHITE) +
-    text('World height', 210, 345, 3, SOFT) + text('Blocks on 1.16.5', 1155, 345, 3, SOFT) +
+    text('World height', 210, 345, 3, SOFT) + text('Blocks on 1.8', 1155, 345, 3, SOFT) +
     text('Y 319', 195, 435, 2, SOFT, 'end') + text('Y 191', 195, 615, 2, SOFT, 'end') + text('Y -64', 195, 945, 2, SOFT, 'end') +
     text('not shown', 735, 473, 2, SOFT, 'middle') +
     text('1.17 and newer', 345, 1000, 2, WHITE, 'middle') + text('1.16.5 and older', 735, 1000, 2, WHITE, 'middle') +
     swaps.map((pair, i) => pair.map((name, j) => text(name, 1245 + 390 * j, 612 + 300 * i, 2, WHITE, 'middle')).join('')).join('') +
-    text('Items and mobs get stand-ins too.', 1155, 1000, 2, SOFT))
+    text('From 1.14 on many look as they are.', 1155, 1000, 2, SOFT))
 }
 
 function debug () {

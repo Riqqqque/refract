@@ -227,7 +227,7 @@ export function shape (files, name, model) {
   const { light } = resolve(files.newest, model.base)
   files.put(`assets/refract/models/item/${own}.json`, text({
     ...(light && files.protocol >= SINCE.front && { gui_light: light }),
-    textures: Object.fromEntries([...textures.map(([key,, t]) => [key, `refract:item/${t}`]), ['particle', `#${textures[0][0]}`]]),
+    textures: Object.fromEntries([...textures.map(([key,, t]) => [key, `refract:item/${t}`]), ['particle', `refract:item/${textures[0][2]}`]]),
     elements: build.elements(model.model),
     display: build.display
   }))

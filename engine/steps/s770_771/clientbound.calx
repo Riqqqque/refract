@@ -5,21 +5,19 @@ module steps.s770_771.clientbound
 
 import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
-import steps.s770_771.store.{FALLING_BLOCK, Store, custom_stat}
+import steps.s770_771.ghastlings
+import steps.s770_771.store.{FALLING_BLOCK, Ghast, HAPPY_GHAST, SCALE_770, Store, custom_stat}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{heard}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
-
-/// `ui.button.click`, the sound the mapping data gives every 1.21.6 sound event that 1.21.5
-/// lacks (registry reports: 1507 in 1.21.6, 1483 in 1.21.5).
-const CLICK_771: i32 = 1507
-const CLICK_770: i32 = 1483
 
 /// The sound source `ui`, new in 1.21.6 (minecraft-data `soundSource`). 1.21.5's sources stop at
 /// 9 (`voice`); a UI sound plays as `master` there (inferred: the closest category, and one the
@@ -38,10 +36,6 @@ const EVENT_JUKEBOX: i32 = 1010
 /// `stat_type` registry IDs (1.21.5 and 1.21.6 registry reports, the same): mined (0) counts
 /// blocks, crafted (1) to dropped (5) items, killed (6) and killed_by (7) entity types, custom (8)
 /// `custom_stat` entries.
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED_BY: i32 = 7
-const STAT_CUSTOM: i32 = 8
 
 /// `spawn_entity`: the entity type (a happy ghast uses the ghast model) and a
 /// falling block's state; the type is remembered for the metadata.
@@ -51,12 +45,20 @@ impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
         ctx.w.varint(id)
-        try ctx.r.copy_to(mut ctx.w, 16usize)
+        let uuid = try ctx.r.bytes(16usize)
+        ctx.w.raw(uuid)
         let kind = try ctx.r.varint()
         ctx.w.varint(try ctx.store.down.ids.entity(kind))
         ctx.store.entities.insert(id, kind)
-        // Position and the three angles.
-        try ctx.r.copy_to(mut ctx.w, 27usize)
+        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        ctx.w.f64(at.0)
+        ctx.w.f64(at.1)
+        ctx.w.f64(at.2)
+        let turn = try ctx.r.bytes(3usize)
+        ctx.w.raw(turn)
+        if kind == HAPPY_GHAST {
+            ctx.store.ghasts.insert(id, Ghast { uuid: uuid, at: at, turn: turn, baby: false, scale: 1.0, kept: LinkedMap<u8, List<u8>>() })
+        }
         let data = try ctx.r.varint()
         ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
         ctx.r.copy_rest_to(mut ctx.w)
@@ -70,7 +72,37 @@ impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
         for _ in 0usize..n {
-            _ = ctx.store.entities.remove(try ctx.r.varint())
+            let id = try ctx.r.varint()
+            _ = ctx.store.entities.remove(id)
+            _ = ctx.store.ghasts.remove(id)
+        }
+        ctx.pass()
+    }
+}
+
+/// `rel_entity_move` and `entity_move_look`: only watched, for happy ghasts.
+pub struct StepBy {}
+
+impl Handler<Store> for StepBy {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not ctx.store.ghasts.is_empty() {
+            let id = try ctx.r.varint()
+            let by = (try ctx.r.i16(), try ctx.r.i16(), try ctx.r.i16())
+            ghastlings.moves(mut ctx.store, id, by)
+        }
+        ctx.pass()
+    }
+}
+
+/// `sync_entity_position`: only watched, for happy ghasts.
+pub struct SyncEntityPosition {}
+
+impl Handler<Store> for SyncEntityPosition {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not ctx.store.ghasts.is_empty() {
+            let id = try ctx.r.varint()
+            let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+            ghastlings.moved(mut ctx.store, id, at)
         }
         ctx.pass()
     }
@@ -78,26 +110,41 @@ impl Handler<Store> for RemoveEntities {
 
 /// `entity_metadata`: the entries of item frames, paintings and happy ghasts placed as 1.21.5
 /// has them (`Store.metadata_index`), and the IDs in the values mapped. The serializers are the
-/// same on both sides.
+/// same on both sides. Whether a happy ghast is a baby goes its own way (`ghastlings`).
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        ctx.w.varint(entity)
+        let ghast = ctx.store.ghasts.contains(entity)
+        var baby: bool? = none
+        var out = Writer.new()
+        out.varint(entity)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
-            let index = ctx.store.metadata_index(entity, entry.index)
-            if index < 0 {
-                var scrap = Writer.new()
-                try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
+            if ghast and entry.index == ghastlings.BABY and entry.serializer == ghastlings.BOOLEAN {
+                baby = some(try ctx.r.bool())
                 continue
             }
-            ctx.w.u8(u8.wrap(index))
-            ctx.w.varint(entry.serializer)
-            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+            let index = ctx.store.metadata_index(entity, entry.index)
+            var one = Writer.new()
+            one.varint(entry.serializer)
+            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut one)
+            if index < 0 {
+                continue
+            }
+            let body = one.into_bytes()
+            out.u8(u8.wrap(index))
+            out.raw(body)
+            if ghast {
+                ghastlings.keep(mut ctx.store, entity, u8.wrap(index), body)
+            }
         }
-        ctx.w.u8(metadata.END)
+        out.u8(metadata.END)
+        if let b = baby {
+            ghastlings.grow(mut ctx, entity, b)
+        }
+        ctx.to_client("entity_metadata", out)
     }
 }
 
@@ -107,14 +154,16 @@ pub struct UpdateAttributes {}
 
 impl Handler<Store> for UpdateAttributes {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         let n = try ctx.r.count(MAX_LIST)
         var body = Writer.new()
         var kept = 0
         for _ in 0usize..n {
             let attribute = try ctx.store.down.ids.attribute(try ctx.r.varint())
             var one = Writer.new()
-            try ctx.r.copy_to(mut one, 8usize)
+            let base = try ctx.r.f64()
+            one.f64(if attribute == some(SCALE_770) { ghastlings.resize(mut ctx.store, entity, base) } else { base })
             let modifiers = try ctx.r.count(MAX_LIST)
             one.varint(i32.wrap(modifiers))
             for _ in 0usize..modifiers {
@@ -219,39 +268,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): each statistic's block, item, entity type or custom
-/// statistic; `happy_ghast_one_cm` is left out.
+/// `statistics` (vanilla `award_stats`): `types.stats`, and `happy_ghast_one_cm` is left out.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            let id = try ctx.r.varint()
-            let value = try ctx.r.varint()
-            let to = if category == STAT_MINED {
-                some(try ctx.store.down.ids.block(id))
-            } else if category <= STAT_DROPPED {
-                some(try ctx.store.down.ids.item(id))
-            } else if category <= STAT_KILLED_BY {
-                some(try ctx.store.down.ids.entity(id))
-            } else if category == STAT_CUSTOM {
-                custom_stat(id)
-            } else {
-                some(id)
-            }
-            if let v = to {
-                body.varint(category)
-                body.varint(v)
-                body.varint(value)
-                kept += 1
-            }
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(body.into_bytes())
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, custom_stat)
     }
 }
 
@@ -282,32 +304,8 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder and source for a sound packet. False if the event is one 1.21.6 added:
-// the mapping data sends most of those to `ui.button.click`, which would be wrong to play.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-    } else {
-        let to = try s.down.ids.sound(v - 1)
-        if to == CLICK_770 and v - 1 != CLICK_771 {
-            return false
-        }
-        w.varint(to + 1)
-    }
-    let source = try r.varint()
-    w.varint(if source == SOURCE_UI { SOURCE_MASTER } else { source })
-    return true
-}
-
 /// `stop_sound`: a flags byte, then the source (1) and the sound's name (2) if the flags say so. The
-/// source `ui`, new in 1.21.6, is master, as it is where such a sound starts (`played_sound`). A
+/// source `ui`, new in 1.21.6, is master, as it is where such a sound starts (`from_source`). A
 /// 1.21.5 client disconnects on a source it doesn't have (`FriendlyByteBuf.readEnum`).
 pub struct StopSound {}
 
@@ -323,17 +321,22 @@ impl Handler<Store> for StopSound {
     }
 }
 
-/// `sound_effect` (vanilla `sound`): the sound event and its source; an event 1.21.5 lacks is
-/// dropped.
+// The event, its source and the rest. None if 1.21.5 has nothing like the sound.
+fn from_source(s: Store, r: mut Reader) -> Writer? ! Error {
+    var w = Writer.new()
+    if not (try heard(s.down.ids, mut r, mut w)) { return none }
+    let source = try r.varint()
+    w.varint(if source == SOURCE_UI { SOURCE_MASTER } else { source })
+    r.copy_rest_to(mut w)
+    return some(w)
+}
+
+/// `sound_effect` (vanilla `sound`): the sound event and its source; nothing if 1.21.5 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try from_source(ctx.store, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -343,11 +346,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try from_source(ctx.store, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }

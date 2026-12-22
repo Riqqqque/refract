@@ -1,0 +1,200 @@
+/// What an older client plays for a sound event it lacks.
+///
+/// The mapping data gives every sound its place in the older version's list: the one with the same
+/// name, the one that plays the same recordings under another name, a close one, or none that fits
+/// (docs/dev/MAPPINGS.md, "Sounds"). A sound that none fits isn't played: silence is better than a
+/// wrong noise. `Ids.played` says so for a number, `renamed` for a name.
+///
+/// A plugin's `playsound` and `stop_sound` carry a name instead of a number, and no step looks at
+/// those: the pipeline gives them the client's own name as they come in (`Names`). It does the same
+/// for a sound the client has no number for although it is among its files, which are often those of
+/// the version after it: 1.20.4 has the armadillo's. Only its name plays such a sound.
+module types.sound
+
+import mappings.sounds.{BY_NAME, CHANGED, NEWEST, STEPS}
+import types.ids.{Ids}
+import wire.{Reader, Writer}
+
+const MAX_STRING: i32 = 32767
+
+/// The event of a sound packet from 1.19.3 on, which is a holder: the number plus one, or 0 and the
+/// event itself. False if the older game has nothing like it.
+pub fn heard(ids: Ids, r: mut Reader, w: mut Writer) -> bool ! Error {
+    let v = try r.varint()
+    if v == 0 {
+        w.varint(0)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let ranged = try r.present()
+        w.present(ranged)
+        if ranged { try r.copy_to(mut w, 4usize) }
+        return true
+    }
+    let to = (try ids.played(v - 1)) else { return false }
+    w.varint(to + 1)
+    return true
+}
+
+/// `sound_effect` and `entity_sound_effect` from 1.19.3 on: the event and the rest. None if the
+/// older game has nothing like it.
+pub fn sound_held(ids: Ids, r: mut Reader) -> Writer? ! Error {
+    var w = Writer.new()
+    if not (try heard(ids, mut r, mut w)) { return none }
+    r.copy_rest_to(mut w)
+    return some(w)
+}
+
+/// The same two packets up to 1.19.2, where the event is its number.
+pub fn numbered(ids: Ids, r: mut Reader) -> Writer? ! Error {
+    let to = (try ids.played(try r.varint())) else { return none }
+    var w = Writer.new()
+    w.varint(to)
+    r.copy_rest_to(mut w)
+    return some(w)
+}
+
+/// What a client of protocol `client` calls the sound `name` of `server`, or an empty name if it
+/// has nothing like it. A name that isn't the game's own, from a resource pack, stays as it is.
+pub fn renamed(client: i32, server: i32, name: String) -> String {
+    if name.contains(":") and not name.starts_with("minecraft:") { return name.copy() }
+    let prefix = if name.starts_with("minecraft:") { "minecraft:" } else { "" }
+    if server == NEWEST {
+        if let filed = among_files(client, -1, name.trim_prefix("minecraft:")) { return "{prefix}{filed}" }
+    }
+    var at = name.trim_prefix("minecraft:").copy()
+    for back in 1usize..STEPS.len() + 1usize {
+        let (hi, first, last) = STEPS[STEPS.len() - back]
+        if hi > server { continue }
+        if hi <= client { break }
+        if let older = in_step(at, usize(first), usize(last)) {
+            if older.is_empty() { return String() }
+            at = String(older)
+        }
+    }
+    return "{prefix}{at}"
+}
+
+// The client's name for the newest version's sound `wanted`, or `name`, if only its name plays it.
+fn among_files(client: i32, wanted: i32, name: String) -> str? {
+    for (protocol, id, newest, filed) in BY_NAME {
+        if protocol == client and (id == wanted or name == newest) { return some(filed) }
+    }
+    return none
+}
+
+fn in_step(name: String, first: usize, last: usize) -> str? {
+    var low = first
+    var high = last
+    while low < high {
+        let mid = (low + high) / 2usize
+        let (newer, older) = CHANGED[mid]
+        if newer == name { return some(older) }
+        if String(newer) < name { low = mid + 1usize } else { high = mid }
+    }
+    return none
+}
+
+/// The packets of the server that carry a sound by its name, and for whom.
+pub struct Names {
+    client: i32
+    server: i32
+    play: i32
+    play_entity: i32
+    stop: i32
+}
+
+/// None if the server is older than 1.19.3, whose packets are others, or if the client is 1.8's:
+/// that one's step has every name.
+pub fn sound_names(client: i32, server: i32, names: List<String>) -> Names? {
+    if server < 761 or client >= server { return none }
+    return some(Names { client, server, play: number("sound_effect", names), play_entity: number("entity_sound_effect", names), stop: number("stop_sound", names) })
+}
+
+fn number(name: str, names: List<String>) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+impl Names {
+    pub fn watched(self) -> List<i32> {
+        return [self.play, self.play_entity, self.stop]
+    }
+
+    /// Copies the packet `id` with the client's name for its sound. False if the client has nothing like it.
+    pub fn turn(self, id: i32, r: mut Reader, w: mut Writer) -> bool ! Error {
+        if id == self.stop {
+            let flags = try r.u8()
+            w.u8(flags)
+            // Bit 0: a source; bit 1: a name.
+            if flags & 1 != 0 { w.varint(try r.varint()) }
+            if flags & 2 != 0 {
+                let name = renamed(self.client, self.server, try r.string(MAX_STRING))
+                if name.is_empty() { return false }
+                w.string(name, MAX_STRING)
+            }
+        } else {
+            let v = try r.varint()
+            // Up to 1.19.2 a sound that follows an entity has no name in it, only a number.
+            if v > 0 and self.server == NEWEST and (id == self.play or self.client >= 761) {
+                if let filed = among_files(self.client, v - 1, String()) {
+                    w.varint(0)
+                    w.string("minecraft:{filed}", MAX_STRING)
+                    w.present(false)
+                    r.copy_rest_to(mut w)
+                    return true
+                }
+            }
+            w.varint(v)
+            if v == 0 {
+                let name = renamed(self.client, self.server, try r.string(MAX_STRING))
+                if name.is_empty() { return false }
+                w.string(name, MAX_STRING)
+            }
+        }
+        r.copy_rest_to(mut w)
+        return true
+    }
+}
+
+@test
+fn a_name_goes_through_every_step() {
+    // 1.13 renamed it.
+    assert(renamed(340, 779, String("minecraft:block.note_block.harp")) == "minecraft:block.note.harp")
+    assert(renamed(393, 779, String("block.note_block.harp")) == "block.note_block.harp")
+    // A resource pack's own.
+    assert(renamed(340, 779, String("shop:bell")) == "shop:bell")
+    // New in 26.4, of the same recordings as 1.21.11's and older ones.
+    assert(renamed(774, 779, String("minecraft:entity.chicken_picky.step")) == "minecraft:entity.chicken.step")
+    assert(renamed(774, 779, String("minecraft:ui.button.click")) == "minecraft:ui.button.click")
+}
+
+@test
+fn a_step_s_names_are_in_order() {
+    for (hi, first, last) in STEPS {
+        for k in usize(first) + 1usize..usize(last) {
+            assert(String(CHANGED[k - 1usize].0) < String(CHANGED[k].0), "{hi}: {CHANGED[k].0}")
+        }
+    }
+}
+
+@test
+fn a_sound_with_no_number_for_the_client_goes_by_name() ! Error {
+    let (_, number_of, newest, filed) = BY_NAME[BY_NAME.position(|row| row.0 == 765) ?? panic("1.20.4 has some")]
+    // The packets of a server, by number: `sound_effect`, `entity_sound_effect`, `stop_sound`.
+    let list: List<String> = [String("sound_effect"), String("entity_sound_effect"), String("stop_sound")]
+    for (client, id, by_name) in [(765, 0, true), (765, 1, true), (736, 1, false), (774, 0, false)] {
+        let names = sound_names(client, NEWEST, list.copy()) ?? panic("the server is newer")
+        var body = Writer.new()
+        body.varint(number_of + 1)
+        body.u8(7)
+        var out = Writer.new()
+        var given = Reader.new(body.into_bytes())
+        assert(try names.turn(id, mut given, mut out))
+        var r = Reader.new(out.into_bytes())
+        if by_name {
+            assert((try r.varint()) == 0 and (try r.string(MAX_STRING)) == "minecraft:{filed}" and not (try r.present()))
+        } else {
+            assert((try r.varint()) == number_of + 1, "{client}")
+        }
+        assert((try r.u8()) == 7)
+    }
+    assert(renamed(765, NEWEST, "minecraft:{newest}") == "minecraft:{filed}")
+}

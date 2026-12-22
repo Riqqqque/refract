@@ -57,7 +57,8 @@ function renamed (reg, lo, name) {
   readRenames()
   return inTable(renames, reg, lo, name)
 }
-function before (reg, lo, name) {
+/** What `lo` calls the thing the next version calls `name`. */
+export function before (reg, lo, name) {
   readRenames()
   return inTable(back, reg, lo, name)
 }

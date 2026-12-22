@@ -24,10 +24,13 @@ fn main() ! Error {
     }
     let r = recipe()
     var source = List<u8>()
+    var originals = List<u8>()
     for (i, part) in r.parts.enumerate() {
-        source.extend(try r.take(i, jar[part.from..part.from + part.len]))
+        let taken = try r.take(i, jar[part.from..part.from + part.len])
+        source.extend(taken.source)
+        originals.extend(taken.originals)
     }
-    let files = try r.changed(source)
+    let files = try r.changed(originals)
     if given[0] == "changed" {
         for (i, bytes) in files.enumerate() {
             try save("{given[2]}/{i}", bytes)

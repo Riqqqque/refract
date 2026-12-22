@@ -3,7 +3,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { startProcess } from '../proc.js'
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
@@ -19,6 +19,21 @@ const OPENBOX = `<?xml version="1.0" encoding="UTF-8"?>
   </applications>
 </openbox_config>
 `
+
+/**
+ * Waits for `.github/scripts/install-display.sh`, which leaves its exit status in `file` when Xvfb and the rest
+ * are there, and what it said in `file`.log.
+ */
+export async function toolsReady (file, timeoutMs = 300000) {
+  const deadline = Date.now() + timeoutMs
+  while (!fs.existsSync(file)) {
+    if (Date.now() > deadline) throw new Error(`Xvfb was not installed within ${timeoutMs / 1000} s`)
+    await sleep(100)
+  }
+  if (fs.readFileSync(file, 'utf8').trim() === '0') return
+  const said = fs.existsSync(`${file}.log`) ? fs.readFileSync(`${file}.log`, 'utf8').trim().split('\n').slice(-5).join(' | ') : ''
+  throw new Error(`Xvfb could not be installed: ${said}`)
+}
 
 export async function startDisplay ({ width, height, dir, number = 99 }) {
   if (process.platform !== 'linux') throw new Error('the real client runs on Linux in CI only, on a display of its own')
@@ -49,6 +64,13 @@ export async function startDisplay ({ width, height, dir, number = 99 }) {
     tool,
     /** The whole screen, as a PNG. */
     shot: (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); tool('import', ['-window', 'root', file]) },
+    /** The same without waiting for it: the picture is of now, and the promise is for the file. */
+    shotNow: (file) => new Promise((resolve, reject) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      const p = spawn('import', ['-window', 'root', file], { env: { ...process.env, ...env }, stdio: 'ignore' })
+      p.on('error', reject)
+      p.on('close', code => code === 0 ? resolve() : reject(new Error(`import ${file}: status ${code}`)))
+    }),
     /** A fingerprint of the pixels in a part of a picture: equal pixels, equal fingerprint. */
     pixels: (file, x, y, w, h) => tool('convert', [file, '-crop', `${w}x${h}+${x}+${y}`, '+repage', '-format', '%#', 'info:']).trim(),
     key: (name) => { tool('xdotool', ['key', '--delay', '60', name]) },

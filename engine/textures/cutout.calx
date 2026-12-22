@@ -25,12 +25,18 @@ const PLAIN: u32 = 1
 const FLAT: u32 = 2
 const SIDES: [str; 6] = ["down", "up", "north", "south", "west", "east"]
 
-/// The model of `source`, which has elements, with each face whose cloth has holes as the pieces between them.
-pub fn cut_out(source: List<u8>, how: u32, cloths: List<Cloth>) -> List<u8> ! String {
-    let text = String.from_utf8(source.copy()) else fail String("a model isn't text")
-    let model = match parse(text) {
-        ok(json) => json,
-        err(e) => fail "a model: {e}",
+/// The models of `sources`, which have elements, as one, with each face whose cloth has holes as the pieces between
+/// them.
+pub fn cut_out(sources: List<List<u8>>, how: u32, cloths: List<Cloth>) -> List<u8> ! String {
+    var elements = List<Json>()
+    for source in sources {
+        let text = String.from_utf8(source.copy()) else fail String("a model isn't text")
+        let model = match parse(text) {
+            ok(json) => json,
+            err(e) => fail "a model: {e}",
+        }
+        let Json.Array(its) = model.get("elements") ?? Json.Null else fail String("the model has no elements")
+        for e in its { elements.push(e.copy()) }
     }
     var pictures = List<Decoded?>()
     var out = String("\{")
@@ -42,7 +48,6 @@ pub fn cut_out(source: List<u8>, how: u32, cloths: List<Cloth>) -> List<u8> ! St
         pictures.push(if let png = c.png { some(try decode(png, MOST_PIXELS)) } else { none })
     }
     out.push_str("\},\"elements\":[")
-    let Json.Array(elements) = model.get("elements") ?? Json.Null else fail String("the model has no elements")
     var first = true
     for e in elements {
         let (from, to) = (try corner(e, "from"), try corner(e, "to"))
@@ -238,7 +243,7 @@ fn bar() -> List<u8> {
 
 fn cut_with(faces: String, how: u32) -> String {
     let model = "\{\"elements\":[\{\"from\":[0,0,8],\"to\":[16,16,8],\"rotation\":\{\"origin\":[8,8,8],\"axis\":\"y\",\"angle\":45\},\"shade\":false,\"faces\":\{{faces}\}\}]\}"
-    let made = cut_out(model.to_bytes(), how, [Cloth { key: "a", name: "block/a", png: some(bar()) }, Cloth { key: "b", name: "block/b", png: none }])!
+    let made = cut_out([model.to_bytes()], how, [Cloth { key: "a", name: "block/a", png: some(bar()) }, Cloth { key: "b", name: "block/b", png: none }])!
     return String.from_utf8(made)!
 }
 
@@ -275,6 +280,14 @@ fn a_picture_is_turned_before_the_holes_are_cut() {
     // A quarter: the bar stands, in the third column. Three quarters: in the second.
     assert(turned(1).contains("\"from\":[8,4,8],\"to\":[12,12,8]"), turned(1))
     assert(turned(3).contains("\"from\":[4,4,8],\"to\":[8,12,8]"), turned(3))
+}
+
+@test
+fn two_models_become_one() {
+    let part = |x: i32| "\{\"elements\":[\{\"from\":[{x},0,0],\"to\":[{x},16,16],\"faces\":\{\"west\":\{\"uv\":[0,0,16,16],\"texture\":\"#b\"\}\}\}]\}".to_bytes()
+    let made = cut_out([part(1), part(2)], 0, [Cloth { key: "b", name: "block/b", png: none }])!
+    let side = "\"faces\":\{\"west\":\{\"uv\":[0,0,16,16],\"texture\":\"#b\"\}\}\}"
+    assert(String.from_utf8(made)! == "\{\"textures\":\{\"b\":\"block/b\"\},\"elements\":[\{\"from\":[1,0,0],\"to\":[1,16,16],{side},\{\"from\":[2,0,0],\"to\":[2,16,16],{side}]\}\n")
 }
 
 @test

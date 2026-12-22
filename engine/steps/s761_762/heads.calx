@@ -22,6 +22,15 @@ pub struct Look {
     pub turn: (i32, i32)
 }
 
+/// The first game that turns stairs on a head, 1.9: by a quarter, because their model says so (`display.head`). No
+/// model does in the 1.8.9 jar. Chests are turned by half in every game: 1.8 draws them without a model.
+const TURNS_STAIRS: i32 = 107
+
+/// How `client` draws on a head what 1.19.4 draws as `kind`.
+pub fn on_head(kind: rune, client: i32) -> rune {
+    return if client < TURNS_STAIRS and (kind == 'r' or kind == 'l') { 'b' } else { kind }
+}
+
 /// The table, read when a connection first needs it.
 pub struct Heads {
     blocks: List<Block>
@@ -103,6 +112,13 @@ fn a_block_is_found_by_its_state() {
     }
     // Air and water have none, and a diamond is no block.
     assert(heads.of_state(0) == none and heads.of_state(80) == none and heads.of_item(760) == 'f')
+}
+
+@test
+fn a_client_of_1_8_turns_a_chest_on_a_head_but_no_stairs() {
+    for (kind, old) in [('l', 'b'), ('r', 'b'), ('t', 't'), ('b', 'b'), ('h', 'h'), ('f', 'f')] {
+        assert(on_head(kind, 47) == old and on_head(kind, 107) == kind and on_head(kind, 761) == kind, "{kind}")
+    }
 }
 
 @test

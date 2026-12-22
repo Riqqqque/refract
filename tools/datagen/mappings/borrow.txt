@@ -6,19 +6,9 @@
 #   borrow <protocol> <registries> <from protocol> -- <why>
 #   distrust <protocol>,... <registries> -- <why>
 #   absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
-#
-# Sound lists are not borrowed: minecraft-data has none for 107 to 109, 315, 335, 338, 393, 401,
-# 480 to 490, 575, 736 to 753 and 761, and a neighbour's list could number them wrongly. Those
-# steps have no sound table; see docs/dev/MAPPINGS.md.
 
 borrow 108 block,item,entity_type,object_type,particle,effect,enchantment,biome 109 -- minecraft-data has no 1.9.1 folder; 1.9.2 (109) was a bugfix release with the same registries
 borrow 485 block,item,entity_type,particle,effect,biome 490 -- minecraft-data has no 1.14.2 folder; 1.14.1 (480) and 1.14.3 (490) have identical lists in every one of these registries, so the bugfix release between them is taken to have them too
-
-# minecraft-data gives 1.19.4 the 1.19.2 sound list (1321 sounds), but 1.19.3 added sounds
-# (`entity.camel.*` among them; 1.20.1's list has 1474), so the IDs after the first addition
-# would be wrong. 1.19.3 itself has no sound list either, so s760_761 to s762_763 have no sound
-# table.
-distrust 762 sound -- dataPaths.json gives 1.19.4 the 1.19.2 sound list, but 1.19.3 added sounds (camel), so later IDs would be off
 
 # minecraft-data gives 1.14 to 1.16.3 the 1.13.2 enchantment list (34 entries), which lacks
 # multishot, piercing and quick_charge (1.14) and soul_speed (1.16); the IDs after each would be
@@ -39,13 +29,6 @@ absent 210 218:0-15 219:0-15 220:0-15 221:0-15 222:0-15 223:0-15 224:0-15 225:0-
 # and added the dead corals. Its own lists are 1.13.2's.
 distrust 401 block,item -- the lists are 1.13's, without unstable TNT and the dead corals
 borrow 401 block,item 404 -- 1.13.1 and 1.13.2 have the same blocks and items under the same numbers
-
-# The same for 1.16.5, given the 1.16 sound list (985, no `entity.piglin_brute.*`, which 1.16.2
-# added), and for 1.20.5 and 1.20.6, given the 1.20.4 list (no `entity.armadillo.*`, which 1.20.5
-# added). 1.17.1 and 1.18.2 are given the 1.17 and 1.18 lists; nothing found says those bugfix
-# releases changed sounds, so they are used, unverified.
-distrust 754 sound -- dataPaths.json gives 1.16.5 the 1.16 sound list, which lacks the piglin brute sounds 1.16.2 added
-distrust 766 sound -- dataPaths.json gives 1.20.5 and 1.20.6 the 1.20.4 sound list, which lacks the armadillo sounds 1.20.5 added
 
 absent 47-340 26:4-7 -- only the head of a bed knows that somebody sleeps in it; the game shows its foot as air
 absent 47-340 155:6-15 -- quartz has three directions of pillar and no more

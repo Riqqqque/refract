@@ -1,0 +1,43 @@
+// node tools/texts/session.mjs <file> : writes everything a server of the newest version sends a client that knows none of its data
+// packs, up to the first moment in the world, one packet a line: `c` or `p` for the state, a space, and its bytes in hexadecimal.
+// The values of its registries are Mojang's, so the file stays outside the repository. Needs Calcite, as tests/harness/bin/capture.js does.
+import fs from 'node:fs'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { startCalcite } from '../../tests/harness/lib/backend.js'
+import { portsFor } from '../../tests/harness/lib/ports.js'
+import { ModernClient } from '../../tests/harness/lib/modern-wire.js'
+import { serializePacket } from '../../tests/harness/lib/protocol.js'
+import { loadVersion } from '../../tests/harness/lib/versions.js'
+
+/** Those lines. */
+export async function recordSession () {
+  const { backend: port } = portsFor('texts-session')
+  const server = await startCalcite({ port })
+  const version = loadVersion(779, { prefer: 'supplement' })
+  const lines = []
+  try {
+    const client = new ModernClient(version, { client: {}, server: { host: '127.0.0.1', port }, username: 'Refract', parseErrors: [], handlerErrors: [] }, null, (name, data) => {
+      // The client is a state ahead when it tells of the packet that moves it on.
+      const state = name === 'finish_configuration' ? 'configuration' : client.state
+      if (name === 'success') return
+      if (state === 'configuration' || state === 'play') lines.push(`${state[0]} ${serializePacket(version, state, 'toClient', name, data).toString('hex')}`)
+    })
+    client.connect()
+    await sleep(4000)
+    if (client.failure) throw client.failure
+    client.leaving = true
+    client.socket.end()
+  } finally {
+    await server.stop()
+  }
+  return lines
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const file = process.argv[2]
+  if (!file) { console.error('usage: node tools/texts/session.mjs <file>'); process.exit(2) }
+  const lines = await recordSession()
+  fs.writeFileSync(file, lines.join('\n') + '\n')
+  console.log(lines.length, 'packets')
+}

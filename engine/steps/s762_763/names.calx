@@ -7,30 +7,6 @@ module steps.s762_763.names
 pub const GAME_EVENTS_762: str = "block_activate block_attach block_change block_close block_deactivate block_destroy block_detach block_open block_place container_close container_open dispense_fail drink eat elytra_glide entity_damage entity_die entity_dismount entity_interact entity_mount entity_place entity_roar entity_shake equip explode flap fluid_pickup fluid_place hit_ground instrument_play item_interact_finish item_interact_start jukebox_play jukebox_stop_play lightning_strike note_block_play piston_contract piston_extend prime_fuse projectile_land projectile_shoot sculk_sensor_tendrils_clicking shear shriek splash step swim teleport"
 pub const GAME_EVENTS_763: str = "block_activate block_attach block_change block_close block_deactivate block_destroy block_detach block_open block_place container_close container_open drink eat elytra_glide entity_damage entity_die entity_dismount entity_interact entity_mount entity_place entity_roar entity_shake equip explode flap fluid_pickup fluid_place hit_ground instrument_play item_interact_finish item_interact_start jukebox_play jukebox_stop_play lightning_strike note_block_play prime_fuse projectile_land projectile_shoot sculk_sensor_tendrils_clicking shear shriek splash step swim teleport resonate_1 resonate_2 resonate_3 resonate_4 resonate_5 resonate_6 resonate_7 resonate_8 resonate_9 resonate_10 resonate_11 resonate_12 resonate_13 resonate_14 resonate_15"
 
-/// The sound events of each side.
-pub const SOUNDS_762: usize = 1454
-pub const SOUNDS_763: usize = 1474
-
-/// The 23 sound events 1.20.1 added, by their 1.20.1 ID, and the 1.19.4 sound each one is played
-/// as (`NEW_SOUND_AS_762`, same order). The two lists keep every other name in the same order,
-/// so the rest of 1.20.1's sounds are 1.19.4's with these left out and `GONE_SOUNDS_762` put
-/// back (registry reports, every name compared).
-///
-/// The sounds played instead, by name: `block.amethyst_block.resonate` as
-/// `block.amethyst_block.chime`; the five `item.brush.brushing.*` as 1.19.4's
-/// `item.brush.brushing` and `item.brush.brush_sand_completed`; `block.suspicious_gravel.*` as
-/// `block.suspicious_sand.*`; `music_disc.relic` as `music_disc.13`; the forest and jungle music
-/// as `music.overworld.jungle_and_forest`, the desert and badlands music as `music.game`;
-/// `block.sniffer_egg.plop`, `.crack` and `.hatch` as `entity.chicken.egg`,
-/// `entity.turtle.egg_crack` and `entity.turtle.egg_hatch`; `block.sign.waxed_interact_fail` as
-/// `intentionally_empty` (inferred: the nearest sound, or silence).
-pub const NEW_SOUNDS_763: [i32; 23] = [34, 167, 168, 169, 170, 171, 482, 483, 484, 485, 486, 801, 814, 824, 825, 826, 827, 828, 829, 1238, 1239, 1240, 1393]
-pub const NEW_SOUND_AS_762: [i32; 23] = [30, 166, 166, 166, 167, 167, 473, 474, 475, 476, 477, 779, 804, 804, 794, 794, 804, 804, 804, 268, 1293, 1294, 837]
-
-/// The 1.19.4 sounds 1.20.1 removed: `item.brush.brushing`, `item.brush.brush_sand_completed`
-/// and `music.overworld.jungle_and_forest`.
-pub const GONE_SOUNDS_762: [i32; 3] = [166, 167, 804]
-
 /// The smithing template items 1.20.1 added (`item` registry reports): a trim pattern made with
 /// one of them has no template in 1.19.4.
 pub const NEW_TEMPLATES_763: str = "minecraft:wayfinder_armor_trim_smithing_template minecraft:shaper_armor_trim_smithing_template minecraft:silence_armor_trim_smithing_template minecraft:raiser_armor_trim_smithing_template minecraft:host_armor_trim_smithing_template"

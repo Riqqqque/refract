@@ -577,12 +577,13 @@ fallback entity_type wither -> WitherBoss
 fallback entity_type cave_spider -> CaveSpider
 fallback entity_type elder_guardian -> guardian | Guardian
 fallback entity_type glow_item_frame -> item_frame
-fallback entity_type marker | interaction | block_display | item_display | text_display | ominous_item_spawner -> armor_stand | area_effect_cloud
+fallback entity_type marker | interaction | block_display | item_display | text_display -> armor_stand | area_effect_cloud
+fallback entity_type ominous_item_spawner -> item_display | armor_stand | area_effect_cloud -- an item in the air
 fallback entity_type *_chest_boat | *_chest_raft -> oak_chest_boat | chest_boat | oak_boat | boat
 fallback entity_type *_boat | *_raft -> oak_boat | boat
 fallback entity_type chest_boat -> boat
 fallback entity_type lingering_potion | splash_potion -> potion | splash_potion
-fallback entity_type wind_charge | breeze_wind_charge -> small_fireball
+fallback entity_type wind_charge | breeze_wind_charge -> wind_charge | small_fireball
 fallback entity_type *_minecart -> minecart
 fallback entity_type *_arrow -> arrow
 fallback entity_type trident -> arrow
@@ -641,28 +642,73 @@ fallback particle light -> block_marker | barrier
 fallback particle pause_mob_growth | reset_mob_growth -> happy_villager
 fallback particle @default -> poof | explode
 
-# Sounds.
+# Sounds. recordings.txt goes first: a sound that plays the same recordings under another name.
 fallback sound @entity -> entity -- entity.<mob>.<x> goes to the mob the entity rules give
-fallback sound *.break -> block.stone.break
-fallback sound *.place -> block.stone.place
-fallback sound *.step -> block.stone.step
-fallback sound *.hit -> block.stone.hit
-fallback sound *.fall -> block.stone.fall
-fallback sound *.hurt -> entity.generic.hurt
-fallback sound *.death -> entity.generic.death
-fallback sound *.eat -> entity.generic.eat
-fallback sound *.drink -> entity.generic.drink
-fallback sound *.splash -> entity.generic.splash
-fallback sound *.swim -> entity.generic.swim
-fallback sound *.open -> block.chest.open
-fallback sound *.close -> block.chest.close
-fallback sound music_disc.* -> music_disc.13 | record.13
-fallback sound music.* -> music.game
-fallback sound ambient.* -> ambient.cave
+# Wood: the kinds of 1.19.3 and later have recordings of their own.
+fallback sound ~bamboo_wood_hanging_sign | ~nether_wood_hanging_sign | ~cherry_wood_hanging_sign -> hanging_sign
+fallback sound block.hanging_sign.* -> block.wood.*
+fallback sound ~bamboo_wood_door | ~nether_wood_door | ~cherry_wood_door -> wooden_door
+fallback sound ~bamboo_wood_trapdoor | ~nether_wood_trapdoor | ~cherry_wood_trapdoor -> wooden_trapdoor
+fallback sound ~bamboo_wood_button | ~nether_wood_button | ~cherry_wood_button -> wooden_button
+fallback sound ~bamboo_wood_pressure_plate | ~nether_wood_pressure_plate | ~cherry_wood_pressure_plate -> wooden_pressure_plate
+fallback sound ~bamboo_wood_fence_gate | ~nether_wood_fence_gate | ~cherry_wood_fence_gate -> fence_gate
+fallback sound ~bamboo_wood | ~nether_wood | ~cherry_wood -> wood
+fallback sound block.chiseled_bookshelf.insert* -> item.book.put
+fallback sound block.chiseled_bookshelf.pickup* -> item.book.page_turn
+fallback sound block.chiseled_bookshelf.* -> block.wood.*
+# Other blocks.
+fallback sound ~cherry_leaves | ~cherry_sapling | ~pink_petals -> grass
+fallback sound ~suspicious_sand -> sand
+fallback sound ~suspicious_gravel -> gravel
+fallback sound block.decorated_pot.shatter -> block.stone.break
+fallback sound block.amethyst_block.resonate -> block.amethyst_block.chime
+fallback sound block.sniffer_egg.plop -> entity.chicken.egg
+fallback sound block.sniffer_egg.crack -> entity.turtle.egg_crack
+fallback sound block.sniffer_egg.hatch -> entity.turtle.egg_hatch
+fallback sound block.vault.reject_rewarded_player -> block.vault.insert_item_fail
+# A note block with a head on it.
+fallback sound block.note_block.imitate.creeper -> entity.creeper.primed
+fallback sound block.note_block.imitate.zombie -> entity.zombie.ambient
+fallback sound block.note_block.imitate.skeleton -> entity.skeleton.ambient
+fallback sound block.note_block.imitate.wither_skeleton -> entity.wither_skeleton.ambient
+fallback sound block.note_block.imitate.piglin -> entity.piglin.ambient
+fallback sound block.note_block.imitate.ender_dragon -> entity.ender_dragon.ambient
 fallback sound block.note_block.* -> block.note_block.harp | block.note.harp
-fallback sound *.click_on -> block.wooden_button.click_on
-fallback sound *.click_off -> block.wooden_button.click_off
-fallback sound @default -> ui.button.click
+# What a player or a mob does.
+fallback sound item.brush.brushing.sand.complete | item.brush.brushing.gravel.complete -> item.brush.brush_sand_completed
+fallback sound item.brush.brush_sand_completed -> block.sand.break
+fallback sound item.brush.brushing.* -> item.brush.brushing
+fallback sound item.brush.brushing -> block.sand.hit
+fallback sound entity.sniffer.drop_seed -> entity.chicken.egg
+fallback sound entity.sniffer.digging | entity.sniffer.digging_stop -> block.rooted_dirt.hit
+fallback sound entity.sniffer.idle | entity.sniffer.scenting | entity.sniffer.sniffing -> entity.sniffer.ambient -- as the mob it is shown as
+fallback sound entity.sniffer.searching | entity.sniffer.happy -> entity.sniffer.ambient
+fallback sound entity.camel.dash -> entity.horse.jump
+fallback sound entity.camel.step_sand -> entity.camel.step
+# Music.
+fallback sound music.overworld.cherry_grove -> music.overworld.meadow
+fallback sound music.overworld.forest | music.overworld.flower_forest | music.overworld.jungle -> music.overworld.jungle_and_forest
+fallback sound music.overworld.sparse_jungle | music.overworld.bamboo_jungle -> music.overworld.jungle_and_forest
+fallback sound music_disc.* -> music_disc.13 | record.13
+fallback sound ambient.* -> ambient.cave
+# The plain one of its kind, when nothing above leads anywhere.
+shape sound *.break -> block.stone.break
+shape sound *.place -> block.stone.place
+shape sound *.step -> block.stone.step
+shape sound *.hit -> block.stone.hit
+shape sound *.fall -> block.stone.fall
+shape sound *.hurt -> entity.generic.hurt
+shape sound *.death -> entity.generic.death
+shape sound *.eat -> entity.generic.eat
+shape sound *.drink -> entity.generic.drink
+shape sound *.splash -> entity.generic.splash
+shape sound *.swim -> entity.generic.swim
+shape sound *.open -> block.chest.open
+shape sound *.close -> block.chest.close
+shape sound *.click_on -> block.wooden_button.click_on
+shape sound *.click_off -> block.wooden_button.click_off
+shape sound music.* -> music.game
+fallback sound @default -> intentionally_empty | ui.button.click -- neither is played: `types.sound` of the engine
 
 # Effects. minecraft-data names them in CamelCase.
 fallback effect ConduitPower -> WaterBreathing

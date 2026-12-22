@@ -4,16 +4,19 @@
 module steps.s777_778.clientbound
 
 import step.{Ctx, Handler}
+import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.looks.{send_alike}
 import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILENT_777, is_fire, poi}
+import steps.s777_778.obstacles.{set_in}
 import steps.s777_778.packs.{joined}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import textures.alike.{sent_as}
 import types.cutting.{Cuts, item_set}
 import types.lpvec
+import types.sound.{sound_held}
 import types.substitute.{note}
 import types.text.{NEW_FORM_FROM, copy_down, copy_newest, copy_optional_down}
 import types.text_packets.{chat_type}
@@ -290,6 +293,7 @@ impl Handler<Store> for BlockChange {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let at = try ctx.r.position(ctx.from)
         let state = try ctx.r.varint()
+        ctx.store.obstacles.set(at, state)
         if ctx.store.changed(at, is_fire(state)) {
             fire_out(mut ctx, at)
         }
@@ -345,21 +349,26 @@ impl Handler<Store> for MultiBlockChange {
         let (x, y, z) = (i32.wrap(section >> 42), i32.wrap((section << 44) >> 44), i32.wrap((section << 22) >> 42))
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
+        var obstacles = ctx.store.obstacles.take(x, z)
         for _ in 0usize..n {
             let record = try ctx.r.varlong()
             let state = i32.wrap(record >> 12)
             let within = i32.wrap(record & 0xFFF)
             let at = Position { x: x * 16 + (within >> 8), y: y * 16 + (within & 15), z: z * 16 + ((within >> 4) & 15) }
+            let shape = ctx.store.obstacles.shape(state)
+            if shape >= 0 or not obstacles.is_empty() { set_in(mut obstacles, y, within, shape) }
             if ctx.store.changed(at, is_fire(state)) {
                 fire_out(mut ctx, at)
             }
             ctx.w.varlong((i64(try ctx.store.down.maps.state(state)) << 12) | (record & 0xFFF))
         }
+        ctx.store.obstacles.load(x, z, obstacles)
     }
 }
 
 /// `map_chunk` (vanilla `level_chunk_with_light`): the sections' block states (`chunk.calx`).
-/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`).
+/// Heightmaps, block entities and light are the same. Its fire is remembered (`BlockChange`), and so
+/// are its obstacles (`obstacles`).
 pub struct Chunk {}
 
 impl Handler<Store> for Chunk {
@@ -379,14 +388,19 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
         var out = Writer.new()
-        var fires = try sections(ctx.store.down.maps.ids, mut data, mut out)
+        var (fires, obstacles) = try sections(ctx.store.down.maps.ids, ctx.words.client, mut data, mut out)
         if let bottom = ctx.store.min_y() {
             for i in 0usize..fires.len() {
                 fires[i].section += bottom >> 4
             }
             ctx.store.fires.load(x, z, fires)
+            for i in 0usize..obstacles.len() {
+                obstacles[i].section += bottom >> 4
+            }
+            ctx.store.obstacles.load(x, z, obstacles)
         } else {
             ctx.store.fires.unload(x, z)
+            ctx.store.obstacles.unload(x, z)
         }
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))
@@ -484,7 +498,9 @@ pub struct UnloadChunk {}
 impl Handler<Store> for UnloadChunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let z = try ctx.r.i32()
-        ctx.store.fires.unload(try ctx.r.i32(), z)
+        let x = try ctx.r.i32()
+        ctx.store.fires.unload(x, z)
+        ctx.store.obstacles.unload(x, z)
         ctx.pass()
     }
 }
@@ -587,38 +603,12 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder for a sound packet. False if the event is one 26.3 lacks, which would
-// be `intentionally_empty`: the packet is then dropped.
-fn played_sound(m: Maps, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try m.sound(v - 1)
-    if to == SILENT_777 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; one 26.3 lacks is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 26.3 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store.down.maps, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.maps.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -628,11 +618,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store.down.maps, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.maps.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }
@@ -650,6 +636,7 @@ impl Handler<Store> for ContainerContent {
             note(mut ctx)
             try ctx.store.down.slot(mut ctx.r, mut ctx.w)
         }
+        ctx.store.held = try next_kind(mut ctx.r)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }
@@ -673,6 +660,7 @@ pub struct SetCursorItem {}
 
 impl Handler<Store> for SetCursorItem {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.held = try next_kind(mut ctx.r)
         note(mut ctx)
         try ctx.store.down.slot(mut ctx.r, mut ctx.w)
     }

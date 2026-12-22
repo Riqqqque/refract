@@ -1,5 +1,7 @@
 // What a real client is made to do. Each scenario gets the player from player.js.
 
+import { showEntities } from './entities.js'
+import { clickAll } from './clicks.js'
 import { showGallery } from './gallery.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
 import { tour } from './tour.js'
@@ -234,11 +236,11 @@ async function showItems (t, items, names) {
 }
 
 /**
- * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, blocks, on, items, names, steps, shots }`,
+ * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, clicks, blocks, on, items, names, steps, shots }`,
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
+  const known = ['world', 'beside', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -247,6 +249,8 @@ export function sceneFrom (scene) {
   return async (t) => {
     await play(t, before)
     if (scene.gallery) await showGallery(t, scene.gallery)
+    if (scene.clicks) await clickAll(t, scene.clicks)
+    if (scene.entities) await showEntities(t, scene.entities)
     if (scene.blocks) await showBlocks(t, scene.blocks, scene.on ?? 'grass_block')
     if (scene.items) await showItems(t, scene.items, scene.names)
     await play(t, steps)
@@ -260,7 +264,7 @@ async function play (t, steps) {
   const { display, client, server } = t
   for (const [i, step] of steps.entries()) {
     const [kind] = Object.keys(step)
-    await t.check(`step ${i + 1}: ${JSON.stringify(step).slice(0, 120)}`, async () => {
+    await t.check(`step ${i + 1}: ${JSON.stringify(step).slice(0, 120)}`, async (notes) => {
       switch (kind) {
         case 'command': server.command(step.command.replaceAll('{player}', t.name)); await t.sleep(100); break
         case 'stand': await t.stand(step.stand, step.look); break
@@ -278,14 +282,22 @@ async function play (t, steps) {
           break
         case 'click': await t.click(step.click, step.slot, step.button, step); break
         case 'point': await t.clickAt(fromMiddle(display, step.point), step.button, step); break
+        case 'quick': await t.quick(step.quick, step.slots, step.gap ?? 150, step.shot, step); break
         case 'drag': await t.drag(step.drag, step.slots, step.button, step); break
         case 'say': await client.say(step.say); break
+        case 'type': display.type(step.type); await t.sleep(300); break
         case 'chat': await t.clickInChat(step.chat); break
         case 'question': await t.question(); break
+        case 'rejoin': for (let n = 0; n < step.rejoin; n++) await t.leaveAndJoin(); break
+        case 'return':
+          expect(t.isOut(), 'the player was not thrown out')
+          for (let n = 1; n <= step.return && t.isOut(); n++) notes[`try ${n}`] = await t.returnAndSee()
+          expect(!t.isOut(), 'the player never got in again')
+          break
         case 'expect': expect(await t.test(step.expect.replaceAll('{player}', t.name)), 'the server says no'); break
         default: throw new Error(`unknown step ${kind}`)
       }
-    })
+    }, { out: kind === 'return' })
   }
 }
 

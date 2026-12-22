@@ -55,6 +55,13 @@ export default {
       await server.ask('kill @e[type=!minecraft:player]')
       await server.order(`tp ${ctx.username} ${x} -60 ${z} 180 0`)
       await ctx.idle(700 + latency)
+      // One that hangs in the air flies off the way the player looks who hits it.
+      const charge = await summon(ctx, heard, 'wind_charge', { x, y: -58.5, z: z - 2.3, nbt: ',Motion:[0.0d,0.0d,0.0d],acceleration_power:0.0d' })
+      await ctx.idle(400 + latency)
+      hit(client, charge.id)
+      const away = () => entityData(server, charge.selector, 'Pos').then(at => at && at[2] < z - 4)
+      if (!await ctx.until(away, 1500 + latency)) ctx.problem('a wind charge was hit, and doesn\'t fly away', ctx.packets(/use_entity/))
+      await server.ask('kill @e[type=!minecraft:player]')
       const burst = Date.now()
       await server.order(`summon minecraft:wind_charge ${x + 1} -58 ${z} {Motion:[0.0d,-0.6d,0.0d]}`)
       const push = await ctx.until(() => heard.since(burst, /^(?:add_entity_motion|explosion)$/).map(p => pushOf(p, client.selfId())).find(Boolean), 3000 + latency)

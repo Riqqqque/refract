@@ -10,27 +10,44 @@ jar each file lies and what to change in it. The plugin fetches those bytes from
 starts.
 
 ```sh
-node tools/textures/build.js            # after any change here, and for a new Minecraft version
-node tools/textures/build.js --check    # fails if something here changed since. Needs no client
+node tools/textures/build.js            # after any change here or in the mappings, and for a new Minecraft version
+node tools/textures/build.js --check    # fails if something they are made from changed since, and says what. Needs no client
+node tools/textures/build.js --fresh    # works through every version again, as `ci` does
 node tools/textures/build.js --only 1.16.5,1.21.1   # while working: just these packs. Never commit what it leaves
 npm test --prefix tools/textures
 ```
 
 `build.js` reads which blocks and items each older game lacks from the engine's own mappings, and what they look like
-from the newest client. It fetches that client and one for each version with a pack to `build/textures`,
-which git ignores (some 700 MB the first time). Then it makes every pack there with the engine's own code,
+from the newest client. It fetches that client and one for each version with a pack to a folder that all worktrees of
+a machine share (some 800 MB the first time): `textures` in the `cache` of the reference folder beside the checkout, or `build/textures`
+where there is none, or what `REFRACT_TEXTURES` names. Then it makes every pack in `build/textures` with the engine's own code,
 because a game knows a pack by its SHA-1 and those must be in the engine, and reads each one back the way its game
 does: a model or texture that isn't there, or a form that game doesn't know, stops it.
 
 For the blocks it also has to know what each block state is to a player in that version: what they bump into and aim
 at, how long it digs, its sound and light. The game itself says so. `facts/BlockFacts.java` starts a client's registries, without a
-window, and writes it down. That takes a Java of 25 or newer and is done once for each version:
+window, and writes it down. That takes a Java of 25 or newer.
+
+1.13 and 1.13.2 can't be asked that way, because Mojang has no list of the names in their code. Theirs come from
+1.14.4's answers and what `tools/blocks` reads from the old games. 1.8 to 1.12.2 take a third way. Their states are numbers,
+and the client's code says which line of a file draws each. `facts/OldLooks.java` asks it, and the rest comes from `tools/blocks` again.
+
+`build.js` sees to all of that by itself, several games at a time, the first time and again when one of these programs
+has changed. The answers lie in the shared folder, under `facts`. To have them without a pack:
 
 ```sh
-node tools/textures/facts/fetch.mjs <a folder outside the repository> [version...]
+node tools/textures/facts/all.mjs [version...]    # says in which folder they are
 ```
 
-`build.js` looks for the answers in `build/textures/facts`: make that a link to the folder, or copy them there.
+**Only what changed is made again.** `build.js` works through several versions at once, as many as there are processors and
+memory for (4 GB stay free), each in a thread of its own. What came of a version is kept in the shared folder under a hash of all it goes by: the
+programs, 26.4's names, what the mappings say of that version, its facts, its lists and its client (`kept.js`). A new stand-in that only 1.16.5
+sees has one pack made again, and a change in `match.js` all of them. A pack that was read back once isn't read back again. What nobody has asked for
+in a week is deleted. `made.json` has the hash of each of these under `from`, by which `--check` and the tests say what is
+another one now.
+
+GitHub keeps nothing of it. On `main`, every night, and for a pull request that reaches the packs, `packs.yml` fetches the games, asks them for their
+facts, makes every pack from nothing and is red if anything comes out differently from what is in the repository.
 
 **For a new Minecraft version:** change `VERSION` in `jar.js` and the folder in `data.js`, give the version that
 is now the second newest its line in `clients.js`, run `build.js`, and commit `made.json` with what it
@@ -51,14 +68,19 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 | `facts.js`, `tint.js` | What a state is to the player, and what colors it |
 | `report.js` | Writes [BLOCK_LOOKS](../../docs/BLOCK_LOOKS.md): what each version shows, and why not the rest |
 | `shown.js` | Reads back from `looks.bin` what a client gets in place of what |
-| `looks.js` | The three blocks of 1.8.9, still chosen by hand |
+| `old.js` | What `carriers.js` does, for 1.8 to 1.12.2: whole lines of a file in place of states, and the six items these games can spare |
 | `verify.js` | Reads a finished pack as its game does |
 | `jar.js` | Fetches a client and finds files in it |
+| `places.js` | Where what is fetched and what is made lies |
+| `facts/all.mjs` | Asks every game what its blocks are to the player |
 | `recipe.js` | Writes `engine/gen/textures.bin`, the recipe the plugin makes the packs by |
 | `pack.calx` | Makes the packs as the plugin does (`engine/textures`) |
 | `data.js`, `mappings.js` | Read the block states, the items and the engine's mappings |
+| `version.js` | What one version's pack is made of |
+| `lanes.js`, `lane.js` | The threads the versions are worked through in |
+| `kept.js` | What the packs are made from, and what was made from it before |
 | `build.js` | Runs it all, and writes `engine/gen/looks.bin`: what the engine sends as what |
-| `made.json` | What came out: each pack's items, size and SHA-1, and a hash of what it was made from |
+| `made.json` | What came out: each pack's items, size and SHA-1, and the hash of everything they were made from |
 
 To see a change in a game, build the plugin and run `node tests/harness/bin/textures.js --task <name>`. That
 fetches from Mojang and checks what reaches a bot and what the server keeps. Only a real client shows what is

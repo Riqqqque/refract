@@ -388,8 +388,60 @@ fn a_painting_waits_for_its_variant() {
     painting.u8(1u8)
     assert(got == [cb("spawn_entity_painting", painting), cb("entity_metadata", metadata(8, "000000"))], "{got}")
     // Only once.
-    let later = down(mut t, "entity_metadata", metadata(8, "000000"))
+    let later = down(mut t, "entity_metadata", metadata(8, "000000 0816 19"))
     assert(later == [cb("entity_metadata", metadata(8, "000000"))], "{later}")
+}
+
+// Painting 8 on the wall at `x` 64 3 facing west, with 1.18.2's `variant`.
+fn hung(x: i64, variant: i32) -> String {
+    var w = Writer.new()
+    w.varint(8)
+    w.raw(from_hex(UUID))
+    w.varint(variant)
+    w.i64((x << 38) | (3i64 << 12) | 64i64)
+    w.u8(1u8)
+    return cb("spawn_entity_painting", w)
+}
+
+// Entity `id` moves by `x` (1/4096 blocks) along x.
+fn step_by(id: i32, x: i16) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    w.i16(x)
+    w.i16(0i16)
+    w.i16(0i16)
+    w.present(false)
+    return w
+}
+
+@test
+fn a_painting_stays_on_the_wall() {
+    var t = logged_in()
+    _ = down(mut t, "spawn_entity", spawn(8, 63, 1.0, 4))
+    assert(down(mut t, "entity_metadata", metadata(8, "0816 01"))[0] == hung(1i64, 1))
+    // The move of nothing a server sends in the next tick would take it to 0 0 0.
+    assert(down(mut t, "rel_entity_move", step_by(8, 0i16)).len() == 0usize)
+    assert(down(mut t, "entity_look", metadata(8, "010200")).len() == 0usize)
+    // A boat moves as ever.
+    _ = down(mut t, "spawn_entity", spawn(10, 8, 0.0, 0))
+    assert(down(mut t, "rel_entity_move", step_by(10, 0i16)) == [cb("rel_entity_move", step_by(10, 0i16))])
+    // One block on, it is taken off and hung again.
+    var off = Writer.new()
+    off.raw(from_hex("0108"))
+    let gone = cb("entity_destroy", off)
+    let moved = down(mut t, "rel_entity_move", step_by(8, 4096i16))
+    assert(moved == [gone.copy(), hung(2i64, 1)], "{moved}")
+    // Also when the server names the place, and when it gets another picture.
+    var at = Writer.new()
+    at.varint(8)
+    at.f64(5.0)
+    at.f64(64.0)
+    at.f64(3.0)
+    at.raw(from_hex("000000"))
+    let put = down(mut t, "entity_teleport", at)
+    assert(put == [gone.copy(), hung(5i64, 1)], "{put}")
+    let other = down(mut t, "entity_metadata", metadata(8, "0816 02"))
+    assert(other == [gone.copy(), hung(5i64, 2), cb("entity_metadata", metadata(8, ""))], "{other}")
 }
 
 @test

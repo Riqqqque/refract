@@ -138,7 +138,7 @@ pub const TURNS: str = "${turns.join(' ')}"
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values: options } = parseArgs({ options: { check: { type: 'boolean' }, 'minecraft-data': { type: 'string', default: path.join(ROOT, '../refract-ref/minecraft-data') } } })
   const read = kind => JSON.parse(fs.readFileSync(path.join(options['minecraft-data'], `data/pc/${VERSION}/${kind}.json`), 'utf8'))
-  const text = file(words(read('blocks'), read('items'), await fetchJar(VERSION, path.join(ROOT, 'build/textures'))))
+  const text = file(words(read('blocks'), read('items'), await fetchJar(VERSION)))
   if (!options.check) fs.writeFileSync(FILE, text)
   else if (fs.readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n') !== text) {
     console.error('engine/steps/s761_762/worn.calx is not what tools/displays/worn.mjs makes. Run it without --check.')

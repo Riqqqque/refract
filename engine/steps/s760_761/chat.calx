@@ -12,8 +12,9 @@
 ///   without `crypto`), every player message unsigned, and `enforcesSecureChat` false, which
 ///   makes an unsigned message "not secure" instead of broken.
 /// - The 1.19.3 server gets every message unsigned (no signature, no acknowledgements) and never
-///   a `chat_session_update`: an unsigned message is refused only where the server enforces
-///   secure chat, and Calcite offline doesn't.
+///   a `chat_session_update`. A server that enforces secure chat refuses every unsigned message:
+///   Calcite does in online mode, unless `enforce-secure-profile=false`. Nobody can sign for the
+///   player, so the host hears of it (`Ctx.chat_refused`), and the player what the server says.
 module steps.s760_761.chat
 
 import std.json.{Json, parse}
@@ -208,6 +209,7 @@ fn add_text(tree: Json, out: mut String) {
 /// connection on the first unsigned player message (see the module's comment). The cost: the
 /// client shows the "Chat messages can't be verified" toast when it joins
 /// (`multiplayer.unsecureserver.toast`) and marks player messages "Not Secure".
+/// Where the server does enforce it, nothing this client writes gets through, and the host is told.
 pub struct ServerData {}
 
 impl Handler<Store> for ServerData {
@@ -219,7 +221,7 @@ impl Handler<Store> for ServerData {
                 ctx.w.string(try ctx.r.string(MAX_JSON), MAX_JSON)
             }
         }
-        _ = try ctx.r.bool()
+        if try ctx.r.bool() { ctx.chat_refused() }
         ctx.w.bool(false)
         ctx.w.bool(false)
     }

@@ -3,12 +3,14 @@
 /// must come back as itself, without the name and the mark it was given (`types.substitute`).
 module steps.stand_in_test
 
+import checksums.{checksum}
 import gen.packets.{packet_names}
 import gen.versions.{protocols}
 import mappings.lookup.{IdMap, Registry, load}
-import nbt.tag.{Form, skip}
+import nbt.tag.{Form, read, skip}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
+import std.nbt.{Tag}
 import steps.all.{step_between}
 import types.patch.{MAX_STACK_SIZE, own_word}
 import types.substitute.{StandIn, numeric_stand_in, rarity_color, stand_in}
@@ -91,7 +93,32 @@ fn echoed(stack: List<u8>, client: i32) -> List<u8> ! Error {
     return w.into_bytes()
 }
 
-// What the server hears of the stack on the cursor when a client of 1.17.1 to 1.21.4 clicks slot 9 with it.
+// The stack in the client's `set_slot` as a click has it from 1.21.5 on: the item, the count, and a checksum of each component,
+// of which only the mark's matters.
+fn hashed(stack: List<u8>) -> List<u8> ! Error {
+    var r = Reader.new(stack.copy())
+    var w = Writer.new()
+    w.present(true)
+    let count = try r.varint()
+    w.varint(try r.varint())
+    w.varint(count)
+    let added = try r.varint()
+    _ = try r.varint()
+    w.varint(added)
+    for _ in 0..added {
+        let c = try r.varint()
+        w.varint(c)
+        if c == MAX_STACK_SIZE {
+            w.i32(try r.varint())
+        } else {
+            w.i32(i32.wrap(checksum((try read(mut r, Form.Nameless)) ?? Tag.End)))
+        }
+    }
+    w.varint(0)
+    return w.into_bytes()
+}
+
+// What the server hears of the stack on the cursor when a client from 1.17.1 on clicks slot 9 with it.
 fn clicked(t: mut Translator, client: i32, stack: List<u8>) -> String {
     var w = Writer.new()
     // Window 0, state 1, the slot, button 0, mode 0 and no changed slots.
@@ -142,8 +169,11 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
             let sent = match t.clientbound(to_client, bytes, mut out) {
                 Routed.Forward(_) => bytes.copy(),
                 Routed.Translated => {
-                    // 1.17 gets a ping behind it (`steps.s755_756`).
-                    assert(out.problems.is_empty() and out.to_client.len() == (if client == 755 { 2usize } else { 1usize }), "client {client}, item {item}")
+                    // 1.17 gets a ping behind it (`steps.s755_756`). An older client gets one behind each slot until eight
+                    // wait for an answer (`steady`), which never comes here. Each item takes two, as the creative click below is
+                    // answered with the slot.
+                    let asked = client == 755 or (client < 755 and item <= 4)
+                    assert(out.problems.is_empty() and out.to_client.len() == (if asked { 2usize } else { 1usize }), "client {client}, item {item}")
                     out.body(out.to_client[0]).copy()
                 },
             }
@@ -176,8 +206,9 @@ fn every_item_comes_back_from_every_client_as_itself() ! Error {
                 wrong.push("{item}: {to_hex(sent)} -> {got}")
             }
             // A click tells the server the item it has there too, or it would send its own again.
-            if lacking[usize.wrap(item)] != none and client >= 756 and client < 770 {
-                let told = clicked(mut t, client, sent[4usize..].copy())
+            if lacking[usize.wrap(item)] != none and client >= 756 {
+                let stack = sent[4usize..].copy()
+                let told = clicked(mut t, client, if client < 770 { stack } else { try hashed(stack) })
                 if told != checked_by(item) { wrong.push("{item} clicked: {to_hex(sent)} -> {told}") }
             }
         }

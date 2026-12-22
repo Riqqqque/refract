@@ -1,0 +1,86 @@
+/// Young dolphins and squids and the sizes of salmon, which 1.21.2 brought, for every older client, through the
+/// real steps (`steps.s767_768.sizes`).
+module young_swimmers_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+const SWIMMER: i32 = 5
+/// `AgeableMob.DATA_BABY_ID` and `Salmon.DATA_TYPE` in 26.4.1, and the serializers of an int and a boolean.
+const BABY: u8 = 16
+const SALMON_TYPE: u8 = 17
+const INT: i32 = 1
+const BOOLEAN: i32 = 8
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    // The name of the packet with the attributes in 1.8.
+    let there = if protocol == 47 and name == "entity_update_attributes" { "update_attributes" } else { name }
+    let at = packet_names(protocol, State.Play, Bound.Clientbound).position(|n| n == there) else panic("{protocol} has no {name}")
+    return i32.wrap(at)
+}
+
+// The base value and the ID of each attribute the client hears of after the server's packet `name`.
+fn told(t: mut Translator, client: i32, name: str, body: own Writer) -> List<(i32, f64)> ! Error {
+    var out = Output.new()
+    _ = t.clientbound(id_of(SERVER, name), body.into_bytes(), mut out)
+    for p in out.problems { panic("{client}: {p.step}: {p.message}") }
+    var all = List<(i32, f64)>()
+    for p in out.to_client {
+        if p.id != id_of(client, "entity_update_attributes") { continue }
+        var r = Reader.new(out.body(p).copy())
+        assert((try r.varint()) == SWIMMER, "{client}")
+        assert((try r.varint()) == 1, "{client}")
+        all.push((try r.varint(), try r.f64()))
+    }
+    return all
+}
+
+fn spawn(kind: str) -> Writer {
+    let type_id = MOBS.position(|m| m.0 == kind) else panic("no {kind}")
+    var w = Writer.new()
+    w.varint(SWIMMER)
+    w.i64(1)
+    w.i64(2)
+    w.varint(i32.wrap(type_id))
+    for at in [8.5, 64.0, -2.5] { w.f64(at) }
+    // The speed, the three angles and the data.
+    for _ in 0..5 { w.u8(0) }
+    return w
+}
+
+fn entry(index: u8, serializer: i32, value: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(SWIMMER)
+    w.u8(index)
+    w.varint(serializer)
+    w.varint(value)
+    w.u8(0xff)
+    return w
+}
+
+@test
+fn a_size_reaches_the_clients_that_have_none_of_their_own() ! Error {
+    // The mob, the entry that says its size, its value, and how large that is of a grown one.
+    let cases = [("dolphin", BABY, BOOLEAN, 1, 0.65), ("squid", BABY, BOOLEAN, 1, 0.625), ("glow_squid", BABY, BOOLEAN, 1, 0.625), ("salmon", SALMON_TYPE, INT, 0, 0.5), ("salmon", SALMON_TYPE, INT, 2, 1.5)]
+    // `scale` in 1.20.6 and 1.21.1. The games before have no such attribute, and those after know the size.
+    for (client, scale) in [(47, -1), (404, -1), (758, -1), (765, -1), (766, 19), (767, 24), (768, -1), (773, -1)] {
+        for (kind, index, serializer, value, by) in cases {
+            var atlas = Atlas.new(protocols(), packet_names, step_between)
+            var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+            t.set_state(State.Play)
+            _ = try told(mut t, client, "spawn_entity", spawn(kind))
+            let sizes = try told(mut t, client, "entity_metadata", entry(index, serializer, value))
+            if scale < 0 {
+                assert(sizes.is_empty(), "{client}: {kind} {sizes}")
+            } else {
+                assert(sizes == [(scale, by)], "{client}: {kind} {sizes}")
+            }
+        }
+    }
+}

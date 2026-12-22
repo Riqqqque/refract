@@ -11,62 +11,63 @@ An item a game doesn't have is shown as another one, its *stand-in*, under its o
 
 ## By version
 
-The columns from "Another kind" on count stand-ins that differ from the real item in a way a player can notice. The last column counts
+"Used alike" counts the items, of all 1,685, that have no mark under "Block or item", "Held back", "Used another way", "Stack size" or
+"Durability". The columns from "Another kind" on count stand-ins that differ from the real item in a way a player can notice. The last column counts
 stacks that don't come back whole when a creative player moves them.
 
-| Version | Not in that game | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1135 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 2 | 0 of 31102 |
-| 1.9 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.9.1 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.9.2 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.9.3 to 1.9.4 | 1097 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.10 to 1.10.2 | 1090 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 2 | 0 of 31102 |
-| 1.11 | 1058 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 0 of 31102 |
-| 1.11.1 to 1.11.2 | 1057 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 0 of 31102 |
-| 1.12 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31102 |
-| 1.12.1 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31102 |
-| 1.12.2 | 992 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31102 |
-| 1.13 | 901 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31102 |
-| 1.13.1 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31102 |
-| 1.13.2 | 896 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31102 |
-| 1.14 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.1 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.2 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.3 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.4 | 809 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.15 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31102 |
-| 1.15.1 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31102 |
-| 1.15.2 | 802 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31102 |
-| 1.16 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.1 | 711 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.2 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.3 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.4 to 1.16.5 | 710 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.17 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.17.1 | 586 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.18 to 1.18.1 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.18.2 | 585 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.19 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
-| 1.19.1 to 1.19.2 | 534 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
-| 1.19.3 | 500 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
-| 1.19.4 | 458 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 9 | 0 of 31102 |
-| 1.20 to 1.20.1 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31102 |
-| 1.20.2 | 431 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31102 |
-| 1.20.3 to 1.20.4 | 374 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 4 | 0 of 31102 |
-| 1.20.5 to 1.20.6 | 356 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31102 |
-| 1.21 to 1.21.1 | 353 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31102 |
-| 1.21.2 to 1.21.3 | 311 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 0 | 0 of 31102 |
-| 1.21.4 | 301 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31102 |
-| 1.21.5 | 290 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31102 |
-| 1.21.6 | 271 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31102 |
-| 1.21.7 to 1.21.8 | 270 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31102 |
-| 1.21.9 to 1.21.10 | 198 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 1.21.11 | 181 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 26.1 to 26.1.2 | 180 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 26.2 | 149 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 26.3 | 28 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 of 31102 |
-| 26.4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31102 |
+| Version | Not in that game | Used alike | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1.8 to 1.8.9 | 1135 | 1515 | 0 | 160 | 106 | 0 | 30 | 51 | 1 | 131 | 2 | 0 of 31102 |
+| 1.9 | 1105 | 1525 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
+| 1.9.1 | 1105 | 1525 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
+| 1.9.2 | 1105 | 1525 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
+| 1.9.3 to 1.9.4 | 1105 | 1525 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 137 | 3 | 0 of 31102 |
+| 1.10 to 1.10.2 | 1098 | 1525 | 0 | 149 | 97 | 0 | 29 | 51 | 1 | 136 | 2 | 0 of 31102 |
+| 1.11 | 1066 | 1542 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 0 of 31102 |
+| 1.11.1 to 1.11.2 | 1065 | 1542 | 0 | 130 | 97 | 0 | 29 | 34 | 1 | 119 | 3 | 0 of 31102 |
+| 1.12 | 1000 | 1543 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31102 |
+| 1.12.1 | 1000 | 1543 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31102 |
+| 1.12.2 | 1000 | 1543 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 103 | 3 | 0 of 31102 |
+| 1.13 | 901 | 1565 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31102 |
+| 1.13.1 | 896 | 1565 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31102 |
+| 1.13.2 | 896 | 1565 | 0 | 110 | 77 | 0 | 27 | 33 | 1 | 101 | 0 | 0 of 31102 |
+| 1.14 | 809 | 1588 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
+| 1.14.1 | 809 | 1588 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
+| 1.14.2 | 809 | 1588 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
+| 1.14.3 | 809 | 1588 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
+| 1.14.4 | 809 | 1588 | 0 | 93 | 64 | 0 | 27 | 23 | 1 | 99 | 3 | 0 of 31102 |
+| 1.15 | 802 | 1589 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31102 |
+| 1.15.1 | 802 | 1589 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31102 |
+| 1.15.2 | 802 | 1589 | 0 | 93 | 64 | 0 | 27 | 22 | 1 | 98 | 3 | 0 of 31102 |
+| 1.16 | 711 | 1595 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
+| 1.16.1 | 711 | 1595 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
+| 1.16.2 | 710 | 1595 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
+| 1.16.3 | 710 | 1595 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
+| 1.16.4 to 1.16.5 | 710 | 1595 | 0 | 78 | 58 | 0 | 27 | 22 | 1 | 96 | 2 | 0 of 31102 |
+| 1.17 | 586 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
+| 1.17.1 | 586 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
+| 1.18 to 1.18.1 | 585 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
+| 1.18.2 | 585 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
+| 1.19 | 534 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
+| 1.19.1 to 1.19.2 | 534 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
+| 1.19.3 | 500 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
+| 1.19.4 | 458 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 9 | 0 of 31102 |
+| 1.20 to 1.20.1 | 431 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31102 |
+| 1.20.2 | 431 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31102 |
+| 1.20.3 to 1.20.4 | 374 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 4 | 0 of 31102 |
+| 1.20.5 to 1.20.6 | 356 | 1654 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31102 |
+| 1.21 to 1.21.1 | 353 | 1654 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31102 |
+| 1.21.2 to 1.21.3 | 311 | 1655 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 0 | 0 of 31102 |
+| 1.21.4 | 301 | 1656 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31102 |
+| 1.21.5 | 290 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31102 |
+| 1.21.6 | 271 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31102 |
+| 1.21.7 to 1.21.8 | 270 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31102 |
+| 1.21.9 to 1.21.10 | 198 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 0 | 0 of 31102 |
+| 1.21.11 | 181 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
+| 26.1 to 26.1.2 | 180 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
+| 26.2 | 149 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
+| 26.3 | 28 | 1685 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 of 31102 |
+| 26.4 | 0 | 1685 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31102 |
 
 Broken: a packet the game can't read, an item it doesn't have, a wrong count, or a stack Refract failed to translate.
 
@@ -176,8 +177,7 @@ inventory, in the hand and on the ground the game draws the stand-in, a flat pic
 | `weeping_vines`, `twisting_vines` | Red or cyan dye | Green vines | The shape is worse, the color better |
 | Campfires | Blaze powder | A torch | **Worse** |
 
-Refract's resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of
-these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don't stack.
+Refract's resource pack changes this from 1.9 on, where all of these look like themselves. The pack for 1.8, which is off by default, has none of them.
 
 ### Used another way
 
@@ -329,6 +329,24 @@ It is shown in English.
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.eye_armor_trim_smithing_template is known | `brick` | 1.20.2 to 1.20.4 | The game calls every template the same then. The English name says which one it is. |
 | `flow_armor_trim_smithing_template`, `bolt_armor_trim_smithing_template` | item.minecraft.smithing_template is known | `brick` | 1.19.4 to 1.20.1 | The game calls every template the same then. The English name says which one it is. |
 | `structure_block` | tile.structureBlock.name is known | `command_block` | 1.9 to 1.9.4 | Up to 1.12.2 a name on an item is plain text, which the game can't translate. |
+
+## With the pack on 1.9 to 1.13.2
+
+From 1.14 on Refract's resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes
+as a sword, a tool or a piece of armor whose wear stands for it. That gives 262 to 319 of the 896 to 1090 missing items their own look. The others keep the
+stand-in they have without the pack, because their stand-in does something in the player's hand that a sword doesn't, and being usable goes before looks:
+
+| Item | How many | Why |
+|---|---|---|
+| A block shown as a block | 578 to 693 | The game puts it down at once. A sword would show nothing until the server has answered. |
+| Food and drink | 4 to 5 | The game itself holds it to the mouth. |
+| A map | 16 | The game draws the map in the hand. |
+| A wind charge | 1 | It rests between two, which every other item shown as a sword would show too. |
+| A dye or a banner pattern | 14 | These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are. |
+| A boat or raft | 16 | The game puts it down at once. |
+| A bucket with something in it | 4 to 8 | The game pours it out or drinks it by itself. |
+| A shulker box | 0 to 17 | A block, which the game puts down at once. |
+| Suspicious stew | 1 | The game itself holds it to the mouth. |
 
 ## What a creative player's stack loses
 

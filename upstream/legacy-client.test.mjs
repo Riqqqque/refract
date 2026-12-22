@@ -133,6 +133,8 @@ async function peer (socket, protocol, attempt, keys, scenario) {
   await read('position_look')
   await read('tick_end')
   if (scenario === 'no-chunks') return
+  send('add_resource_pack', { uuid: attempt.uuid, url: 'http://127.0.0.1/a.zip', hash: '0'.repeat(40), forced: false })
+  assert.equal((await read('resource_pack_receive')).result, 1)
   const mask = protocol === 776 ? [] : Buffer.alloc(0)
   send('chunk_batch_start')
   send('map_chunk', {

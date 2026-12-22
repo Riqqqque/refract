@@ -46,6 +46,17 @@ function writeProps (file, props) {
   fs.writeFileSync(file, lines.join('\n') + '\n')
 }
 
+/**
+ * What `/profile plugins` says about Refract: `{ calls, meanUs, slowestMs, overBudget, faults }`, or null.
+ * Calcite counts from when the plugin has loaded, over all its handlers, work in the background included.
+ */
+export function pluginProfile (line) {
+  const said = /refract \S+ \(\w+\).* (\d+) calls?\s+([\d.]+) \S+ a call\s+max ([\d.]+) ms\s+(\d+) over budget, (\d+) faults?/.exec(line)
+  if (!said) return null
+  const [calls, meanUs, slowestMs, overBudget, faults] = said.slice(1).map(Number)
+  return { calls, meanUs, slowestMs, overBudget, faults }
+}
+
 function sharedCacheDir () {
   return path.join(cacheRoot(), 'calcite-cache')
 }
@@ -66,11 +77,13 @@ function sharedCacheDir () {
  *   writes its own. Stop such a server within three minutes: after that Calcite counts it as a live
  *   one at calcitemc.com. Its look for a newer build is off, as in any CI;
  * - `dir`: use this folder instead of a fresh one under the system's temp folder;
+ * - `args`: what the executable is started with;
  * - `keep`: leave the folder after stop;
  * - `readyTimeoutMs` (default 120000: the first start downloads 5.7 MB of vanilla data).
  *
  * Returns `{ port, dir, logFile, secret, proc, command(line), stop() }`. The process is killed if
- * the harness exits, and `stop()` always ends it and removes the folder unless `keep` is set.
+ * the harness exits, and `stop()` always ends it and removes the folder unless `keep` is set. With a plugin, `stop()`
+ * first asks how long its calls took and leaves the answer in `profile`. `askProfile()` does so meanwhile.
  */
 export async function startCalcite (opts) {
   const exe = opts.calcite || defaultCalcite()
@@ -139,17 +152,19 @@ export async function startCalcite (opts) {
   const shared = sharedCacheDir()
   if (fs.existsSync(shared)) {
     fs.mkdirSync(path.join(dir, 'cache'), { recursive: true })
-    for (const f of fs.readdirSync(shared)) fs.copyFileSync(path.join(shared, f), path.join(dir, 'cache', f))
+    for (const f of fs.readdirSync(shared).filter(isVanilla)) fs.copyFileSync(path.join(shared, f), path.join(dir, 'cache', f))
   }
 
   const logFile = path.join(dir, 'harness-backend.log')
-  const proc = startProcess(exe, [], { cwd: dir, env: opts.fresh ? { CI: '1' } : undefined, logFile, label: 'calcite', onLine: opts.onLine })
+  const proc = startProcess(exe, opts.args ?? [], { cwd: dir, env: opts.fresh ? { CI: '1' } : undefined, logFile, label: 'calcite', onLine: opts.onLine })
   const handle = {
     port: opts.port,
     dir,
     logFile,
     secret,
     proc,
+    profile: null,
+    askProfile: () => askProfile(),
     command: (line) => { if (proc.alive()) proc.child.stdin.write(`${line}\n`) },
     async stop () {
       if (stopping) return stopping
@@ -158,9 +173,22 @@ export async function startCalcite (opts) {
     }
   }
   let stopping = null
+  let ready = false
+  async function askProfile () {
+    const from = proc.lines.length
+    handle.command('profile plugins')
+    for (const until = Date.now() + 2000; Date.now() < until && proc.alive(); await new Promise(resolve => setTimeout(resolve, 10))) {
+      for (const line of proc.lines.slice(from)) {
+        const profile = pluginProfile(line)
+        if (profile) return profile
+      }
+    }
+    return null
+  }
   const unregister = onCleanup(() => handle.stop())
   async function doStop () {
     unregister()
+    if (opts.plugin && ready && proc.alive()) handle.profile = await askProfile()
     await proc.stop(30000, (c) => c.stdin.write('stop\n'))
     saveSharedCache(dir)
     if (opts.copyLogTo) {
@@ -173,6 +201,7 @@ export async function startCalcite (opts) {
   try {
     await waitForLine(proc, /Done \([\d.]+s\)!/, opts.readyTimeoutMs ?? 120000, 'Calcite\'s "Done" line')
     await waitForPort(opts.port, { timeoutMs: 10000, isAlive: proc.alive })
+    ready = true
   } catch (e) {
     const tail = proc.lines.slice(-20).join('\n')
     await handle.stop()
@@ -187,11 +216,17 @@ function saveSharedCache (dir) {
   if (!fs.existsSync(src)) return
   fs.mkdirSync(shared, { recursive: true })
   for (const f of fs.readdirSync(src)) {
-    if (!/^vanilla-.*\.data$/.test(f)) continue
+    if (!isVanilla(f)) continue
     const dst = path.join(shared, f)
-    if (!fs.existsSync(dst)) fs.copyFileSync(path.join(src, f), dst)
+    if (fs.existsSync(dst)) continue
+    // Under its own name only when it is whole: another server may start and copy it meanwhile.
+    const half = `${dst}.${process.pid}`
+    fs.copyFileSync(path.join(src, f), half)
+    try { fs.renameSync(half, dst) } catch { fs.rmSync(half, { force: true }) }
   }
 }
+
+const isVanilla = f => /^vanilla-.*\.data$/.test(f)
 
 /** Removes a folder, retrying while Windows still holds files the process had open. */
 export async function removeDir (dir) {

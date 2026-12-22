@@ -8,6 +8,7 @@ import { ModernClient } from '../modern-wire.js'
 import { World, chunk, key } from '../modern-world.js'
 import { loadVersion } from '../versions.js'
 import { predictClick } from './clicks.js'
+import { hashed } from './checksum.js'
 import { inventoryIndexToWindow } from './driver-mineflayer.js'
 import { isEmpty, tellable } from './items.js'
 import { OwnScreen, Screens, dragClicks, predictDrag, predictIn } from './menu.js'
@@ -17,11 +18,8 @@ import { shownText } from './text.js'
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
+const FLYING = { onGround: false, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
-// Only plain stacks. The checksums of others' components are left out.
-const hashed = s => isEmpty(s)
-  ? null
-  : { itemId: s.itemId, itemCount: s.itemCount, components: (s.components ?? []).map(({ type }) => ({ type, hash: 0 })), removeComponents: s.removeComponents ?? [] }
 
 /**
  * Milliseconds to break a block by vanilla's formula, with the hand or an iron tool of kind `tool`
@@ -177,9 +175,10 @@ export class ModernDriver {
       this.send('player_loaded')
     }
     if (this.move) {
-      this.at = { ...this.at, ...this.move }
+      const { air, ...to } = this.move
+      this.at = { ...this.at, ...to }
       this.move = null
-      this.send('position_look', { ...this.at, flags: GROUND })
+      this.send('position_look', { ...this.at, flags: air ? FLYING : GROUND })
     }
     this.send('tick_end')
   }
@@ -302,6 +301,14 @@ export class ModernDriver {
   }
 
   useItem () { this.send('use_item', { hand: 'main_hand', sequence: ++this.serial, rotation: { x: this.at.yaw, y: this.at.pitch } }) }
+  /** What the game sends for one hand of a right click: on the block at `pos`, or in the air without it. */
+  press (hand, pos, face = 1) {
+    const base = { hand: ['main_hand', 'off_hand'][hand], sequence: ++this.serial }
+    if (!pos) return this.write('use_item', { ...base, rotation: { x: this.at.yaw, y: this.at.pitch } })
+    this.write('block_place', { ...base, location: pos, direction: face, cursorX: 0.5, cursorY: 1, cursorZ: 0.5, insideBlock: false, worldBorderHit: false })
+  }
+  /** Takes one off the stack in `slot`, as the game does at once when it puts a block down or throws. */
+  takeOne (slot) { this.inventory[slot] = { ...this.inventory[slot], itemCount: this.inventory[slot].itemCount - 1 } }
   /** Lets go of the use button. */
   letGo () { this.action(digStatus(this.protocol).letGo, { x: 0, y: 0, z: 0 }, 0) }
   useOtherHand (pos, face) {
@@ -384,6 +391,25 @@ export class ModernDriver {
     this.send('position_look', { ...this.at, flags: { onGround, hasHorizontalCollision: false } })
     this.send('tick_end')
   }
+
+  /** Jumps, and calls `falling` with the height above the ground on every tick of the way down. */
+  jump (falling) { return this.fall(falling, 0.42) }
+
+  /** Falls to the ground, from wherever the player is, and calls `falling` as `jump` does. */
+  async fall (falling, speed = 0) {
+    let floor = Math.floor(this.at.y)
+    while (floor > -80 && !this.solid(floor - 1)) floor--
+    for (let v = speed; ; v = (v - 0.08) * 0.98) {
+      this.alive()
+      const y = Math.max(floor, this.at.y + v)
+      this.move = { y, air: y > floor }
+      while (this.move) await sleep(5)
+      if (y === floor) return
+      if (v < 0) await falling(y - floor)
+    }
+  }
+
+  solid (y) { const b = this.block({ x: Math.floor(this.at.x), y, z: Math.floor(this.at.z) }); return Boolean(b && !b.air) }
 
   async place (against, face = 1) {
     this.send('block_place', {

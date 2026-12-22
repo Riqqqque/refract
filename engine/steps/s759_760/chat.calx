@@ -31,6 +31,15 @@ const MAX_KEY: usize = 4096
 const FULLY_FILTERED: i32 = 1
 const PARTLY_FILTERED: i32 = 2
 
+/// The start of 2020, in milliseconds. A message from before it has no clock behind it: a player on 1.18.2 or
+/// older sends no time, and `s758_759` counts up from 1.
+const FIRST_TIME: i64 = 1577836800000
+
+/// The end of the year 9999, for a message without a time. All a 1.19 client does with the time of an unsigned
+/// message is to write "Received expired chat packet" in its log if it is seven minutes old
+/// (`ClientPacketListener.handlePlayerChat`, 1.19 jar).
+const NO_TIME: i64 = 253402300799000
+
 /// `add_player`, the only `player_info` action with a profile key.
 const ACTION_ADD: i32 = 0
 
@@ -69,7 +78,9 @@ impl Handler<Store> for PlayerChat {
         if try ctx.r.present() {
             formatted = some(try ctx.r.string(MAX_JSON))
         }
-        let time_and_salt = try ctx.r.bytes(16usize)
+        let sent = try ctx.r.i64()
+        let time = if sent < FIRST_TIME { NO_TIME } else { sent }
+        let salt = try ctx.r.i64()
         let seen = try ctx.r.count(MAX_LIST)
         for _ in 0usize..seen {
             try ctx.r.skip(16usize)
@@ -119,7 +130,8 @@ impl Handler<Store> for PlayerChat {
                     },
                     _ => w.present(false),
                 }
-                w.raw(time_and_salt)
+                w.i64(time)
+                w.i64(salt)
                 // No signature.
                 w.varint(0)
                 ctx.to_client("player_chat", w)

@@ -1,41 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { chart, directClients, directResult, directResults, families, minimum, realClientResult, refresh, summary } from '../lib/compatibility.js'
+import { directClients, directResult, directResults, minimum, realClientResult, refresh } from '../lib/compatibility.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
-
-test('one column per release family, including distinct 26.4 and native 26.4.1', () => {
-  const groups = families()
-  assert.deepEqual(groups.slice(0, 2), [['26.4.1', [779]], ['26.4', [778]]])
-  assert.deepEqual(groups.flatMap(([, ids]) => ids).sort((a, b) => a - b), PROTOCOLS)
-  const svg = chart({})
-  assert.equal(svg.match(/>Client version</g).length, 1)
-  assert.equal(svg.match(/>Offline join</g).length, 1)
-  assert.ok(svg.indexOf('>26.4.1<') < svg.indexOf('>1.8<'))
-})
-
-test('a failed or missing patch cannot mark the whole family green', () => {
-  const ids = [573, 575, 578]
-  const data = { 573: { join: true }, 578: { join: true } }
-  assert.equal(summary(data, ids, 'join'), '2/3')
-  data[575] = { join: false }
-  assert.equal(summary(data, ids, 'join'), '2/3')
-  assert.equal(summary(data, [575], 'join'), 'failed')
-  data[575].join = true
-  assert.equal(summary(data, ids, 'join'), 'pass')
-  assert.equal(summary(data, ids, 'play'), 'pending')
-  assert.equal(summary(data, [779], 'online'), 'pending')
-  assert.equal(summary(data, [776], 'online'), 'pending')
-  assert.equal(summary(data, [47], 'online'), 'pending')
-})
-
-test('the chart counts protocols only after all three independent checks', () => {
-  const complete = Object.fromEntries(PROTOCOLS.map(id => [id, { join: true, play: true, online: true }]))
-  assert.match(chart(complete), /52 of 52 protocols passed all three checks/)
-  assert.doesNotMatch(chart(complete), /Not supported yet|Not tested|2 of 3 passed/)
-  delete complete[315].online
-  assert.match(chart(complete), /51 of 52 protocols passed all three checks/)
-  assert.match(chart(complete), /1 of 2 passed/)
-})
 
 test('joining alone never certifies gameplay', () => {
   const report = { protocol: 573, announced: 573, ok: true, leftCleanly: true, stages: ['login:pass', 'spawn:pass', 'chunks:pass'] }

@@ -2,15 +2,11 @@
 /// mapping data doesn't have.
 module steps.s765_766.store
 
-import mappings.lookup.{IdMap, Registry, load}
+import mappings.lookup.{Registry, load}
 import wire.{Writer}
-import steps.s765_766.names.{ATTRIBUTES_765, ATTRIBUTES_766, BANNER_CODES_765, BANNER_PATTERNS_765, EFFECTS_766, ENCHANTMENTS_766, INSTRUMENTS, ITEMS_765, NEW_SOUNDS_766, NEW_SOUND_NAMES_766, POTIONS_766, WIND_BURST_765}
+import steps.s765_766.names.{ATTRIBUTES_765, ATTRIBUTES_766, BANNER_CODES_765, BANNER_PATTERNS_765, EFFECTS_766, ENCHANTMENTS_766, INSTRUMENTS, ITEMS_765, POTIONS_766}
 import types.ids.{Ids, by_name}
 import types.inside.{Held, Inside, called}
-
-/// The sound events of each side (registry reports).
-pub const SOUNDS_765: usize = 1539
-pub const SOUNDS_766: usize = 1607
 
 /// Entity types of 1.20.6 whose metadata indices moved (registry report): `area_effect_cloud`
 /// lost its colour, `llama` and `trader_llama` their carpet.
@@ -48,9 +44,6 @@ pub struct Store {
     pub instruments: List<String>
     pub banner_names: List<String>
     pub banner_codes: List<String>
-    /// The 1.20.6 IDs of the sounds 1.20.4 lacks, and their names.
-    new_sounds: List<i32>
-    new_sound_names: List<String>
     /// The server's synchronized registries, by registry name (`minecraft:...`).
     pub registries: Map<String, Synced>
     /// Whether the 1.20.4 `registry_data` went to the client in this configuration phase.
@@ -72,17 +65,13 @@ pub fn new_store() -> Store {
     for name in ATTRIBUTES_766.split(" ") {
         renamed.push(if name == "generic.jump_strength" { String("horse.jump_strength") } else { name.copy() })
     }
-    var down = Ids.with_sounds(766, 765, sounds_down())!
+    var down = Ids.between(766, 765)!
     // 1.20.6 appended six mob effects; the old IDs are the same (registry reports).
     down.effects = load().table(766, 765, Registry.Effect)
     down.attributes = some(by_name(renamed, ATTRIBUTES_765.split(" ")))
-    var up = Ids.with_sounds(765, 766, sounds_up())!
+    var up = Ids.between(765, 766)!
     up.effects = load().table(765, 766, Registry.Effect)
     up.attributes = some(by_name(ATTRIBUTES_765.split(" "), renamed))
-    var new_sounds = List<i32>()
-    for id in NEW_SOUNDS_766 {
-        new_sounds.push(id)
-    }
     return Store {
         down: down,
         up: up,
@@ -95,8 +84,6 @@ pub fn new_store() -> Store {
         instruments: INSTRUMENTS.split(" "),
         banner_names: BANNER_PATTERNS_765.split(" "),
         banner_codes: BANNER_CODES_765.split(" "),
-        new_sounds: new_sounds,
-        new_sound_names: NEW_SOUND_NAMES_766.split(" "),
         registries: Map<String, Synced>(),
         codec_sent: false,
         secure_chat: false,
@@ -106,47 +93,7 @@ pub fn new_store() -> Store {
     }
 }
 
-// The sound map down: 1.20.6 added 69 sounds (`NEW_SOUNDS_766`) and dropped 1.20.4's
-// `entity.generic.wind_burst`; every other sound keeps its name (registry reports of both
-// jars, every name compared). A new sound maps to -1: `Store.sound_down` sends it by name.
-fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    var added = 0
-    for i in 0..i32.wrap(SOUNDS_766) {
-        if NEW_SOUNDS_766.contains(i) {
-            map.push(-1)
-            added += 1
-            continue
-        }
-        let j = i - added
-        map.push(if j >= WIND_BURST_765 { j + 1 } else { j })
-    }
-    return IdMap { map: map, dst_len: SOUNDS_765 }
-}
-
-fn sounds_up() -> IdMap {
-    var map = List<i32>()
-    for _ in 0usize..SOUNDS_765 {
-        map.push(-1)
-    }
-    let down = sounds_down()
-    for (i, j) in down.map.enumerate() {
-        if j >= 0 {
-            map[usize.wrap(j)] = i32.wrap(i)
-        }
-    }
-    return IdMap { map: map, dst_len: SOUNDS_766 }
-}
-
 impl Store {
-    /// The name of 1.20.6 sound `id` if 1.20.4 lacks it (`minecraft:` included), for a sound
-    /// sent by name instead: a 1.20.4 client plays a sound named so if a resource pack has it,
-    /// and nothing otherwise.
-    pub fn new_sound_name(self, id: i32) -> String? {
-        let i = self.new_sounds.position(|n| n == id) else return none
-        return some("minecraft:{self.new_sound_names[i]}")
-    }
-
     /// The entry names of registry `name` (`minecraft:...`), or an empty list.
     pub fn names_of(self, name: str) -> List<String> {
         if let reg = self.registries.find(String(name)) {
@@ -223,19 +170,6 @@ pub fn index_of(list: List<String>, name: String) -> i32? {
     let p = plain(name)
     let i = list.position(|n| n == p) else return none
     return some(i32.wrap(i))
-}
-
-@test
-fn sounds_keep_their_names_both_ways() ! Error {
-    let s = new_store()
-    // 0 (`entity.allay.ambient_with_item`) is the same in both; 1.20.6's first new sound,
-    // `entity.armadillo.eat` (54), goes by name; 1.20.6 has no `entity.generic.wind_burst`.
-    assert((try s.down.sound(0)) == 0)
-    assert(s.new_sound_name(54) == some(String("minecraft:entity.armadillo.eat")))
-    assert((try s.up.sound(WIND_BURST_765)) == -1)
-    // 1603 (`entity.zombie_villager.step`) is in both.
-    assert(s.new_sound_name(1603) == none)
-    assert((try s.up.sound(try s.down.sound(1603))) == 1603)
 }
 
 @test

@@ -2,7 +2,6 @@
 /// mapping data doesn't have.
 module steps.s754_755.store
 
-import mappings.lookup.{IdMap}
 import types.ids.{Ids}
 
 /// 1.17 entity types (registry report) whose metadata doesn't follow the base class's shift
@@ -13,53 +12,6 @@ pub const GLOW_SQUID: i32 = 33
 pub const GOAT: i32 = 34
 pub const SHULKER: i32 = 75
 pub const SKELETON: i32 = 78
-
-/// The sound events 1.17 added to 1.16.5's list, as runs of (first ID, count) in 1.17; it
-/// removed none, kept the order of the rest, and renamed `item.sweet_berries.pick_from_bush`
-/// (1.16.5's 831) `block.sweet_berry_bush.pick_berries` (1.17's 1020), which stays where it was
-/// (registry reports of both: 992 and 1,190 events). minecraft-data's list for 1.16.5 is 1.16's,
-/// without the piglin brute, so the mapping data has no table for this step (MAPPINGS.md,
-/// "Coverage").
-const ADDED: [i32; 68] = [22, 11, 63, 19, 119, 5, 136, 1, 150, 1, 153, 1, 155, 1, 158, 7, 166, 7, 182, 6, 218, 5, 246, 15, 280, 17, 306, 1, 372, 5, 421, 27, 467, 5, 487, 1, 520, 1, 548, 2, 581, 2, 590, 1, 598, 10, 801, 1, 815, 5, 823, 5, 865, 5, 884, 7, 921, 1, 944, 7, 962, 5, 999, 2, 1040, 5, 1094, 4]
-const RUNS: usize = 34
-
-const SOUNDS_754: usize = 992
-const SOUNDS_755: usize = 1190
-
-/// The sound event map from 1.17 to 1.16.5: -1 for the events 1.16.5 doesn't have, which the
-/// step doesn't play.
-pub fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    var added = 0
-    var run = 0usize
-    for id in 0..i32.wrap(SOUNDS_755) {
-        if run < RUNS and id >= ADDED[run * 2usize] + ADDED[run * 2usize + 1usize] {
-            run += 1usize
-        }
-        if run < RUNS and id >= ADDED[run * 2usize] {
-            map.push(-1)
-            added += 1
-        } else {
-            map.push(id - added)
-        }
-    }
-    return IdMap { map: map, dst_len: SOUNDS_754 }
-}
-
-/// The sound event map from 1.16.5 to 1.17.
-pub fn sounds_up() -> IdMap {
-    var map = List<i32>()
-    var shift = 0
-    var run = 0usize
-    for id in 0..i32.wrap(SOUNDS_754) {
-        while run < RUNS and id + shift >= ADDED[run * 2usize] {
-            shift += ADDED[run * 2usize + 1usize]
-            run += 1usize
-        }
-        map.push(id + shift)
-    }
-    return IdMap { map: map, dst_len: SOUNDS_755 }
-}
 
 /// `custom_stat`: 1.17 renamed `play_one_minute` (1) `play_time` and inserted
 /// `total_world_time` after it (2), so its 3 and up are 1.16.5's 2 and up (registry reports).
@@ -143,7 +95,7 @@ pub fn watched(kind: i32) -> bool {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.with_sounds(755, 754, sounds_down())!, up: Ids.with_sounds(754, 755, sounds_up())!, kinds: Map<i32, i32>(), decorations: Map<i32, List<u8>>(), bottom: 0, sections: 16, first: 0, pings: List<i32>(), player: 0, mount: none, riders: List<i32>() }
+    return Store { down: Ids.between(755, 754)!, up: Ids.between(754, 755)!, kinds: Map<i32, i32>(), decorations: Map<i32, List<u8>>(), bottom: 0, sections: 16, first: 0, pings: List<i32>(), player: 0, mount: none, riders: List<i32>() }
 }
 
 @test
@@ -156,7 +108,9 @@ fn sounds_move_past_the_added_runs() ! Error {
     assert((try s.down.sound(1057)) == 863 and (try s.up.sound(863)) == 1057)
     assert((try s.down.sound(1020)) == 831 and (try s.up.sound(831)) == 1020)
     assert((try s.down.sound(1189)) == 991 and (try s.up.sound(991)) == 1189)
-    assert((try s.down.sound(0)) == 0 and (try s.down.sound(22)) == -1 and (try s.down.sound(33)) == 22)
+    assert((try s.down.sound(0)) == 0 and (try s.down.sound(33)) == 22)
+    // `block.amethyst_block.break` (22) is `block.stone.break` (816); nothing is like `block.big_dripleaf.tilt_down` (295).
+    assert((try s.down.played(22)) == some(816) and (try s.down.played(295)) == none)
     // Up and down again is the identity on 1.16.5's events.
     for id in 0..992 {
         assert((try s.down.sound(try s.up.sound(id))) == id, "{id}")

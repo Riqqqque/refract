@@ -1,0 +1,42 @@
+# Puts a Calcite server at calcite-bin/ in the workspace: a public release, or a commit built from source. It comes
+# from the cache when it is there, see docs/dev/CI.md. It never goes in an artifact, which anyone can download. It has
+# nothing of Mojang's in it: Calcite fetches what it needs when it starts.
+name: calcite
+description: A Calcite server at calcite-bin/, from the cache when it is there
+inputs:
+  release:
+    description: A public release, such as nightly-2026-12-22 (empty to build a commit)
+    default: ""
+  commit:
+    description: The commit to build when no release is named. Linux only
+    default: ""
+outputs:
+  key:
+    description: The cache's key, for jobs that only take it from there
+    value: ${{ steps.key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+        COMMIT: ${{ inputs.commit }}
+      run: echo "key=$(bash "$GITHUB_ACTION_PATH/../../scripts/get-calcite.sh" key)" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: calcite-bin
+        key: ${{ steps.key.outputs.key }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        RELEASE: ${{ inputs.release }}
+        COMMIT: ${{ inputs.commit }}
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/get-calcite.sh" get calcite-bin
+    # At once and not at the end of the job, so that what is kept is what was fetched or built.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: calcite-bin
+        key: ${{ steps.key.outputs.key }}

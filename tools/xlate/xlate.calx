@@ -2,7 +2,7 @@
 ///
 /// ```
 /// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-///       [--reverse-out <file>] [--times <file>] [--memory] [--settings <toml>] [--strict]
+///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--strict]
 /// ```
 ///
 /// Standard input is a stream of packets going `bound`, in the format of the side they come
@@ -17,6 +17,8 @@
 /// clientbound, 1 for serverbound. Standard output has every packet that came of it, whichever way,
 /// with that byte and then the number of the input packet as a VarInt in front of its ID.
 ///
+/// What came of the packets is written before more are read, so the next ones can depend on it.
+///
 /// The whole stream goes through one translator, in order, so handlers that keep state work.
 /// The translator starts with both sides in `state`. For `handshake` that is where a real
 /// connection starts, and the handshake packet in the stream moves it on. `join` is where both ends
@@ -27,6 +29,7 @@
 ///
 /// `--times` writes how long the engine worked on each input packet: the processor time in microseconds, and the
 /// loop turns and calls if xlate was built with `calx build --fuel`. Calcite counts a plugin's work in both.
+/// With `--login` the calls that set the translator up come first.
 ///
 /// `--memory` runs the engine in a heap of its own, as Calcite runs a player's. Standard output then has a line for
 /// the start and for each input packet instead of the translated packets: the bytes in use, the bytes the heap
@@ -67,6 +70,10 @@ struct Args {
     reverse_out: String?
     /// A file for what each input packet took: microseconds and loop turns, one line per packet.
     times: String?
+    /// Set the translator up in the calls of a login, as the plugin does, on a server that uses compression or doesn't:
+    /// compressed or plain. `--times` then begins with a line for each of those calls: the compression if there is any,
+    /// the success, and the first after the login.
+    login: String?
     /// The plugin's settings, as in its config.toml: `true_heights = true`.
     settings: String?
     /// Write what a player's heap holds after each input packet, in place of what the packets became.
@@ -96,6 +103,20 @@ const TURNS: i64 = 1000000000000
 struct Times {
     wanted: bool
     spent: List<(u64, i64)>
+}
+
+impl Times {
+    fn begin(self) -> ThreadClock? {
+        if not self.wanted { return none }
+        unsafe { cx_fuel_set(TURNS) }
+        return some(unsafe { ThreadClock.now() })
+    }
+
+    fn end(mut self, began: ThreadClock?) {
+        let from = began else return
+        let turns = TURNS - unsafe { cx_fuel_left() }
+        self.spent.push((unsafe { ThreadClock.now() }.nanos_since(from), turns))
+    }
 }
 
 // `text` as a JSON string. It is built as bytes because the text is UTF-8 and only single
@@ -208,13 +229,9 @@ fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64
             },
         }
         let body = input[body_start..span_end]
-        if times.wanted { unsafe { cx_fuel_set(TURNS) } }
-        let began = if times.wanted { some(unsafe { ThreadClock.now() }) } else { none }
+        let began = times.begin()
         let routed = if bound == Bound.Clientbound { t.clientbound(id, body, mut out) } else { t.serverbound(id, body, mut out) }
-        if let from = began {
-            let turns = TURNS - unsafe { cx_fuel_left() }
-            times.spent.push((unsafe { ThreadClock.now() }.nanos_since(from), turns))
-        }
+        times.end(began)
         match routed {
             Routed.Forward(new_id) => {
                 var frame = List<u8>()
@@ -356,7 +373,21 @@ fn main() {
         flush()
         exit(if failed == some(0) { 0 } else { 1 })
     }
+    var times = Times { wanted: args.times != none, spent: [] }
+    let login = args.login ?? String("none")
+    if login != "none" and login != "compressed" and login != "plain" {
+        usage_error("--login must be compressed or plain, not `{login}`")
+    }
     var catalog = atlas()
+    for success in [false, true] {
+        if login == "none" or (login == "plain" and not success) { continue }
+        let began = times.begin()
+        // A chain that can't be built says so below.
+        let ok = catalog.prepare_login(args.client, args.server, success) else break
+        times.end(began)
+    }
+    var first: ThreadClock? = none
+    if login != "none" { first = times.begin() }
     var translator = match Translator.new(mut catalog, args.client, args.server, if args.strict { Mode.Strict } else { Mode.Lenient }) {
         ok(made) => made,
         err(e) => {
@@ -373,13 +404,13 @@ fn main() {
     if join {
         logins_over(mut translator)
     }
+    times.end(first)
 
     var input = List<u8>()
     var reverse = List<u8>()
     var packets: i64 = 0
     var failed: i64 = 0
     var broken: String? = none
-    var times = Times { wanted: args.times != none, spent: [] }
     loop {
         let got = read(mut input, 65536usize)
         var same = List<u8>()
@@ -388,6 +419,9 @@ fn main() {
         packets += tally.packets
         failed += tally.failed
         write(same)
+        // Whoever sends more after they have seen this gets it now. `read` writes out what waits, but not the end of
+        // a write that is larger than its buffer.
+        flush()
         for line in lines {
             eprintln(line)
         }
@@ -403,7 +437,6 @@ fn main() {
             break
         }
     }
-    flush()
     if let path = args.reverse_out {
         if let err(e) = fs.write(path, reverse) {
             eprintln(note_line("reverse_out", -1, "couldn't write `{path}`: {e}"))

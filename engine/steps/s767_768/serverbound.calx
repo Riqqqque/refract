@@ -49,7 +49,10 @@ impl Handler<Store> for ClientInformation {
 /// at least once a second, standing still or not.
 ///
 /// A client that rides only turns (`LocalPlayer.tick` of the 1.21.1 jar), so any other movement packet
-/// says it doesn't: the keys its last `steer_vehicle` held are let go.
+/// says it doesn't: the keys its last `steer_vehicle` held are let go. But one from 1.17 to 1.20.6 also sends
+/// a `position_look` right before each `use_item`, riding or not (`MultiPlayerGameMode.useItem` of the 1.20.4
+/// jar). So behind a `position_look` the keys wait for the next packet that tells: a `use_item`, a
+/// `steer_vehicle`, or another move on foot.
 pub struct Moved {}
 
 impl Handler<Store> for Moved {
@@ -62,7 +65,10 @@ impl Handler<Store> for Moved {
         try ctx.r.copy_to(mut out, n - 1usize)
         out.u8(if try ctx.r.bool() { 1 } else { 0 })
         let name = name_of(n)
-        if name != "look" {
+        if name == "position_look" and not ctx.store.unsure {
+            ctx.store.unsure = true
+        } else if name != "look" {
+            ctx.store.unsure = false
             let keys = on_foot(ctx.store)
             hold(mut ctx, keys)
         }
@@ -90,6 +96,16 @@ impl Handler<Store> for UseItemOn {
         try ctx.r.copy_to(mut ctx.w, 13usize)
         ctx.w.bool(false)
         ctx.w.varint(try ctx.r.varint())
+    }
+}
+
+/// `use_item`: only watched, as the `position_look` before it says nothing about riding (`Moved`).
+pub struct UseItem {}
+
+impl Handler<Store> for UseItem {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.unsure = false
+        ctx.pass()
     }
 }
 
@@ -304,6 +320,7 @@ pub struct SteerVehicle {}
 
 impl Handler<Store> for SteerVehicle {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.unsure = false
         let sideways = try ctx.r.f32()
         let forward = try ctx.r.f32()
         let flags = try ctx.r.u8()

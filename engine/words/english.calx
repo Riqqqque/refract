@@ -231,12 +231,23 @@ fn our_texts_are_sorted_and_for_keys_of_the_newest_version() {
 }
 
 // The texts a player on any server meets, by the start of their keys.
-const COMMON: str = "death. deathScreen. multiplayer.disconnect. multiplayer.requiredTexturePrompt. chat.type. chat.disabled. chat.coordinates chat.square_brackets sleep. block.minecraft.bed. block.minecraft.spawn. build. container. event.minecraft.raid lectern. merchant. filled_map. item.minecraft. entity.minecraft. effect.minecraft. enchantment.minecraft. advancements."
+const COMMON: str = "death. deathScreen. multiplayer.disconnect. multiplayer.requiredTexturePrompt. chat.type. chat.disabled. chat.coordinates chat.square_brackets sleep. block.minecraft.bed. block.minecraft.spawn. build. container. event.minecraft.raid lectern. merchant. filled_map. item.minecraft. entity.minecraft. effect.minecraft. enchantment.minecraft. advancements. commands. argument. arguments. parsing. permissions."
+
+// Not among them: what the game's own test runner says, and what a client writes by itself next to a selector while a
+// player types.
+const LEFT: str = "commands.test. argument.entity.options. argument.entity.selector."
 
 @test
 fn the_texts_players_meet_most_are_written() {
     var left = List<String>()
     for key in all_keys() {
+        var skip = false
+        for start in LEFT.split(" ") {
+            skip = skip or key.starts_with(start)
+        }
+        if skip {
+            continue
+        }
         for start in COMMON.split(" ") {
             if not key.starts_with(start) or english(key.copy(), 0usize).written {
                 continue

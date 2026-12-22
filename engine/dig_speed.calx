@@ -18,15 +18,18 @@
 /// the client breaks with one click can't be helped: nothing gets there in time.
 ///
 /// A client with Refract's pack has other blocks in place of some stand-ins (`textures.looks`), and digs
-/// those as fast as it does them. So there are two tables, and `Digger.dressed` says which one counts.
+/// those as fast as it does them. `Digger.dressed` says whether this one has it.
 module dig_speed
 
 import gen.digging.{DIGGING}
-import mappings.lookup.{Registry, load}
+import mappings.lookup.{Mappings, Registry, load}
 import mappings.mobs.{NEWEST}
 import textures.alike.{sent_as}
 import textures.looks.{looks_for}
 import wire.{Position, Reader, WireError, Writer}
+
+/// The first protocol (26.4) that digs every block of 26.4.1 as the server does. A test looks at every block.
+const ALIKE_FROM: i32 = 778
 
 /// The first protocol (1.20.5) whose players have a `block_break_speed`.
 const ATTRIBUTE_FROM: i32 = 766
@@ -73,8 +76,8 @@ const DURATION: i32 = 32767
 const PATIENCE: i32 = 3
 
 const MAX_LIST: usize = 256
-/// What a byte can tell apart, besides 0. A test sees that no client needs more.
-const MOST_PAIRS: usize = 255
+/// So many blocks a player has dug are kept in mind. It starts over past them.
+const MOST_KNOWN: usize = 256
 /// The blocks in a section.
 const SECTION: usize = 4096
 const MAX_STRING: i32 = 32767
@@ -94,11 +97,10 @@ struct Pair {
 
 /// What a (client, server) pair needs. Made once and shared by its connections.
 pub struct DigSpeeds {
-    /// By the server's block state: 0 if both dig it alike, or its place in `pairs` and 1. Without a pack
-    /// and with it.
-    plain: List<u8>
-    dressed: List<u8>
-    pairs: List<Pair>
+    client: i32
+    server: i32
+    /// The protocols from the server's to the client's.
+    chain: List<i32>
     /// Whether the client has the attribute.
     attribute: bool
     /// The server's IDs of the packets this module watches.
@@ -140,6 +142,9 @@ pub struct Digger {
     fatigue: Given? = none
     /// The level of conduit power less one, or -1. It hurries a dig as haste does, and the higher counts.
     conduit: i32 = -1
+    /// The server's blocks the player has dug, by state, twice and 1 more for a client with the pack: what each side
+    /// digs, or none if they dig it alike.
+    known: Map<i32, Pair?> = Map<i32, Pair?>()
     /// The levels less one of haste and mining fatigue the client has now.
     shown: (i32, i32) = (-1, -1)
     /// The block being dug, packed as on the wire.
@@ -175,55 +180,34 @@ pub struct Watched {
 /// The digs a client of protocol `client` needs help with on a server of protocol `server`, whose play
 /// packets are `clientbound` and `serverbound`. None if there are none.
 pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> DigSpeeds? {
-    if server != NEWEST or client >= server {
+    if server != NEWEST or client >= ALIKE_FROM {
         return none
     }
-    let maps = load()
-    let chain = maps.chain(server, client) else return none
-    let shown = maps.compose(chain, Registry.BlockState) else return none
-    let (profiles, ours, theirs) = facts(server, client)
-    // The client's profile for each of the server's states, without the pack and with it.
-    var plain = List<u8>()
-    plain.reserve(ours.len())
-    for (state, a) in ours.enumerate() {
-        let to = usize.wrap(shown.get(i32.wrap(state)) ?? 0)
-        plain.push(if to < theirs.len() { theirs[to] } else { a })
-    }
-    for (from, to) in sent_as(client) { plain[usize.wrap(from)] = plain[usize.wrap(to)] }
-    var dressed = plain.copy()
-    for run in looks_for(client).states {
-        for i in 0..run.count {
-            dressed[usize.wrap(run.first + i)] = plain[usize.wrap(run.target + i * run.step)]
-        }
-    }
-    var pairs = List<Pair>()
-    var numbers = Map<i32, u8>()
-    plain = paired(ours, plain, profiles, mut pairs, mut numbers)
-    dressed = paired(ours, dressed, profiles, mut pairs, mut numbers)
-    if pairs.is_empty() {
-        return none
-    }
-    return some(DigSpeeds { plain: plain, dressed: dressed, pairs: pairs, attribute: client >= ATTRIBUTE_FROM, login: place(clientbound, "login"), respawn: place(clientbound, "respawn"), attributes: place(clientbound, "entity_update_attributes"), effect: place(clientbound, "entity_effect"), effect_end: place(clientbound, "remove_entity_effect"), payload: place(clientbound, "custom_payload"), block: place(clientbound, "block_change"), section: place(clientbound, "multi_block_change"), dig: place(serverbound, "block_dig") })
+    let chain = load().chain(server, client) else return none
+    return some(DigSpeeds { client: client, server: server, chain: chain, attribute: client >= ATTRIBUTE_FROM, login: place(clientbound, "login"), respawn: place(clientbound, "respawn"), attributes: place(clientbound, "entity_update_attributes"), effect: place(clientbound, "entity_effect"), effect_end: place(clientbound, "remove_entity_effect"), payload: place(clientbound, "custom_payload"), block: place(clientbound, "block_change"), section: place(clientbound, "multi_block_change"), dig: place(serverbound, "block_dig") })
 }
 
-// The number of the pair each state's two profiles make, or 0 if they are the same one.
-fn paired(ours: List<u8>, theirs: List<u8>, profiles: List<Dug>, pairs: mut List<Pair>, numbers: mut Map<i32, u8>) -> List<u8> {
-    var of = List<u8>()
-    of.reserve(ours.len())
-    for (state, a) in ours.enumerate() {
-        let b = theirs[state]
-        if a == b {
-            of.push(0)
-            continue
+// The state of the server's that a client of protocol `client` gets in place of its state `state`.
+fn sent_for(client: i32, dressed: bool, state: i32) -> i32 {
+    var to = state
+    if dressed {
+        for run in looks_for(client).states {
+            if state >= run.first and state < run.first + run.count {
+                to = run.target + (state - run.first) * run.step
+            }
         }
-        let key = i32(a) * 256 + i32(b)
-        if numbers.get(key) == none and pairs.len() < MOST_PAIRS {
-            pairs.push(Pair { server: profiles[usize(a)], client: profiles[usize(b)] })
-            numbers.insert(key, u8.wrap(pairs.len()))
-        }
-        of.push(numbers.get(key) ?? 0)
     }
-    return of
+    for (from, alike) in sent_as(client) {
+        if from == to { return alike }
+    }
+    return to
+}
+
+// The numbers of the profiles both sides have for the server's block `state`, or none if there is no such block.
+// `to` is the client's state for it.
+fn numbers(server: i32, client: i32, state: i32, to: i32) -> (u8, u8)? {
+    let ours = profile_in(server, state) else return none
+    return some((ours, profile_in(client, to) ?? ours))
 }
 
 fn place(names: List<String>, name: str) -> i32 {
@@ -365,13 +349,21 @@ impl DigSpeeds {
     }
 
     // The server's block `state` and what this client has for it, if they are not dug alike.
-    fn pair(self, d: Digger, state: i32) -> Pair? {
-        let at = usize.wrap(state)
-        if state < 0 or at >= self.plain.len() {
-            return none
-        }
-        let n = if d.dressed { self.dressed[at] } else { self.plain[at] }
-        return if n == 0 { none } else { some(self.pairs[usize(n) - 1usize]) }
+    fn pair(self, d: mut Digger, state: i32) -> Pair? {
+        if state < 0 { return none }
+        let key = state * 2 + (if d.dressed { 1 } else { 0 })
+        if let known = d.known.get(key) { return known }
+        let found = self.look_up(load(), d.dressed, state)
+        if d.known.len() >= MOST_KNOWN { d.known.clear() }
+        d.known.insert(key, found)
+        return found
+    }
+
+    // Looks this one block up. All of them at once took 3 million loop turns on 1.8, in the middle of the login.
+    fn look_up(self, maps: Mappings, dressed: bool, state: i32) -> Pair? {
+        let shown = maps.trace(self.chain, Registry.BlockState, sent_for(self.client, dressed, state)) ?? 0
+        let (ours, theirs) = numbers(self.server, self.client, state, shown) else return none
+        return if ours == theirs { none } else { some(Pair { server: profile(ours), client: profile(theirs) }) }
     }
 
     // The dig is over.
@@ -383,7 +375,7 @@ impl DigSpeeds {
 
     // The block being dug has this state, as far as the server says.
     fn becomes(self, d: mut Digger, state: i32) -> List<Sent> {
-        let alike = self.pair(d, state) == none
+        let alike = self.pair(mut d, state) == none
         d.state = if alike { -1 } else { state }
         return if alike { self.off(mut d) } else { self.help(mut d, false) }
     }
@@ -394,7 +386,8 @@ impl DigSpeeds {
         if d.state < 0 {
             return []
         }
-        let pair = self.pair(d, d.state) else return self.off(mut d)
+        let state = d.state
+        let pair = self.pair(mut d, state) else return self.off(mut d)
         // An older client has no attribute that would tell it of the server's speed.
         let (both, more) = if self.attribute { (d.speed, 1.0) } else { (1.0, d.speed) }
         let factor = pair.factor(d.held, d.efficiency, both * hurry(d.level(), d.slowed()), more) else return self.off(mut d)
@@ -547,47 +540,35 @@ fn hurry(haste: i32, fatigue: i32) -> f64 {
     return FATIGUE[usize.wrap((fatigue + 1).max(0).min(4))] * (1.0 + 0.2 * f64((haste + 1).max(0)))
 }
 
-// The profiles in `gen.digging`, and by block state the number of its profile, on the server and on the
-// client: a version that isn't there has the blocks of the next one.
-fn facts(server: i32, client: i32) -> (List<Dug>, List<u8>, List<u8>) {
-    var at = 0usize
-    var profiles = List<Dug>()
-    let count = usize(DIGGING[0]) + 1usize
-    at += 1
-    for _ in 0usize..count {
-        var bits = 0u32
-        for i in 0usize..4usize {
-            bits = bits << 8 | u32(DIGGING[at + i])
-        }
-        profiles.push(Dug { hardness: f64(f32.from_bits(bits)), tools: DIGGING[at + 4usize] })
-        at += 5
+// Profile `number` in `gen.digging`.
+fn profile(number: u8) -> Dug {
+    let at = 1usize + usize(number) * 5usize
+    var bits = 0u32
+    for i in 0usize..4usize {
+        bits = bits << 8 | u32(DIGGING[at + i])
     }
+    return Dug { hardness: f64(f32.from_bits(bits)), tools: DIGGING[at + 4usize] }
+}
+
+// The number of the profile block state `state` of `protocol` has, or none if there is no such state. A version that
+// isn't in the data has the blocks of the next one.
+fn profile_in(protocol: i32, state: i32) -> u8? {
+    var at = 1usize + (usize(DIGGING[0]) + 1usize) * 5usize
     let versions = usize(DIGGING[at])
     at += 1
-    var ours = List<u8>()
-    var theirs = List<u8>()
     for _ in 0usize..versions {
-        let protocol = i32(DIGGING[at]) << 8 | i32(DIGGING[at + 1usize])
+        let wanted = (i32(DIGGING[at]) << 8 | i32(DIGGING[at + 1usize])) >= protocol
         at += 2
-        let wanted = protocol == server or (protocol >= client and theirs.is_empty())
-        var states = List<u8>()
+        var end = 0usize
         for _ in 0usize..varint(mut at) {
-            let profile = DIGGING[at]
+            let number = DIGGING[at]
             at += 1
-            let n = varint(mut at)
-            if wanted {
-                for _ in 0usize..n {
-                    states.push(profile)
-                }
-            }
+            end += varint(mut at)
+            if wanted and state >= 0 and usize.wrap(state) < end { return some(number) }
         }
-        if protocol == server {
-            ours = states
-        } else if wanted {
-            theirs = states
-        }
+        if wanted { return none }
     }
-    return (profiles, ours, theirs)
+    return none
 }
 
 fn varint(at: mut usize) -> usize {
@@ -668,6 +649,78 @@ fn effects(speed: f64, haste: i32, fatigue: i32) -> (i32, i32) {
         }
     }
     return if speed < 1.0 { (haste, 3) } else { (MOST_HASTE.max(haste), fatigue) }
+}
+
+// The number of the profile of every state of `protocol`.
+fn numbers_of(protocol: i32) -> List<u8> {
+    var at = 2usize + (usize(DIGGING[0]) + 1usize) * 5usize
+    loop {
+        let here = i32(DIGGING[at]) << 8 | i32(DIGGING[at + 1usize])
+        at += 2
+        var out = List<u8>()
+        for _ in 0usize..varint(mut at) {
+            let number = DIGGING[at]
+            at += 1
+            for _ in 0usize..varint(mut at) { out.push(number) }
+        }
+        if here >= protocol { return out }
+    }
+}
+
+// By the server's state, the number of the profile the client has for it, worked out for all of them at once.
+fn all_of_them(client: i32, dressed: bool) -> List<u8> {
+    let maps = load()
+    let shown = maps.compose(maps.chain(NEWEST, client) ?? [], Registry.BlockState) ?? panic("{client} has no blocks")
+    let theirs = numbers_of(client)
+    var out = List<u8>()
+    for state in 0..i32.wrap(shown.len()) {
+        out.push(theirs[usize.wrap(shown.get(state) ?? 0)])
+    }
+    for (from, to) in sent_as(client) { out[usize.wrap(from)] = out[usize.wrap(to)] }
+    if not dressed { return out }
+    let plain = out.copy()
+    for run in looks_for(client).states {
+        for i in 0..run.count { out[usize.wrap(run.first + i)] = plain[usize.wrap(run.target + i * run.step)] }
+    }
+    return out
+}
+
+@test
+fn a_block_looked_up_by_itself_is_what_the_whole_table_says() {
+    let maps = load()
+    let server = numbers_of(NEWEST)
+    for client in [47, 110, 340, 404, 498, 754, 763, 767, 774, 777] {
+        let d = dig_speeds(client, NEWEST, [], []) ?? panic("{client} needs help")
+        // Those a pack or `sent_as` changes, and some of all the others.
+        var states = List<i32>()
+        for run in looks_for(client).states { states.extend([run.first, run.first + run.count - 1]) }
+        for (from, _) in sent_as(client) { states.push(from) }
+        for k in 0..400 { states.push(k * 91) }
+        for dressed in [false, true] {
+            let all = all_of_them(client, dressed)
+            for state in states {
+                if usize.wrap(state) >= all.len() { continue }
+                let ours = server[usize.wrap(state)]
+                let theirs = all[usize.wrap(state)]
+                let got = d.look_up(maps, dressed, state)
+                if ours == theirs {
+                    assert(got == none, "{client} state {state}")
+                } else {
+                    let pair = got ?? panic("{client} state {state} is alike")
+                    let (a, b) = (profile(ours), profile(theirs))
+                    assert(pair.server.hardness == a.hardness and pair.server.tools == a.tools, "{client} state {state}")
+                    assert(pair.client.hardness == b.hardness and pair.client.tools == b.tools, "{client} state {state}")
+                }
+            }
+        }
+    }
+}
+
+@test
+fn the_clients_that_dig_every_block_alike_are_known() {
+    for (client, alike) in [(ALIKE_FROM, true), (ALIKE_FROM - 1, false)] {
+        assert((all_of_them(client, true) == numbers_of(NEWEST)) == alike, "{client}")
+    }
 }
 
 @test

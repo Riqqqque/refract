@@ -94,6 +94,9 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
+  steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
+  guess.calx            What such a client shows after a click, by the rules of its own game.
+  checksums.calx        What a client from 1.21.5 on means by the checksum of a stand-in it clicks on.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -317,6 +320,19 @@ bucket. The server did none of it and says nothing. So `engine/mob_clicks.calx` 
 hotbar and the off hand, and after a click on a mob with a stand-in the client gets that stack again, and up to 1.15.2 the sheep's color and
 the pig's saddle.
 
+A fourth is a click in a window. A client up to 1.16.5 shows the result at once and doesn't say what it shows, so the server answers each
+click with the whole window. That is as old as the way back is long, and undoes on the screen what the player has clicked since.
+`engine/steady.calx` follows what the client shows, works each click out as the client does (`engine/guess.calx`), and drops an answer that says the
+same to the byte. If the two differ, or it isn't sure, the answer goes out as before. To know which clicks were made before something
+got to the client it sends a `transaction` behind each change of a window, with up to eight on their way, and takes the client's answers. How many of an item go in a slot in each game comes
+from minecraft-data (`mappings/stack_sizes.calx`).
+
+From 1.17 on a click says what the client shows, and the server is quiet if that is right. Since 1.21.5 it says so with a checksum of each component. The
+mark that names the item behind a stand-in is one of them, and no step can read it there. So `engine/checksums.calx` notes the marks on their way to the client under
+the checksum the client will make of them, and puts what they say in the place of the checksum in a click. The steps then take the marks off as they do up to 1.21.4.
+What is in a bundle also goes up as a checksum, because the client works out by its own rules what a click puts in. The server mostly can't match it, and sends the bundle again. So the last step
+leaves it out where a click only moves the bundle (`engine/steps/s777_778/bundles.calx`).
+
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from
 the client that holds more than `pipeline.CLIENT_WORK` is dropped like one that fails. The host
@@ -358,6 +374,12 @@ clients on 1.21.5 to 26.3. The other step leaves the text alone.
   it doesn't know, and closes the connection: a click action or a picture from 1.20.3 on, and from 1.20.5 on a mob, an item, a component or an
   enchantment named in a hover, so that a death by a newer mob would have thrown the player out. A mob in a hover becomes what the
   player sees it as, an item its name and enchantments written out, a picture its fallback, a keybind its name. The file's header has the list.
+- Up to 1.12.2 the name of an item, a mob, an objective and a team is letters, and no key is looked up in it. For those `Words.letters`
+  writes every key out in English, also one the client knows (`Words.naming`). 1.8 sees the title of a boss bar the same way.
+- A text without a style is a string in 26.4.1's NBT. As JSON it is written `{"text":"..."}` (`types/json_text.calx`), as Mojang's own
+  servers did from 1.9 to 1.20.2. 1.9 to 1.11.2 read a text with a Gson (2.2.4) that takes no string by itself: they closed the connection over
+  a chest with a name, a title, a line in the chat, a boss bar or the words over the player list, left a sign blank and put a book's words in quotes. 0.2.0 has that fault.
+  JSON from a sign goes through `not_alone`, and a book's pages through `stored_page`. The names and lore of items keep 1.20.4's form (`stored_json`), so that a stack comes back as it was.
 - The packets that only carry texts are declared once, in `engine/types/text_packets.calx`, and both steps use it. A new packet with a
   text in it goes there, and in `tests/harness/lib/text-places.js`, whose test fails until it does.
 - A step that makes a text itself, such as the chat frames of `s758_759`, runs it through
@@ -381,8 +403,11 @@ clears the byte buffer. The SDK then retains an ordinary Calx session in the con
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and
-acknowledgement where needed. Compression setup and login success prepare the two halves
-of the chain. The first configuration frame finishes setup and drops the temporary catalog.
+acknowledgement where needed. Building a chain is the longest thing the plugin does for a player, and each call has 20 ms.
+So it is shared out: a third with the compression, a third with the login's success and the rest with the first
+configuration frame, which drops the temporary catalog (`Atlas.prepare_login`). Without compression there are two calls to
+share it. What a chain needs only for one block or one item, such as its digging speed, is looked up when the player comes to it
+and not here. `slowest.js` counts these calls on every version ([TESTING.md](TESTING.md#the-slowest-call)).
 Each session owns its translator and reuses one output buffer. A forwarded frame whose ID
 is unchanged needs no replacement. The first output in the current direction replaces the
 frame, further packets use ordered emissions and an empty result cancels the frame.

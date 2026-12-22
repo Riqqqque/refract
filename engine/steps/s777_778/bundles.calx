@@ -1,0 +1,94 @@
+/// Which clicks change what is in a bundle, by the buttons of 1.21.2 and later.
+///
+/// The server mostly can't match the checksum a click gives for a filled bundle (`types.hashed`), so it sends the bundle
+/// again, and what is on the cursor. With latency that comes when the player has clicked on. The bundle they put down
+/// is on the cursor once more, and the game leaves out the click they make then or fills one bundle with another.
+///
+/// A click that only moves a bundle can't make the client wrong about it. There the item and the count are enough, as for
+/// any other stack. The checksum is for the clicks that put something in or take something out, which the client
+/// works out by its own rules. What was on the cursor before tells the two apart.
+///
+/// Clients from 1.17 to 1.21.1 have the two buttons the other way about, and `steps.s767_768.bundles` has changed them
+/// round by now. Older ones see a saddle and say nothing of it.
+module steps.s777_778.bundles
+
+import wire.{Reader, WireError}
+
+/// `bundle` to `black_bundle`, the 17 of them (registry reports of 26.4 and 26.4.1).
+const FIRST_BUNDLE: i32 = 1177
+const LAST_BUNDLE: i32 = 1193
+
+/// What lies in a slot or on the cursor.
+pub const NOTHING: u8 = 0
+pub const STACK: u8 = 1
+pub const BUNDLE: u8 = 2
+
+const PICKUP: i32 = 0
+const DRAG: i32 = 5
+const LEFT: i32 = 0
+const RIGHT: i32 = 1
+
+/// What the 26.4 item `item` is to a click.
+pub fn kind_of(item: i32) -> u8 {
+    return if item >= FIRST_BUNDLE and item <= LAST_BUNDLE { BUNDLE } else { STACK }
+}
+
+/// The same for the `Slot` that comes next, which stays to be read.
+pub fn next_kind(r: mut Reader) -> u8 ! WireError {
+    let start = r.mark()
+    let kind = if (try r.varint()) > 0 { kind_of(try r.varint()) } else { NOTHING }
+    r.seek(start)
+    return kind
+}
+
+/// Whether a click leaves every bundle with what it had. `before` was on the cursor, and since the click `held` is, and
+/// `there` lies in the slot. A click that can't be told says no.
+pub fn only_moves(mode: i32, button: i32, before: u8, there: u8, held: u8) -> bool {
+    var with = button
+    if mode == DRAG {
+        // The start of a drag and each slot on its way move nothing. Its end over one slot is a click on that. A drag
+        // with the middle button puts a copy in each.
+        if (button & 3) != 2 { return true }
+        with = button >> 2
+        if with > RIGHT { return true }
+    } else if mode != PICKUP {
+        return true
+    }
+    if with == LEFT {
+        // With something on the cursor it fills whichever is a bundle, if there is anything in the slot. Then the cursor
+        // keeps the bundle, or the slot has had one all along.
+        return before == NOTHING or (before == BUNDLE and held == NOTHING)
+    }
+    // It takes something out where nothing is on the other side, and changes a bundle and a stack round.
+    return with == RIGHT and ((before == BUNDLE and there == BUNDLE and held == STACK) or (before == STACK and there == STACK and held == BUNDLE))
+}
+
+@test
+fn only_filling_and_emptying_change_a_bundle() {
+    let cases: List<(str, i32, i32, u8, u8, u8, bool)> = [
+        ("picked up", PICKUP, LEFT, NOTHING, NOTHING, BUNDLE, true),
+        ("put down", PICKUP, LEFT, BUNDLE, BUNDLE, NOTHING, true),
+        ("thrown out", PICKUP, LEFT, BUNDLE, NOTHING, NOTHING, true),
+        ("fills itself from the slot", PICKUP, LEFT, BUNDLE, NOTHING, BUNDLE, false),
+        ("filled in its slot", PICKUP, LEFT, STACK, BUNDLE, NOTHING, false),
+        ("filled in its slot, with a rest", PICKUP, LEFT, STACK, BUNDLE, STACK, false),
+        ("emptied onto the cursor", PICKUP, RIGHT, NOTHING, BUNDLE, STACK, false),
+        ("emptied into the slot", PICKUP, RIGHT, BUNDLE, STACK, BUNDLE, false),
+        ("a bundle in it emptied into the slot", PICKUP, RIGHT, BUNDLE, BUNDLE, BUNDLE, false),
+        ("changed round with a stack", PICKUP, RIGHT, BUNDLE, BUNDLE, STACK, true),
+        ("a stack changed round with it", PICKUP, RIGHT, STACK, STACK, BUNDLE, true),
+        ("a button no game has", PICKUP, 2, BUNDLE, BUNDLE, STACK, false),
+        ("moved with shift", 1, 0, BUNDLE, NOTHING, BUNDLE, true),
+        ("moved with a number key", 2, 4, NOTHING, NOTHING, NOTHING, true),
+        ("copied", 3, 2, NOTHING, BUNDLE, BUNDLE, true),
+        ("thrown out of its slot", 4, 0, NOTHING, NOTHING, NOTHING, true),
+        ("a drag begins", DRAG, 0, BUNDLE, NOTHING, BUNDLE, true),
+        ("a drag goes on", DRAG, 5, BUNDLE, NOTHING, BUNDLE, true),
+        ("put down by a drag", DRAG, 2, BUNDLE, BUNDLE, NOTHING, true),
+        ("emptied by a drag", DRAG, 6, BUNDLE, STACK, BUNDLE, false),
+        ("copied by a drag", DRAG, 10, BUNDLE, BUNDLE, BUNDLE, true),
+    ]
+    for (what, mode, button, before, there, held, want) in cases {
+        assert(only_moves(mode, button, before, there, held) == want, what)
+    }
+}

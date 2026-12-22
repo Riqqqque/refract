@@ -4,6 +4,7 @@
 // model picks another. From 1.21.2 a stack names its model itself (`item_model`), and from 1.21.4 the
 // name is that of an item definition, which the pack can take from the newest client as it is. From 1.9
 // to 1.13.2 there is only how worn an item is (worn.js).
+import { places, use } from '../../tests/harness/lib/item-kinds.js'
 import { bare, edit, resolve, text, tint } from './files.js'
 import { shape } from './shapes.js'
 import { wornModel } from './worn.js'
@@ -127,13 +128,38 @@ function define (files, name, { model }) {
 // there, and tells the server of each. The others dig, till, or are put on.
 const CARRIER = 'stone_sword'
 
-// Not shown as themselves from 1.9 to 1.13.2, because their stand-in does in the player's hand what they do
-// and the carrier can't: put a block or a boat down, fill or empty a bucket, be eaten.
-const KEPT = /(^|_)(shulker_box|boat|raft|bucket|stew)$/
+// What a stack goes as. It needs a number for each of some 250 items, and a stone sword lasts 131 uses.
+const STACKS = 'diamond_sword'
+
+// Stand-ins the game puts down in one place only, farmland or a jungle log, and the items that go there too. Any other
+// item loses nothing as a sword.
+const SOWN = { wheat_seeds: ['torchflower_seeds', 'pitcher_pod'], cocoa_beans: [] }
+
+// Why an item is not shown as itself from 1.9 to 1.13.2: its stand-in does in the player's hand what it does, and a
+// sword can't. The first are those that stack. `base` is the stand-in, both are named as in 26.4. Refract itself shows the
+// loom to these games, in a chest, and has to know what lies in it (engine/steps/s767_768/choices.calx).
+const STAYS = {
+  block: (name, base) => places(name) && places(base) && (SOWN[base]?.includes(name) ?? true),
+  food: name => ['eat', 'drink'].includes(use(name)),
+  map: (name, base) => base === 'filled_map',
+  rest: name => name === 'wind_charge',
+  loom: name => name.endsWith('_dye')
+}
+const STAYS_ALONE = {
+  box: name => name.endsWith('shulker_box'),
+  boat: name => /_(boat|raft)$/.test(name),
+  bucket: name => name.endsWith('bucket'),
+  stew: name => name.endsWith('_stew'),
+  loom: name => name.endsWith('_banner_pattern')
+}
+
+/** Which of these an item of 26.4 is where `base` is its stand-in, or undefined if it gets a look there. */
+export const staysFor = ({ name, base }, items) =>
+  Object.entries(items.get(name).stackSize > 1 ? STAYS : STAYS_ALONE).find(([, is]) => is(name, base))?.[0]
 
 /**
  * The same for 1.9 to 1.13.2, for the items `missing` ([{ name, id, base }], `base` an item of 26.4)
- * that don't stack. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
+ * that `staysFor` has nothing on. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
  * out. Returns { looks: [{ id, name, as, look, uses, carried }], bases: [{ id, name, uses, looks, worn }] }: what each
  * goes as, its number there, how long it lasts itself and whether the two have nothing in common, and what the
  * numbers of each base are.
@@ -141,10 +167,9 @@ const KEPT = /(^|_)(shulker_box|boat|raft|bucket|stew)$/
 export function dressWorn (files, missing, named, uses, items) {
   const { newest } = files
   const groups = new Map()
-  for (const { name, id, base } of missing) {
+  for (const { name, id, base } of missing.filter(i => !staysFor(i, items))) {
     const { stackSize, maxDurability = 0 } = items.get(name)
-    if (stackSize > 1 || KEPT.test(name)) continue
-    const as = maxDurability && uses(base) ? base : CARRIER
+    const as = stackSize > 1 ? STACKS : maxDurability && uses(base) ? base : CARRIER
     if (!groups.has(as)) groups.set(as, [])
     groups.get(as).push({ id, name, as, uses: maxDurability, carried: as !== base })
   }

@@ -7,9 +7,11 @@ import mappings.lookup.{IdMap}
 import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, MOOSHROOM, PIG, STRIDER, Store, horse_like, minecart, vanilla_sections}
+import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, MOOSHROOM, Orb, PIG, STRIDER, Store, horse_like, minecart, needs_speed, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import types.text.{copy_down, copy_nbt_down, copy_optional_down}
 import types.text_packets.{chat_type}
@@ -20,11 +22,6 @@ import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
-/// `ui.button.click`, the sound the mapping data gives every 1.21.5 sound event that 1.21.4
-/// lacks (registry reports: 1483 in 1.21.5, 1467 in 1.21.4).
-const CLICK_770: i32 = 1483
-const CLICK_769: i32 = 1467
-
 /// `level_event` types whose data is a block state (2001, block broken; 3008, brushing
 /// finished) or a jukebox song (1010), as in step s770_771.
 const EVENT_BREAK: i32 = 2001
@@ -32,10 +29,6 @@ const EVENT_BRUSHED: i32 = 3008
 const EVENT_JUKEBOX: i32 = 1010
 
 /// `stat_type` registry IDs (1.21.4 and 1.21.5 registry reports, the same).
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED_BY: i32 = 7
-const STAT_CUSTOM: i32 = 8
 
 /// Entity data serializers whose number is the same in both versions (minecraft-data
 /// `entityMetadataEntry`): byte, int, string, boolean.
@@ -81,6 +74,10 @@ const COLLISION: str = "always never pushOtherTeams pushOwnTeam"
 /// client, mapping data) and a falling block's state; the type is remembered for the metadata.
 /// An experience orb isn't sent: 1.21.4 spawns orbs with `spawn_entity_experience_orb`, which
 /// carries the value 1.21.5 sends in the orb's metadata after, so the position waits for it.
+///
+/// 1.21.5's client starts the entity with the speed in this packet (`Entity.recreateFromPacket`,
+/// 1.21.5 jar), and the server sends it nowhere else. 1.21.4's reads it for mobs only: its server
+/// sends an `entity_velocity` after the spawn of anything else.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
@@ -94,7 +91,10 @@ impl Handler<Store> for SpawnEntity {
         if kind == EXPERIENCE_ORB {
             var at = Writer.new()
             try ctx.r.copy_to(mut at, 24usize)
-            ctx.store.orbs.insert(id, at.into_bytes())
+            // The three angles and the data say nothing of an orb.
+            try ctx.r.skip(3usize)
+            _ = try ctx.r.varint()
+            ctx.store.orbs.insert(id, Orb { at: at.into_bytes(), speed: try ctx.r.bytes(6usize) })
             return
         }
         out.varint(try ctx.store.down.ids.entity(kind))
@@ -102,9 +102,21 @@ impl Handler<Store> for SpawnEntity {
         try ctx.r.copy_to(mut out, 27usize)
         let data = try ctx.r.varint()
         out.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
-        ctx.r.copy_rest_to(mut out)
+        let speed = try ctx.r.bytes(6usize)
+        out.raw(speed)
         ctx.to_client("spawn_entity", out)
+        if needs_speed(kind, speed) {
+            ctx.to_client("entity_velocity", velocity(id, speed))
+        }
     }
+}
+
+// `entity_velocity` of entity `id`, its speed as `spawn_entity` has it: three i16s in both.
+fn velocity(id: i32, speed: List<u8>) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    w.raw(speed)
+    return w
 }
 
 /// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the entities.
@@ -223,13 +235,14 @@ impl Handler<Store> for EntityMetadata {
         }
         body.u8(metadata.END)
         if kind == EXPERIENCE_ORB {
-            if let at = ctx.store.orbs.remove(entity) {
+            if let held = ctx.store.orbs.remove(entity) {
                 // The value is a short in 1.21.4; a bigger one shows as the largest.
                 var orb = Writer.new()
                 orb.varint(entity)
-                orb.raw(at)
+                orb.raw(held.at)
                 orb.i16(i16.wrap(if orb_value > 32767 { 32767 } else { orb_value }))
                 ctx.to_client("spawn_entity_experience_orb", orb)
+                ctx.to_client("entity_velocity", velocity(entity, held.speed))
             }
         }
         ctx.to_client("entity_metadata", body)
@@ -467,39 +480,12 @@ impl Handler<Store> for Explode {
     }
 }
 
-// A sound event holder for a sound packet. False if the event is one 1.21.5 added: the mapping
-// data sends most of those to `ui.button.click`, which would be wrong to play. The sources are
-// the same on both sides.
-fn played_sound(s: Store, r: mut Reader, w: mut Writer) -> bool ! Error {
-    let v = try r.varint()
-    if v == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
-        }
-        return true
-    }
-    let to = try s.down.ids.sound(v - 1)
-    if to == CLICK_769 and v - 1 != CLICK_770 {
-        return false
-    }
-    w.varint(to + 1)
-    return true
-}
-
-/// `sound_effect` (vanilla `sound`): the sound event; an event 1.21.4 lacks is dropped.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.4 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }
@@ -509,11 +495,7 @@ pub struct SoundEntity {}
 
 impl Handler<Store> for SoundEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var out = Writer.new()
-        if not (try played_sound(ctx.store, mut ctx.r, mut out)) {
-            return
-        }
-        ctx.r.copy_rest_to(mut out)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
         ctx.to_client("entity_sound_effect", out)
     }
 }
@@ -573,6 +555,7 @@ impl Handler<Store> for Teams {
         ctx.w.u8(mode)
         if mode == 0 or mode == 2 {
             // Display name, flags, the two options, colour, prefix and suffix.
+            ctx.words.naming()
             try copy_down(mut ctx.r, mut ctx.w, mut ctx.words)
             try ctx.r.copy_to(mut ctx.w, 1usize)
             ctx.w.string(try option_name(VISIBILITY, try ctx.r.varint()), MAX_STRING)
@@ -732,39 +715,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): each statistic's block, item or entity type. The
-/// custom statistics are the same on both sides (registry reports).
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var body = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            let id = try ctx.r.varint()
-            let value = try ctx.r.varint()
-            let to = if category == STAT_MINED {
-                some(try ctx.store.down.ids.block(id))
-            } else if category <= STAT_DROPPED {
-                some(try ctx.store.down.ids.item(id))
-            } else if category <= STAT_KILLED_BY {
-                some(try ctx.store.down.ids.entity(id))
-            } else if category == STAT_CUSTOM {
-                some(id)
-            } else {
-                some(id)
-            }
-            if let v = to {
-                body.varint(category)
-                body.varint(v)
-                body.varint(value)
-                kept += 1
-            }
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(body.into_bytes())
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 

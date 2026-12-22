@@ -1,0 +1,29 @@
+# Fetches the packages .github/scripts/install-display.sh installs, or takes them from the cache. Ubuntu's own servers
+# mostly need ten seconds, but on 22 December three machines of 52 stood waiting for them for 8 to 12 minutes.
+# The key has the version of GitHub's machine: another one has other packages already, and may need newer ones.
+name: display
+description: The packages of a hidden display, at display-debs/ in the runner's temporary folder
+inputs:
+  store:
+    description: Fetch and store them when the cache has none. One job does that for the others
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: echo "key=display-$ImageOS-$ImageVersion-$(sha256sum "$GITHUB_ACTION_PATH/../../scripts/install-display.sh" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/display-debs
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: ${{ inputs.store == 'true' }}
+    - if: inputs.store == 'true' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/install-display.sh" fetch "$RUNNER_TEMP/display-debs"
+    - if: inputs.store == 'true' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/display-debs
+        key: ${{ steps.key.outputs.key }}

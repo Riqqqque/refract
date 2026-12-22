@@ -1,0 +1,68 @@
+# Makes every resource pack from nothing, as `node tools/textures/build.js` does on a machine that has never made one, and
+# compares it with what the repository has of it: the recipe and the table in engine/gen, docs/BLOCK_LOOKS.md, and each
+# pack's SHA-1. On a machine of one's own build.js only works through the versions something has changed for. This finds what
+# that, or two merges together, missed. docs/dev/LEGACY_TEXTURES.md, "Checked".
+#
+# `ci` runs it on main and for a change that reaches the packs, and nightly.yml every night.
+#
+# The games come from Mojang into a folder that is gone with the machine: nothing of them may go in a cache or an artifact.
+name: packs
+run-name: Every resource pack on ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CALX_NO_UPDATE_CHECK: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  packs:
+    name: Every resource pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # ci.yml is the one place that names the Calx release.
+      - run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/calx
+      # The games say themselves what their blocks are, and the newest need Java 25.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+      - run: npm ci --prefix tests/harness --no-audit --no-fund
+      # It writes down what it opens, and the last step holds lib/reach.js to it ("What a change reaches" in docs/dev/TESTING.md).
+      - name: Note what the build opens
+        run: |
+          echo "REFRACT_READS=$RUNNER_TEMP/reads" >> "$GITHUB_ENV"
+          echo "NOTE_READS=--import=$(node -p 'url.pathToFileURL(path.resolve("tests/harness/lib/reads.js")).href')" >> "$GITHUB_ENV"
+      - name: Ask every game what its blocks are
+        env: { REFRACT_TEXTURES: "${{ runner.temp }}/textures" }
+        run: node tools/textures/facts/all.mjs
+      - name: Make every pack
+        env:
+          REFRACT_TEXTURES: ${{ runner.temp }}/textures
+          NODE_OPTIONS: ${{ env.NOTE_READS }}
+        run: node tools/textures/build.js --fresh
+      - name: Compare with what is in the repository
+        run: |
+          git diff --exit-code -- . ':!*.bin' && git diff --exit-code --stat && exit
+          echo "::error::The packs come out differently from what is in the repository. Run \`node tools/textures/build.js\` and commit what it writes."
+          exit 1
+      - name: Compare what it opened with what reach.js says
+        if: ${{ !cancelled() }}
+        run: node tests/harness/bin/reach.js --verify "$REFRACT_READS"

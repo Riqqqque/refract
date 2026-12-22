@@ -18,7 +18,18 @@ const MEMBERS = [
   ['block', 'bamboo_plantable_on', 477, 774, 'grass_block podzol sand gravel bamboo'],
   ['block', 'mushroom_grow_block', 751, 774, 'mycelium podzol crimson_nylium warped_nylium'],
   ['block', 'non_flammable_wood', 735, 760, 'crimson_planks warped_wall_sign'],
-  ['block', 'replaceable_plants', 757, 762, 'fern vine glow_lichen hanging_roots']
+  ['block', 'replaceable_plants', 757, 762, 'fern vine glow_lichen hanging_roots'],
+  // What a plant can stand on, and what is heard underfoot.
+  ['block', 'mineable/pickaxe', 755, 764, 'stone acacia_door acacia_trapdoor'],
+  ['block', 'dirt', 755, 774, 'dirt grass_block podzol mycelium moss_block'],
+  ['block', 'dirt', 759, 774, 'mud muddy_mangrove_roots'],
+  ['block', 'inside_step_sound_blocks', 755, 762, 'snow powder_snow'],
+  ['block', 'inside_step_sound_blocks', 762, 762, 'white_carpet moss_carpet crimson_roots']
+]
+// Blocks that stand in for something newer, and would be dug at the wrong speed with its tags.
+const STRANGERS = [
+  ['block', 'mineable/pickaxe', 755, 764, 'redstone_lamp'],
+  ['block', 'needs_stone_tool', 755, 764, 'redstone_lamp']
 ]
 for (const protocol of (clients.length ? clients.map(toProtocol) : PROTOCOLS).filter(p => p >= 393)) {
   const version = loadVersion(protocol)
@@ -42,6 +53,11 @@ for (const protocol of (clients.length ? clients.map(toProtocol) : PROTOCOLS).fi
     const members = groups.get('minecraft:' + registry)?.get('minecraft:' + tag)
     if (!members) errors.push(`${registry} ${tag} is missing`)
     else for (const name of names.split(' ')) if (!members.includes(byName[registry].get(name))) errors.push(`${registry} ${tag} lacks ${name}`)
+  }
+  for (const [registry, tag, from, to, names] of STRANGERS) {
+    if (protocol < from || protocol > to) continue
+    const members = groups.get('minecraft:' + registry)?.get('minecraft:' + tag) ?? []
+    for (const name of names.split(' ')) if (members.includes(byName[registry].get(name))) errors.push(`${registry} ${tag} has ${name}`)
   }
   if (errors.length) {
     console.error(protocol, errors.length, JSON.stringify(errors.slice(0, 8)))

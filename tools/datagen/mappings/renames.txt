@@ -68,6 +68,7 @@ rename s578_735 item zombie_pigman_spawn_egg zombified_piglin_spawn_egg -- Wiki 
 
 # 1.17 (s754_755)
 rename s754_755 block,item grass_path dirt_path -- Wiki 1.17: grass_path renamed to dirt_path
+rename s754_755 sound item.sweet_berries.pick_from_bush block.sweet_berry_bush.pick_berries -- the lists of both games: 1.17 has it under the bush, with the same recordings
 
 # 1.18 (s756_757): biomes merged and renamed
 rename s756_757 particle barrier block_marker ? -- Wiki 1.18: barrier and light particles replaced by block_marker

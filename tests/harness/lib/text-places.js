@@ -1,10 +1,18 @@
 // Every place in 26.4.1's packets where a text can stand, each as a packet with the text in it.
 //
 // `missing()` holds the list against the packet layouts, so a new version's new place is not forgotten.
+import fs from 'node:fs'
+import { serializePacket } from './protocol.js'
+import { CASES, tag } from './text-cases.js'
 import { loadVersion } from './versions.js'
 import { load } from '../../../tools/registries/lists.mjs'
 
-const NEWEST = 779
+export const NEWEST = 779
+const refused = JSON.parse(fs.readFileSync(new URL('../../../tools/texts/refused.json', import.meta.url)))
+/** The texts the newest game reads, which its server may send. */
+export const SENT = CASES.filter(([name]) => !refused[name]?.includes(NEWEST))
+/** All of them in one. */
+export const EVERYTHING = tag({ text: '', extra: SENT.map(([, text]) => typeof text === 'string' ? { text } : Array.isArray(text) ? { text: '', extra: text } : text) })
 const UUID = '00000000-0000-0001-0000-000000000002'
 const entityType = name => load('entity_type').get(NEWEST).list.indexOf(name)
 const compound = o => ({ type: 'compound', value: o })
@@ -94,6 +102,20 @@ const advancement = (t, icon) => ({
   reset: false, identifiers: [], progressMapping: [], showAdvancements: false,
   advancementMapping: [{ key: 'my:own', value: { displayData: { title: t, description: t, icon, frameType: 0, flags: { unused: 0, hidden: 0, show_toast: 1, has_background_texture: 0 } }, requirements: [], sendsTelemtryData: false }, xCord: 0, yCord: 0 }]
 })
+
+/**
+ * The texts as packets of play, in the form `everyValue` has them in: every one in the chat, and in every other place one without a
+ * style, an empty one, a list and all of them in one.
+ */
+export function everyText (version) {
+  const packed = (packet, fields, at, pick) => ({ packet, at, pick, payload: serializePacket(version, 'play', 'toClient', packet, fields) })
+  const some = [['a string', tag('a')], ['an empty string', tag('')], ['a list', tag(['a', { text: 'b' }])], ['every text', EVERYTHING]]
+  return [
+    ...BEFORE.map(([, packet, fields]) => packed(packet, fields, '(before the texts)', '')),
+    ...SENT.map(([name, text]) => packed('system_chat', { content: tag(text), isActionBar: false }, '(a text)', name)),
+    ...some.flatMap(([name, text]) => places(text).filter(([, state]) => state === 'play').map(([where, , packet, fields]) => packed(packet, fields, `(${where})`, name)))
+  ]
+}
 
 /** Packets that hold an item, which `set_slot` stands for: one codec writes the items of all of them. */
 const ITEMS = ['explosion', 'world_particles', 'trade_list', 'craft_recipe_response', 'recipe_book_add', 'set_cursor_item', 'set_player_inventory', 'declare_recipes']

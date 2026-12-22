@@ -7,14 +7,16 @@ import steps.s766_767.names.{ATTRIBUTES_766, ATTRIBUTES_767, DISCS_766, ENCHANTM
 import types.ids.{Ids, by_name}
 import types.item.{Items}
 
-/// The sound events of each side (registry reports); `sounds_down` says where they differ.
-pub const SOUNDS_766: usize = 1607
-pub const SOUNDS_767: usize = 1611
-
 /// The entity types of both (the same 130, registry reports) that are `AbstractHurtingProjectile`s,
 /// the only ones `set_projectile_power` is sent for: breeze_wind_charge, dragon_fireball,
 /// fireball, small_fireball, wind_charge and wither_skull.
 const HURTING_PROJECTILES: [i32; 6] = [13, 26, 62, 94, 117, 121]
+
+/// Those of them without a thrust: breeze_wind_charge and wind_charge (`AbstractWindCharge`, both jars).
+pub const WIND_CHARGES: [i32; 2] = [13, 117]
+
+/// The entity type painting (73 in both, registry reports).
+pub const PAINTING: i32 = 73
 
 /// The `enchantment` menu type (13 in both `menu` registries).
 pub const ENCHANTMENT_MENU: i32 = 13
@@ -36,6 +38,8 @@ pub struct Store {
     pub songs: List<String>
     /// Hurting projectiles the client knows, by entity ID.
     pub projectiles: Map<i32, Motion>
+    /// The painting spawned last, as long as nothing has said which picture it has, or -1.
+    pub bare: i32
     /// The container ID of the open enchanting table, or -1.
     pub enchanting: i32
     /// The player's rotation as the server last had it: from the client's movement packets and
@@ -44,37 +48,17 @@ pub struct Store {
     pub pitch: f32
 }
 
-// The sound map down: 1.21 added three music disc sounds at 886 to 888 (which become 1.20.6's
-// `music_disc.13`, 872, as their discs become disc 13) and `block.vault.reject_rewarded_player`
-// at 1442 (which becomes `block.vault.insert_item_fail`, 1.20.6's 1442); the rest move by their
-// count (registry reports of both jars, every name compared).
-fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    for i in 0..i32.wrap(SOUNDS_767) {
-        map.push(if i < 886 { i } else if i <= 888 { 872 } else if i <= 1441 { i - 3 } else if i == 1442 { 1442 } else { i - 4 })
-    }
-    return IdMap { map: map, dst_len: SOUNDS_766 }
-}
-
-fn sounds_up() -> IdMap {
-    var map = List<i32>()
-    for j in 0..i32.wrap(SOUNDS_766) {
-        map.push(if j < 886 { j } else if j <= 1438 { j + 3 } else { j + 4 })
-    }
-    return IdMap { map: map, dst_len: SOUNDS_767 }
-}
-
-/// The maps from `from` to `to` (767 and 766): the mapping data's, with the sound and attribute
-/// maps it lacks.
+/// The maps from `from` to `to` (767 and 766): the mapping data's, with the attribute maps
+/// it lacks.
 pub fn ids(from: i32, to: i32) -> Ids ! Error {
     let old = ATTRIBUTES_766.split(" ")
     let new = ATTRIBUTES_767.split(" ")
     if from == 767 {
-        var made = try Ids.with_sounds(from, to, sounds_down())
+        var made = try Ids.between(from, to)
         made.attributes = some(by_name(new, old))
         return made
     }
-    var made = try Ids.with_sounds(from, to, sounds_up())
+    var made = try Ids.between(from, to)
     made.attributes = some(by_name(old, new))
     return made
 }
@@ -84,7 +68,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(ids(767, 766)!)!
     let up = Items.new(ids(766, 767)!)!
-    return Store { down: down, up: up, songs: [], projectiles: Map<i32, Motion>(), enchanting: -1, yaw: 0.0, pitch: 0.0 }
+    return Store { down: down, up: up, songs: [], projectiles: Map<i32, Motion>(), bare: -1, enchanting: -1, yaw: 0.0, pitch: 0.0 }
 }
 
 // A registry entry name without the `minecraft:` namespace; another namespace stays.

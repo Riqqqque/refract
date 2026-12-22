@@ -1,0 +1,200 @@
+/// Lets this server make one resource pack out of its own and Refract's for each version up to 1.20.2 that a player comes
+/// with (`refract.textures.joining`), since those games hold only one of a server's. Here is what that needs of the server: files, the web, and
+/// a word that lasts from one call to the next. `theirs` says when.
+module joined
+
+import calcite.{AbiError, AsyncOp, CAP_NET_HTTP, Connection, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, RegionCtx, Task}
+import calcite.kit.{FileOp, IoResult, PackSource, Request, TaskOn, cancel_task, file, http, input, packs, publish_pack, recall as recall_number, remember as remember_number, result, schedule, u64_le}
+import kept.{keep_as, kept_as}
+import refract.settings.{Settings}
+import refract.steps.s777_778.packs.{setting_for}
+import refract.textures.joined.{Joined, Own}
+import refract.textures.joining
+import refract.textures.joining.{Answer, Ask, FOLDER, Host, KNOWN, STEP, sha1_of}
+import refract.textures.looks.{pack_for}
+
+/// The callback number of `watch`, and how many ticks lie between two looks.
+pub const WATCH: u32 = 0x58000000
+const LOOK_EVERY: u32 = 20
+
+// Where all of it is remembered, and the task that looks.
+const JOBS: str = "joined"
+const LOOKS: str = "joined_task"
+const LAST_TIME: str = "joined_last_time"
+
+struct Server {
+    g: GlobalCtx
+}
+
+impl Host for Server {
+    fn recall(self) -> List<u8> {
+        return kept_as(self.g, String(JOBS)) ?? []
+    }
+
+    fn remember(mut self, what: List<u8>) {
+        _ = keep_as(self.g, String(JOBS), what)
+    }
+
+    fn ask(mut self, what: own Ask, number: u32) ! String {
+        if let Ask.Fetch(_, _, _) = what {
+            let ok(true) = self.g.has_capability(CAP_NET_HTTP) else fail String("Refract isn't granted `net_http`")
+        }
+        if let err(e) = self.does(what, number) { fail "Calcite answered {e.name()}" }
+    }
+
+    fn withdraw(mut self, name: String) {
+        if let err(_) = self.g.resource_pack_withdraw(name) { return }
+    }
+
+    fn say(mut self, line: String) {
+        if let err(_) = self.g.log(LOG_LEVEL_INFO, line) { return }
+    }
+
+    fn warn(mut self, line: String) {
+        if let err(_) = self.g.log(LOG_LEVEL_WARN, line) { return }
+    }
+
+    fn watch(mut self, on: bool) {
+        let task = recall_number(self.g.token, String(LOOKS)) ?? 0
+        if on == (task != 0) {
+            return
+        }
+        var now: u64 = 0
+        if on {
+            let ok(made) = schedule(self.g, TaskOn.Global, LOOK_EVERY, LOOK_EVERY, WATCH, []) else return
+            now = made.raw
+        } else {
+            // One that is gone already is as good.
+            if let err(_) = cancel_task(self.g, Task { raw: task }) { now = 0 }
+        }
+        if let err(_) = remember_number(self.g.token, String(LOOKS), now) { return }
+    }
+}
+
+impl Server {
+    fn does(self, what: Ask, number: u32) ! AbiError {
+        _ = match what {
+            List => try file(self.g, FileOp.List, String(FOLDER), [], number),
+            Read(path) => try file(self.g, FileOp.Read, path, [], number),
+            Write(path, bytes) => try file(self.g, FileOp.Write, path, bytes, number),
+            Append(path, bytes) => try file(self.g, FileOp.Append, path, bytes, number),
+            Delete(path) => try file(self.g, FileOp.Delete, path, [], number),
+            Serve(name, path) => try publish_pack(self.g, name, PackSource.File(path.copy()), number, file_name: "Server and newer textures.zip"),
+            Fetch(url, from, to) => {
+                var request = Request.get(url.copy())
+                request.headers.push((String("Range"), "bytes={from}-{to - 1}"))
+                try http(self.g, request, number)
+            },
+        }
+    }
+}
+
+fn settings_of(g: GlobalCtx) -> Settings {
+    return Settings.read(match g.config_read() { ok(text) => text, err(_) => String() })
+}
+
+/// The most bytes a server's own pack may have, by the settings. None is joined with 0.
+fn most(g: GlobalCtx) -> usize {
+    return usize.wrap(settings_of(g).number("newer_textures_joined_mb").max(0)) * 1000000
+}
+
+/// Has a pack made for clients of `protocol` out of the server's own at `url`.
+pub fn want(g: GlobalCtx, url: String, protocol: i32, theirs: Own) {
+    let pack = pack_for(protocol) else return
+    var s = Server { g: g }
+    joining.want(mut s, url, protocol, theirs, sha1_of(last_time(g), pack.protocols[0], theirs.list), most(g))
+}
+
+/// Takes the result of one of the operations and goes on from there. False if `target` isn't one of these callbacks.
+pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
+    let number = u32.wrap(target)
+    if number & 0xFF000000 != STEP {
+        return false
+    }
+    let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
+    var a = Answer { ok: r.ok, error: r.error, status: r.status, whole: whole_size(r.headers), data: r.data }
+    if let p = r.pack {
+        a.sha1 = p.sha1.copy()
+        a.size = usize.wrap(p.size)
+    }
+    var s = Server { g: g }
+    return joining.took(mut s, number, a)
+}
+
+/// Looks whether anything has moved lately.
+pub fn watch(g: GlobalCtx) {
+    var s = Server { g: g }
+    joining.look(mut s)
+}
+
+/// Reads what the server's address and its players' versions were last time, for `known`.
+pub fn recall(g: GlobalCtx, callback: u32) ! AbiError {
+    if most(g) > 0 { _ = try file(g, FileOp.Read, String(KNOWN), [], callback) }
+}
+
+/// The address and the versions in what `recall` read.
+pub fn known(g: GlobalCtx, r: IoResult) -> (String, List<i32>)? {
+    if not r.ok {
+        return none
+    }
+    let text = String.from_utf8(r.data.copy()) else return none
+    if not keep_as(g, String(LAST_TIME), r.data) { return none }
+    return versions(text)
+}
+
+fn versions(text: String) -> (String, List<i32>)? {
+    let lines = text.split("\n")
+    var protocols = List<i32>()
+    for line in lines[1..] {
+        if let n = i32.parse(line.split(" ")[0]) { protocols.push(n) }
+    }
+    return some((lines[0].copy(), protocols))
+}
+
+fn last_time(g: GlobalCtx) -> String {
+    return String.from_utf8(kept_as(g, String(LAST_TIME)) ?? []) ?? String()
+}
+
+/// How big the file is that a part was asked of, or nothing if its server doesn't say.
+pub fn whole_size(headers: List<(String, String)>) -> usize {
+    for (name, value) in headers {
+        if name.to_lower_root() == "content-range" {
+            let parts = value.split("/")
+            if let size = i64.parse(parts[parts.len() - 1]) { return usize.wrap(size.max(0)) }
+        }
+    }
+    return 0
+}
+
+/// The packs there are for the client of `connection`, on `protocol`.
+pub fn for_client(net: NetCtx, connection: Connection, protocol: i32, settings: Settings) -> List<Joined> {
+    var out = List<Joined>()
+    let pack = pack_for(protocol) else return out
+    if settings.number("newer_textures_joined_mb") == 0 or not settings.flag(setting_for(protocol)) {
+        return out
+    }
+    let ok(all) = packs(RegionCtx { token: net.token }) else return out
+    let start = "{pack.protocols[0]}."
+    for p in all {
+        if p.name.starts_with(start) {
+            if let ok(url) = net.resource_pack_url(connection, p.name) {
+                out.push(Joined { mark: p.name[start.len()..].copy(), url: url, sha1: p.sha1.copy() })
+            }
+        }
+    }
+    return out
+}
+
+@test
+fn what_was_known_last_time_reads_back() {
+    let text = String("http://a/b.zip\n340 00ff 1234\n764 00ff 5678\n")
+    let (url, protocols) = versions(text)!
+    assert(url == "http://a/b.zip" and protocols == [340, 764])
+    assert(sha1_of(text, 764, "00ff") == "5678" and sha1_of(text, 764, "0011").is_empty() and sha1_of(String(), 764, "00ff").is_empty())
+}
+
+@test
+fn the_size_of_the_whole_file_is_what_the_web_server_says() {
+    let said = |value: str| whole_size([(String("content-type"), String("a/5")), (String("Content-Range"), String(value))])
+    assert(said("bytes 5-9/1234") == 1234 and said("bytes 5-9/*") == 0 and whole_size([]) == 0)
+}

@@ -66,9 +66,75 @@ export function rawKeys (lines) {
   return [...keys]
 }
 
-// What a client says by itself on a runner: it has no account, no voice to read aloud with, and no
-// packs from before to tidy.
-const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /Realms/, /narrator/i, /deleting old server resource pack/]
+// What a client says by itself on a runner: it has no account, no voice to read aloud with, nobody to
+// stream to, and no packs from before to tidy.
+const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /realms/i, /twitch stream/, /narrator/i, /deleting old server resource pack/]
+
+/**
+ * `lines` without what a game logs for the packets it had still to read when its player left. 1.8.9 logs an error for
+ * each, as its world is gone. `gone` is the parts of the log from a leave to the next join, as [from, to].
+ */
+export function withoutUnread (lines, gone) {
+  const kept = []
+  let unread = false
+  for (const [i, line] of lines.entries()) {
+    if (!more(line) && !/^[\w.$]+Exception\b/.test(line)) unread = /Error executing task/.test(line) && gone.some(([from, to]) => i >= from && i < to)
+    if (!unread) kept.push(line)
+  }
+  return kept
+}
+
+/**
+ * What the game's sound engine now and then logs as the player changes worlds, word for word, and the versions that did so on
+ * Mojang's own server, with no Refract near. From 1.14 on it came 10 times in 2,200 changes there, and on 1.13.2 the two lines once
+ * in 200 (runs 51070342787, 51074217805 and 51077097785). Another version is added when it has done so there too, and not before.
+ */
+const SOUND_ENGINE = [
+  { words: ["Error in class 'Source'", "Channel null in method 'stop'"], versions: ['1.13', '1.13.1', '1.13.2'] },
+  { words: ['Stop: Invalid name parameter.'], versions: ['1.14.1', '1.14.3', '1.16.3', '1.16.5', '1.19.3'] }
+]
+/** How many seconds from a change of world those lines may be. */
+const NEAR = 5
+const DAY = 24 * 60 * 60
+
+/** The time of day in seconds, as the game's log has it. */
+export const timeOfDay = (at = new Date()) => at.getHours() * 3600 + at.getMinutes() * 60 + at.getSeconds()
+
+/**
+ * `lines` without those of the sound engine that are the game's own in this `version`, and how often each of them was there in
+ * any version: `{ kept, heard: { <words>: <times> } }`. `changes` are the times of day at which the player changed worlds. Away from
+ * them such a line is an error like any other, and so is everything else the sound engine says.
+ */
+export function withoutSoundEngine (lines, changes, version) {
+  const apart = (a, b) => Math.min((a - b + DAY) % DAY, (b - a + DAY) % DAY)
+  const heard = {}
+  // The thread has no name of its own before 1.14. It is the one that has started the sound.
+  let sound = 'Sound engine'
+  const kept = lines.filter(line => {
+    const [, thread, level, text] = HEAD.exec(line) ?? []
+    if (text === 'OpenAL initialized.' && /^Thread-\d+$/.test(thread)) sound = thread
+    const own = level === 'ERROR' && thread === sound && SOUND_ENGINE.find(s => s.words.includes(text))
+    if (!own) return true
+    const [h, m, s] = /(\d{1,2}):(\d\d):(\d\d)/.exec(line).slice(1).map(Number)
+    if (!changes.some(c => apart(c, h * 3600 + m * 60 + s) <= NEAR)) return true
+    heard[text] = (heard[text] ?? 0) + 1
+    return !own.versions.includes(version)
+  })
+  return { kept, heard }
+}
+
+/**
+ * What is wrong in `found`, in words, for a visit whose sound engine said `heard`: `{ error, onlySound }`. A line of the sound engine
+ * at a change of world, on a version that hasn't said it without Refract, says so. `onlySound` is whether there is nothing else.
+ */
+export function inWords (found, heard, version) {
+  const knownOn = (t) => {
+    const versions = heard[t.text] === t.count ? SOUND_ENGINE.find(s => s.words.includes(t.text)).versions : []
+    return versions.includes(version) ? [] : versions
+  }
+  const error = found.map(t => t.text.slice(0, 200) + (knownOn(t).length ? ` (seen without Refract on ${knownOn(t).join(', ')}, not on this one)` : '')).join('; ')
+  return { error: error || null, onlySound: found.length > 0 && found.every(t => knownOn(t).length) }
+}
 
 /** Those of `troubles` that are errors and not the client's own business. */
 export function errors (found) {

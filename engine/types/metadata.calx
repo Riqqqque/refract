@@ -216,10 +216,12 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
         3 => try r.copy_to(mut w, 4usize),
         4 => w.string(try r.string(MAX_STRING), MAX_STRING),
         // component, optional component and NBT: going from 1.21.5 to 1.21.4 the text gets
-        // 1.21.4's form, on the wire or stored as JSON in NBT (`types.text`).
+        // 1.21.4's form, on the wire or stored as JSON in NBT (`types.text`). The only components are the name of an
+        // entity and the text of a text display, which 1.12.2 sees as names.
         5 => {
             if text_down(items) {
                 var words = Words.new(items.ids.client)
+                words.naming()
                 try copy_down(mut r, mut w, mut words)
             } else {
                 try copy(mut r, mut w, Form.Nameless, Form.Nameless)
@@ -236,6 +238,7 @@ pub fn value(items: Items, id: i32, r: mut Reader, w: mut Writer) ! Error {
         6 => {
             if text_down(items) {
                 var words = Words.new(items.ids.client)
+                words.naming()
                 try copy_optional_down(mut r, mut w, mut words)
             } else {
                 let has = try r.present()

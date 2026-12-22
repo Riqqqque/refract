@@ -3,7 +3,6 @@
 /// jars (`--reports`); `docs/steps/notes/s736_751.md` has how they were checked.
 module steps.s736_751.store
 
-import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.ids.{Ids}
 
@@ -16,55 +15,6 @@ pub const FALLING_BLOCK: i32 = 26
 
 /// The item 1.16.2 added (registry reports): `piglin_brute_spawn_egg`.
 pub const BRUTE_EGG: i32 = 791
-
-/// The 1.16.1 sound list has 985 events and 1.16.2's 992 (registry reports). 1.16.2 inserted
-/// `entity.parrot.imitate.piglin_brute` at 587 and the six `entity.piglin_brute.*` events at 626
-/// to 631, and moved nothing else (every other event's 1.16.2 ID is its 1.16.1 ID plus the
-/// insertions below it). Each new event goes to the 1.16.1 event of the piglin it stands for.
-pub const SOUNDS_736: usize = 985
-pub const SOUNDS_751: usize = 992
-const PARROT_BRUTE: i32 = 587
-const BRUTE_FIRST: i32 = 626
-/// `entity.piglin_brute.{ambient, angry, death, hurt, step, converted_to_zombified}` (626 to
-/// 631 in 1.16.2) as `entity.piglin.*` of 1.16.1; and `entity.parrot.imitate.piglin` (586).
-const BRUTE_AS_PIGLIN: [i32; 6] = [616, 617, 619, 621, 623, 624]
-const PARROT_PIGLIN: i32 = 586
-
-/// The 1.16.2 sound events as 1.16.1's.
-pub fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    map.reserve(SOUNDS_751)
-    for i in 0..i32.wrap(SOUNDS_751) {
-        if i < PARROT_BRUTE {
-            map.push(i)
-        } else if i == PARROT_BRUTE {
-            map.push(PARROT_PIGLIN)
-        } else if i < BRUTE_FIRST {
-            map.push(i - 1)
-        } else if i < BRUTE_FIRST + 6 {
-            map.push(BRUTE_AS_PIGLIN[usize.wrap(i - BRUTE_FIRST)])
-        } else {
-            map.push(i - 7)
-        }
-    }
-    return IdMap { map: map, dst_len: SOUNDS_736 }
-}
-
-/// The 1.16.1 sound events as 1.16.2's.
-pub fn sounds_up() -> IdMap {
-    var map = List<i32>()
-    map.reserve(SOUNDS_736)
-    for i in 0..i32.wrap(SOUNDS_736) {
-        if i < PARROT_BRUTE {
-            map.push(i)
-        } else if i < BRUTE_FIRST - 1 {
-            map.push(i + 1)
-        } else {
-            map.push(i + 7)
-        }
-    }
-    return IdMap { map: map, dst_len: SOUNDS_751 }
-}
 
 /// The 1.16.1 biomes, which the client has built in (`Registry.BIOME`, 1.16.1 registry report):
 /// name, then ID. 1.16.2 sends its biomes in the codec instead, with IDs of the server's
@@ -149,7 +99,7 @@ impl Store {
 }
 
 pub fn new_store() -> Store {
-    return Store { down: Ids.with_sounds(751, 736, sounds_down())!, up: Ids.with_sounds(736, 751, sounds_up())!, biomes: [], dimensions: [], kinds: Map<i32, Kind>() }
+    return Store { down: Ids.between(751, 736)!, up: Ids.between(736, 751)!, biomes: [], dimensions: [], kinds: Map<i32, Kind>() }
 }
 
 @test
@@ -165,15 +115,15 @@ fn the_mapping_data_has_this_steps_tables() ! Error {
 }
 
 @test
-fn sounds_go_around_the_brute() {
-    let down = sounds_down()
-    let up = sounds_up()
-    assert(down.map[586usize] == 586 and down.map[587usize] == 586 and down.map[588usize] == 587)
-    assert(down.map[625usize] == 624 and down.map[626usize] == 616 and down.map[631usize] == 624 and down.map[632usize] == 625)
-    assert(down.map[991usize] == 984)
-    // Up and back down is the identity.
-    for i in 0usize..SOUNDS_736 {
-        assert(down.map[usize.wrap(up.map[i])] == i32.wrap(i), "sound {i}")
+fn sounds_go_around_the_brute() ! Error {
+    let s = new_store()
+    // 1.16.2 inserted `entity.parrot.imitate.piglin_brute` at 587 and the six of the brute at 626 to 631
+    // (registry reports). It sounds like the zombified piglin it is shown as; the last, being turned, plays the
+    // same recordings as the piglin's. 1.16 and 1.16.1 play its own by name (`types.sound`).
+    assert((try s.down.sound(586)) == 586 and (try s.down.sound(588)) == 587)
+    assert((try s.down.sound(626)) == 974 and (try s.down.sound(631)) == 624 and (try s.down.sound(991)) == 984)
+    for id in 0..985 {
+        assert((try s.down.sound(try s.up.sound(id))) == id, "{id}")
     }
 }
 

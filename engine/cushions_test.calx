@@ -1,0 +1,113 @@
+/// A cushion, which 26.3 brought, for the clients before it, through the real steps (`steps.s776_777.cushions`).
+module cushions_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+const CUSHION: i32 = 9
+/// `Cushion.DATA_COLOR` and its serializer in 26.4, and two colors.
+const COLOR: u8 = 8
+const DYE_COLOR: i32 = 43
+const RED: i32 = 14
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+fn kind_of(name: str) -> i32 {
+    for (id, entry) in MOBS.enumerate() {
+        if entry.0 == name { return i32.wrap(id) }
+    }
+    panic("no {name}")
+}
+
+// What the client gets of a packet from the server: the names, and the entity each is about.
+fn down(t: mut Translator, client: i32, packet: str, body: Writer) -> List<(String, i32)> ! Error {
+    var out = Output.new()
+    var copy = Writer.new()
+    copy.append(body)
+    _ = t.clientbound(id_of(SERVER, Bound.Clientbound, packet), copy.into_bytes(), mut out)
+    for p in out.problems { panic("{client}: {p.step}: {p.message}") }
+    let names = packet_names(client, State.Play, Bound.Clientbound)
+    var all = List<(String, i32)>()
+    for p in out.to_client {
+        var r = Reader.new(out.body(p).copy())
+        let name = "{names[usize.wrap(p.id)]}"
+        // The IDs of what goes come behind their number, but for 1.17, which has a packet for each.
+        let n = if name == "entity_destroy" { try r.varint() } else { 1 }
+        for _ in 0..n { all.push((if name == "destroy_entity" { "entity_destroy" } else { "{name}" }, try r.varint())) }
+    }
+    return all
+}
+
+// The entity the server is told of when the client hits entity `id`.
+fn hit(t: mut Translator, client: i32, id: i32) -> i32 ! Error {
+    var w = Writer.new()
+    w.varint(id)
+    let attacks = client >= 775
+    if not attacks {
+        w.varint(1)
+        if client >= 735 { w.bool(false) }
+    }
+    var out = Output.new()
+    _ = t.serverbound(id_of(client, Bound.Serverbound, if attacks { "attack" } else { "use_entity" }), w.into_bytes(), mut out)
+    for p in out.problems { panic("{client}: {p.step}: {p.message}") }
+    for p in out.to_server {
+        if p.id == id_of(SERVER, Bound.Serverbound, "attack") {
+            var r = Reader.new(out.body(p).copy())
+            return try r.varint()
+        }
+    }
+    panic("{client}: no hit reaches the server")
+}
+
+@test
+fn every_older_client_sees_a_cushion_and_can_hit_it() ! Error {
+    for client in [47, 107, 110, 210, 340, 404, 498, 578, 754, 755, 758, 761, 762, 763, 767, 770, 774, 776] {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        var w = Writer.new()
+        w.varint(CUSHION)
+        w.i64(1)
+        w.i64(2)
+        w.varint(kind_of("cushion"))
+        for at in [8.5, 64.0, -2.5] { w.f64(at) }
+        // The speed, the three angles and the data.
+        for _ in 0..5 { w.u8(0) }
+        let shown = try down(mut t, client, "spawn_entity", w)
+        var ids = List<i32>()
+        for (name, id) in shown {
+            if name == "spawn_entity" or name == "spawn_entity_living" { ids.push(id) }
+        }
+        assert(ids.len() == 2usize and ids[0] == CUSHION and ids[1] < 0, "{client}: {shown}")
+        assert((try hit(mut t, client, ids[1])) == CUSHION and (try hit(mut t, client, CUSHION)) == CUSHION, "{client}")
+
+        var dye = Writer.new()
+        dye.varint(CUSHION)
+        dye.u8(COLOR)
+        dye.varint(DYE_COLOR)
+        dye.varint(RED)
+        dye.u8(0xff)
+        let dyed = try down(mut t, client, "entity_metadata", dye)
+        assert(not dyed.is_empty(), "{client}: nothing")
+        for (name, id) in dyed { assert(id == ids[1], "{client}: {name} of {id}") }
+        // A falling block has to come again for it.
+        assert((dyed[0].0 == "entity_destroy") == (client < 762), "{client}: {dyed}")
+
+        var gone = Writer.new()
+        gone.varint(1)
+        gone.varint(CUSHION)
+        let left = try down(mut t, client, "entity_destroy", gone)
+        assert(left == [("entity_destroy", CUSHION), ("entity_destroy", ids[1])], "{client}: {left}")
+    }
+}

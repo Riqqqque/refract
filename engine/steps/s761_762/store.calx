@@ -4,7 +4,7 @@ module steps.s761_762.store
 
 import mappings.lookup.{IdMap}
 import steps.s761_762.display.{Displays}
-import steps.s761_762.names.{GAME_EVENTS_762, MOVED_762, MOVED_AS_761, NEW_GAME_EVENTS_762, NEW_SOUNDS_762, NEW_SOUND_AS_761, SOUNDS_761, SOUNDS_762}
+import steps.s761_762.names.{GAME_EVENTS_762, NEW_GAME_EVENTS_762}
 import types.ids.{Ids, by_name}
 import types.window.{ShownAs}
 
@@ -128,43 +128,6 @@ pub fn old_menu(id: i32) -> i32? {
     return some(id - 1)
 }
 
-// The sound map down (`names.NEW_SOUNDS_762`): a new sound as the one standing for it, the eight
-// moved ones as theirs, every other one as the next 1.19.3 sound.
-fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    var old = 0
-    for i in 0..i32.wrap(SOUNDS_762) {
-        if let k = NEW_SOUNDS_762.position(|n| n == i) {
-            map.push(NEW_SOUND_AS_761[k])
-            continue
-        }
-        if let k = MOVED_762.position(|n| n == i) {
-            map.push(MOVED_AS_761[k])
-        } else {
-            map.push(old)
-        }
-        old += 1
-    }
-    return IdMap { map: map, dst_len: SOUNDS_761 }
-}
-
-// The sound map up: the inverse. The client sends no sound; this is for completeness of `Ids`.
-fn sounds_up() -> IdMap {
-    let down = sounds_down()
-    var map = List<i32>()
-    for j in 0..i32.wrap(SOUNDS_761) {
-        var at = 0usize
-        for (i, v) in down.map.enumerate() {
-            if v == j and not NEW_SOUNDS_762.contains(i32.wrap(i)) {
-                at = i
-                break
-            }
-        }
-        map.push(i32.wrap(at))
-    }
-    return IdMap { map: map, dst_len: SOUNDS_762 }
-}
-
 // The block entity map down, for `Ids`.
 fn block_entities_down() -> IdMap {
     var map = List<i32>()
@@ -174,18 +137,18 @@ fn block_entities_down() -> IdMap {
     return IdMap { map: map, dst_len: usize.wrap(SUSPICIOUS_SAND) }
 }
 
-/// The maps from `from` to `to` (762 and 761): the mapping data's, with the sound and block
-/// entity maps it lacks and the cherry leaves particles.
+/// The maps from `from` to `to` (762 and 761): the mapping data's, with the block entity
+/// maps it lacks and the cherry leaves particles.
 pub fn ids(from: i32, to: i32) -> Ids ! Error {
     if from == 762 {
-        var made = try Ids.with_sounds(from, to, sounds_down())
+        var made = try Ids.between(from, to)
         made.block_entities = some(block_entities_down())
         for p in CHERRY_LEAVES_762 {
             made.particles.map[usize.wrap(p)] = FALLING_SPORE_BLOSSOM_761
         }
         return made
     }
-    return try Ids.with_sounds(from, to, sounds_up())
+    return try Ids.between(from, to)
 }
 
 /// 1.19.4's game event names in 1.19.3's order.
@@ -222,24 +185,6 @@ fn sounds_keep_their_names() ! Error {
     // `block.cherry_wood.break` (233) as `block.wood.break`.
     assert((try s.down.sound(233)) == 1349)
     assert((try s.up.sound(465)) == 508 and (try s.up.sound(1349)) == 1415 and (try s.up.sound(1391)) == 1453)
-}
-
-@test
-fn every_sound_lands_in_1_19_3_or_nowhere() {
-    let down = sounds_down()
-    assert(down.map.len() == SOUNDS_762)
-    var seen = List<bool>()
-    for _ in 0usize..SOUNDS_761 {
-        seen.push(false)
-    }
-    for v in down.map {
-        assert(v >= -1 and v < i32.wrap(SOUNDS_761))
-        if v >= 0 {
-            seen[usize.wrap(v)] = true
-        }
-    }
-    // Every 1.19.3 sound is reached by its own name.
-    assert(not seen.contains(false))
 }
 
 @test

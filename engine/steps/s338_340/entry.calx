@@ -32,12 +32,21 @@ impl Handler<Store> for Probe {
     }
 }
 
+/// What an older client sends by itself once a second while its loading screen stands, as when it waits for its resource
+/// pack. No probe has this token.
+const LOADING: i32 = 0
+
 struct Reply {}
 impl Handler<Store> for Reply {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let token = try ctx.r.varint()
+        if token == LOADING {
+            return
+        }
         let value = ctx.store.pending.remove(token) else { fail "unknown keep-alive token {token}" }
-        ctx.w.i64(value)
+        var w = Writer.new()
+        w.i64(value)
+        ctx.to_server("keep_alive", w)
     }
 }
 
@@ -45,7 +54,7 @@ impl Handler<Store> for Reply {
 pub fn step() -> Step {
     var t = Table<Store>.new(338, 340)
     t.rewrite<Probe>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
-    t.rewrite<Reply>(Dir.Down, State.Play, Bound.Serverbound, "keep_alive")
+    t.custom<Reply>(Dir.Down, State.Play, Bound.Serverbound, "keep_alive")
     return t.build(fresh)
 }
 
@@ -77,4 +86,14 @@ fn matching_replies_restore_both_halves_and_cannot_be_reused() ! Error {
     }
     _ = t.serverbound(0x0b, [1], mut out)
     assert(out.problems.len() == 1usize and out.to_server.is_empty())
+}
+
+@test
+fn what_a_loading_screen_says_goes_no_further() ! Error {
+    var atlas = Atlas.new([338, 340], packet_names, only)
+    var t = try Translator.new(mut atlas, 338, 340, Mode.Strict)
+    t.set_state(State.Play)
+    var out = Output.new()
+    _ = t.serverbound(0x0b, [0], mut out)
+    assert(out.problems.is_empty() and out.to_server.is_empty())
 }

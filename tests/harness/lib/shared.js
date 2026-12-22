@@ -1,0 +1,106 @@
+// What all worktrees on one machine share, so that none does again what another has done: the compiler `ci` uses, what it
+// compiled, and which checks have passed on which contents. docs/dev/TESTING.md, "While you work".
+import { execFileSync, spawnSync } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { repoRoot } from './paths.js'
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** The shared folder. It is outside every worktree, holds nothing that can't be made again, and is ours alone. */
+export function sharedRoot () {
+  if (process.env.REFRACT_SHARED) return process.env.REFRACT_SHARED
+  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'refract-dev')
+  return path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), '.cache'), 'refract-dev')
+}
+
+/** Bash. On Windows that is Git's own, since the name alone may be the one of WSL, which sees other files. */
+export function bash () {
+  if (process.platform !== 'win32') return 'bash'
+  const own = path.join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe')
+  return fs.existsSync(own) ? own : 'bash'
+}
+
+/** The release of Calx that `ci` builds with, such as v0.1.0-nightly.202612201104. */
+export const calxRelease = (root = repoRoot()) => /^ {2}CALX_RELEASE: (\S+)$/m.exec(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'))[1]
+
+/** Writes a file so that nobody ever reads half of it: under a name of its own first, and then moved. */
+export function writeWhole (file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const mine = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}`
+  fs.writeFileSync(mine, content)
+  try { fs.renameSync(mine, file) } catch (e) {
+    // On Windows a file somebody has open can't be replaced. The name is a sum of the contents, so theirs is as good.
+    fs.rmSync(mine, { force: true })
+    if (!fs.existsSync(file)) throw e
+  }
+}
+
+/**
+ * The compiler `ci` uses and the environment to run it in. A machine whose own Calx is another release gets that one in the
+ * shared folder, from Calx's releases and checked by its sum, as on GitHub. The machine's own is left alone.
+ */
+export function calx (root = repoRoot()) {
+  const release = calxRelease(root)
+  const env = {
+    ...process.env,
+    NO_COLOR: '1',
+    CALX_NO_UPDATE_CHECK: '1',
+    // By itself Calx keeps 64 programs, and we have more than 300 files with tests. A folder of our own, because any other
+    // `calx` on the machine would cut the usual one down to that again.
+    CALX_CACHE: path.join(sharedRoot(), 'calx-cache'),
+    CALX_CACHE_MB: process.env.CALX_CACHE_MB ?? '4096'
+  }
+  const says = (exe) => { const r = spawnSync(exe, ['--version'], { encoding: 'utf8', env }); return r.status === 0 && r.stdout.includes(` ${release.slice(1)} `) }
+  if (says('calx')) return { exe: 'calx', env, release }
+  const home = path.join(sharedRoot(), `calx-${release}`)
+  const exe = path.join(home, 'bin', process.platform === 'win32' ? 'calx.exe' : 'calx')
+  if (!says(exe)) {
+    console.error(`fetching Calx ${release}, which ci uses, into ${home}`)
+    const dest = process.platform === 'win32' ? home.replaceAll('\\', '/') : home
+    execFileSync(bash(), [path.join(root, '.github', 'scripts', 'install-calx.sh')], { env: { ...env, CALX_RELEASE: release, CALX_DEST: dest }, stdio: ['ignore', 'ignore', 'inherit'] })
+  }
+  return { exe, env, release }
+}
+
+/** The sum of `files` under `root`, by name and content, and of `more`, whatever else the answer hangs on. */
+export function sumOf (root, files, more = []) {
+  const sum = crypto.createHash('sha256').update(JSON.stringify(more))
+  for (const file of [...files].sort()) sum.update(`\n${file} ${sumOfFile(path.join(root, file))}`)
+  return sum.digest('hex')
+}
+const sums = new Map()
+const stamp = (file) => { const at = fs.statSync(file, { throwIfNoEntry: false }); return at ? `${at.mtimeMs} ${at.size}` : 'none' }
+function sumOfFile (file) {
+  if (!sums.has(file)) {
+    // The time first: an edit between the two then shows as one after them.
+    const at = stamp(file)
+    sums.set(file, { at, sum: at === 'none' ? at : crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') })
+  }
+  return sums.get(file).sum
+}
+/** Whether `files` are still what their sum was made from. Somebody may edit one while a check runs, and then it says nothing about either. */
+export const unchanged = (root, files) => [...files].every(file => { const at = path.join(root, file); return !sums.has(at) || sums.get(at).at === stamp(at) })
+
+const passedFile = (key) => path.join(sharedRoot(), 'passed', key.slice(0, 2), `${key}.json`)
+/** What a check that passed on these contents said, or null. Only what passed is kept. */
+export function passedBefore (key) {
+  try { return JSON.parse(fs.readFileSync(passedFile(key), 'utf8')) } catch { return null }
+}
+export const hasPassed = (key, said) => writeWhole(passedFile(key), JSON.stringify({ ...said, at: new Date().toISOString() }))
+
+/** Deletes what nobody has made again for two weeks, once a day. It looks only in the folder of what has passed. */
+export function tidy (now = Date.now()) {
+  const root = path.join(sharedRoot(), 'passed')
+  const stamp = path.join(root, 'tidied')
+  if (!fs.existsSync(root) || (fs.existsSync(stamp) && now - fs.statSync(stamp).mtimeMs < DAY)) return
+  fs.writeFileSync(stamp, '')
+  for (const dir of fs.readdirSync(root).filter(d => /^[0-9a-f]{2}$/.test(d))) {
+    for (const name of fs.readdirSync(path.join(root, dir)).filter(n => /^[0-9a-f]{64}\.json/.test(n))) {
+      const file = path.join(root, dir, name)
+      try { if (now - fs.statSync(file).mtimeMs > 14 * DAY) fs.rmSync(file) } catch { /* another worktree was first */ }
+    }
+  }
+}

@@ -49,7 +49,7 @@ pub struct Words {
     /// The keys that ended up as something nobody wrote, each once: a key without a text of ours,
     /// or one that isn't the game's. `MAX_NOTED` at most.
     pub missing: List<String>
-    /// The client's game keeps the text as letters, as it does the name of an item before 1.13. It looks no key up there,
+    /// The client's game keeps the text as letters, as it does the name of an item or a mob before 1.13. It looks no key up there,
     /// so every key of the newest version is written out in English, also one the client knows.
     pub letters: bool = false
     // What is left of `REPEATS`.
@@ -59,6 +59,11 @@ pub struct Words {
 impl Words {
     pub fn new(client: i32) -> Words {
         return Words { client: client, missing: [], left: REPEATS }
+    }
+
+    /// What is adapted from here on names an entity, an objective or a team, which a client up to 1.12.2 has as letters.
+    pub fn naming(mut self) {
+        self.letters = self.client < 393
     }
 
     /// `tag` for this client. Anything that holds components may be given (a list, an item's
@@ -120,6 +125,8 @@ fn rewritten(m: LinkedMap<String, Tag>, parts: own LinkedMap<String, Tag>, words
     var out = parts
     let key = text_at(m, "translate") else return out
     let own_fallback = text_at(m, "fallback")
+    // The newest game reads past one that isn't a string. 1.19.4 to 1.20.2 close the connection over it.
+    if own_fallback == none { _ = out.remove("fallback") }
     let known = match find(key, words.client) {
         Known.Foreign => Known.Foreign,
         _ if words.letters => Known.Lost,
@@ -418,6 +425,14 @@ fn a_text_the_client_lacks_is_a_fallback_or_written_out() {
     assert(brackets == parse(#"{text:"[",color:"green",extra:[{translate:"entity.minecraft.zombie"},{text:"]"},{text:"!"}]}"#).to_snbt(), brackets)
     let later = shown(#"{translate:"entity.minecraft.sulfur_cube",with:["a"]}"#, 770)
     assert(later == parse(#"{translate:"entity.minecraft.sulfur_cube",with:["a"],fallback:"Sulfur Cube"}"#).to_snbt(), later)
+}
+
+@test
+fn a_fallback_that_is_no_string_is_left_out() {
+    let sent = #"{translate:"my_pack.greeting",fallback:{text:"Hi"},with:["a"]}"#
+    for client in [47, 762, 764, 765, 778] {
+        assert(shown(sent, client) == parse(#"{translate:"my_pack.greeting",with:["a"]}"#).to_snbt(), "{client}: {shown(sent, client)}")
+    }
 }
 
 @test

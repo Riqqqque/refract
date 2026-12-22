@@ -158,6 +158,80 @@ fn a_boat_spawns_with_its_wood_and_moved_paddles() {
     assert(meta == ["{cb("entity_metadata")}:070c0801ff"], "{meta}")
 }
 
+// What the client gets for a new entity 7 of a type and then its metadata, but for the spawn itself.
+fn told_of(t: mut Translator, kind: str, metadata: str) -> List<String> {
+    let zeros = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    assert(down(mut t, State.Play, "spawn_entity", "07{zeros}{kind}{at}00000000000000000000").len() == 1usize)
+    return down(mut t, State.Play, "entity_metadata", "07{metadata}ff")
+}
+
+@test
+fn young_swimmers_and_salmon_have_their_size() {
+    var t = translator(State.Play)
+    let (sized, meta) = ("{cb("entity_update_attributes")}:070118", "{cb("entity_metadata")}:07")
+    // The baby flag (16, a boolean) of a dolphin (34), a squid (121) and a glow squid (59), as `scale` (24).
+    let dolphin = told_of(mut t, "22", "100801")
+    assert(dolphin == ["{meta}ff", "{sized}3fe4cccccccccccd00"], "{dolphin}")
+    let squid = told_of(mut t, "79", "100801")
+    assert(squid == ["{meta}ff", "{sized}3fe400000000000000"], "{squid}")
+    let glowing = told_of(mut t, "3b", "100801")
+    assert(glowing == ["{meta}ff", "{sized}3fe400000000000000"], "{glowing}")
+    // The size of a salmon (104, entry 17, a string).
+    let small = told_of(mut t, "68", "110405736d616c6c")
+    assert(small == ["{meta}ff", "{sized}3fe000000000000000"], "{small}")
+    let large = told_of(mut t, "68", "1104056c61726765")
+    assert(large == ["{meta}ff", "{sized}3ff800000000000000"], "{large}")
+    // A grown one and a salmon of the usual size are what the client shows anyway.
+    let grown = told_of(mut t, "22", "100800")
+    assert(grown == ["{meta}ff"], "{grown}")
+    let medium = told_of(mut t, "68", "1104066d656469756d")
+    assert(medium == ["{meta}ff"], "{medium}")
+    // Entry 16 is something else on a cow (28).
+    let cow = told_of(mut t, "1c", "100801")
+    assert(cow == ["{meta}100801ff"], "{cow}")
+}
+
+@test
+fn a_young_dolphin_grows_up_and_keeps_the_servers_own_scale() {
+    var t = translator(State.Play)
+    let (sized, meta) = ("{cb("entity_update_attributes")}:070118", "{cb("entity_metadata")}:07")
+    _ = told_of(mut t, "22", "100801")
+    // The server's 2 is 1.3 while it is young, and 2 once it isn't. Told twice, it is said once.
+    let twice = down(mut t, State.Play, "entity_update_attributes", String("070118400000000000000000"))
+    assert(twice == ["{sized}3ff4cccccccccccd00"], "{twice}")
+    let again = down(mut t, State.Play, "entity_metadata", String("07100801ff"))
+    assert(again == ["{meta}ff"], "{again}")
+    let grown = down(mut t, State.Play, "entity_metadata", String("07100800ff"))
+    assert(grown == ["{meta}ff", "{sized}400000000000000000"], "{grown}")
+    // The scale can come first, too.
+    let zeros = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    _ = down(mut t, State.Play, "spawn_entity", "07{zeros}22{at}00000000000000000000")
+    let first = down(mut t, State.Play, "entity_update_attributes", String("070118400000000000000000"))
+    assert(first == ["{sized}400000000000000000"], "{first}")
+    let young = down(mut t, State.Play, "entity_metadata", String("07100801ff"))
+    assert(young == ["{meta}ff", "{sized}3ff4cccccccccccd00"], "{young}")
+}
+
+@test
+fn another_entity_with_the_same_id_has_its_own_size() {
+    var t = translator(State.Play)
+    let nothing: List<String> = ["{cb("entity_metadata")}:07ff"]
+    _ = told_of(mut t, "22", "100801")
+    // The next one is grown, so nothing has to be said of it.
+    let next = told_of(mut t, "22", "100800")
+    assert(next == nothing, "{next}")
+    _ = down(mut t, State.Play, "entity_metadata", String("07100801ff"))
+    _ = down(mut t, State.Play, "entity_destroy", String("0107"))
+    let after = told_of(mut t, "22", "100800")
+    assert(after == nothing, "{after}")
+    // A zombie (144) keeps the size the server gives it.
+    _ = told_of(mut t, "9001", "")
+    let zombie = down(mut t, State.Play, "entity_update_attributes", String("070118400000000000000000"))
+    assert(zombie == ["{cb("entity_update_attributes")}:070118400000000000000000"], "{zombie}")
+}
+
 @test
 fn explosions_take_the_old_form() {
     var t = translator(State.Play)
@@ -269,6 +343,25 @@ fn keys_held_while_riding_are_let_go_on_foot() {
     assert(up(mut t, State.Play, "look", String("000000000000000000")).len() == 2usize)
     let moved = up(mut t, State.Play, "flying", String("01"))
     assert(moved == ["{sb("player_input")}:00", "{sb("flying")}:01", "{sb("tick_end")}:"], "{moved}")
+}
+
+@test
+fn a_rider_who_uses_an_item_keeps_their_keys() {
+    var t = translator(State.Play)
+    // A client from 1.17 to 1.20.6 says where it is before each hand's use of an item by itself.
+    let moved = "{"00".repeat(32)}00"
+    _ = up(mut t, State.Play, "steer_vehicle", String("000000003f80000000"))
+    for hand in ["00", "01"] {
+        assert(up(mut t, State.Play, "position_look", moved) == ["{sb("position_look")}:{moved}", "{sb("tick_end")}:"])
+        let used = up(mut t, State.Play, "use_item", "{hand}000000000000000000")
+        assert(used == ["{sb("use_item")}:{hand}000000000000000000"], "{used}")
+    }
+    _ = up(mut t, State.Play, "look", String("000000000000000000"))
+    assert(up(mut t, State.Play, "steer_vehicle", String("000000003f80000000")).len() == 0usize)
+    // Off the mount it goes on on foot, and then the keys are let go.
+    assert(up(mut t, State.Play, "position_look", moved).len() == 2usize)
+    let on = up(mut t, State.Play, "position_look", moved)
+    assert(on == ["{sb("player_input")}:00", "{sb("position_look")}:{moved}", "{sb("tick_end")}:"], "{on}")
 }
 
 @test

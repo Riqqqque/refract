@@ -4,6 +4,12 @@
 //   node upstream/check-online.mjs --legacy-online --calcite <binary> --bundle <path> [--task <slot>]
 //
 //   --legacy-clients 47,315,... selects a subset for a focused --legacy-online run.
+//   --secure-chat with --legacy-online keeps enforce-secure-profile at Calcite's default, true. The local service has a
+//   key and certifies each bot's chat key, as Mojang does for an account. From 1.19.3 on what they sign has to come
+//   through. Up to 1.19.2 a game can't sign what 26.4.1 reads, so the server has to say no to it and keep them in, and
+//   its log has to say once what the owner can do.
+//   --any-chat in its place is the same with enforce-secure-profile=false, as the README tells that owner to set it: what
+//   the older games say has to come through as not secure, and what the newer ones sign still as signed.
 //
 // Calcite's 778 and 779 session bots report the expected hasJoined value to the
 // test in memory. Check the lookup and the returned identity on both ends, then
@@ -30,6 +36,7 @@ import { runSessionBot } from '../tests/harness/lib/capture.js'
 import { cacheRoot } from '../tests/harness/lib/paths.js'
 import { assertFree, portsFor, waitForPort } from '../tests/harness/lib/ports.js'
 import { startProcess, waitForLine } from '../tests/harness/lib/proc.js'
+import { chatKeyService } from '../tests/harness/lib/chat-keys.js'
 import { legacyLogin, loginEvidence, startSession } from './online-session.mjs'
 import { sessionBot } from './bot.mjs'
 
@@ -42,6 +49,9 @@ const calciteSrc = path.resolve(option('--calcite-src', ''))
 const bundle = path.resolve(option('--bundle', path.join(here, '..', 'build', 'plugin', 'refract.calcite')))
 const ports = portsFor(option('--task', 'upstream-online'))
 const compression = flag('--no-compression') ? -1 : 256
+const secureChat = flag('--secure-chat')
+const anyChat = flag('--any-chat')
+const chatKeys = secureChat || anyChat ? chatKeyService() : null
 const results = []
 
 function check (what, ok, detail = '') {
@@ -65,7 +75,7 @@ function startDiscovery (port, verify) {
         }
       })
     } else if (req.url === '/keys') {
-      json({ profilePropertyKeys: [], playerCertificateKeys: [] })
+      json({ profilePropertyKeys: [], playerCertificateKeys: chatKeys ? [{ publicKey: chatKeys.publicKey }] : [] })
     } else {
       res.writeHead(404).end()
     }
@@ -89,7 +99,7 @@ async function withServer ({ plugin, discovery }, run) {
     'server-ip': '127.0.0.1',
     'server-port': ports.backend,
     'online-mode': true,
-    'enforce-secure-profile': false,
+    'enforce-secure-profile': secureChat,
     'level-name': 'world',
     'level-seed': 'refract',
     'level-type': 'minecraft:flat',
@@ -198,10 +208,13 @@ if (flag('--legacy-online') && (flag('--heap-only') || flag('--expect-mismatch')
 }
 const legacyProtocols = flag('--legacy-clients')
   ? option('--legacy-clients', '').split(',').map(toProtocol)
-  : PROTOCOLS.filter(id => id < 778)
+  : PROTOCOLS.filter(id => id < (chatKeys ? 776 : 778))
 if (flag('--legacy-clients') && (!flag('--legacy-online') || legacyProtocols.some(id => !PROTOCOLS.includes(id) || id >= 778) ||
     new Set(legacyProtocols).size !== legacyProtocols.length)) {
   throw new Error('Use --legacy-online with a list of distinct release protocols below 778')
+}
+if (chatKeys && (!flag('--legacy-online') || flag('--record') || legacyProtocols.some(id => id >= 776) || (secureChat && anyChat))) {
+  throw new Error('--secure-chat or --any-chat goes with --legacy-online, for protocols below 776, and records nothing')
 }
 const authenticated = {}
 if (flag('--record') && (compression < 0 || flag('--heap-only') || flag('--expect-mismatch') || flag('--trusted') || process.env.REFRACT_EXPLICIT_GRANT === '1')) {
@@ -223,13 +236,13 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
         const connect = protocol >= 776 ? legacySessionClient : olderSessionClient
         const start = results.length
         const name = 'Probe' + protocol
-        for (const refuse of [true, false]) {
+        for (const refuse of chatKeys ? [false] : [true, false]) {
           const attempt = mock.begin(name, refuse)
           const from = proc.lines.length
           const tag = `${protocol} ${refuse ? 'invalid' : 'valid'} session`
           try {
             const translations = refuse ? null : collectTranslations(protocol)
-            const r = await connect(protocol, ports.backend, { ...attempt, compression, observe: translations?.observe })
+            const r = await connect(protocol, ports.backend, { ...attempt, compression, keys: chatKeys?.certify(attempt.uuid), observe: translations?.observe })
             const marker = refuse ? `Username '${name}' tried to join with an invalid session` : `${name} lost connection: Disconnected`
             await waitForLine(proc, new RegExp(marker), 5000, marker)
             const log = proc.lines.slice(from).join('\n')
@@ -244,8 +257,14 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
               check(`${tag} uses the verified UUID on both sides`,
                 r.identity && log.includes(`UUID of player ${name} is ${attempt.uuid}`) &&
                 log.includes(`${name}[`) && log.includes('] logged in'))
-              check(`${tag} reaches Play, loads ground, chats and leaves`,
+              if (secureChat && protocol <= 760) {
+                check(`${tag} is told why neither a message nor /me goes through, stays in, and gets an answer to /help`, r.unheard && !log.includes(`<${name}>`) && !log.includes(`* ${name}`))
+                continue
+              }
+              check(`${tag} reaches Play, loads ground, ${secureChat ? 'signs what they say' : 'chats'} and leaves`,
                 r.played && log.includes(`<${name}> probe-`) && log.includes(marker), `${r.chunks} chunks`)
+              // The server marks what nobody signed.
+              if (chatKeys) check(`${tag} is heard as ${protocol <= 760 ? 'not secure' : 'signed'}`, log.includes(`[Not Secure] <${name}> probe-`) === protocol <= 760)
             }
           } catch (err) {
             const { joins, lookups } = attempt.counts()
@@ -254,6 +273,14 @@ if (!flag('--heap-only') && !flag('--expect-mismatch')) {
         }
         if (results.slice(start).every(Boolean)) authenticated[protocol] = { online: true }
       }
+      if (chatKeys) {
+        const said = proc.lines.filter(line => /WARN\]: .*can't chat on this server/.test(line)).length
+        const wanted = secureChat && legacyProtocols.some(id => id <= 760) ? 1 : 0
+        check('the log says who can\'t chat, once and only where it happens', said === wanted, `${said} times`)
+      }
+      // How long its calls took, for whoever reads this.
+      proc.child.stdin.write('profile plugins\n')
+      await waitForLine(proc, /refract .* over budget/, 5000, 'the profile').then(line => console.log(line), () => {})
       const faults = translationFaults(proc.lines.join('\n'))
       check('no translation errors or plugin budget faults', !faults.length, faults[0])
     })

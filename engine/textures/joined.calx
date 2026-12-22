@@ -1,0 +1,378 @@
+/// One resource pack out of a server's own and Refract's, for the clients that hold only one at a time: 1.8 to
+/// 1.20.2.
+///
+/// The server's comes first, byte for byte as it was, then the files of Refract's that it doesn't have, then one
+/// list of both. Nothing is unpacked or packed again. Where both have a file the server's counts, as it does on
+/// 1.20.3 to 1.21.1 with Refract's pack beneath the server's, so `textures.theirs` says for both what stays hidden.
+///
+/// Only a plain zip is joined. With any other the player gets the server's pack alone.
+///
+/// An owner's pack can have 15 MB, and a plugin never has more than a piece of it at hand (`textures.joining`). So what goes behind the
+/// server's files is made from its list alone (`Listing`), a piece at a time as well, and from the one file that describes the pack.
+module textures.joined
+
+import std.bytes.{hex}
+import std.hash.{sha1}
+import std.json.{Json, parse}
+import std.zip.{Writer as Zipping, Zip}
+import textures.theirs.{PIECE, le, line_at, list_in, short}
+import textures.zip.{end as end_of, unpack}
+import wire.{Reader, WireError, Writer}
+
+/// A joined pack the host serves.
+pub struct Joined {
+    /// Which of the server's own it is made of, see `mark_of`.
+    pub mark: String
+    pub url: String
+    pub sha1: String
+}
+
+/// Short for the address of a server's own pack, in letters and digits: its FNV-1a in 64 bits.
+pub fn mark_of(url: String) -> String {
+    let h = short(url.to_bytes())
+    var out = List<u8>()
+    for i in 0u64..8 { out.push(u8.wrap(h >> (56 - 8 * i))) }
+    return hex(out)
+}
+
+/// A server's own pack, as `textures.looking` found it.
+pub struct Own {
+    /// Which pack it is: `mark` of its list of files, which has one of every file.
+    pub list: String
+    pub size: usize
+    /// Where its list starts, how long that is, and how many files are in it, or 0 if it isn't a plain zip.
+    pub start: usize
+    pub len: usize
+    pub count: usize
+    /// Whether its web server hands out parts of it.
+    pub parts: bool
+}
+
+/// The checksum of a list so far, `sum` before and `piece` behind it. The pieces are always the same.
+pub fn sum_on(sum: List<u8>, piece: List<u8>) -> List<u8> {
+    var all = sum.copy()
+    all.extend(piece)
+    return sha1(all)
+}
+
+/// What a list with this checksum is known by.
+pub fn mark(sum: List<u8>) -> String {
+    return hex(sum[..10])
+}
+
+const LOCAL: [u8; 4] = [0x50, 0x4B, 0x03, 0x04]
+const LOCAL_LEN: usize = 30
+const FULL_16: usize = 0xFFFF
+const FULL_32: usize = 0xFFFFFFFF
+const ENCRYPTED: usize = 1
+
+const ABOUT: str = "pack.mcmeta"
+/// A description that is longer than this isn't read.
+const ABOUT_MOST: usize = 65536
+/// What a file's header in a zip may have more than its line in the list. A longer one isn't read either.
+const EXTRA: usize = 2048
+const ODD: str = "it isn't a plain zip file"
+
+/// How far the list of a server's own pack has been gone through, a piece at a time.
+pub struct Listing {
+    /// What was left of the piece before, and where in the list that is.
+    rest: List<u8> = List<u8>()
+    at: usize = 0
+    sum: List<u8> = List<u8>()
+    count: usize = 0
+    /// The files of Refract's pack that it hasn't had so far, by `textures.theirs.short`.
+    ours: List<u64> = List<u64>()
+    /// The line of the file that describes the pack, where that is in the list, and whether the new pack goes without it.
+    about: List<u8> = List<u8>()
+    line: usize = 0
+    without: bool = false
+}
+
+impl Listing {
+    /// The start, for Refract's pack `ours`.
+    pub fn of(ours: List<u8>) -> Listing ! String {
+        let place = try list_in(ours)
+        let list = ours[ours.len() - place.back..ours.len() - place.back + place.len]
+        var out = Listing {}
+        var at = 0usize
+        while let (name, end, next) = try line_at(list, at) {
+            out.ours.push(short(list[name..end]))
+            at = next
+        }
+        return out
+    }
+
+    pub fn write(self, w: mut Writer) {
+        for n in [self.at, self.count, self.line] { w.u64(u64(n)) }
+        w.bool(self.without)
+        w.varint(i32.wrap(self.ours.len()))
+        for name in self.ours { w.u64(name) }
+        for bytes in [self.sum.copy(), self.about.copy(), self.rest.copy()] {
+            w.varint(i32.wrap(bytes.len()))
+            w.raw(bytes)
+        }
+    }
+
+    pub fn read(r: mut Reader) -> Listing ! WireError {
+        var out = Listing { at: usize.wrap(try r.u64()), count: usize.wrap(try r.u64()), line: usize.wrap(try r.u64()), without: try r.bool() }
+        for _ in 0usize..(try r.count(FULL_16)) { out.ours.push(try r.u64()) }
+        let sum_len = try r.count(FULL_16)
+        out.sum = try r.bytes(sum_len)
+        let about_len = try r.count(4 * FULL_16)
+        out.about = try r.bytes(about_len)
+        let rest_len = try r.count(4 * FULL_16)
+        out.rest = try r.bytes(rest_len)
+        return out
+    }
+
+    /// Goes through the next piece of the list of `theirs`. Says what is wrong if that isn't a pack that can be joined.
+    pub fn go_on(mut self, piece: List<u8>, theirs: Own) ! String {
+        self.sum = sum_on(self.sum, piece)
+        var list = self.rest.copy()
+        list.extend(piece)
+        var left = Map<u64, bool>()
+        for name in self.ours { left.insert(name, true) }
+        let about = ABOUT.to_bytes()
+        var at = 0usize
+        while let (name, end, next) = try line_at(list, at) {
+            let (method, packed, from) = (le(list, at + 10, 2), le(list, at + 20, 4), le(list, at + 42, 4))
+            if le(list, at + 8, 2) & ENCRYPTED != 0 or (method != 0 and method != 8) or from + LOCAL_LEN + (end - name) + packed > theirs.start {
+                fail String(ODD)
+            }
+            _ = left.remove(short(list[name..end]))
+            if list[name..end] == about[..] {
+                if not self.about.is_empty() {
+                    fail "it has {ABOUT} twice"
+                }
+                self.about = list[at..next].copy()
+                self.line = self.at + at
+            }
+            self.count += 1
+            at = next
+        }
+        self.ours.retain(|name| left.contains(name))
+        self.at += at
+        self.rest = list[at..].copy()
+    }
+
+    /// Whether that was all of the list, and the one that was meant.
+    pub fn finish(self, theirs: Own) ! String {
+        if mark(self.sum) != theirs.list {
+            fail String("it has changed since")
+        }
+        if not self.rest.is_empty() or self.count != theirs.count {
+            fail String(ODD)
+        }
+        if self.about.is_empty() {
+            fail "it has no {ABOUT}"
+        }
+    }
+
+    /// From where to where the file that describes the pack is in it, its header first.
+    pub fn about_in(self, theirs: Own) -> (usize, usize) {
+        let from = le(self.about, 42, 4)
+        return (from, theirs.start.min(from + ABOUT_MOST.min(LOCAL_LEN + self.about.len() + le(self.about, 20, 4) + EXTRA)))
+    }
+
+    /// What goes behind the server's own files: the files of Refract's pack `ours` that it doesn't have. And what goes behind the server's
+    /// list: the lines of those, and the end. `about` is what `about_in` says.
+    pub fn behind(mut self, theirs: Own, about: List<u8>, ours: List<u8>) -> (List<u8>, List<u8>) ! String {
+        // A pack for newer games alone may say so in a way that older ones can't read.
+        self.without = not readable(self.about, about)
+        var wanted = Map<u64, bool>()
+        for name in self.ours { wanted.insert(name, true) }
+        if self.without { wanted.insert(short(ABOUT.to_bytes()), true) }
+        let place = try list_in(ours)
+        let list = ours[ours.len() - place.back..ours.len() - place.back + place.len]
+        var (files, lines) = (List<u8>(), List<u8>())
+        var (count, len) = (theirs.count, theirs.len)
+        if self.without {
+            count -= 1
+            len -= self.about.len()
+        }
+        var at = 0usize
+        while let (name, end, next) = try line_at(list, at) {
+            if wanted.contains(short(list[name..end])) {
+                let from = le(list, at + 42, 4)
+                let to = theirs.start + files.len()
+                files.extend(ours[from..from + LOCAL_LEN + le(ours, from + 26, 2) + le(ours, from + 28, 2) + le(list, at + 20, 4)])
+                var line = list[at..next].copy()
+                for i in 0usize..4 { line[42 + i] = u8.wrap(to >> (8 * i)) }
+                lines.extend(line)
+                count += 1
+            }
+            at = next
+        }
+        let start = theirs.start + files.len()
+        len += lines.len()
+        if count >= FULL_16 or start + len >= FULL_32 {
+            fail String("it is too big to join")
+        }
+        lines.extend(end_of(count, start, len))
+        return (files, lines)
+    }
+
+    /// How much of the server's list the new pack has.
+    pub fn len(self, theirs: Own) -> usize {
+        return theirs.len - if self.without { self.about.len() } else { 0 }
+    }
+
+    /// What the new pack has of `piece`, which begins at `from` in the server's list.
+    pub fn kept(self, piece: List<u8>, from: usize) -> List<u8> {
+        if not self.without {
+            return piece.copy()
+        }
+        var out = piece[..self.line.max(from).min(from + piece.len()) - from].copy()
+        out.extend(piece[(self.line + self.about.len()).max(from).min(from + piece.len()) - from..])
+        return out
+    }
+}
+
+// Whether an older game can read the description `about`, its header first, whose line in the list is `line`.
+fn readable(line: List<u8>, about: List<u8>) -> bool {
+    if about.len() < LOCAL_LEN or about[..4] != LOCAL[..] {
+        return false
+    }
+    let from = LOCAL_LEN + le(about, 26, 2) + le(about, 28, 2)
+    let packed = le(line, 20, 4)
+    if from + packed > about.len() {
+        return false
+    }
+    let ok(text) = unpack(about[from..from + packed], u8.wrap(le(line, 10, 2)), u32.wrap(le(line, 24, 4))) else return false
+    return has_format(text)
+}
+
+// Whether a game before 1.21.9 can read this `pack.mcmeta`: it wants one number for the pack's format.
+fn has_format(about: List<u8>) -> bool {
+    let text = String.from_utf8(about.copy()) else return false
+    let ok(json) = parse(text) else return false
+    return (json.pointer(String("/pack/pack_format")) ?? Json.Null).as_i64() != none
+}
+
+/// The pack `theirs` as `textures.looking` finds it.
+pub fn own_of(theirs: List<u8>) -> Own ! String {
+    let place = try list_in(theirs)
+    let start = theirs.len() - theirs.len().min(place.back)
+    let list = theirs[start..start + place.len]
+    var sum = List<u8>()
+    for at in 0usize..(list.len() + PIECE - 1) / PIECE { sum = sum_on(sum, list[at * PIECE..((at + 1) * PIECE).min(list.len())]) }
+    return Own { list: mark(sum), size: theirs.len(), start: start, len: place.len, count: if place.start == start { place.count } else { 0 }, parts: true }
+}
+
+/// All of a joined pack at once, as `textures.joining` ought to put it together.
+pub fn whole_of(theirs: List<u8>, ours: List<u8>) -> List<u8> ! String {
+    let own_pack = try own_of(theirs)
+    let list = theirs[own_pack.start..own_pack.start + own_pack.len]
+    var listing = try Listing.of(ours)
+    for at in 0usize..(list.len() + PIECE - 1) / PIECE { try listing.go_on(list[at * PIECE..((at + 1) * PIECE).min(list.len())], own_pack) }
+    try listing.finish(own_pack)
+    let (from, to) = listing.about_in(own_pack)
+    let (files, lines) = try listing.behind(own_pack, theirs[from..to], ours)
+    var out = theirs[..own_pack.start].copy()
+    out.extend(files)
+    // In two pieces, wherever the line is that is left out.
+    let half = list.len() / 2
+    out.extend(listing.kept(list[..half], 0))
+    out.extend(listing.kept(list[half..], half))
+    out.extend(lines)
+    return out
+}
+
+/// A zip of `files`.
+pub fn zipped(files: List<(str, str)>) -> List<u8> {
+    var w = Zipping.new()
+    for (path, text) in files { w.add(String(path), text.to_bytes()) }
+    return w.finish()
+}
+
+fn texts(zip: List<u8>) -> List<String> ! String {
+    let z = try Zip.open(zip.copy())
+    var out = List<String>()
+    for i in 0..z.len() {
+        out.push("{z.name(i)}={String.from_utf8(try z.read(i)) ?? String("?")}")
+    }
+    return out
+}
+
+const OLD: str = "\{\"pack\":\{\"pack_format\":15,\"description\":\"own\"\}\}"
+const NEW: str = "\{\"pack\":\{\"min_format\":88,\"max_format\":88,\"description\":\"own\"\}\}"
+
+@test
+fn the_servers_files_come_first() ! String {
+    let ours = zipped([("pack.mcmeta", "Refract"), ("a.json", "ours"), ("b.json", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")])
+    let theirs = zipped([("pack.mcmeta", OLD), ("a.json", "theirs"), ("folder/c.png", "cc")])
+    let both = try whole_of(theirs, ours)
+    assert(try texts(both) == ["pack.mcmeta={OLD}", String("a.json=theirs"), String("folder/c.png=cc"), String("b.json=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")])
+    // The server's own bytes stay where they were.
+    let list = (try own_of(theirs)).start
+    assert(both[..list] == theirs[..list])
+    // And a pack can be joined again.
+    let again = try whole_of(both, zipped([("pack.mcmeta", "x"), ("d.json", "d")]))
+    assert((try texts(again)).len() == 5)
+}
+
+@test
+fn a_pack_an_older_game_cant_read_gets_refracts_description() ! String {
+    let ours = zipped([("pack.mcmeta", OLD), ("b.json", "b")])
+    let both = try whole_of(zipped([("pack.mcmeta", NEW), ("a.json", "a")]), ours)
+    assert(try texts(both) == [String("a.json=a"), "pack.mcmeta={OLD}", String("b.json=b")])
+}
+
+@test
+fn only_a_plain_zip_is_joined() ! String {
+    let ours = zipped([("pack.mcmeta", OLD), ("b.json", "b")])
+    let good = zipped([("pack.mcmeta", OLD), ("a.json", "a")])
+    _ = try whole_of(good, ours)
+    let at = (try own_of(good)).start
+    var encrypted = good.copy()
+    encrypted[at + 8] = encrypted[at + 8] | 1
+    var before = "junk".to_bytes()
+    before.extend(good)
+    for (what, bad) in [
+        ("no zip", "<html>no</html>".repeat(9).to_bytes()),
+        ("empty", List<u8>()),
+        ("cut short", good[..good.len() - 1].copy()),
+        ("encrypted", encrypted),
+        ("junk before it", before),
+        ("no pack.mcmeta", zipped([("folder/pack.mcmeta", OLD)])),
+        ("two descriptions", zipped([("pack.mcmeta", OLD), ("a.json", "a"), ("pack.mcmeta", OLD)])),
+    ] {
+        if let ok(_) = whole_of(bad, ours) { panic("joined: {what}") }
+    }
+}
+
+@test
+fn a_pack_is_known_by_its_list_of_files() ! String {
+    let (one, other) = (zipped([("pack.mcmeta", OLD), ("a.json", "a")]), zipped([("pack.mcmeta", OLD), ("a.json", "b")]))
+    let known = (try own_of(one)).list
+    assert(known.len() == 20 and known == (try own_of(one)).list and known != (try own_of(other)).list)
+    assert(mark_of("a").len() == 16 and mark_of("a") == "af63dc4c8601ec8c")
+}
+
+@test
+fn a_list_comes_to_the_same_in_any_pieces() ! String {
+    let ours = zipped([("pack.mcmeta", OLD), ("a.json", "ours"), ("b.json", "b")])
+    let theirs = zipped([("c.json", "c"), ("pack.mcmeta", NEW), ("a.json", "a")])
+    let own_pack = try own_of(theirs)
+    let list = theirs[own_pack.start..own_pack.start + own_pack.len]
+    for size in [1usize, 45, 60, 1000] {
+        var listing = try Listing.of(ours)
+        for at in 0usize..(list.len() + size - 1) / size {
+            try listing.go_on(list[at * size..((at + 1) * size).min(list.len())], own_pack)
+            // What is known goes through bytes between them, as it does in a plugin.
+            var w = Writer.new()
+            listing.write(mut w)
+            var r = Reader.new(w.into_bytes())
+            let ok(back) = Listing.read(mut r) else panic("it doesn't read back")
+            listing = back
+        }
+        assert(listing.ours == [short("b.json".to_bytes())] and listing.count == 3 and listing.rest.is_empty(), "{size}")
+        let (from, to) = listing.about_in(own_pack)
+        assert(theirs[from..to].len() > NEW.len() and theirs[from + 30..from + 41] == ABOUT.to_bytes()[..])
+        _ = try listing.behind(own_pack, theirs[from..to], ours)
+        assert(listing.without)
+        var kept = List<u8>()
+        for at in 0usize..(list.len() + size - 1) / size { kept.extend(listing.kept(list[at * size..((at + 1) * size).min(list.len())], at * size)) }
+        assert(kept.len() + listing.about.len() == list.len() and kept[..listing.line] == list[..listing.line] and kept[listing.line..] == list[listing.line + listing.about.len()..], "{size}")
+    }
+}

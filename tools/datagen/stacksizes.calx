@@ -1,0 +1,61 @@
+/// How many of an item go in one slot in the games up to 1.16.5, `engine/mappings/stack_sizes.calx`. Those
+/// don't tell the server what they show after a click, so `engine/steady.calx` works it out by their sizes.
+import emit.{HEADER}
+
+/// The last protocol (1.16.5) that doesn't say what it shows after a click.
+pub const LAST: i32 = 754
+
+/// How many of most items go in one slot.
+const USUAL: i32 = 64
+
+/// Items next to each other of which as many go in a slot: the first, the last, and how many.
+fn runs(sizes: List<i32>) -> List<(i32, i32, i32)> {
+    var out: List<(i32, i32, i32)> = []
+    for (at, size) in sizes.enumerate() {
+        // 0 is a number without an item.
+        if size == USUAL or size == 0 { continue }
+        let id = i32.wrap(at)
+        if not out.is_empty() {
+            let last = out[out.len() - 1usize]
+            if last.1 == id - 1 and last.2 == size {
+                out[out.len() - 1usize] = (last.0, id, size)
+                continue
+            }
+        }
+        out.push((id, id, size))
+    }
+    return out
+}
+
+/// `engine/mappings/stack_sizes.calx`, from each protocol's `stackSize`s by item ID, oldest first.
+pub fn sizes_source(all: List<(i32, List<i32>)>) -> String {
+    var from: List<(i32, usize, usize)> = []
+    var rows: List<(i32, i32, i32)> = []
+    var before: List<(i32, i32, i32)> = []
+    for (protocol, sizes) in all {
+        let found = runs(sizes)
+        if not from.is_empty() and found == before { continue }
+        from.push((protocol, rows.len(), rows.len() + found.len()))
+        rows.extend(found)
+        before = found
+    }
+    var s = String(HEADER)
+    s.push_str("/// How many of an item go in one slot in the games up to 1.16.5 (`stackSize`), where it isn't {USUAL}.\n")
+    s.push_str("/// `steady` reads it. See docs/dev/MAPPINGS.md.\nmodule mappings.stack_sizes\n\n")
+    s.push_str("/// The first protocol that has these sizes, with its first entry of `SIZES` and the one after its last.\n")
+    s.push_str("pub const FROM: [(i32, u32, u32); {from.len()}] = [\n")
+    for (protocol, first, after) in from { s.push_str("    ({protocol}, {first}, {after}),\n") }
+    s.push_str("]\n\n/// The first and the last of some items in a row, by ID, and how many of each go in a slot.\n")
+    s.push_str("pub const SIZES: [(i32, i32, i32); {rows.len()}] = [\n")
+    for (first, last, size) in rows { s.push_str("    ({first}, {last}, {size}),\n") }
+    s.push_str("]\n")
+    return s
+}
+
+@test
+fn items_in_a_row_share_an_entry_and_protocols_a_table() {
+    assert(runs([64, 16, 16, 1, 0, 1, 64]) == [(1, 2, 16), (3, 3, 1), (5, 5, 1)])
+    let text = sizes_source([(47, [64, 1]), (107, [64, 1]), (108, [64, 1, 16])])
+    assert(text.contains("(47, 0, 1),\n    (108, 1, 3),\n]"), text)
+    assert(text.contains("(1, 1, 1),\n    (1, 1, 1),\n    (2, 2, 16),\n]"), text)
+}

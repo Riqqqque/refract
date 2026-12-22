@@ -3,8 +3,10 @@ module steps.s340_393.play
 
 import step.{Ctx, Handler}
 import steps.s340_393.chunk.{effect_state, state}
+import steps.s340_393.counted.{Counted}
 import steps.s340_393.sidebar.{Board}
 import steps.s340_393.store.{Store}
+import types.sound.{numbered}
 import wire.{MAX_STRING, Writer}
 
 /// The dimension controls whether each section carries a second light array. The client starts with an empty scoreboard
@@ -17,6 +19,7 @@ impl Handler<Store> for Join {
         ctx.store.kinds.clear()
         ctx.store.tiles.clear()
         ctx.store.board = Board.new()
+        ctx.store.counted = Counted.new()
         ctx.pass()
     }
 }
@@ -58,6 +61,13 @@ impl Handler<Store> for Event {
     }
 }
 
+/// The kinds of mark 1.12.2 lacks: sixteen banners, which become its red marker, and from 26 on the red cross of a
+/// buried treasure or a newer place, which becomes its white one (`MapDecoration.Type`, 1.12.2 and 1.13.2 jars).
+const BANNERS_393: i32 = 10
+const RED_X_393: i32 = 26
+const RED_MARKER: i32 = 2
+const WHITE_X: i32 = 4
+
 /// The unflattened map packs type and direction into opposite nibbles.
 pub struct Icons {}
 impl Handler<Store> for Icons {
@@ -71,7 +81,7 @@ impl Handler<Store> for Icons {
             let coords = try ctx.r.u16()
             let dir = i32(try ctx.r.u8())
             if try ctx.r.present() { _ = try ctx.r.string(262144) }
-            let icon = if kind >= 0 and kind <= 9 { kind } else { 2 }
+            let icon = if kind >= RED_X_393 { WHITE_X } else if kind >= BANNERS_393 { RED_MARKER } else { kind & 15 }
             ctx.w.u8(u8.wrap((icon << 4) | (dir & 15)))
             ctx.w.u16(coords)
         }
@@ -116,15 +126,11 @@ impl Handler<Store> for Matches {
     }
 }
 
-/// New sounds have no useful old event. Avoid substituting a UI click.
+/// `sound_effect`: nothing if 1.12.2 has nothing like it.
 pub struct Sound {}
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 { return }
-        var out = Writer.new()
-        out.varint(id)
-        ctx.r.copy_rest_to(mut out)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
         ctx.to_client("sound_effect", out)
     }
 }

@@ -1,0 +1,259 @@
+# Builds the one file a release has, refract.calcite for Linux x64 and Windows x64, from one commit, and plays
+# that very file on Calcite's public nightly on both systems: dropped into a server nobody has set up, updated from
+# the version before, and every version through a whole session. Mojang's own client visits it too (real-client.yml), and the
+# games' own code reads every value a server can send (reads.yml).
+# Started by hand. It publishes nothing: the file is an artifact of the run, and docs/dev/BUILDING.md ("A release") says
+# what comes next.
+name: release-file
+run-name: ${{ inputs.ref || github.ref_name }} on ${{ inputs.calcite }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag or commit to build Refract from (empty for the workflow's own)
+        default: ""
+      calcite:
+        description: The public Calcite release to pack and play with, such as nightly-2026-12-22
+        required: true
+      before:
+        description: The version to update from, such as v0.1.0 (empty for none)
+        default: ""
+      play:
+        description: Play the file on both systems
+        type: boolean
+        default: true
+      visits:
+        description: The versions Mojang's own client visits it with, separated by commas, eras, all or none
+        default: all
+      per_machine:
+        description: How many of those visits share a machine, one or two (docs/dev/CI.md)
+        default: "2"
+      at_once:
+        description: How many versions the bots play at the same time on each machine
+        default: "4"
+      budget:
+        description: Count a call of Refract that takes more milliseconds than this as a fault (empty for Calcite's own limits)
+        default: ""
+
+permissions:
+  contents: read
+  # To fetch what another job of the run has made while both still work.
+  actions: read
+
+env:
+  CALX_NO_UPDATE_CHECK: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Both libraries are built at the same time, from what `ci` compiled on main where nothing has changed since, and
+  # the second job packs them when the first is done.
+  windows:
+    name: Windows library
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      # What the workflow brings along itself, which an older commit may not have.
+      - uses: actions/checkout@v4
+        with:
+          path: workflow
+          sparse-checkout: .github
+      # ci.yml is the one place that names the Calx release.
+      - run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+      - uses: ./workflow/.github/actions/calx
+        with:
+          builds: plugin
+      - name: Build
+        run: |
+          bash plugin/get-sdk.sh
+          cd plugin
+          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          mkdir library && mv refract_plugin.dll library/windows-x64.dll
+          git rev-parse HEAD > library/commit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-library
+          path: plugin/library
+          if-no-files-found: error
+          retention-days: 3
+
+  file:
+    name: refract.calcite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/checkout@v4
+        with:
+          path: workflow
+          sparse-checkout: .github
+      - run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+          echo "COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: ./workflow/.github/actions/calx
+        with:
+          builds: plugin
+      - name: Get the public Calcite
+        uses: ./workflow/.github/actions/calcite
+        with:
+          release: ${{ inputs.calcite }}
+      - name: Build
+        run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash plugin/build.sh
+      - name: Pack it with the Windows library
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash workflow/.github/scripts/wait-for-artifact.sh windows-library "$RUNNER_TEMP/library" "Windows library"
+          # A branch may have moved between the two jobs.
+          [ "$(cat "$RUNNER_TEMP/library/commit")" = "$COMMIT" ] || { echo "::error::the Windows library is of another commit, start the run again"; exit 1; }
+          # Calx has compiled everything by now, so this mostly packs.
+          CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash plugin/build.sh "$RUNNER_TEMP/library/windows-x64.dll"
+          mkdir release && cp build/plugin/refract.calcite release/
+          (cd release && sha256sum refract.calcite > SHA256SUMS)
+      - name: Look at what is in it
+        run: |
+          mkdir "$RUNNER_TEMP/look" && cd "$RUNNER_TEMP/look" && unzip -q "$GITHUB_WORKSPACE/release/refract.calcite"
+          find . -type f -printf '%s %P\n' | sort -k2
+          test -f native/linux-x64.so && test -f native/windows-x64.dll
+          # A library says where its sources lay as it was built. That may be a runner's folder and nobody's own.
+          if strings -a native/* | grep -oiE '(/home/|[/\\]Users[/\\])[[:alnum:]._-]+' | sort -u | grep -vxE '/home/runner|[/\\]Users[/\\]runneradmin'; then echo "::error::a library names somebody's own folder"; exit 1; fi
+          # The oldest Linux it runs on. Calcite's own nightlies ask for 2.34, and a plugin that asks for more shuts servers out.
+          glibc="$(objdump -T native/linux-x64.so | grep -o 'GLIBC_2\.[0-9.]*' | sort -Vu | tail -1)"
+          echo "newest glibc symbol: $glibc"
+          [ "$(printf '%s\nGLIBC_2.34\n' "$glibc" | sort -V | tail -1)" = GLIBC_2.34 ] || { echo "::error::linux-x64.so needs $glibc"; exit 1; }
+          {
+            echo "Refract $(sed -n 's/^version = "\(.*\)"/\1/p' plugin.toml), commit $COMMIT, plugin API $(sed -n 's/^api_version = "\(.*\)"/\1/p' plugin.toml)"
+            echo "SHA-256 $(cut -d' ' -f1 "$GITHUB_WORKSPACE/release/SHA256SUMS"), $(stat -c %s "$GITHUB_WORKSPACE/release/refract.calcite") bytes"
+          } | tee "$GITHUB_WORKSPACE/release/BUILD.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: refract-release
+          path: release
+          if-no-files-found: error
+          retention-days: 30
+
+  plan:
+    name: Plan
+    if: inputs.play
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/harness/package-lock.json
+      - run: npm ci --prefix tests/harness --no-audit --no-fund
+      # Every version the bots can play, in four parts of about the same length.
+      - id: plan
+        run: |
+          node --input-type=module -e "
+            import { directClients } from './tests/harness/lib/compatibility.js'
+            const parts = [[], [], [], []]
+            directClients().forEach((v, i) => parts[i % 4].push(v))
+            console.log('parts=' + JSON.stringify(parts.map(p => p.join(','))))" | tee -a "$GITHUB_OUTPUT"
+
+  # Begins beside the build, and its clients start as soon as there is a file. So does the check of online login, which is
+  # played without any visits too.
+  visits:
+    name: Visits
+    if: inputs.play
+    uses: ./.github/workflows/real-client.yml
+    with:
+      versions: ${{ inputs.visits }}
+      scenario: tour
+      control: false
+      ref: ${{ inputs.ref }}
+      calcite: ${{ inputs.calcite }}
+      file_run: ${{ github.run_id }}
+      # The account has 40 machines, and the other jobs take twelve of them.
+      at_once: "28"
+      per_machine: ${{ inputs.per_machine }}
+      bots: online.js; online.js --secure-chat; online.js --any-chat
+
+  # Takes Refract from the same commit as the file, so it needn't wait for it.
+  reads:
+    name: Reads
+    if: inputs.play
+    uses: ./.github/workflows/reads.yml
+    with:
+      ref: ${{ inputs.ref }}
+      calcite: ${{ inputs.calcite }}
+
+  drop-in:
+    name: Drag and drop (${{ matrix.os }})
+    needs: [file, plan]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/release-bench
+        with:
+          calcite: ${{ inputs.calcite }}
+      - name: Get the version before
+        if: inputs.before != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ inputs.before }}
+        run: gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p refract.calcite -D "$WORK/before"
+      # Each has a server of its own, so they run at the same time.
+      - name: A server nobody has set up joined with every version, one that restarts, and an update from the version before
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: |
+          mkdir -p "$WORK/out"
+          {
+            echo 'node tests/harness/bin/textures.js --task fresh --plugin "$FILE" --clients none --fetch none --no-asked --log-dir "$WORK/out/drop-in" --out "$WORK/out/drop-in.json"'
+            echo 'node tests/harness/bin/textures.js --task restarts --plugin "$FILE" --fresh none --restarts 1.8.9,1.12.2,1.16.5,1.21.4 --clients none --fetch none --no-asked --log-dir "$WORK/out/restarts" --out "$WORK/out/restarts.json"'
+            if [ -n "$BEFORE" ]; then echo 'node tests/harness/bin/textures.js --task update --plugin "$FILE" --fresh none --update-from "$WORK/before/refract.calcite" --clients none --fetch none --no-asked --log-dir "$WORK/out/update" --out "$WORK/out/update.json"'; fi
+          } | bash .github/scripts/together.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drop-in-${{ matrix.os }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  sessions:
+    name: Sessions ${{ matrix.part }} (${{ matrix.os }})
+    needs: [file, plan]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/release-bench
+        with:
+          calcite: ${{ inputs.calcite }}
+      - name: Play a whole session with each version
+        env:
+          CLIENTS: ${{ fromJSON(needs.plan.outputs.parts)[matrix.part] }}
+          AT_ONCE: ${{ inputs.at_once }}
+          BUDGET: ${{ inputs.budget != '' && format('--budget {0}', inputs.budget) || '' }}
+        run: node tests/harness/bin/refract-e2e.js --task release --plugin "$FILE" --clients "$CLIENTS" --at-once "$AT_ONCE" $BUDGET --log-dir "$WORK/out" --out "$WORK/out/report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sessions-${{ matrix.part }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14

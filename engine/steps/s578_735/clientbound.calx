@@ -17,6 +17,7 @@ import steps.s578_735.text
 import types.commands.{StandIn, tree, word}
 import types.fires.{Burning}
 import types.heads.{placed_down}
+import types.sound.{numbered}
 import types.substitute.{note}
 import types.tags.{TAG_LISTS, members}
 import types.v1161.{MAX_LIST, S_BYTE, S_COMPONENT, S_INT, S_OPTIONAL_COMPONENT, entry_value, heightmaps_spanning, next, particle_data, recipes, sections_burning, skip_value, slot}
@@ -610,13 +611,23 @@ impl Handler<Store> for Advancements {
     }
 }
 
-/// `sound_effect` and `entity_sound_effect` (vanilla `sound`, `sound_entity`): the sound event.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.15.2 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.store.down.sound(try ctx.r.varint()))
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

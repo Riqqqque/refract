@@ -5,7 +5,7 @@ import minecraftData from 'minecraft-data'
 import { parseSnbt } from '../lib/survival/snbt.js'
 import { ServerView, feedback, serverStack, windowSlots } from '../lib/survival/server.js'
 import { plainText, component, looks, rawKeys } from '../lib/survival/text.js'
-import { clientStack, isEmpty, isNative, stackProblems } from '../lib/survival/items.js'
+import { clientStack, isEmpty, isNative, itemRegistry, stackProblems } from '../lib/survival/items.js'
 import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compare.js'
 import { KNOWN, judge } from '../lib/survival/known.js'
 import { faultLines, largestPackets, overBudget, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
@@ -25,7 +25,7 @@ import { nameOf, says } from '../lib/survival/stages/mob-names.js'
 import { bow, woodOf, woods } from '../lib/survival/stages/mob-looks.js'
 import { seats } from '../lib/survival/stages/riders.js'
 import { mapOrder, stonecutterRows } from '../lib/survival/recipes.js'
-import { Screen, menuNames, menuOf } from '../lib/survival/menu.js'
+import { OwnScreen, Screen, menuNames, menuOf, predictIn } from '../lib/survival/menu.js'
 import { translationFaults } from '../lib/e2e.js'
 
 const stack = (name, count = 1, components = {}) => ({ name, count, components })
@@ -342,6 +342,24 @@ test('a click is predicted as vanilla does', () => {
   assert.ok(isEmpty(predictClick(slots, some(16), -999, 0, 0).cursor))
   assert.equal(predictClick(slots, some(16), -999, 1, 0).cursor.itemCount, 15)
   assert.deepEqual(Object.keys(predictClick(slots, none, 20, 2, 2).slots), ['20', '38'])
+})
+
+test('a shift click in the own window of a game that never tells moves the stack, or puts it on', () => {
+  const screen = (protocol, has) => {
+    const slots = Array(46).fill(null)
+    for (const [n, name, itemCount] of has) slots[n] = { itemId: [...itemRegistry(protocol).rows.values()].find(r => r.name === name).id, itemCount }
+    return new OwnScreen(protocol, { get: n => slots[n], set (n, s) { slots[n] = s } }, () => 0)
+  }
+  const after = (protocol, has, slot) => Object.fromEntries(Object.entries(predictIn(screen(protocol, has), null, slot, 0, 1).slots).map(([n, s]) => [n, s?.itemCount ?? 0]))
+  for (const protocol of [47, 107, 340, 404, 754]) {
+    assert.deepEqual(after(protocol, [[14, 'stone', 21], [38, 'stone', 5]], 14), { 14: 0, 38: 26 })
+    assert.deepEqual(after(protocol, [[40, 'stone', 21]], 40), { 9: 21, 40: 0 })
+    assert.deepEqual(after(protocol, [[9, 'iron_helmet', 1]], 9), { 5: 1, 9: 0 })
+    // One goes on the head and the rest to the hotbar, where a pumpkin always has a face.
+    assert.deepEqual(after(protocol, [[9, 'pumpkin', 20]], 9), protocol === 107 || protocol === 340 ? { 5: 1, 9: 0, 36: 19 } : { 9: 0, 36: 20 })
+  }
+  // The newer ones say what they show, so a short prediction is put right.
+  assert.deepEqual(after(755, [[14, 'stone', 21]], 14), {})
 })
 
 test('digging times follow vanilla\'s formula', () => {

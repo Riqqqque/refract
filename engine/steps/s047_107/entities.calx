@@ -10,6 +10,9 @@ import wire.{Reader, Writer, degrees_to_angle, from_hex, to_hex}
 // The object ID of a boat, negative as `Entity.kind` has it.
 const BOAT: i32 = -1
 
+// The object ID of a leash knot, likewise.
+const LEASH_KNOT: i32 = -77
+
 // No entity has this ID.
 const NOBODY: i32 = -1
 
@@ -97,6 +100,9 @@ impl Handler<Store> for ObjectSpawn {
         let extra = match shown {
             60 if data > 0 => data - 1, // 1.9 adds one to the shooter's ID
             70 => packed(ctx.store, data),
+            // 1.8 flies a fireball by the speed in here, which it reads only behind data above 0, and one without a
+            // thrower is nowhere without it (`EntityFireball` divides by its length, 1.8.9 jar). It forgets the data.
+            63 | 64 | 66 => if data > 0 { data } else { 1 },
             _ => if data > 0 { data } else { 0 },
         }
         ctx.w.varint(id)
@@ -107,11 +113,6 @@ impl Handler<Store> for ObjectSpawn {
         ctx.w.i32(extra)
         if extra > 0 {
             ctx.w.raw(velocity)
-        } else if velocity != [0; 6] {
-            var motion = Writer.new()
-            motion.varint(id)
-            motion.raw(velocity)
-            ctx.to_client("entity_velocity", motion)
         }
         ctx.store.entities.insert(id, entity)
     }
@@ -197,6 +198,7 @@ impl Handler<Store> for Teleport {
         entity.pitch = try ctx.r.u8()
         let ground = try ctx.r.bool()
         ctx.store.entities.insert(id, entity)
+        if tied(before, entity) { return }
         if entity.kind == BOAT and ctx.store.riders.get(id) == some(ctx.store.player) and near(before, entity) {
             // The client puts the boat it is in at an absolute place at once, which the player sees as a jolt.
             relative(mut ctx, id, before, entity, ground)
@@ -210,6 +212,13 @@ impl Handler<Store> for Teleport {
 // sub-pixel moves then add up, including negative crossings.
 fn moved(before: Entity, after: Entity) -> [i64; 3] {
     return [(after.x >> 7) - (before.x >> 7), (after.y >> 7) - (before.y >> 7), (after.z >> 7) - (before.z >> 7)]
+}
+
+// Whether this is a leash knot on the fence it was on. The newer server sends it a move of nothing once it is
+// there. 1.8 lifts whatever it moves or turns onto the block it stands in (`Entity.setPositionAndRotation2`,
+// 1.8.9 jar), so the knot would hang over its fence, half a block above the post.
+fn tied(before: Entity, after: Entity) -> bool {
+    return after.kind == LEASH_KNOT and moved(before, after) == [0, 0, 0]
 }
 
 // Whether a relative move can hold it.
@@ -256,6 +265,7 @@ fn movement(ctx: mut Ctx<Store>, look: bool) ! Error {
     let ground = try ctx.r.bool()
     if known != none {
         ctx.store.entities.insert(id, entity)
+        if tied(before, entity) { return }
         if not near(before, entity) {
             absolute(mut ctx, id, entity, ground)
             return
@@ -302,12 +312,15 @@ impl Handler<Store> for Look {
         if let entity = mut ctx.store.entities.find(id) {
             entity.yaw = yaw
             entity.pitch = pitch
+            if entity.kind == LEASH_KNOT { return }
             shown = heading(entity)
         }
-        ctx.w.varint(id)
-        ctx.w.u8(shown)
-        ctx.w.u8(pitch)
-        ctx.r.copy_rest_to(mut ctx.w)
+        var body = Writer.new()
+        body.varint(id)
+        body.u8(shown)
+        body.u8(pitch)
+        ctx.r.copy_rest_to(mut body)
+        ctx.forward("entity_look", body)
     }
 }
 
@@ -397,7 +410,7 @@ pub fn register(t: mut Table<Store>) {
     t.custom<Teleport>(Dir.Down, State.Play, Bound.Clientbound, "entity_teleport")
     t.custom<Move>(Dir.Down, State.Play, Bound.Clientbound, "rel_entity_move")
     t.custom<MoveLook>(Dir.Down, State.Play, Bound.Clientbound, "entity_move_look")
-    t.rewrite<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")
+    t.custom<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")
     t.rewrite<Leash>(Dir.Down, State.Play, Bound.Clientbound, "attach_entity")
     t.custom<Passengers>(Dir.Down, State.Play, Bound.Clientbound, "set_passengers")
     t.custom<Vehicle>(Dir.Down, State.Play, Bound.Clientbound, "vehicle_move")

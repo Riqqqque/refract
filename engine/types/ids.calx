@@ -6,7 +6,8 @@
 /// `engine/mappings` (docs/dev/MAPPINGS.md) and are decoded once, when `Ids.between` is called.
 module types.ids
 
-import mappings.lookup.{IdMap, Mappings, Registry, load}
+import mappings.lookup.{IdMap, Registry, load}
+import mappings.sounds.{QUIET}
 
 /// The registry ID maps from protocol `from` to protocol `to`, which are adjacent.
 pub struct Ids {
@@ -18,7 +19,10 @@ pub struct Ids {
     pub blocks: IdMap
     pub items: IdMap
     pub particles: IdMap
+    /// A sound the destination has nothing like goes to `silent`; see `played`.
     pub sounds: IdMap
+    silent: i32
+    click: i32
     pub entities: IdMap
     /// Attribute IDs (`update_attributes`, the `attribute_modifiers` component), where they
     /// changed. The mapping data has no attribute table, so a step whose attributes moved sets
@@ -68,17 +72,6 @@ impl Ids {
         let sounds = maps.table(from, to, Registry.Sound) else {
             fail "no sound map from {from} to {to}"
         }
-        return try Ids.from_maps(maps, from, to, sounds)
-    }
-
-    /// The maps from `from` to `to` with `sounds` as the sound map, for the steps whose
-    /// mapping data has no sound table because a side has no sound list (MAPPINGS.md,
-    /// "Coverage"). Fails as `between` does for the other tables.
-    pub fn with_sounds(from: i32, to: i32, sounds: own IdMap) -> Ids ! Error {
-        return try Ids.from_maps(load(), from, to, sounds)
-    }
-
-    fn from_maps(maps: Mappings, from: i32, to: i32, sounds: own IdMap) -> Ids ! Error {
         let states = maps.table(from, to, Registry.BlockState) else {
             fail "no block state map from {from} to {to}"
         }
@@ -94,7 +87,13 @@ impl Ids {
         let entities = maps.table(from, to, Registry.EntityType) else {
             fail "no entity type map from {from} to {to}"
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, instruments: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }
+        var silent: i32 = -1
+        var click: i32 = -1
+        for (protocol, none_of_it, clicked) in QUIET {
+            if protocol == to { silent = none_of_it }
+            if protocol == from { click = clicked }
+        }
+        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, silent: silent, click: click, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, instruments: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -135,6 +134,17 @@ impl Ids {
             fail "sound event {id} doesn't exist in protocol {self.from}"
         }
         return v
+    }
+
+    /// The sound to play for `id`, or none if the destination has nothing like it. `sound` gives an
+    /// ID for that too, for an item that has to name one: the sound that plays nothing, or up to
+    /// 1.19.3 the click of a button, which only a click itself is to sound like.
+    pub fn played(self, id: i32) -> i32? ! Error {
+        let to = try self.sound(id)
+        if to == self.silent and id != self.click {
+            return none
+        }
+        return some(to)
     }
 
     pub fn entity(self, id: i32) -> i32 ! Error {

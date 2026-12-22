@@ -6,10 +6,12 @@ module steps.s766_767.clientbound
 import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, Store, fallback_painting}
+import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, PAINTING, Store, WIND_CHARGES, fallback_painting}
 import types.metadata
 import types.modifier.{uuid_for}
 import types.particle.{particle}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 import words.component.{Words}
@@ -20,6 +22,9 @@ const MAX_LIST: usize = 1048576
 /// and 1.21.1 jars): a holder in 1.21.1, a registry ID in 1.20.6.
 const SERIALIZER_PAINTING: i32 = 26
 
+/// The metadata entry with a painting's variant (`Painting.DATA_PAINTING_VARIANT_ID`, both jars).
+const PAINTING_VARIANT: u8 = 8
+
 /// `level_event` 1010: a jukebox starts playing. 1.20.6's data is the disc's item ID
 /// (`LevelRenderer.levelEvent` of the 1.20.6 client jar plays a `RecordItem`'s sound); 1.21's is
 /// the song's `jukebox_song` ID (`JukeboxSongPlayer` of the 1.21.1 jar).
@@ -27,8 +32,6 @@ const EVENT_JUKEBOX: i32 = 1010
 
 /// The `stat_type` registry IDs (the same in both reports): `crafted` (1) to `dropped` (5) count
 /// items.
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
 
 /// `FilterMask` types: `partially_filtered` (2) is followed by a bit set.
 const PARTIALLY_FILTERED: i32 = 2
@@ -37,22 +40,65 @@ const PARTIALLY_FILTERED: i32 = 2
 const PARAM_SENDER: i32 = 0
 const PARAM_TARGET: i32 = 1
 
-/// `spawn_entity` (vanilla `add_entity`): only watched, for the velocity of hurting projectiles
-/// (`set_projectile_power`). Entity types, block states and the rest are the same in both.
+/// The oldest client that shows a wind charge as something without a thrust of its own (`s764_765`).
+const COASTS: i32 = 107
+
+/// `spawn_entity` (vanilla `add_entity`): watched for the velocity of hurting projectiles
+/// (`set_projectile_power`) and for paintings (`BundleDelimiter`). Entity types, block states and the rest are the same in both.
+///
+/// For a hurting projectile 1.20.6 takes the speed in here for its thrust, 0.1 a tick that way
+/// (`AbstractHurtingProjectile.recreateFromPacket`, 1.20.6 jar), and its server sends a wind charge's,
+/// which is none. 1.21 sends the speed itself. So a wind charge is spawned at rest, and gets its speed
+/// from the `entity_velocity` behind it (`s769_770`). The small fireball that 1.8 is shown can't do without.
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
-        try ctx.r.skip(16usize)
+        ctx.w.varint(id)
+        try ctx.r.copy_to(mut ctx.w, 16usize)
         let kind = try ctx.r.varint()
-        // Position, pitch, yaw, head yaw, data.
-        try ctx.r.skip(27usize)
-        _ = try ctx.r.varint()
+        ctx.w.varint(kind)
+        // Position, pitch, yaw, head yaw.
+        try ctx.r.copy_to(mut ctx.w, 27usize)
+        ctx.w.varint(try ctx.r.varint())
         let motion = Motion { x: try ctx.r.i16(), y: try ctx.r.i16(), z: try ctx.r.i16() }
         ctx.store.spawned(id, kind, motion)
+        if kind == PAINTING {
+            ctx.store.bare = id
+        }
+        let sent = if WIND_CHARGES.contains(kind) and ctx.words.client >= COASTS { Motion { x: 0, y: 0, z: 0 } } else { motion }
+        ctx.w.i16(sent.x)
+        ctx.w.i16(sent.y)
+        ctx.w.i16(sent.z)
+    }
+}
+
+/// `bundle_delimiter`: the end of a spawn with all that belongs to it (`ServerEntity.addPairing`,
+/// 1.21.1 jar). A server doesn't say what the client takes for granted. Of a painting that is the
+/// first picture of the server's registry from 1.21 on, vanilla's `alban`, and `kebab` before
+/// (`Painting.defineSynchedData`, 1.20.6 and 1.21.1 jars). So 1.20.6 is told of the first.
+pub struct BundleDelimiter {}
+
+impl Handler<Store> for BundleDelimiter {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.store.bare >= 0 {
+            var w = Writer.new()
+            w.varint(ctx.store.bare)
+            try first_picture(ctx.store, mut w)
+            w.u8(metadata.END)
+            ctx.store.bare = -1
+            ctx.to_client("entity_metadata", w)
+        }
         ctx.pass()
     }
+}
+
+// The metadata entry of a painting with the first picture of the server's registry.
+fn first_picture(s: Store, w: mut Writer) ! Error {
+    w.u8(PAINTING_VARIANT)
+    w.varint(SERIALIZER_PAINTING)
+    w.varint((try s.down.ids.painting(0)) ?? 0)
 }
 
 /// `entity_velocity` (vanilla `set_entity_motion`): only watched, as `spawn_entity`.
@@ -117,16 +163,24 @@ pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
             ctx.w.u8(entry.index)
             ctx.w.varint(entry.serializer)
             if entry.serializer == SERIALIZER_PAINTING {
+                if entity == ctx.store.bare {
+                    ctx.store.bare = -1
+                }
                 ctx.w.varint(try painting(ctx.store, mut ctx.r))
             } else {
                 try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
             }
+        }
+        if entity == ctx.store.bare {
+            ctx.store.bare = -1
+            try first_picture(ctx.store, mut ctx.w)
         }
         ctx.w.u8(metadata.END)
     }
@@ -401,32 +455,32 @@ impl Handler<Store> for LevelEvent {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the item statistics' items. Blocks and entity types are
-/// the same in both.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category >= STAT_CRAFTED and category <= STAT_DROPPED { try ctx.store.down.ids.item(id) } else { id })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
-/// event (`store.sounds_down`).
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.20.6 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

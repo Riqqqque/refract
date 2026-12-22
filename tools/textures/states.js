@@ -1,6 +1,7 @@
 // How the newest client draws each block state: which models, turned which way, and what shape that is.
 import { inflateSync } from 'node:zlib'
 import { bare, resolve } from './files.js'
+import { PAINTED } from './tint.js'
 
 const pairsOf = key => key ? key.split(',').map(p => p.split('=')) : []
 const holds = (props, when) => Object.entries(when).every(([key, wanted]) => String(wanted).split('|').includes(props[key]))
@@ -36,8 +37,15 @@ export function drawings (jar, loose = false) {
   }
 }
 
+const drawers = [new WeakMap(), new WeakMap()]
 /** What `drawings` says of the parts that draw a state, with `jar`'s models. */
 export function drawer (jar, loose = false) {
+  const all = drawers[loose ? 1 : 0]
+  if (!all.has(jar)) all.set(jar, newDrawer(jar, loose))
+  return all.get(jar)
+}
+
+function newDrawer (jar, loose) {
   const models = new Map()
   const model = name => {
     if (!models.has(name)) {
@@ -162,14 +170,23 @@ const texture = (textures, name) => {
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 const full = e => e.from.every(n => n === 0) && e.to.every(n => n === 16) && !e.rotation && SIDES.every(s => e.faces[s])
 
+const shapes = new WeakMap()
 /**
- * The shape of a look and what is on it: { shape, tinted, box, names, veil }, where `veil` is the most any
- * of its faces shows of what is behind.
+ * The shape of a look and what is on it: { shape, tinted, box, names, veil, wrapped }, where `veil` is the most any
+ * of its faces shows of what is behind, and `wrapped` whether one can't look into its space from any side.
  */
 export function shapeOf (jar, parts) {
+  if (!shapes.has(jar)) shapes.set(jar, new Map())
+  const known = shapes.get(jar)
+  const key = JSON.stringify(parts)
+  if (!known.has(key)) known.set(key, newShape(jar, parts))
+  return known.get(key)
+}
+
+function newShape (jar, parts) {
   const models = parts.flat().map(p => ({ ...p, ...resolve(jar, p.model) }))
   const elements = models.flatMap(m => (m.elements ?? []).map(e => ({ ...e, textures: m.textures })))
-  if (!elements.length) return { shape: 'none', names: [], veil: 0, still: true, covers: coversOf([], () => []) }
+  if (!elements.length) return { shape: 'none', names: [], veil: 0, still: true, covers: coversOf([], () => []), wrapped: false }
   // What each face shows of what is behind it.
   const veils = new Map(elements.map(e => [e, Object.keys(e.faces).map(side => veil(jar, texture(e.textures, e.faces[side].texture), e, side))]))
   const faces = elements.flatMap(e => Object.values(e.faces).map(f => ({ ...f, texture: texture(e.textures, f.texture) })))
@@ -181,17 +198,21 @@ export function shapeOf (jar, parts) {
     veil: Math.max(...[...veils.values()].flat())
   }
   most.still = most.names.every(name => still(jar, name))
-  most.covers = coversOf(parts, model => (resolve(jar, model).elements ?? []).filter(e => {
+  const whole = model => (resolve(jar, model).elements ?? []).filter(e => {
     const { textures } = resolve(jar, model)
     return !(e.rotation?.angle) && Object.keys(e.faces).every(side => !veil(jar, texture(textures, e.faces[side].texture), e, side))
-  }))
+  })
+  most.covers = coversOf(parts, whole)
+  const skin = coversOf(parts, whole, true)
+  most.wrapped = SIDES.every(side => skin[side] === EVERY)
   // Every model it may be drawn with must be whole for it to hide what is behind it.
-  const whole = parts.every(p => [p].flat().every(({ model }) => (resolve(jar, model).elements ?? []).some(full)))
-  if (whole) return { shape: elements.some(e => full(e) && veils.get(e).some(v => v > 0)) ? 'clear cube' : 'cube', ...most }
+  const cube = parts.every(p => [p].flat().every(({ model }) => (resolve(jar, model).elements ?? []).some(full)))
+  if (cube) return { shape: elements.some(e => full(e) && veils.get(e).some(v => v > 0)) ? 'clear cube' : 'cube', ...most }
   const flat = elements.every(e => [0, 1, 2].some(i => e.from[i] === e.to[i]))
   return { shape: flat ? 'planes' : 'boxes', ...most }
 }
 
+const EVERY = (1n << 256n) - 1n
 const AXIS = { down: 1, up: 1, north: 2, south: 2, west: 0, east: 0 }
 const OTHER = { down: 'up', up: 'down', north: 'south', south: 'north', west: 'east', east: 'west' }
 
@@ -218,8 +239,8 @@ function turned (point, { x = 0, y = 0 }, middle = 8) {
 }
 
 // How much of each side of its space a look covers from within, whichever model the game picks for it: `reach`
-// of the boxes `whole` gives for a model, which let nothing through.
-function coversOf (parts, whole) {
+// of the boxes `whole` gives for a model, which let nothing through. `outside`: how much of it is seen from there.
+function coversOf (parts, whole, outside = false) {
   const out = {}
   for (const side of SIDES) {
     out[side] = 0n
@@ -229,6 +250,7 @@ function coversOf (parts, whole) {
         const boxes = whole(model).filter(e => {
           // A plane hides what is behind it from one side only.
           const flat = [0, 1, 2].find(i => e.from[i] === e.to[i])
+          if (outside) return SIDES.some(s => e.faces[s] && facing(s, turn) === side)
           return flat === undefined || SIDES.some(s => AXIS[s] === flat && e.faces[s] && facing(s, turn) === OTHER[side])
         }).map(({ from, to }) => {
           const [p, q] = [turned(from, turn), turned(to, turn)]
@@ -291,7 +313,7 @@ function leaning (r, turn) {
  * cut in pieces. `jar` has the models, `newest` the pictures. `plain`: without what the biome colors.
  */
 export function dots (jar, newest, parts, plain = false) {
-  const own = name => bare(name).replace(/^refract:(.*)_(grass|leaves|litter)$/, '$1')
+  const own = name => bare(name).replace(new RegExp(`^${PAINTED}$`), '$1')
   return JSON.stringify(parts.map(p => [p].flat().map(({ model, x: tilt = 0, y: spin = 0, uvlock, ...rest }) => {
     const { elements, textures, flat } = resolve(jar, model)
     const turn = { x: tilt, y: spin }
@@ -304,7 +326,8 @@ export function dots (jar, newest, parts, plain = false) {
         const size = width / 16
         const { on, back } = uvlock ? lock(side, turn) : { on: p => p, back: p => p }
         const ends = [on([uv[0], uv[1]]), on([uv[2], uv[3]])]
-        const [u, v] = [0, 1].map(i => [Math.min(ends[0][i], ends[1][i]) * size, Math.max(ends[0][i], ends[1][i]) * size])
+        // Some models have 12.749999999999998 for 12.75: that hair of the next dot shows nowhere.
+        const [u, v] = [0, 1].map(i => [Math.min, Math.max].map(end => Math.round(end(ends[0][i], ends[1][i]) * size * 1e6) / 1e6))
         const how = JSON.stringify([facing(side, turn), name, leaning(e.rotation, turn), e.shade !== false, face.cullface && facing(face.cullface, turn), plain ? undefined : face.tintindex])
         for (let y = Math.floor(v[0]); y < Math.min(Math.ceil(v[1]), height); y++) {
           for (let x = Math.floor(u[0]); x < Math.ceil(u[1]); x++) {

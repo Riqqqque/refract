@@ -33,6 +33,8 @@ pub enum Phase {
     /// one decided, and has been asked.
     Unasked
     Asked
+    /// The host is still making it.
+    Waiting
     /// To be offered with the first chunks.
     Due
     /// Offered, not answered yet.
@@ -54,6 +56,11 @@ pub struct Look {
     pub hidden: Hidden? = none
     /// Where the server's own is.
     pub url: String = ""
+    /// Where Refract's is, if it was made after the client came.
+    pub at: String = ""
+    /// The server's own offer as it was, while the client has one with both packs in it (`textures.joined`) and
+    /// hasn't said what became of it.
+    pub alone: List<u8>? = none
     /// The player decides in the chat (`invite`), and has just clicked, so they are waiting to hear.
     pub invited: bool = false
     pub clicked: bool = false
@@ -156,10 +163,10 @@ impl ItemLooks {
 
     /// The item `item` is sent as, with its name and how rare it is, if it isn't sent as its usual stand-in. One told by its
     /// wear that goes as its stand-in gets there by the steps below: they may have to know what it is,
-    /// as `steps.s773_774.spears` does.
+    /// as `steps.s773_774.spears` does. One without a number is not told by its wear.
     pub fn goes_as(self, item: i32) -> (i32, String, i32)? {
         let found = self.find(item) else return none
-        if self.how == How.Worn and not found.carried {
+        if self.how == How.Worn and not found.carried and found.look > 0 {
             return none
         }
         let other = found.goes_as else return none

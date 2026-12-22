@@ -37,6 +37,7 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
+import steps.s777_778.bundles.{NOTHING, kind_of}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import types.hashed.{Hashed}
@@ -57,6 +58,10 @@ const CONSUMABLE: i32 = 24
 const EQUIPPABLE: i32 = 32
 const WRITTEN_BOOK: i32 = 58
 const PROFILE: i32 = 73
+/// What only the server looks at: which property a debug stick is on for each block, and what opens a locked container.
+/// Both name blocks, items and components, and a game can't read the packet if it lacks one of them (`DebugStickState` and
+/// `LockCode`, 1.20.6 to 26.3 jars), so they stay here. A creative player who moves the item gets them back (`whole`).
+const SERVERS_OWN: [i32; 2] = [60, 82]
 const CONTAINER: i32 = 78
 // What a stack is called by: custom_name, item_name, potion_contents, written_book_content, lodestone_tracker,
 // profile and base_color.
@@ -201,9 +206,9 @@ impl Items {
     }
 
     /// `HashedSlot` from `container_click`: item, count, then component types with the hash of
-    /// each value, and removed types. `types.hashed` says what of it goes on. Returns whether the server
-    /// can check the stack.
-    pub fn hashed(self, r: mut Reader, w: mut Writer) -> bool ! Error {
+    /// each value, and removed types. `types.hashed` says what of it goes on: what is in a bundle only if the click `fills`
+    /// or empties one (`bundles`). Returns whether the server can check the stack.
+    pub fn hashed(self, r: mut Reader, w: mut Writer, fills: bool) -> bool ! Error {
         let item = try r.varint()
         let count = try r.varint()
         let added = try r.count(MAX_LIST)
@@ -213,7 +218,7 @@ impl Items {
             let hash = try r.i32()
             if click.takes_mark(kind, hash, self.maps.ids.to) { continue }
             let c = try self.maps.canon(kind)
-            if let k = try self.maps.component(kind) { click.add(k, hash, c == BUNDLE_CONTENTS or c == CUSTOM_DATA) }
+            if let k = try self.maps.component(kind) { click.add(k, hash, c == CUSTOM_DATA or (fills and c == BUNDLE_CONTENTS)) }
         }
         var gone = Writer.new()
         try self.removed(mut r, mut gone)
@@ -230,6 +235,21 @@ impl Items {
         // The server knows no marks, and every step has had its turn.
         click.marks = []
         return click.write(mut w, real ?? mapped, count, gone)
+    }
+
+    /// What the `HashedSlot` that comes next is to a click (`bundles`). Reads it.
+    pub fn hashed_kind(self, r: mut Reader) -> u8 ! Error {
+        if not (try r.present()) { return NOTHING }
+        let kind = kind_of(try self.maps.item(try r.varint()))
+        _ = try r.varint()
+        let added = try r.count(MAX_LIST)
+        for _ in 0usize..added {
+            _ = try r.varint()
+            try r.skip(4usize)
+        }
+        let removed = try r.count(MAX_LIST)
+        try r.skip_varints(removed)
+        return kind
     }
 
     /// The `Slot` that comes next, taken apart and otherwise as it is, and what a game shows of it if it is a
@@ -424,6 +444,7 @@ impl Items {
         let c = try self.maps.canon(kind)
         var one = Writer.new()
         try self.component(c, mut r, mut one, depth)
+        if self.maps.down() and SERVERS_OWN.contains(c) { return }
         if let to = try self.maps.component(kind) {
             patch.add(c, to, one)
         }
@@ -450,8 +471,10 @@ impl Items {
             7 | 48 | 55 => try r.copy_to(mut w, 4usize),
             // enchantment_glint_override
             21 => try r.copy_to(mut w, 1usize),
-            // item_model, tooltip_style, provides_banner_patterns (a tag), note_block_sound
-            10 | 35 | 68 | 74 => try string(mut r, mut w),
+            // item_model, tooltip_style, note_block_sound
+            10 | 35 | 74 => try string(mut r, mut w),
+            // provides_banner_patterns: a tag or IDs of a registry the server sends
+            68 => try self.id_set(mut r, mut w, SetOf.Same),
             // lore
             11 => {
                 let n = try list(mut r, mut w)
@@ -757,10 +780,11 @@ impl Items {
                     try string(mut r, mut w)
                 }
             },
-            // bees
+            // bees: for each its entity type and data, and two times
             80 => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
+                    w.varint(try self.maps.entity(try r.varint()))
                     try self.text(mut r, mut w)
                     _ = try varint(mut r, mut w)
                     _ = try varint(mut r, mut w)
@@ -944,7 +968,8 @@ impl Items {
                 },
                 1 => try self.id_set(mut r, mut w, SetOf.Effects),
                 2 => {},
-                3 => try r.copy_to(mut w, 4usize),
+                // `teleport_randomly`: the diameter and `directional_particles`
+                3 => try r.copy_to(mut w, 5usize),
                 4 => try self.sound(mut r, mut w),
                 other => fail "unknown consume effect type {other}",
             }
@@ -1153,7 +1178,7 @@ fn run(items: Items, text: String, how: i32) -> String ! Error {
     match how {
         0 => try items.slot(mut r, mut w),
         1 => try items.template(mut r, mut w),
-        2 => { _ = try items.hashed(mut r, mut w) },
+        2 => { _ = try items.hashed(mut r, mut w, true) },
         _ => try items.untrusted_slot(mut r, mut w),
     }
     if r.left() != 0usize {
@@ -1178,6 +1203,31 @@ fn dispense_behavior_is_left_out_and_later_components_move_down() ! Error {
     // Removed types: dispense_behavior goes, map_id (49) becomes 48.
     assert((try run(down(), "0101000 22d31".replace(" ", ""), 0)) == "0101000130")
     assert((try run(up(), "010101002d00", 0)) == "010101002e00")
+}
+
+@test
+fn what_a_debug_stick_and_a_lock_remember_stays_with_the_server() ! Error {
+    // Stone with debug_stick_state (60) and lock (82), each an empty compound, and map_id (49) 5.
+    assert((try run(down(), "010103003c0a00520a003105", 0)) == "010101003005")
+    // Without them by its own patch, it stays without.
+    assert((try run(down(), "010100023c52", 0)) == "010100023b51", try run(down(), "010100023c52", 0))
+}
+
+@test
+fn the_bees_of_a_nest_follow_the_entity_types() ! Error {
+    // bees (80, 79 below), two of them: a frostbite (57), which becomes a zombie (154), with an empty compound, then a
+    // bee (11, the same in both). 5 ticks in the hive, 600 at least.
+    let hi = "01010100 50 02 39 0a00 05 d804 0b 0a00 05 d804"
+    assert((try run(down(), hi, 0)) == "01010100 4f 02 9a01 0a00 05 d804 0b 0a00 05 d804".replace(" ", ""), try run(down(), hi, 0))
+}
+
+@test
+fn what_eating_does_and_banner_patterns_are_read_to_their_end() ! Error {
+    // death_protection (36) with teleport_randomly (3): diameter 16, no directional particles. Then
+    // provides_banner_patterns (68, 67 below), as the tag a:b, and as the set {5}.
+    let hi = "01010300 24 01 03 41800000 00 44 00 03613a62 31 05"
+    assert((try run(down(), hi, 0)) == hi.replace(" 44 ", " 43 ").replace(" 31 ", " 30 ").replace(" ", ""), try run(down(), hi, 0))
+    assert((try run(down(), "01010100 44 02 05", 0)) == "01010100430205")
 }
 
 @test

@@ -14,7 +14,7 @@ const NAMED = [
 ]
 
 // Items the older clients lack, and the color their names have: that of their rarity, one up if enchanted. `plain` is
-// where the client gives the stand-in the same color by itself.
+// where the client gives the stand-in the same color by itself. With the pack Refract says it, which shows the same.
 const RARE = [['mace', 'light_purple'], ['heavy_core', 'light_purple'], ['trident', 'aqua'], ['sniffer_egg', 'yellow'], ['echo_shard', 'yellow'],
   ['copper_ingot', 'plain'], ['copper_sword[enchantments={sharpness:1}]', 'plain'], ['sniffer_egg[enchantments={sharpness:1}]', 'aqua'],
   ['mace[enchantments={density:1}]', 'light_purple']]
@@ -42,7 +42,8 @@ export default {
       const seen = nameLook(ctx.protocol, client.slots()[9 + i])
       colors[item] = seen
       // From 1.20.5 the stack can say its rarity, and the name nothing.
-      if (seen !== color && (seen !== 'plain' || ctx.protocol < 766)) ctx.problem(`the name of the stand-in for ${item} is ${seen ?? 'not its own'}, not ${color}`)
+      const same = item.startsWith('copper_sword[') && seen === 'aqua'
+      if (seen !== color && !same && (seen !== 'plain' || ctx.protocol < 766)) ctx.problem(`the name of the stand-in for ${item} is ${seen ?? 'not its own'}, not ${color}`)
     }
     // The same item given twice is one stack on both sides.
     for (const expected of [3, 7]) {

@@ -1,0 +1,36 @@
+# What every job of release-file.yml that plays the file needs: the file itself, the public Calcite it is played on
+# and the harness. FILE and REFRACT_CALCITE name the first two in the steps after it, and WORK is the runner's
+# temporary folder, with forward slashes on Windows too.
+name: release-bench
+description: The release's file, a public Calcite and the test harness
+inputs:
+  calcite:
+    description: The public Calcite release, such as nightly-2026-12-22
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: refract-release
+        path: ${{ runner.temp }}/release
+    - uses: ./.github/actions/calcite
+      with:
+        release: ${{ inputs.calcite }}
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: tests/harness/package-lock.json
+    - shell: bash
+      run: |
+        npm ci --prefix tests/harness --no-audit --no-fund
+        if [ "$RUNNER_OS" = Windows ]; then exe=calcite.exe temp="$(cygpath -m "$RUNNER_TEMP")" here="$(cygpath -m "$GITHUB_WORKSPACE")"; else exe=calcite temp="$RUNNER_TEMP" here="$GITHUB_WORKSPACE"; fi
+        (cd "$temp/release" && sha256sum -c SHA256SUMS && cat BUILD.txt)
+        test -x "$here/calcite-bin/$exe"
+        {
+          echo "WORK=$temp"
+          echo "FILE=$temp/release/refract.calcite"
+          echo "REFRACT_CALCITE=$here/calcite-bin/$exe"
+          echo "REFRACT_HARNESS_CACHE=$temp/harness-cache"
+        } >> "$GITHUB_ENV"

@@ -162,3 +162,31 @@ fn every_text_reaches_the_client_within_its_limits() {
         }
     }
 }
+
+@test
+fn a_name_that_is_letters_holds_no_key() {
+    // 1.8 has no boss bars and sees the title above the hotbar.
+    var oldest = playing(47)
+    var bar: List<u8> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    bar.push(0)
+    let wither = "\{translate: \"entity.minecraft.wither\", color: \"red\"\}"
+    let above = shown(mut oldest, "boss_bar", around(bar, wither, [63, 128, 0, 0, 0, 0, 0]))
+    assert(above.contains("cWither") and above.contains("r 100%") and not above.contains("entity."), above)
+    // Up to 1.12.2 the client gets the names of entities, objectives and teams as letters, and looks no key up in them.
+    let stone = "\{translate: \"block.minecraft.stone\"\}"
+    for client in [47, 107, 340, 404] {
+        var t = playing(client)
+        var team = Writer.new()
+        team.string(String("a"), 16)
+        team.u8(0)
+        for _ in 0..3 {
+            for b in around([], stone, []) { team.u8(b) }
+        }
+        // Visibility, collision, no colour, no options, no members.
+        team.raw([0, 0, 0, 0, 0])
+        for (name, body) in [("scoreboard_objective", around([1, 97, 0], stone, [0, 0])), ("teams", team.into_bytes())] {
+            let got = shown(mut t, name, body)
+            assert(got.contains("Stone") == (client < 393) and got.contains("stone") == (client >= 393), "{client} {name}: {got}")
+        }
+    }
+}

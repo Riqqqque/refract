@@ -41,10 +41,15 @@ export const KNOWN = [
   { type: /^(fishing_bobber|lightning_bolt)$/, clients: [47, 490], why: 'The jars before 1.14.4 have no register that ties these two to a class, so the tables have no data to compare with.' },
   { about: /^Allay\.(dancing|can_duplicate)$/, clients: [759, 759], why: 'The 1.19 allay lacks both, and a client up to 1.20.4 skips an index its entity does not have (`SynchedEntityData.assignValues`).' },
   { about: /^ThrowableItemProjectile\.item_stack$/, clients: [107, 110], why: 'As the servers of 1.9 did. The client skips the index and takes the colour from the item in the spawn.' },
-  { about: /^(Cat|Frog|Painting)\.(painting_)?variant$/, clients: [759, 759], why: 'minecraft-data 1.19 cannot read these variants. The 1.19.2 jar takes the plain ID we send.' },
-  { about: /^Wolf\.variant$/, clients: [766, 766], why: 'minecraft-data 1.20.5 takes the variant for a holder. A capture of a 1.20.6 server has the plain ID.' },
-  { about: /^AreaEffectCloud\.particle$/, clients: [759, 765], why: 'minecraft-data cannot read a vibration that follows an entity, nor the data of any particle on 1.20.4.' },
-  { about: /^Painting\.painting_variant$/, clients: [47, 777], why: 'The sweep makes up a painting that is in no registry, and our 26.4.1 protocol data writes its size as two ints where the jar has varints. Paintings of the registry arrive.' }
+]
+
+/** What a player does see, though not by the entity's data, which is all the table looks at. `clients` are the first and last it is so on, if not all. */
+export const ELSEWHERE = [
+  // `engine/steps/s770_771/ghastlings.calx`: a small ghast by an attribute, and before 1.20.5 a squid.
+  { type: 'happy_ghast', field: 'AgeableMob.baby' },
+  // `engine/steps/s767_768/sizes.calx`: the attribute `scale`, which came with 1.20.5.
+  ...['dolphin', 'squid', 'glow_squid'].map(type => ({ type, field: 'AgeableMob.baby', clients: [766, 767] })),
+  { type: 'salmon', field: 'Salmon.type', clients: [766, 767] }
 ]
 
 /** Fields that change nothing a player sees, or only on a client that has them. */
@@ -83,15 +88,23 @@ export const KINDS = [
   ...boats(762, 768, 'oak spruce birch jungle acacia cherry dark_oak mangrove bamboo')
 ]
 /**
- * What the steps make out of other entities, for a client that has nothing like it: `{ as, called, lost }`,
- * with `as` what the entity itself is spawned as, and in `lost` what the player misses. It has the size of
- * the real one: these stands are markers, which nobody can hit.
+ * What the steps make out of other entities, for a client that has nothing like it: a list of `{ as, called, lost }`,
+ * with `as` what the entity itself is spawned as, and in `lost` what the player misses, if anything. It has the size
+ * of the real one: these stands are markers, which nobody can hit.
  */
 export const MADE = {
-  text_display: { as: 'armor_stand', called: 'Name of an invisible Armor Stand for each line', lost: 'size, turning, alignment, background, shadow and see-through letters' },
-  block_display: { as: 'armor_stand', called: 'its item on the head of an invisible Armor Stand', lost: 'the exact size, all of its state but the way it faces, sliding, glowing and anything under a fifth of a block' },
-  item_display: { as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand, or worn by it', lost: 'the exact size, sliding, and turning unless it is a block' },
-  interaction: { as: 'armor_stand', called: 'nothing to see, but invisible entities to click all over its area', lost: 'clicks on it while it rides a mob or a player' }
+  text_display: [{ as: 'armor_stand', called: 'Name of an invisible Armor Stand for each line', lost: 'size, turning, alignment, background, shadow and see-through letters' }],
+  block_display: [{ as: 'armor_stand', called: 'its item on the head of an invisible Armor Stand', lost: 'the exact size, all of its state but the way it faces, sliding, glowing and anything under a fifth of a block' }],
+  item_display: [{ as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand, or worn by it', lost: 'the exact size, sliding, and turning unless it is a block' }],
+  interaction: [{ as: 'armor_stand', called: 'nothing to see, but invisible entities to click all over its area', lost: 'clicks on it while it rides a mob or a player' }],
+  ominous_item_spawner: [
+    { as: 'armor_stand', called: 'a dropped item on an invisible Armor Stand', lost: 'growing' },
+    { as: 'item_display', called: 'an Item Display of its item, as large as a dropped one', lost: 'growing and turning' }
+  ],
+  cushion: [
+    { as: 'armor_stand', called: 'a Falling Block of a carpet in its color, a quarter as high and clicked a whole block high, with an invisible seat', lost: 'three quarters of its height' },
+    { as: 'interaction', called: 'a Block Display of a carpet in its color, four times as high as a carpet' }
+  ]
 }
 
 const HUMANS = list('armor_stand bogged drowned frostbite giant husk mannequin parched piglin piglin_brute player skeleton stray wither_skeleton zombie zombie_villager zombified_piglin')

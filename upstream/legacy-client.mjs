@@ -104,6 +104,8 @@ class LegacyClient extends ModernClient {
 
     super.receive(name, data)
     this.world.observe(name, data)
+    // What the server sends waits for an answer about the textures. This player says no.
+    if (name === 'add_resource_pack') this.send('resource_pack_receive', { uuid: data.uuid, result: 1 })
     if (name === 'login') {
       expect(data.onlineMode && !this.play, 'expected one online Play login')
       this.play = true

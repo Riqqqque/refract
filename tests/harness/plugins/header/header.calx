@@ -1,0 +1,44 @@
+/// Another plugin on the server, for scenes: `/own-header` puts plain words over and under the player list, as many
+/// servers do. The game has no command for them. "Scenes" in docs/dev/REAL_CLIENTS.md.
+import calcite.{AbiError, CALL_KIND_COMMAND, GlobalCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, STATUS_OK}
+import calcite.kit.{CommandInput, command_spec, input_of}
+
+/// `tab_list` in protocol 779.
+const TAB_LIST: u32 = 126
+
+/// A text with no style, which 26.4.1 writes as a string in NBT. Up to 255 bytes.
+fn plain(out: mut List<u8>, text: str) {
+    out.extend([8, 0, u8.wrap(text.len())])
+    out.extend(String(text).to_bytes())
+}
+
+fn show(c: RegionCtx, player: Player) ! AbiError {
+    var out: List<u8> = []
+    plain(mut out, "Our server")
+    plain(mut out, "Have fun")
+    let to = try c.player_connection(player)
+    try c.packet_send(to, PROTOCOL_STATE_PLAY, TAB_LIST, out)
+}
+
+@export_c("calcite_v1_on_load")
+fn load(ctx: u64) -> i32 {
+    let spec = command_spec([String("own-header")], [], 0, String(), "region")
+    match (GlobalCtx { token: ctx }).command_register(spec) {
+        ok(_) => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+@export_c("calcite_v1_on_call")
+fn call(ctx: u64, kind: u32, _target: u64, _len: u32) -> i32 {
+    if kind != CALL_KIND_COMMAND {
+        return STATUS_OK
+    }
+    let ok(bytes) = input_of(ctx) else return STATUS_OK
+    let ok(input) = CommandInput.read(bytes) else return STATUS_OK
+    let player = input.sender.player() else return STATUS_OK
+    match show(RegionCtx { token: ctx }, player) {
+        ok => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}

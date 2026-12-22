@@ -2,7 +2,6 @@
 /// what the client was told of its hotbar.
 module steps.s401_404.store
 
-import mappings.lookup.{identity}
 import types.ids.{Ids}
 
 /// Shared by the two 1.13 patch boundaries.
@@ -49,7 +48,7 @@ pub fn hotbar_index(window: i32, slot: i32) -> i32 {
 /// The store of the step from `hi` to `lo`. Neither has a sound list; the order is the same in all
 /// three jars.
 fn between(hi: i32, lo: i32) -> Store {
-    return Store { down: Ids.with_sounds(hi, lo, identity(0usize))!, up: Ids.with_sounds(lo, hi, identity(0usize))!, dimension: 0, carts: Set<i32>() }
+    return Store { down: Ids.between(hi, lo)!, up: Ids.between(lo, hi)!, dimension: 0, carts: Set<i32>() }
 }
 
 /// 1.13.1 and 1.13.2 write a stack in different ways, with the same numbers.

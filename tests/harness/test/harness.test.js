@@ -7,7 +7,7 @@ import os from 'node:os'
 import { installPlugin } from '../lib/backend.js'
 import { encodeVarInt, readVarInt, splitFrames, scanFrames, frame, framePacket } from '../lib/framing.js'
 import { loadVersion, toProtocol, gameVersionOf, clientLibrary, PROTOCOLS } from '../lib/versions.js'
-import { packetTable, serializePacket } from '../lib/protocol.js'
+import { packetTable, serializePacket, withoutPings } from '../lib/protocol.js'
 import { validateStream } from '../lib/validate.js'
 import { synthAll, synthPacket } from '../lib/synth.js'
 import { portsFor, slotFor, assertFree, PortInUseError, BASE, SIZE, SLOTS } from '../lib/ports.js'
@@ -18,6 +18,18 @@ import { startTap } from '../lib/tap.js'
 import { leftCleanly, consoleLiftFor, translationFaults } from '../lib/e2e.js'
 import { startSessionServer, profileFor } from '../lib/session-server.js'
 import { startProcess } from '../lib/proc.js'
+
+test('what Refract asks behind a slot is passed over in a sweep, and nothing else', () => {
+  for (const [protocol, name, asked, answer] of [
+    [47, 'transaction', { windowId: 0, action: 7, accepted: false }, { windowId: 0, action: 7, accepted: true }],
+    [754, 'transaction', { windowId: 0, action: 7, accepted: false }, { windowId: 2, action: 7, accepted: false }],
+    [755, 'ping', { id: 7 }, null]
+  ]) {
+    const version = loadVersion(protocol)
+    const all = [asked, answer].filter(Boolean).map(data => serializePacket(version, 'play', 'toClient', name, data))
+    assert.deepEqual(withoutPings(version, all), all.slice(1), `${protocol}`)
+  }
+})
 
 test('VarInt round trip and limits', () => {
   for (const v of [0, 1, 127, 128, 255, 2097151, 2147483647, -1, -2147483648]) {

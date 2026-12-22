@@ -100,6 +100,32 @@ impl Handler<Store> for Place {
     }
 }
 
+/// The marks 1.11 added to a map's: a mansion (8) and a monument (9), whose place in 1.10.2's picture of the marks is
+/// empty (`MapDecoration.Type` and `map_icons.png`, 1.10.2 and 1.11.2 jars). They become its white cross, and a
+/// player far off the map (7) the one just off it (6), whose place 7 is empty too.
+fn mark(packed: u8) -> u8 {
+    let kind = i32(packed) >> 4
+    let known = if kind == 8 or kind == 9 { 4 } else if kind == 7 { 6 } else { kind }
+    return u8.wrap((known << 4) | (i32(packed) & 15))
+}
+
+struct MapData {}
+impl Handler<Store> for MapData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.varint(try ctx.r.varint())
+        // Scale, and whether it follows the player.
+        try ctx.r.copy_to(mut ctx.w, 2usize)
+        let n = try ctx.r.count(65536usize)
+        ctx.w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            ctx.w.u8(mark(try ctx.r.u8()))
+            // X, Z.
+            try ctx.r.copy_to(mut ctx.w, 2usize)
+        }
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// Translate old placement coordinates and namespaced entity tags in the
 /// client's stacks, as well as the server's changed Play packets.
 pub fn step() -> Step {
@@ -109,6 +135,7 @@ pub fn step() -> Step {
     let play = State.Play
     t.custom<Title>(Dir.Down, play, cb, "title")
     t.rewrite<Collect>(Dir.Down, play, cb, "collect")
+    t.rewrite<MapData>(Dir.Down, play, cb, "map")
     t.rewrite<Window>(Dir.Down, play, cb, "open_window")
     t.rewrite<Property>(Dir.Down, play, cb, "craft_progress_bar")
     t.rewrite<Place>(Dir.Down, play, sb, "block_place")
@@ -126,4 +153,11 @@ fn cursor_units_are_sixteenths_and_include_the_far_face() ! Error {
     var w = Writer.new()
     try place(mut r, mut w)
     assert(to_hex(w.into_bytes()) == "00000000000000000501000000003f0000003f800000")
+}
+
+@test
+fn places_on_a_map_are_crosses() {
+    for (sent, want) in [(0x88, 0x48), (0x98, 0x48), (0x73, 0x63), (0x05, 0x05), (0x58, 0x58)] {
+        assert(mark(u8.wrap(sent)) == u8.wrap(want), "{sent}")
+    }
 }

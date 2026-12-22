@@ -9,6 +9,7 @@ import session.{Codec}
 import step.{Ctx, Handler, LoginHandler}
 import steps.s754_755.store.{FALLING_BLOCK, SHULKER, Store, old_custom_stat, old_index, watched}
 import steps.s754_755.world
+import types.map_colors.{copy_colors}
 import types.substitute.{note}
 import types.v116
 import types.v117.{slot}
@@ -289,16 +290,12 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// `sound_effect` (vanilla `sound`): the event (`store.sounds_down`); one 1.16.5 doesn't have
-/// isn't played. The position is in eighths of a block.
+/// `sound_effect` (vanilla `sound`): the event; nothing if 1.16.5 has nothing like it. The position is in eighths of a block.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let to = try ctx.store.down.sound(try ctx.r.varint())
-        if to < 0 {
-            return
-        }
+        let to = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
         w.varint(to)
         try lift_sound(ctx.store, mut ctx.r, mut w)
@@ -329,10 +326,7 @@ pub struct EntitySound {}
 
 impl Handler<Store> for EntitySound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let to = try ctx.store.down.sound(try ctx.r.varint())
-        if to < 0 {
-            return
-        }
+        let to = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
         w.varint(to)
         ctx.r.copy_rest_to(mut w)
@@ -548,10 +542,13 @@ impl Handler<Store> for BlockEntityData {
     }
 }
 
+/// The first map color 1.16.5 lacks, deepslate (`MapColor`).
+const COLORS_754: usize = 59
+
 /// `map` (vanilla `map_item_data`): 1.16.5 has `trackingPosition` after the scale, sent as
 /// true (the client keeps it and draws the decorations it is sent either way), and always sends
 /// the decorations; 1.17 sends them only when they changed, so the step sends the ones it last
-/// saw for the map. The colours are the same.
+/// saw for the map. The colors 1.16.5 lacks become the nearest it has.
 pub struct MapData {}
 
 impl Handler<Store> for MapData {
@@ -589,7 +586,7 @@ impl Handler<Store> for MapData {
                 ctx.w.varint(0)
             }
         }
-        ctx.r.copy_rest_to(mut ctx.w)
+        try copy_colors(COLORS_754, mut ctx.r, mut ctx.w)
     }
 }
 

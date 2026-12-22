@@ -134,6 +134,18 @@ fn secure_chat_is_never_enforced() {
 }
 
 @test
+fn the_host_hears_that_the_server_refuses_what_the_player_writes() {
+    var t = translator(State.Play)
+    let motd = text("m")
+    var out = Output.new()
+    for (enforced, told) in [("01", true), ("00", false)] {
+        let id = id_of(761, State.Play, Bound.Clientbound, "server_data")
+        assert(t.clientbound(id, from_hex("01{motd}00{enforced}"), mut out) == Routed.Translated)
+        assert(out.chat_refused == told, "enforced {enforced}")
+    }
+}
+
+@test
 fn the_player_list_takes_one_action_a_packet() {
     var t = translator(State.Play)
     // Every action: "a", no properties, no chat session, creative, listed, 5 ms, no display
@@ -160,6 +172,21 @@ fn the_clients_chat_goes_up_unsigned() {
     let me = up(mut t, "chat_command", "{text("me waves")}{zeros(16)}01{text("action")}02abcd000000")
     assert(me == ["{sb("chat_command")}:{text("me waves")}{zeros(16)}0000000000"], "{me}")
     assert(up(mut t, "chat_preview", "00000001{text("a")}").len() == 0usize)
+}
+
+@test
+fn who_comes_back_from_the_dead_has_nothing_of_the_dead_one() {
+    var t = translator(State.Play)
+    let place = "{text("a:b")}{text("a:b")}{zeros(8)}00ff0001"
+    // Nothing is kept after a death, and only the attributes (1) after the credits: 1.19.2 keeps the data all the same,
+    // so it gets a new player's. Full of air (300), no parrots, and the rest 0, false or none.
+    let data = "{cb("entity_metadata")}:000000000101ac020612000701000800000a01000b07000c01000d01000e0a000f0200000000100100130e0a000000140e0a000000ff"
+    for keep in ["00", "01"] {
+        let sent = down(mut t, "respawn", "{place}{keep}00")
+        assert(sent == ["{cb("respawn")}:{place}{keep}00", data.copy()], "{sent}")
+    }
+    // On the way through a portal all of it is kept (3).
+    assert(down(mut t, "respawn", "{place}0300") == ["{cb("respawn")}:{place}0300"])
 }
 
 @test

@@ -1,0 +1,13 @@
+{
+  "entities": [
+    "dolphin{Age:-24000}",
+    "dolphin",
+    "squid{Age:-24000}",
+    "squid",
+    "glow_squid{Age:-24000}",
+    "glow_squid",
+    "salmon{type:\"small\"}",
+    "salmon{type:\"medium\"}",
+    "salmon{type:\"large\"}"
+  ]
+}

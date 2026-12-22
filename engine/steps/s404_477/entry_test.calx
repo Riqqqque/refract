@@ -63,6 +63,26 @@ fn zeros(n: usize) -> String {
 }
 
 @test
+fn who_dies_and_comes_back_gets_a_new_world() {
+    var t = translator()
+    _ = translated(mut t, Bound.Clientbound, "login", from_hex("00000001 00 00000000 14 04666c6174 0a 00"))
+    let respawn = id_of(404, Bound.Clientbound, "respawn")
+    // The overworld again: the nether first. Then the nether, which is new, and then the nether again.
+    for (to, through) in [("00000000", some("ffffffff")), ("ffffffff", none), ("ffffffff", some("00000000"))] {
+        var out = Output.new()
+        _ = t.clientbound(id_of(477, Bound.Clientbound, "respawn"), from_hex("{to} 01 04666c6174"), mut out)
+        var expected = List<String>()
+        if let other = through { expected.push("{other}020104666c6174") }
+        expected.push("{to}020104666c6174")
+        let sent = out.to_client.copy()
+        assert(sent.len() == expected.len())
+        for (i, packet) in sent.enumerate() {
+            assert(packet.id == respawn and to_hex(out.body(packet)) == expected[i])
+        }
+    }
+}
+
+@test
 fn join_difficulty_and_positions() {
     var t = translator()
     check(mut t, "login", "00000001 00 00000000 14 04666c6174 0a 00", "00000001 00 00000000 02 14 04666c6174 00")
@@ -92,6 +112,8 @@ fn source_mobs_objects_and_reused_ids() {
     check(mut t, "entity_metadata", "01 0a0101 0c0701 ff", "01 090101 0b0701 ff")
     check(mut t, "spawn_entity", "02{uuid}02{obj}00000016{velocity}", "02{uuid}3c{obj}00000017{velocity}")
     check(mut t, "entity_metadata", "02 090002 0a0107 ff", "02 080107 ff")
+    // A pose (18) goes wherever it stands, and what is after it stays.
+    check(mut t, "entity_metadata", "01 061202 071205 0c0701 ff", "01 0b0701 ff")
 }
 
 @test

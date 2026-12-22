@@ -4,6 +4,7 @@ module steps.s404_477.entities
 
 import step.{Ctx, Handler}
 import steps.s498_573.forms.{particle_data}
+import steps.s578_735.codec.{NETHER, OVERWORLD}
 import steps.s404_477.store.{Store}
 import types.v1161.{MAX_LIST}
 import steps.s404_477.metadata.{PLAYER, entries}
@@ -49,20 +50,33 @@ impl Handler<Store> for Login {
     }
 }
 
-/// A same-dimension respawn keeps the client's other entities.
+/// `respawn`. After a death in the same dimension the client stays in its old world, and a server from 1.14 on takes none of
+/// its chunks away. The chunks it then sends replace the old ones, and up to 1.13.2 a chunk holds the entities the game
+/// draws: the player's own body was gone, seen from behind, until they walked into another chunk. So the client goes
+/// through another dimension first, which gives it a new world.
 pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let dimension = try ctx.r.i32()
-        ctx.w.i32(dimension)
-        ctx.w.u8(ctx.store.difficulty)
-        ctx.w.u8(try ctx.r.u8())
-        ctx.w.string(try ctx.r.string(16), 16)
-        if ctx.store.dimension != some(dimension) {
-            reset(mut ctx.store, dimension)
+        let mode = try ctx.r.u8()
+        let kind = try ctx.r.string(16)
+        let difficulty = ctx.store.difficulty
+        if ctx.store.dimension == some(dimension) {
+            ctx.to_client("respawn", respawn(if dimension == OVERWORLD { NETHER } else { OVERWORLD }, difficulty, mode, kind.copy()))
         }
+        reset(mut ctx.store, dimension)
+        ctx.to_client("respawn", respawn(dimension, difficulty, mode, kind))
     }
+}
+
+fn respawn(dimension: i32, difficulty: u8, mode: u8, kind: String) -> Writer {
+    var w = Writer.new()
+    w.i32(dimension)
+    w.u8(difficulty)
+    w.u8(mode)
+    w.string(kind, 16)
+    return w
 }
 
 fn object(kind: i32) -> u8 ! Error {

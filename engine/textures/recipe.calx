@@ -1,39 +1,45 @@
 /// How the resource packs of `gen.looks` are made out of Minecraft's own client. Nothing of
 /// Mojang's is in Refract: the plugin fetches the parts of the client's jar the recipe names, keeps
 /// the files' packed bytes one after another (the *source*), adds to it the few files a pack needs
-/// changed, and puts each pack together from that.
+/// changed, and puts each pack together from that. What the changed files are made from is kept apart (the *originals*).
+///
+/// The source is in pieces, and in every pack the files lie in the order they have in the source. So whoever makes the packs has one piece at hand
+/// at a time, and adds what is in it to all of them. After the pieces come the files the recipe has itself, and then the list that closes each zip.
 ///
 /// A part that isn't byte for byte what the recipe was made from is refused by its SHA-256, and so
-/// is a finished pack by its SHA-1 in `gen.looks`. A pack is made in slices, because the plugin has
-/// 10 ms for a call: whatever a zip needs to know about a file is in the recipe already.
+/// is a finished pack by its SHA-1 in `gen.looks`. Both the changed files and the packs come in pieces, because the plugin
+/// has 10 ms for a call: whatever a zip needs to know about a file is in the recipe already. A piece starts at a
+/// given place and ends when its room is used up, so whoever makes them says how large they are (`textures.making`).
 ///
 /// `gen/textures.bin` is written by tools/textures/recipe.js. Numbers are VarInts unless it says
 /// otherwise, and texts have their length first:
 ///
 /// ```text
 /// "RFTX", 1 byte format, text version, text address of the jar
-/// 6 u32: where each of these sections starts, from the start of the recipe
+/// 7 u32: where each of these sections starts, from the start of the recipe
 /// 1 parts:    first byte, length, how many files lie in it, 32 bytes SHA-256
-///   files:    first byte, packed length                                (in the jar's order)
-/// 2 changes:  bytes: 1 byte kind, where in the source, packed length, length, 1 byte zip method, and
+///   files:    first byte, packed length times 4, plus 1 if it goes in the source and 2 if in the originals (in the jar's order)
+/// 2 changes:  bytes: 1 byte kind, where in the originals, packed length, length, 1 byte zip method, and
 ///               2 a tinted texture:  3 bytes RGB
-///               3 a cut-out model:   1 byte quarters, text
 ///               4 an edited text:    edits: bytes since the last, how many to drop, text to put there
 ///               5 a model in pieces: how (`cutout.calx`), pictures: text key, text name, then as the
-///                                    file itself where in the source, packed length, length and method,
-///                                    with a length of 0 for one without holes
+///                                    file itself where in the originals, packed length, length and method,
+///                                    with a length of 0 for one without holes; and how many models more
+///                                    go into it, each as where in the originals and so on
 /// 3 index:    u32 for each entry: where it is in section 4
 /// 4 entries:  1 byte zip method, plus 1 if the bytes are in section 5 and not in the source, where,
 ///             packed length, length, u32 CRC, text path
 /// 5 our own files, packed
-/// 6 packs:    bytes: its entries, each as the number since the last one
+/// 6 packs:    for each piece, and then for section 5: its entries, each as the number since the last one
+/// 7 pieces:   length, how many parts are in it, or how many changed files
+///             then u32 for each pack and piece: where its entries are in section 6
 /// ```
 module textures.recipe
 
 import gen.looks.{RECIPE}
 import std.hash.{sha256}
 import textures.cutout.{Cloth, cut_out}
-import textures.picture.{pieces, tinted}
+import textures.picture.{tinted}
 import textures.zip.{File, central, end, local, unpack}
 import wire.{MAX_STRING, Reader}
 
@@ -45,24 +51,68 @@ pub struct Part {
     sha256: List<u8>
 }
 
+/// A piece of the source: some whole parts of the jar, or some whole changed files.
+pub struct Stretch {
+    pub len: usize
+    pub parts: usize
+    pub changed: usize
+}
+
+/// What a part of the jar gives.
+pub struct Taken {
+    /// Which piece it goes in, and whether that starts with it.
+    pub piece: usize
+    pub first: bool
+    pub source: List<u8>
+    pub originals: List<u8>
+}
+
+/// Some changed files, and as `Taken` where they go.
+pub struct Changed {
+    pub piece: usize
+    pub first: bool
+    pub source: List<u8>
+    /// The number to go on from, or nothing after the last.
+    pub next: usize?
+    pub room: usize
+}
+
 pub struct Recipe {
     /// The Minecraft version the textures are from.
     pub version: String
     /// Where Mojang has its client.
     pub url: String
     pub parts: List<Part>
-    // Each file's place in the jar, and its length there.
-    files: List<(usize, usize)>
+    pub pieces: List<Stretch>
+    // Where the table of the packs' entries starts.
+    places: usize
+    // Where the list of the files in the parts starts.
+    files: usize
     starts: List<usize>
 }
 
-const FORMAT: u8 = 3
+/// Some of a pack's bytes.
+pub struct Piece {
+    pub bytes: List<u8>
+    /// Where to go on, or nothing if this was all the pack has of this piece of the source.
+    pub next: usize?
+    /// How much of the room it had is left.
+    pub room: usize
+}
+
+const FORMAT: u8 = 5
 const MOST: usize = 1048576
 
-/// How many files one call changes, and how many files one slice of a pack has. Either takes about a
-/// millisecond.
-const CHANGES: usize = 16
-const SLICE: usize = 768
+/// Some of a pack ends at a multiple of this many files, so that the place to go on from can be written down short.
+pub const UNIT: usize = 64
+
+// What work is worth, counted in loop turns: 1 is one file in a pack or its line in the list at the end, some 55 turns. So many
+// bytes to copy count as one more. A text to edit takes little more than unpacking it, and a picture is gone through dot by dot.
+const BYTES: usize = 2048
+const EDIT: usize = 20
+const PICTURE: usize = 270
+// Room for everything there is.
+const ALL: usize = 1 << 30
 
 // The sections, by their place in `starts`.
 const PARTS: usize = 0
@@ -71,6 +121,7 @@ const INDEX: usize = 2
 const ENTRIES: usize = 3
 const OWN: usize = 4
 const PACKS: usize = 5
+const PIECES: usize = 6
 
 /// The recipe built into the engine. The data is generated, and a test reads it all, so a fault in
 /// it is a build fault and panics.
@@ -89,7 +140,7 @@ fn read() -> Recipe ! Error {
     let version = try r.string(MAX_STRING)
     let url = try r.string(MAX_STRING)
     var starts = List<usize>()
-    for _ in 0..6 {
+    for _ in 0..7 {
         starts.push(try place(mut r))
     }
     starts.push(RECIPE.len())
@@ -98,11 +149,14 @@ fn read() -> Recipe ! Error {
     for _ in 0usize..(try p.count(MOST)) {
         parts.push(Part { from: try number(mut p), len: try number(mut p), files: try number(mut p), sha256: try p.bytes(32) })
     }
-    var files = List<(usize, usize)>()
-    for _ in 0usize..(try p.count(MOST)) {
-        files.push((try number(mut p), try number(mut p)))
+    let files = starts[PARTS] + p.mark()
+    var s = Reader.new(RECIPE[starts[PIECES]..])
+    var stretches = List<Stretch>()
+    for _ in 0usize..(try s.count(MOST)) {
+        stretches.push(Stretch { len: try number(mut s), parts: try number(mut s), changed: try number(mut s) })
     }
-    return Recipe { version: version, url: url, parts: parts, files: files, starts: starts }
+    let places = starts[PIECES] + s.mark()
+    return Recipe { version: version, url: url, parts: parts, pieces: stretches, places: places, files: files, starts: starts }
 }
 
 fn number(r: mut Reader) -> usize ! Error {
@@ -114,9 +168,8 @@ fn place(r: mut Reader) -> usize ! Error {
 }
 
 impl Recipe {
-    /// The bytes of part `at` that go into the source, from what the server answered, or why the
-    /// answer isn't the part.
-    pub fn take(self, at: usize, body: List<u8>) -> List<u8> ! Error {
+    /// What part `at` gives, from what the server answered, or why the answer isn't the part.
+    pub fn take(self, at: usize, body: List<u8>) -> Taken ! Error {
         let part = self.parts[at].copy()
         if body.len() != part.len {
             fail "{body.len()} bytes came for part {at + 1} of {self.parts.len()}, not {part.len}"
@@ -124,52 +177,69 @@ impl Recipe {
         if sha256(body) != part.sha256 {
             fail "part {at + 1} of {self.parts.len()} isn't what {self.version}'s client has there"
         }
-        var first = 0usize
-        for before in self.parts[..at] {
-            first += before.files
-        }
-        var out = List<u8>()
-        for (from, packed) in self.files[first..first + part.files] {
-            out.extend(body[from - part.from..from - part.from + packed])
+        let (piece, first) = whose(at, self.pieces.map(|p| p.parts))
+        var out = Taken { piece: piece, first: first, source: [], originals: [] }
+        for f in try self.files_of(at) {
+            let start = f.from - part.from
+            if f.source { out.source.extend(body[start..start + f.packed]) }
+            if f.original { out.originals.extend(body[start..start + f.packed]) }
         }
         return out
     }
 
-    /// The next few changed files, to add to the source, or nothing after the last. `turn` counts
-    /// the calls from 0.
-    pub fn change(self, turn: usize, source: List<u8>) -> List<u8>? ! Error {
-        var r = Reader.new(RECIPE[self.starts[CHANGED]..self.starts[INDEX]])
-        var out = List<u8>()
-        for f in try changes(mut r, turn * CHANGES, source) {
-            out.extend(f)
+    // The files of part `at`.
+    fn files_of(self, at: usize) -> List<Kept> ! Error {
+        var r = Reader.new(RECIPE[self.files..self.starts[CHANGED]])
+        _ = try r.count(MOST)
+        for before in self.parts[..at] {
+            for _ in 0usize..before.files * 2 { _ = try number(mut r) }
         }
-        return if out.is_empty() { none } else { some(out) }
+        var out = List<Kept>()
+        for _ in 0usize..self.parts[at].files {
+            let (from, n) = (try number(mut r), try number(mut r))
+            out.push(Kept { from: from, packed: n / 4, source: n & 1 != 0, original: n & 2 != 0 })
+        }
+        return out
+    }
+
+    /// The changed files from number `from` on, for one piece of the source: at least one, and as many as there is `room` for.
+    pub fn change(self, from: usize, room: usize, originals: List<u8>) -> Changed ! Error {
+        let counts = self.pieces.map(|p| p.changed)
+        let (piece, first) = whose(from, counts)
+        var until = 0usize
+        for n in counts[..piece + 1] { until += n }
+        var r = Reader.new(RECIPE[self.starts[CHANGED]..self.starts[INDEX]])
+        let (files, next, left) = try changes(mut r, from, until, room, originals)
+        var out = Changed { piece: piece, first: first, source: [], next: next, room: left }
+        for f in files {
+            out.source.extend(f)
+        }
+        return out
     }
 
     /// All changed files, one by one.
-    pub fn changed(self, source: List<u8>) -> List<List<u8>> ! Error {
-        var out = List<List<u8>>()
+    pub fn changed(self, originals: List<u8>) -> List<List<u8>> ! Error {
         var r = Reader.new(RECIPE[self.starts[CHANGED]..self.starts[INDEX]])
-        let start = r.mark()
-        loop {
-            r.seek(start)
-            let more = try changes(mut r, out.len(), source)
-            if more.is_empty() {
-                return out
-            }
-            out.extend(more)
-        }
+        let (files, _, _) = try changes(mut r, 0, ALL, ALL, originals)
+        return files
     }
 
-    /// Pack `at`, in one go.
+    /// Pack `at` in one go, from the whole source.
     pub fn whole(self, at: usize, source: List<u8>) -> List<u8> ! Error {
         var out = List<u8>()
-        var turn = 0usize
-        while let bytes = try self.slice(at, turn, source) {
-            out.extend(bytes)
-            turn += 1
+        var from = 0usize
+        for (i, p) in self.pieces.enumerate() {
+            out.extend((try self.piece(at, i, 0, ALL, source[from..from + p.len])).bytes)
+            from += p.len
         }
+        out.extend((try self.piece(at, self.ours(), 0, ALL, [])).bytes)
+        out.extend(self.closing(at, 0, ALL).bytes)
         return out
+    }
+
+    /// The number after the pieces of the source, which stands for the files the recipe has itself.
+    pub fn ours(self) -> usize {
+        return self.pieces.len()
     }
 
     /// How many packs there are, in the order of `gen.looks`.
@@ -178,127 +248,215 @@ impl Recipe {
         return r.count(MOST)!
     }
 
-    // The entries of pack `at`.
-    fn entries(self, at: usize) -> List<usize> ! Error {
-        var r = Reader.new(RECIPE[self.starts[PACKS]..])
-        assert(at < (try r.count(MOST)))
-        for _ in 0usize..at {
-            let n = try number(mut r)
-            try r.skip(n)
-        }
-        _ = try number(mut r)
+    // The entries of pack `at` that are in pieces `from` to `to`.
+    fn entries(self, at: usize, from: usize, to: usize) -> List<usize> {
+        var places = InPlace { at: self.places + (at * (self.ours() + 1) + from) * 4 }
+        var r = InPlace { at: self.starts[PACKS] + places.u32() }
         var out = List<usize>()
-        var last = 0usize
-        for _ in 0usize..(try r.count(MOST)) {
-            last += try number(mut r)
-            out.push(last)
+        for _ in from..to + 1 {
+            var last = 0usize
+            for _ in 0usize..r.number() {
+                last += r.number()
+                out.push(last)
+            }
         }
         return out
     }
 
-    /// Slice `turn` of pack `at`, or nothing after the last.
-    pub fn slice(self, at: usize, turn: usize, source: List<u8>) -> List<u8>? ! Error {
-        let all = try self.entries(at)
-        let from = turn * SLICE
-        if from >= all.len() {
-            return none
+    // Entry `n` of the table.
+    fn entry(self, n: usize) -> InPlace {
+        var index = InPlace { at: self.starts[INDEX] + n * 4 }
+        return InPlace { at: self.starts[ENTRIES] + index.u32() }
+    }
+
+    /// How many files pack `at` has.
+    pub fn files_in(self, at: usize) -> usize {
+        return self.entries(at, 0, self.ours()).len()
+    }
+
+    /// The files pack `at` has of a piece of the source, from number `from` on, as many as there is `room` for but some in any case. `source` has
+    /// that piece alone.
+    pub fn piece(self, at: usize, piece: usize, from: usize, room: usize, source: List<u8>) -> Piece ! Error {
+        let ours = piece == self.ours()
+        if not ours and source.len() != self.pieces[piece].len {
+            fail "piece {piece + 1} of the textures has {source.len()} bytes, not {self.pieces[piece].len}"
         }
-        let to = all.len().min(from + SLICE)
-        var index = Reader.new(RECIPE[self.starts[INDEX]..self.starts[ENTRIES]])
-        var table = Reader.new(RECIPE[self.starts[ENTRIES]..self.starts[OWN]])
-        let (top, start) = (index.mark(), table.mark())
-        var out = List<u8>()
-        for n in all[from..to] {
-            index.seek(top + n * 4)
-            table.seek(start + (try place(mut index)))
-            let (f, ours, where) = try entry(mut table)
-            out.extend(local(f))
-            let until = where + usize(f.packed)
+        var before = 0usize
+        for p in self.pieces[..piece] { before += p.len }
+        let all = self.entries(at, piece, piece)
+        var out = Piece { bytes: [], next: none, room: room }
+        for i in from..all.len() {
+            if out.room == 0 and i % UNIT == 0 and i > from {
+                out.next = some(i)
+                return out
+            }
+            var e = self.entry(all[i])
+            let (f, where) = e.file()
+            let packed = usize(f.packed)
+            out.room = out.room.saturating_sub(1 + packed / BYTES)
+            out.bytes.extend(local(f))
             if ours {
-                out.extend(RECIPE[self.starts[OWN] + where..self.starts[OWN] + until])
+                let start = self.starts[OWN] + where
+                out.bytes.extend(RECIPE[start..start + packed])
             } else {
-                if until > source.len() {
-                    fail "the textures are {source.len()} bytes, and {f.path} is at {until}"
-                }
-                out.extend(source[where..until])
+                out.bytes.extend(source[where - before..where - before + packed])
             }
         }
-        if to < all.len() {
-            return some(out)
-        }
-        // The last slice closes the zip with the list of all its files.
-        var list = List<u8>()
-        var offset = 0usize
-        for n in all {
-            index.seek(top + n * 4)
-            table.seek(start + (try place(mut index)))
-            let (f, _, _) = try entry(mut table)
-            list.extend(central(f, offset))
+        return out
+    }
+
+    /// The list that closes pack `at`, from the line of its file number `from` on: as `piece`, once the pack has all its files.
+    pub fn closing(self, at: usize, from: usize, room: usize) -> Piece {
+        let all = self.entries(at, 0, self.ours())
+        var out = Piece { bytes: [], next: none, room: room }
+        // Where in the zip the file is that the next line is about, and how long the list is.
+        var (offset, list) = (0usize, 0usize)
+        for (i, n) in all.enumerate() {
+            var e = self.entry(n)
+            if i < from {
+                let (path, packed) = e.sizes()
+                offset += 30 + path + packed
+                list += 46 + path
+                continue
+            }
+            if out.room == 0 and i % UNIT == 0 and i > from {
+                out.next = some(i)
+                return out
+            }
+            let (f, _) = e.file()
+            out.room = out.room.saturating_sub(1)
+            out.bytes.extend(central(f, offset))
             offset += f.len()
+            list += 46 + f.path.len()
         }
-        out.extend(list)
-        out.extend(end(all.len(), offset, list.len()))
-        return some(out)
+        out.bytes.extend(end(all.len(), offset, list))
+        return out
     }
 }
 
-// An entry: the file, whether its bytes are in the recipe, and where they are.
-fn entry(r: mut Reader) -> (File, bool, usize) ! Error {
-    let how = try r.u8()
-    let at = try number(mut r)
-    let packed = u32.wrap(try r.varint())
-    let size = u32.wrap(try r.varint())
-    let crc = try r.u32()
-    return (File { path: try r.string(MAX_STRING), method: how & 0xFE, packed: packed, size: size, crc: crc }, how & 1 == 1, at)
+// Which of the pieces number `n` of the parts, or of the changed files, goes in, when the pieces have so many of them each. And whether it is the first there.
+pub fn whose(n: usize, counts: List<usize>) -> (usize, bool) {
+    var before = 0usize
+    for (i, count) in counts.enumerate() {
+        if n < before + count {
+            return (i, n == before)
+        }
+        before += count
+    }
+    panic("nothing of the recipe has number {n}")
 }
 
-/// Up to `CHANGES` changed files, from number `from`. `r` is at the start of the section.
-fn changes(r: mut Reader, from: usize, source: List<u8>) -> List<List<u8>> ! Error {
+// A file of a part: where it is in the jar, its length there, and where it goes.
+struct Kept {
+    from: usize
+    packed: usize
+    source: bool
+    original: bool
+}
+
+// Reads the recipe where it lies. A `Reader` has bytes of its own, and copying the table of the entries for each pack would take longer than
+// putting the packs together.
+struct InPlace {
+    at: usize
+}
+
+impl InPlace {
+    fn byte(mut self) -> u8 {
+        self.at += 1
+        return RECIPE[self.at - 1]
+    }
+
+    fn number(mut self) -> usize {
+        var out = 0usize
+        var shift = 0u32
+        loop {
+            let b = usize(self.byte())
+            out |= (b & 127) << shift
+            if b < 128 {
+                return out
+            }
+            shift += 7
+        }
+    }
+
+    fn u32(mut self) -> usize {
+        var out = 0usize
+        for _ in 0..4 { out = out << 8 | usize(self.byte()) }
+        return out
+    }
+
+    // An entry: the file, and where its bytes are.
+    fn file(mut self) -> (File, usize) {
+        let how = self.byte()
+        let where = self.number()
+        let (packed, size) = (u32.wrap(self.number()), u32.wrap(self.number()))
+        let crc = u32.wrap(self.u32())
+        let path = self.number()
+        return (File { path: String.from_utf8(RECIPE[self.at..self.at + path])!, method: how & 0xFE, packed: packed, size: size, crc: crc }, where)
+    }
+
+    // How long an entry's path is, and its bytes. Nothing is copied.
+    fn sizes(mut self) -> (usize, usize) {
+        self.at += 1
+        _ = self.number()
+        let packed = self.number()
+        _ = self.number()
+        self.at += 4
+        return (self.number(), packed)
+    }
+}
+
+/// The changed files from number `from` on, one at least and as many as there is `room` for but none from `until` on. Then the number after them unless
+/// they are the last, and the room that is left. `r` is at the start of the section.
+fn changes(r: mut Reader, from: usize, until: usize, room: usize, originals: List<u8>) -> (List<List<u8>>, usize?, usize) ! Error {
     let all = try r.count(MOST)
     var out = List<List<u8>>()
-    for i in 0usize..all.min(from + CHANGES) {
+    var left = room
+    for i in 0usize..all {
         let len = try number(mut r)
         if i < from {
             try r.skip(len)
             continue
         }
+        if i == until or (left == 0 and i > from) {
+            return (out, some(i), left)
+        }
         let kind = try r.u8()
-        let plain = try original(mut r, source)
-        match changed(kind, mut r, plain, source) {
+        left = left.saturating_sub(if kind == 4 { EDIT } else { PICTURE })
+        let plain = try original(mut r, originals)
+        match changed(kind, mut r, plain, originals) {
             ok(bytes) => out.push(bytes),
             err(e) => fail "file {i} to change: {e}",
         }
     }
-    return out
+    return (out, none, left)
 }
 
 // A file the client has, unpacked. `r` is where a change says which.
-fn original(r: mut Reader, source: List<u8>) -> List<u8> ! Error {
+fn original(r: mut Reader, originals: List<u8>) -> List<u8> ! Error {
     let (at, packed, size) = (try number(mut r), try number(mut r), try r.varint())
     let method = try r.u8()
-    if at + packed > source.len() {
-        fail "the textures are {source.len()} bytes, and one is at {at + packed}"
+    if at + packed > originals.len() {
+        fail "the files to change are {originals.len()} bytes, and one is at {at + packed}"
     }
-    return try unpack(source[at..at + packed], method, u32.wrap(size))
+    return try unpack(originals[at..at + packed], method, u32.wrap(size))
 }
 
-fn changed(kind: u8, r: mut Reader, plain: List<u8>, source: List<u8>) -> List<u8> ! Error {
+fn changed(kind: u8, r: mut Reader, plain: List<u8>, originals: List<u8>) -> List<u8> ! Error {
     if kind == 2 {
         return try tinted(plain, try r.bytes(3))
-    }
-    if kind == 3 {
-        let quarters = try r.u8()
-        return try pieces(plain, quarters, try r.string(MAX_STRING))
     }
     if kind == 5 {
         let how = u32.wrap(try r.varint())
         var cloths = List<Cloth>()
         for _ in 0usize..(try r.count(MOST)) {
             let (key, name) = (try r.string(MAX_STRING), try r.string(MAX_STRING))
-            let png = try original(mut r, source)
+            let png = try original(mut r, originals)
             cloths.push(Cloth { key: key, name: name, png: if png.is_empty() { none } else { some(png) } })
         }
-        return try cut_out(plain, how, cloths)
+        var models: List<List<u8>> = [plain.copy()]
+        for _ in 0usize..(try r.count(MOST)) { models.push(try original(mut r, originals)) }
+        return try cut_out(models, how, cloths)
     }
     if kind != 4 {
         fail "nothing is done by {kind}"
@@ -325,17 +483,33 @@ fn the_recipe_reads_to_its_end() ! Error {
     assert(r.packs() > 0usize and r.url.starts_with("https://piston-data.mojang.com/") and r.url.ends_with("/client.jar"))
     var files = 0usize
     for (i, p) in r.parts.enumerate() {
-        for (from, packed) in r.files[files..files + p.files] {
-            assert(from >= p.from and from + packed <= p.from + p.len)
+        for f in try r.files_of(i) {
+            assert(f.from >= p.from and f.from + f.packed <= p.from + p.len and (f.source or f.original))
         }
         files += p.files
         assert(i == 0usize or p.from > r.parts[i - 1usize].from)
     }
-    assert(files == r.files.len())
+    var kept = Reader.new(RECIPE[r.files..])
+    assert(files == (try kept.count(MOST)))
     let count = (r.starts[ENTRIES] - r.starts[INDEX]) / 4
     for at in 0usize..r.packs() {
-        let list = try r.entries(at)
+        let list = r.entries(at, 0, r.ours())
         assert(list.len() > 0usize and list.len() < 65536usize and list[list.len() - 1usize] < count)
+        for i in 1usize..list.len() { assert(list[i] > list[i - 1], "pack {at} isn't in the order of the source") }
+    }
+    // Every part and every changed file is in a piece, and each entry in the one it is listed under.
+    var changes_in = Reader.new(RECIPE[r.starts[CHANGED]..])
+    assert(r.pieces.map(|p| p.parts).sum() == r.parts.len() and r.pieces.map(|p| p.changed).sum() == (try changes_in.count(MOST)))
+    var from = 0usize
+    for (i, p) in r.pieces.enumerate() {
+        for at in 0usize..r.packs() {
+            for n in r.entries(at, i, i) {
+                var e = r.entry(n)
+                let (f, where) = e.file()
+                assert(where >= from and where + usize(f.packed) <= from + p.len, "{f.path} isn't in piece {i}")
+            }
+        }
+        from += p.len
     }
 }
 
@@ -349,17 +523,60 @@ fn a_part_that_is_not_the_clients_is_refused() {
         ok(_) => panic("a part of zeros passed"),
         err(e) => assert(e.message() == "part 1 of {r.parts.len()} isn't what {r.version}'s client has there"),
     }
-    if let ok(_) = r.slice(0, 0, [0]) { panic("a pack came out of nothing") }
+    if let ok(_) = r.piece(0, 0, 0, 100, [0]) { panic("a pack came out of nothing") }
 }
 
 @test
 fn a_text_is_edited_in_place() ! Error {
     // Two edits: "b" to "BB" and "d" dropped.
-    let body: List<u8> = [1, 14, 4, 1, 5, 5, 0, 2, 1, 1, 2, 66, 66, 1, 1, 0]
+    var body: List<u8> = [1, 14, 4, 1, 5, 5, 0, 2, 1, 1, 2, 66, 66, 1, 1, 0]
     let source = "xabcdex".to_bytes()
     var r = Reader.new(body.copy())
-    let made = try changes(mut r, 0, source)
-    assert(made.len() == 1usize and made[0] == "aBBce".to_bytes())
+    let (made, next, _) = try changes(mut r, 0, 9, 1, source)
+    assert(made.len() == 1usize and made[0] == "aBBce".to_bytes() and next == none)
+    // Two of them, and room for one.
+    body[0] = 2
+    let again = body[1..].copy()
+    body.extend(again)
+    r = Reader.new(body.copy())
+    let (first, second, _) = try changes(mut r, 0, 9, 1, source)
+    assert(first.len() == 1usize and second == some(1usize))
+    r = Reader.new(body.copy())
+    let (rest, last, _) = try changes(mut r, 1, 9, 1, source)
+    assert(rest == first and last == none)
+    // Room for both, and the second belongs in another piece.
     r = Reader.new(body)
-    assert((try changes(mut r, CHANGES, source)).is_empty())
+    let (one, other, left) = try changes(mut r, 0, 1, 100, source)
+    assert(one == first and other == some(1usize) and left == 100 - EDIT)
+}
+
+// The packs of a recipe can't be made here without the client's own files. Zeros in their place come out as a pack all the same.
+@test
+fn a_pack_is_the_same_in_pieces_of_any_size() ! Error {
+    let r = recipe()
+    var sources = List<List<u8>>()
+    var source = List<u8>()
+    for p in r.pieces {
+        var zeros = List<u8>()
+        for _ in 0usize..p.len { zeros.push(0) }
+        source.extend(zeros)
+        sources.push(zeros)
+    }
+    sources.push([])
+    for at in [0usize, r.packs() - 1, 6] {
+        let whole = try r.whole(at, source)
+        for room in [0usize, 700, 5000] {
+            var made = List<u8>()
+            for i in 0usize..r.ours() + 2 {
+                var from: usize? = some(0usize)
+                while let start = from {
+                    let some_of_it = if i <= r.ours() { try r.piece(at, i, start, room, sources[i]) } else { r.closing(at, start, room) }
+                    made.extend(some_of_it.bytes)
+                    from = some_of_it.next
+                    assert((from ?? 0) % UNIT == 0)
+                }
+            }
+            assert(made == whole, "pack {at} in pieces of {room}")
+        }
+    }
 }

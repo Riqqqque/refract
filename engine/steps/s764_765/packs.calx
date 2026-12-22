@@ -10,6 +10,7 @@ module steps.s764_765.packs
 
 import step.{Ctx, Handler}
 import steps.s764_765.store.{Store}
+import types.features.{copy_features}
 import types.json_text.{copy_optional_as_json}
 import types.tags.{every_member}
 import wire.{MAX_STRING}
@@ -54,8 +55,14 @@ impl Handler<Store> for PackAnswer {
     }
 }
 
+/// The redstone lamp in 1.20.2's blocks, which stands in for the copper bulbs.
+const LAMP: i32 = 339
+
 /// `tags` (vanilla `update_tags`): block, item and entity type IDs mapped. The other tagged
 /// registries' IDs are the same in both (registry reports).
+///
+/// The stand-ins are in the tags too, so a copper door is dug as fast as the server digs it. Not the
+/// lamp: the client would have both it and a bulb broken by an iron pickaxe in two ticks.
 pub struct UpdateTags {}
 
 impl Handler<Store> for UpdateTags {
@@ -68,9 +75,39 @@ impl Handler<Store> for UpdateTags {
             let tags = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(tags))
             for _ in 0usize..tags {
-                try ctx.r.copy_string(mut ctx.w, MAX_STRING)
-                try every_member(registry, ctx.store.down, mut ctx.r, mut ctx.w)
+                let tag = try ctx.r.string(MAX_STRING)
+                ctx.w.string(tag, MAX_STRING)
+                if registry == "minecraft:block" and (tag == "minecraft:mineable/pickaxe" or tag == "minecraft:needs_stone_tool") {
+                    try without_bulbs(mut ctx)
+                } else {
+                    try every_member(registry, ctx.store.down, mut ctx.r, mut ctx.w)
+                }
             }
         }
+    }
+}
+
+// The members of a block tag, with the lamp only where the server means the lamp.
+fn without_bulbs(ctx: mut Ctx<Store>) ! Error {
+    var kept = List<i32>()
+    for _ in 0usize..try ctx.r.count(MAX_LIST) {
+        let id = try ctx.r.varint()
+        let old = ctx.store.down.blocks.get(id) else fail "block {id} doesn't exist in protocol 765"
+        if old != LAMP or ctx.store.up.blocks.get(old) == some(id) {
+            kept.push(old)
+        }
+    }
+    ctx.w.varint(i32.wrap(kept.len()))
+    for old in kept {
+        ctx.w.varint(old)
+    }
+}
+
+/// `feature_flags`: 1.20.2 doesn't know `update_1_21`, which `s766_767` adds.
+pub struct FeatureFlags {}
+
+impl Handler<Store> for FeatureFlags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_features(764, mut ctx.r, mut ctx.w)
     }
 }

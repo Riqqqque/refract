@@ -83,8 +83,9 @@ export default {
       return ctx.until(() => { const b = client.block(pos); return b && !b.air ? b : null }, 3000)
     }
     const picture = async () => JSON.stringify({
-      // Whether a bush's or a vine's berries and a composter's bone meal land where the player picks them up is chance.
-      player: (await server.inventory()).filter(s => s && !/_berries$|^bone_meal$/.test(s.name)).map(s => `${s.count} ${s.name}`),
+      // Whether a bush's or a vine's berries, a composter's bone meal and the dirt an anchor's explosion throws up land
+      // where the player picks them up is chance.
+      player: (await server.inventory()).filter(s => s && !/_berries$|^(?:bone_meal|dirt)$/.test(s.name)).map(s => `${s.count} ${s.name}`),
       // An anchor leaves fires where it likes.
       front: await server.block(front, ['water', 'lava']) ?? 'dry',
       holds: await server.blockData(pos, 'Items') ?? await server.blockData(pos, 'item')

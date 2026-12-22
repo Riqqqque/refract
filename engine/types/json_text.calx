@@ -6,7 +6,9 @@
 /// 262,144 UTF-16 units (`Component.Serializer`, 1.20.2 jar). The two describe the same tree, so
 /// the conversion is tag by tag:
 ///
-/// - a string tag is a JSON string (765 writes a component that is only text that way);
+/// - a string tag is a JSON string. 765 writes a component that is only text that way, and that one becomes an object,
+///   `{"text":"..."}`, as every server up to 1.20.2 wrote it: 1.9 to 1.11.2 read a component with a Gson (2.2.4) that takes
+///   no string there, and close the connection over it;
 /// - a compound is an object, except a compound whose one key is the empty string: that is how
 ///   `NbtOps` (`HeterogenousListCollector`, both jars) wraps an element of a list whose elements
 ///   are of different kinds, such as an `extra` of strings and compounds, and it is unwrapped;
@@ -124,9 +126,20 @@ pub fn copy_optional_as_json(r: mut Reader, w: mut Writer) ! Error {
     }
 }
 
+/// `json`, the JSON text of a component, as 1.9 to 1.11.2 can read it too: never a string alone.
+pub fn not_alone(json: String) -> String {
+    return if json.starts_with("\"") { "\{\"text\":{json}\}" } else { json.copy() }
+}
+
 /// The component in `tag` as compact JSON text.
 pub fn json_text(tag: Tag) -> String {
     var out = String()
+    if let Tag.String(s) = tag {
+        out.push_str("\{\"text\":")
+        add_string(mut out, s)
+        out.push('}')
+        return out
+    }
     add(mut out, "", tag)
     return out
 }
@@ -137,8 +150,19 @@ pub fn fits_nbt(text: String) -> bool {
     return text.len() <= MAX_STORED / 2 or mutf8.encoded_len(text) <= MAX_STORED
 }
 
-/// `json_text` for a component that NBT stores as a string.
+/// A name or a line of lore as the NBT of 1.20.4 keeps it, where a text without a style is a JSON string. The games before
+/// 1.13 get letters there, and all from 1.13 on read a string.
 pub fn stored_json(tag: Tag) -> String {
+    if let Tag.String(_) = tag {
+        var out = String()
+        add(mut out, "", tag)
+        if fits_nbt(out) { return out }
+    }
+    return stored_page(tag)
+}
+
+/// A page of a written book, which 1.9 to 1.11.2 read as they read any other text: `json_text`.
+pub fn stored_page(tag: Tag) -> String {
     let text = json_text(tag)
     return if fits_nbt(text) { text } else { json_text(start_of(tag)) }
 }
@@ -293,8 +317,15 @@ fn the_work_of_a_text_counts_its_parts() {
 }
 
 @test
-fn a_plain_string_tag_is_a_json_string() {
-    assert(json_text(Tag.String(String("hi \"there\""))) == #""hi \"there\"""#)
+fn a_plain_string_tag_is_an_object() {
+    assert(json_text(Tag.String(String("hi \"there\""))) == #"{"text":"hi \"there\""}"#)
+}
+
+@test
+fn a_string_is_never_alone() {
+    assert(not_alone(String(#""a""#)) == #"{"text":"a"}"#)
+    assert(not_alone(String(#"{"translate":"a"}"#)) == #"{"translate":"a"}"#)
+    assert(not_alone(String(#"["a","b"]"#)) == #"["a","b"]"#)
 }
 
 @test
@@ -346,7 +377,7 @@ fn a_text_too_long_for_the_packet_is_cut() ! Error {
     assert(w.problem() == none)
     var back = Reader.new(w.into_bytes())
     let got = try back.string(MAX_JSON)
-    assert(got.starts_with("\"Start aaa") and got.len() == START + 2usize, "{got.len()}")
+    assert(got.starts_with(#"{"text":"Start aaa"#) and got.len() == START + 11usize, "{got.len()}")
 }
 
 @test
@@ -356,8 +387,8 @@ fn a_component_is_read_from_the_wire() ! Error {
     var w = Writer.new()
     try copy_as_json(mut r, mut w)
     let bytes = w.into_bytes()
-    // The JSON string `"ok"` behind its VarInt length.
-    assert(bytes == [4, 0x22, 0x6F, 0x6B, 0x22])
+    // `{"text":"ok"}` behind its VarInt length.
+    assert(bytes[0] == 13 and bytes[1..] == String(#"{"text":"ok"}"#).to_bytes())
 }
 
 @test

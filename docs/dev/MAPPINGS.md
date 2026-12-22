@@ -12,10 +12,12 @@ and direction that turns one side's IDs into the other's. The tables are generat
 | `engine/mappings/mappings.bin` | GENERATED. Every table, run-length encoded. |
 | `engine/mappings/data.calx` | GENERATED. Embeds `mappings.bin` and indexes its directory. |
 | `engine/mappings/names.calx` | GENERATED. The items each step only has a stand-in for, with their English names. |
+| `engine/mappings/sounds.calx` | GENERATED. What each step calls a sound on its older side, by name, and what a client can only play by name. |
 | `engine/mappings/mobs.calx` | GENERATED. Every entity type of the newest version with its English name and the first version whose client has it. |
+| `engine/mappings/stack_sizes.calx` | GENERATED. How many of an item go in a slot in the games up to 1.16.5, where it isn't 64. `engine/guess.calx` reads it. |
 | `docs/steps/mappings/sLLL_HHH.md` | GENERATED. Per step: every rename, fallback, property mismatch and override its tables use. `README.md` there has one line per step. |
 | `tools/datagen/mappings/*.txt` | The rules: renames, fallbacks, overrides, borrowed and distrusted data. Reviewed by hand. |
-| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx`, `mobnames.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the names of stand-in items and mobs. |
+| `tools/datagen/regdata.calx`, `maprules.calx`, `mapbuild.calx`, `mapfmt.calx`, `mapgen.calx`, `itemnames.calx`, `mobnames.calx`, `soundnames.calx`, `stacksizes.calx` | The generator: reading registries, parsing rules, building and checking tables, the binary format, the driver, the names of stand-in items and mobs. |
 
 ## The API
 
@@ -44,6 +46,8 @@ let items = maps.table(764, 763, Registry.Item)         // down: 1.20.2 to 1.20.
 - `m.compose(chain, reg) -> IdMap?`: one table for a whole chain, ascending or descending, equal
   to looking each ID up in each step's table in turn. For chunk sections, built once per client
   and server pair. `m.chain(from, to)` gives the protocols in between, both ends included.
+- `m.trace(chain, reg, id) -> i32?`: what `compose` gives for one ID, without unfolding a table. For something that comes
+  now and then, such as the block a player digs. All block states through a long chain take 3 million loop turns, one takes up to 29,000.
 - `a.then(b)` composes two maps by hand; `identity(n)` is the map that changes nothing.
 
 ```calx
@@ -168,11 +172,34 @@ stand-in is chosen by what that game does with it:
 `tests/harness/bin/stand-ins.js` lists every stand-in on every version and what a change to the rules changes
 ([TESTING.md](TESTING.md#every-item)).
 
-What is left on a last resort, by registry: sounds go to `ui.button.click` (a step may prefer to
-drop such a sound; the report lists each one), particles to `poof` or `explode`, entities to `pig`
+What is left on a last resort, by registry: sounds go to
+`intentionally_empty`, or to `ui.button.click` up to 1.19.3, and either means that nothing is played; particles to `poof` or `explode`, entities to `pig`
 (mostly non-mobs in the 1.10 to 1.11 mob list, which the mob spawn packet never carries), objects
 to a snowball, effects to Speed, enchantments to unbreaking, biomes to plains, blocks to stone or
 air, items to stone.
+
+### Sounds
+
+A sound that an older version lacks is looked up in this order:
+
+1. **The same recordings under another name.** `tools/registries/recordings.mjs` reads which recordings each sound of each version
+   plays, how high and how loud, from Mojang's own files, and writes `recordings.txt`: names of sounds and nothing else of the
+   game. It takes a second once the files are fetched: `node tools/registries/recordings.mjs <a folder outside the repository>`.
+2. **The rules of `fallbacks.txt`**: the mob's own sound under the mob it is shown as, one kind of wood for another. The plain one
+   of a kind, such as `block.stone.break` for any `*.break`, is a `shape` rule and so the last to be tried.
+3. **Nothing.** A sound that is like no other isn't played. An item or a registry entry that has to name a sound gets the one
+   that plays nothing.
+
+A client often has more sounds among its files than in its list: 1.20.4 has the armadillo's and the vault's, 1.19.3 the sniffer's
+and those of cherry wood. No number stands for such a sound, but the client plays it when it is told the name (`named` in
+`recordings.txt`). The pipeline does that before the first step, for the newest version's numbers and for names
+(`engine/types/sound.calx`), because a client below that one hasn't the sound.
+
+`/playsound`, a plugin's sound and every `stopsound` go by name. The pipeline gives those the client's own name too, from
+`engine/mappings/sounds.calx`; a name from a resource pack stays as it is. 1.8 calls its sounds something else altogether, and
+its step has them by hand (`engine/steps/s047_107/sounds.calx`).
+
+[SOUNDS](../SOUNDS.md) has every sound on every version.
 
 ### Stand-ins and their names
 
@@ -289,10 +316,8 @@ A type the client has gets nothing, and neither does any other packet.
   1.8.9 to 26.1 (s047_107 to s774_775).
 - **Object types:** every step before 1.14.
 - **Enchantments:** every step except those touching 1.14 to 1.15.2 (s404_477 to s578_735).
-- **Sounds:** only 19 steps. minecraft-data has no sound list for 1.9 to 1.9.2, 1.11, 1.12,
-  1.12.1, 1.13, 1.13.1, 1.14.1 to 1.14.3, 1.15.1, 1.16.1 to 1.16.3 and 1.19.3, and the lists it
-  gives 1.16.5, 1.19.4 and 1.20.5 belong to other protocols (below). From 1.19.3 a sound can be
-  sent by name, which a step can use instead.
+- **Sounds:** every step from 1.9 on, from the games' own lists (below): minecraft-data has none for sixteen versions and
+  another version's for three. 1.8 gives them no numbers.
 - **Nothing** for s775_776 to s778_779: 26.2 to 26.4.1 have no data yet. The generator reads
   `data/supplement/pc` too, so when that has the versions' registry files, running it fills
   these in.
@@ -303,9 +328,7 @@ minecraft-data's `dataPaths.json` often gives a version the files of a neighbour
 another protocol's list and the lists differ, the rule files say so:
 
 - `distrust` drops such a file: 1.14 to 1.16.3's enchantments (the 1.13.2 list, without
-  multishot, piercing, quick_charge and soul_speed), and the sounds of 1.16.5 (1.16's list,
-  without the piglin brute), 1.19.4 (1.19.2's, without 1.19.3's camel) and 1.20.5 (1.20.4's,
-  without the armadillo), and 1.10's blocks (1.9's list, which ends before the magma block, the nether
+  multishot, piercing, quick_charge and soul_speed), and 1.10's blocks (1.9's list, which ends before the magma block, the nether
   wart block, red nether bricks, the bone block and structure void).
 - `borrow` stands in where a version has no data: 1.9.1 (108) from 1.9.2 (109); 1.14.2 (485) from
   1.14.3 (490), as 1.14.1 and 1.14.3 have identical lists in every registry (a vanilla 1.14.2 jar's
@@ -332,7 +355,7 @@ reads the files.
 
 What the first comparison found (December 2026): from 1.14 on every block, state, item, entity and particle is as in the
 game. Before that 1.10's blocks and its polar bear were missing, 1.13.1 had the lists of 1.13, and 1.11 has one
-enchantment too many. The sound lists that are missing or another version's are all in `sound.txt`, for whoever needs them.
+enchantment too many. The sounds aren't compared but taken from here.
 
 ## The data format
 
@@ -372,14 +395,14 @@ calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/m
 ```
 
 The mappings are part of datagen's normal run (its README has the options). `--check` writes
-nothing and exits 1 if `mappings.bin`, `data.calx`, `names.calx`, `mobs.calx` or a report differs from what it would write,
+nothing and exits 1 if `mappings.bin`, `data.calx`, `names.calx`, `mobs.calx`, `sounds.calx` or a report differs from what it would write,
 or `docs/steps/mappings` holds a file it no longer writes. The output is deterministic. A run
 takes about 7 s for everything datagen makes.
 
 Tests:
 
 ```sh
-cd tools/datagen && calx test regdata.calx && calx test games.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test itemnames.calx && calx test mobnames.calx
+cd tools/datagen && calx test regdata.calx && calx test games.calx && calx test maprules.calx && calx test mapbuild.calx && calx test mapfmt.calx && calx test mapgen.calx && calx test soundnames.calx && calx test itemnames.calx && calx test mobnames.calx && calx test stacksizes.calx
 cd engine && calx test mappings/lookup_test.calx && calx test types/substitute.calx && calx test steps/stand_in_test.calx && calx test steps/mob_names_test.calx
 ```
 
@@ -412,6 +435,8 @@ themselves.
 
 ```text
 rename <step> <registries> <name in lo> <name in hi> [?] -- <source>
+recording <step> <sound in hi> -> <sound in lo>
+named <protocol> <newest sound> -> <its name in that client's files>
 fallback <registries> <name or pattern> | ... -> <candidate> | <candidate> ... [-- <why>]
 shape <registries> <name or pattern> | ... -> <candidate> | <candidate> ... [-- <why>]
 value <from> -> <to>
@@ -426,6 +451,7 @@ absent <protocol>[-<protocol>] <id>:<meta>[-<meta>] ... -- <why>
 - **rename** (`renames.txt`): the game renamed an entry in this step. Applies both ways, before
   any fallback. Every rename needs a source. `?` marks a judgement call rather than a plain
   rename; the reports flag those.
+- **recording** and **named** (`recordings.txt`, generated): see [Sounds](#sounds) above.
 - **fallback** (`fallbacks.txt`): candidates for a name the other side lacks. A name may be exact,
   `*suffix`, `prefix*`, `~token` (replace a whole `_`- or `.`-separated word: `~cherry -> birch`
   makes `cherry_stairs` into `birch_stairs`; `-` deletes the word), `@default`, `@default-empty`

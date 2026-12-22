@@ -1,0 +1,80 @@
+# Has the code of every game from 1.8 on read every value a server can send, as Refract passes it on: "What the games
+# themselves read" in docs/dev/TESTING.md. It runs every night (nightly.yml) and before a release (release-file.yml), and by hand
+# for a branch. It is too long for `ci`.
+#
+# The games come from Mojang into a folder that is deleted again before the job ends: nothing of them may go in a cache or an
+# artifact.
+name: reads
+run-name: Every value on ${{ inputs.ref || github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag or commit to take Refract from (empty for the workflow's own)
+        default: ""
+      calcite:
+        description: A public Calcite release to record a login on, such as nightly-2026-12-22 (empty for the commit the SDK comes from)
+        default: ""
+  workflow_call:
+    inputs:
+      ref: { type: string, required: true }
+      calcite: { type: string, required: true }
+
+permissions:
+  contents: read
+
+env:
+  CALX_NO_UPDATE_CHECK: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  reads:
+    name: Every value, read by the games (${{ matrix.part }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      # The check itself comes from the workflow's own commit, as an older one may not have it.
+      - uses: actions/checkout@v4
+        with:
+          path: workflow
+      # ci.yml is the one place that names the Calx release, and get-sdk.sh the one that names the Calcite commit.
+      - run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+          echo "CALCITE_COMMIT=$(sed -n 's/^COMMIT=//p' plugin/get-sdk.sh)" >> "$GITHUB_ENV"
+      - uses: ./workflow/.github/actions/calx
+        with:
+          builds: xlate
+          xlate: ${{ runner.temp }}/xlate
+          only-xlate: true
+      # It only sends the packets of a login. A commit that isn't main's has to be built, which takes five minutes.
+      - uses: ./workflow/.github/actions/calcite
+        with:
+          release: ${{ inputs.calcite }}
+          commit: ${{ env.CALCITE_COMMIT }}
+      # The newest games need Java 25, and the older ones run on it.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: workflow/tests/harness/package-lock.json
+      - run: npm ci --prefix workflow/tests/harness --no-audit --no-fund
+      - name: Have each game read every value
+        env:
+          REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
+          REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --jobs 4 --part ${{ matrix.part }}/2

@@ -39,7 +39,7 @@ module types.text
 import std.json.{Json, parse}
 import std.nbt.{Tag}
 import nbt.tag.{Form, copy, read, write}
-import types.json_text.{fits_nbt, start_of}
+import types.json_text.{fits_nbt, not_alone, start_of}
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.component.{Words}
 
@@ -264,7 +264,7 @@ fn json(tag: Tag, key: String) -> Json {
 /// well as it can either way.
 pub fn json_down(text: String, words: mut Words) -> String {
     return match parse(text.copy()) {
-        ok(value) => "{json(down(tag_of(value), mut words), String())}",
+        ok(value) => not_alone("{json(down(tag_of(value), mut words), String())}"),
         err(_) => text.copy(),
     }
 }

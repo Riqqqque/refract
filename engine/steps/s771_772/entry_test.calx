@@ -171,9 +171,9 @@ fn items_and_sounds_after_the_new_ones_move_down() {
     let rest = "000000000000000000000000003f8000003f8000000000000000000000"
     let sound = down(mut t, State.Play, "sound_effect", "ac07{rest}")
     assert(sound == ["{cb("sound_effect")}:a707{rest}"], "{sound}")
-    // statistics: picked_up (4) item 1257, mined (0) block 1257 (blocks don't move).
-    let stats = down(mut t, State.Play, "statistics", String("0204e9090500e90905"))
-    assert(stats == ["{cb("statistics")}:0204e8090500e90905"], "{stats}")
+    // statistics: picked_up (4) item 1257, mined (0) block 1 (blocks don't move).
+    let stats = down(mut t, State.Play, "statistics", String("0204e90905000105"))
+    assert(stats == ["{cb("statistics")}:0204e80905000105"], "{stats}")
 }
 
 @test

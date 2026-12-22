@@ -1,0 +1,374 @@
+/// What a click says of a stack's `custom_data` since 1.21.5: a checksum (`HashedStack`), and nothing else.
+///
+/// The steps write there what a stack really is (`types.substitute`), and what an older game can't keep of it
+/// (`whole`). Up to 1.21.4 a click brings all of it back. From then on nobody could tell a copper sword from the
+/// stone one it is shown as, and the server sent both slots and the cursor again after each click on one. With
+/// latency such a stack jumped back for a moment.
+///
+/// So this notes what is in each `custom_data` with one of Refract's keys that goes to the client, under the
+/// checksum the client will make of it. In a click it puts what is noted in the place of the checksum, in the
+/// form the steps know from older clients (`types.hashed`).
+///
+/// The checksum is the game's own (`HashOps`, 26.4.1 jar): a CRC32C over a byte for the kind of each value, then the value,
+/// or the checksums of what is in it. The entries of a compound are in the order of their names' checksums.
+module checksums
+
+import std.bytes.{find}
+import std.nbt.{Tag}
+import nbt.tag.{Form, read_within, write}
+import types.hashed.{mark_kind}
+import types.substitute.{marks}
+import wire.{Reader, WireError, Writer}
+
+/// The first protocol whose clicks have checksums.
+const FROM: i32 = 770
+
+/// `custom_data` is the first component in every version.
+const CUSTOM_DATA: i32 = 0
+
+/// What each of Refract's keys begins with.
+const KEY: str = "Refract|"
+/// How far in front of such a key its compound may begin, and how much of it is read.
+const REACH: usize = 4096
+const LONGEST: usize = 8192
+/// How many of them one packet may have, more than the slots of any window, and how many bytes in all.
+const MOST: i32 = 128
+const MOST_BYTES: usize = 16384
+/// How many a connection knows before it forgets them all.
+const MAX_KNOWN: usize = 2048
+
+/// What NBT of `LONGEST` bytes may cost to read.
+const BUDGET: i64 = 131072
+
+const MAX_LIST: usize = 256
+
+/// The packets of one kind of client that have to do with it.
+pub struct Checksums {
+    slot: i32
+    items: i32
+    cursor: i32
+    inventory: i32
+    click: i32
+}
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let i = names.position(|n| n == name) { i32.wrap(i) } else { -1 }
+}
+
+/// None if the client of protocol `client` makes no checksums, or the server is no newer. The names are those of the
+/// client's play packets.
+pub fn checksums(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Checksums? {
+    if client < FROM or client >= server { return none }
+    return some(Checksums {
+        slot: place(clientbound, "set_slot"),
+        items: place(clientbound, "window_items"),
+        cursor: place(clientbound, "set_cursor_item"),
+        inventory: place(clientbound, "set_player_inventory"),
+        click: place(serverbound, "window_click"),
+    })
+}
+
+/// What a connection has been sent: by checksum, the newer protocol of each step that shows the stack as another
+/// item, and the item there.
+pub struct Sent {
+    known: Map<i32, List<(i32, i32)>>
+}
+
+impl Sent {
+    pub fn new() -> Sent {
+        return Sent { known: Map<i32, List<(i32, i32)>>() }
+    }
+
+    /// Notes what is in the stacks of a packet that `carries` some.
+    pub fn note(mut self, body: List<u8>) {
+        let key = KEY.to_bytes()
+        var from = 0usize
+        var bytes = 0usize
+        for _ in 0..MOST {
+            let at = find(body, key, from) else return
+            from = at + key.len()
+            let (start, end, held) = around(body, at) else continue
+            from = end
+            bytes += end - start
+            if bytes > MOST_BYTES { return }
+            if self.known.len() >= MAX_KNOWN { self.known.clear() }
+            let Tag.Compound(fields) = held else continue
+            self.known.insert(i32.wrap(checksum(held)), marks(fields))
+        }
+    }
+
+    /// The click with `body`, with what its checksums stand for. One that can't be read is left to the step that reads it.
+    pub fn tell(self, body: List<u8>) -> List<u8> {
+        if self.known.is_empty() { return body.copy() }
+        var r = Reader.new(body.copy())
+        var w = Writer.new()
+        return match rewrite(self, mut r, mut w) {
+            ok => w.into_bytes(),
+            err(_) => body.copy(),
+        }
+    }
+}
+
+impl Checksums {
+    /// Whether the client's packet `id` is a click.
+    pub fn clicks(self, id: i32) -> bool {
+        return id == self.click
+    }
+
+    /// Whether the client's packet `id` brings it stacks it can click on.
+    pub fn carries(self, id: i32) -> bool {
+        return id == self.slot or id == self.items or id == self.cursor or id == self.inventory
+    }
+}
+
+// The compound with one of Refract's keys at `at`: where it begins and ends, and what it is.
+fn around(body: List<u8>, at: usize) -> (usize, usize, Tag)? {
+    // The key's type and length are between.
+    if at < 5usize { return none }
+    var start = at - 4usize
+    let least = if start > REACH { start - REACH } else { 1usize }
+    while start >= least {
+        // In front of it is the number of the component.
+        if body[start] == 0x0A and body[start - 1usize] == 0 {
+            let part = body[start..body.len().min(start + LONGEST)]
+            var r = Reader.new(part.copy())
+            if let ok(some(held)) = read_within(mut r, Form.Nameless, BUDGET) {
+                let end = start + r.mark()
+                if end > at and is_ours(held) { return some((start, end, held)) }
+            }
+        }
+        start -= 1
+    }
+    return none
+}
+
+fn is_ours(held: Tag) -> bool {
+    let Tag.Compound(fields) = held else return false
+    for (key, _) in fields { if key.starts_with(KEY) { return true } }
+    return false
+}
+
+fn rewrite(sent: Sent, r: mut Reader, w: mut Writer) ! WireError {
+    // The window and its state, the slot and the button, and the mode.
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+    try r.copy_to(mut w, 3usize)
+    w.varint(try r.varint())
+    let changed = try r.count(MAX_LIST)
+    w.varint(i32.wrap(changed))
+    for _ in 0usize..changed {
+        try r.copy_to(mut w, 2usize)
+        try rewrite_stack(sent, mut r, mut w)
+    }
+    try rewrite_stack(sent, mut r, mut w)
+    r.copy_rest_to(mut w)
+}
+
+fn rewrite_stack(sent: Sent, r: mut Reader, w: mut Writer) ! WireError {
+    let there = try r.present()
+    w.present(there)
+    if not there { return }
+    // The item and the count.
+    w.varint(try r.varint())
+    w.varint(try r.varint())
+    let added = try r.count(MAX_LIST)
+    var parts: List<(i32, i32)> = []
+    for _ in 0usize..added {
+        let kind = try r.varint()
+        let hash = try r.i32()
+        if kind == CUSTOM_DATA {
+            if let held = sent.known.find(hash) {
+                for (hi, item) in held { parts.push((mark_kind(hi), item)) }
+                continue
+            }
+        }
+        parts.push((kind, hash))
+    }
+    w.varint(i32.wrap(parts.len()))
+    for (kind, hash) in parts {
+        w.varint(kind)
+        w.i32(hash)
+    }
+    let gone = try r.count(MAX_LIST)
+    w.varint(i32.wrap(gone))
+    for _ in 0usize..gone { w.varint(try r.varint()) }
+}
+
+// CRC32C, four bits at a time.
+const STEP: [u32; 16] = [
+    0x00000000, 0x105EC76F, 0x20BD8EDE, 0x30E349B1, 0x417B1DBC, 0x5125DAD3, 0x61C69362, 0x7198540D,
+    0x82F63B78, 0x92A8FC17, 0xA24BB5A6, 0xB21572C9, 0xC38D26C4, 0xD3D3E1AB, 0xE330A81A, 0xF36E6F75,
+]
+
+struct Crc {
+    state: u32 = 0xFFFFFFFF
+}
+
+impl Crc {
+    fn of(kind: u8) -> Crc {
+        var c = Crc {}
+        c.byte(kind)
+        return c
+    }
+
+    fn byte(mut self, b: u8) {
+        var s = self.state ^ u32(b)
+        s = (s >> 4) ^ STEP[usize(s & 15)]
+        self.state = (s >> 4) ^ STEP[usize(s & 15)]
+    }
+
+    // The lowest byte first, as Guava has numbers.
+    fn number(mut self, v: u64, bytes: i32) {
+        for i in 0..bytes { self.byte(u8.wrap(v >> (i * 8))) }
+    }
+
+    fn end(self) -> u32 {
+        return self.state ^ 0xFFFFFFFF
+    }
+}
+
+fn scalar(kind: u8, v: u64, bytes: i32) -> u32 {
+    var c = Crc.of(kind)
+    c.number(v, bytes)
+    return c.end()
+}
+
+fn text(s: String) -> u32 {
+    var c = Crc.of(12)
+    c.number(u64(s.utf16_len()), 4)
+    for unit in s.chars() { c.number(u64(unit), 2) }
+    return c.end()
+}
+
+/// The game's checksum of a tag.
+pub fn checksum(tag: Tag) -> u32 {
+    match tag {
+        Tag.Byte(v) => return scalar(6, u64.wrap(v), 1),
+        Tag.Short(v) => return scalar(7, u64.wrap(v), 2),
+        Tag.Int(v) => return scalar(8, u64.wrap(v), 4),
+        Tag.Long(v) => return scalar(9, u64.wrap(v), 8),
+        Tag.Float(v) => return scalar(10, u64(v.to_bits()), 4),
+        Tag.Double(v) => return scalar(11, v.to_bits(), 8),
+        Tag.String(v) => return text(v),
+        Tag.List(all) => {
+            var c = Crc.of(4)
+            for t in all { c.number(u64(checksum(t)), 4) }
+            c.byte(5)
+            return c.end()
+        }
+        Tag.Compound(fields) => {
+            var all: List<(u32, u32)> = []
+            for (key, value) in fields { all.push((text(key), checksum(value))) }
+            all.sort()
+            var c = Crc.of(2)
+            for (key, value) in all {
+                c.number(u64(key), 4)
+                c.number(u64(value), 4)
+            }
+            c.byte(3)
+            return c.end()
+        }
+        Tag.ByteArray(all) => {
+            var c = Crc.of(14)
+            for v in all { c.number(u64.wrap(v), 1) }
+            c.byte(15)
+            return c.end()
+        }
+        Tag.IntArray(all) => {
+            var c = Crc.of(16)
+            for v in all { c.number(u64.wrap(v), 4) }
+            c.byte(17)
+            return c.end()
+        }
+        Tag.LongArray(all) => {
+            var c = Crc.of(18)
+            for v in all { c.number(u64.wrap(v), 8) }
+            c.byte(19)
+            return c.end()
+        }
+        Tag.End => return Crc.of(1).end(),
+    }
+}
+
+fn compound(all: List<(str, Tag)>) -> Tag {
+    var fields = LinkedMap<String, Tag>()
+    for (key, value) in all { fields.insert(String(key), value.copy()) }
+    return Tag.Compound(fields)
+}
+
+@test
+fn checksums_are_the_games_own() {
+    // What `NbtOps.convertTo(HashOps.CRC32C_INSTANCE, …)` of the 26.4.1 jar gives.
+    let one = compound([("Refract|773", Tag.Int(1651))])
+    let fields: List<(str, Tag, i32)> = [
+        ("byte", Tag.Byte(-3), -722991802),
+        ("short", Tag.Short(-300), 1041873889),
+        ("int", Tag.Int(70000), -743182218),
+        ("long", Tag.Long(-5000000000), 1145392769),
+        ("float", Tag.Float(1.5), -1709970540),
+        ("double", Tag.Double(-0.1), 1438588090),
+        ("text", Tag.String("dør 😀"), -472567871),
+        ("", Tag.String(""), 1615905556),
+        ("bytes", Tag.ByteArray([1, -1]), 584560778),
+        ("ints", Tag.IntArray([1, -1]), -1024574055),
+        ("longs", Tag.LongArray([1, -1]), -2095440496),
+        ("list", Tag.List([Tag.String("a"), Tag.String("b")]), 1583971709),
+        ("none", Tag.List([]), -1978007022),
+        ("inner", one, 1027325616),
+        ("empty", Tag.Compound(LinkedMap<String, Tag>()), -982207288),
+        ("mixed", Tag.List([Tag.Int(1), Tag.String("b")]), -2032935078),
+    ]
+    var all = LinkedMap<String, Tag>()
+    for (name, tag, want) in fields {
+        assert(i32.wrap(checksum(tag)) == want, name)
+        all.insert(String(name), tag.copy())
+    }
+    assert(i32.wrap(checksum(Tag.Compound(all))) == 1527992519)
+}
+
+// A stack of 5 as a packet has it, with `held` as its `custom_data`.
+fn stack_with(held: Tag) -> List<u8> {
+    var w = Writer.new()
+    w.raw([5u8, 9u8, 1u8, 0u8, 0u8])
+    write(mut w, Form.Nameless, some(held.copy()))
+    return w.into_bytes()
+}
+
+// A click on slot 9 with that stack at the cursor.
+fn click_with(held: Tag) -> List<u8> {
+    var w = Writer.new()
+    w.raw([0u8, 1u8, 0u8, 9u8, 0u8, 0u8, 0u8, 1u8, 9u8, 5u8, 1u8, 0u8])
+    w.i32(i32.wrap(checksum(held)))
+    w.u8(0)
+    return w.into_bytes()
+}
+
+@test
+fn a_click_says_what_its_checksums_stand_for() {
+    // Worn, seen twice as another item, and with something of the server's own around it.
+    let ours = compound([("Refract|773", Tag.Int(1651)), ("Refract|773|Damage", Tag.Int(17)), ("Refract|whole", Tag.Int(-5))])
+    let theirs = compound([("shop", compound([("price", Tag.Int(3))])), ("Refract|773", Tag.Int(1650)), ("Refract|775", Tag.Int(80))])
+    let plain = compound([("shop", Tag.Int(3))])
+    var sent = Sent.new()
+    // Nothing is known yet.
+    assert(sent.tell(click_with(ours)) == click_with(ours))
+    var window = stack_with(ours)
+    window.extend(stack_with(plain))
+    window.extend(stack_with(theirs))
+    sent.note(window)
+    let cases: List<(Tag, List<(i32, i32)>)> = [(ours, [(773, 825)]), (theirs, [(773, 825), (775, 40)])]
+    for (held, marked) in cases {
+        var w = Writer.new()
+        w.raw([0u8, 1u8, 0u8, 9u8, 0u8, 0u8, 0u8, 1u8, 9u8, 5u8])
+        w.varint(i32.wrap(marked.len()))
+        for (hi, item) in marked {
+            w.varint(mark_kind(hi))
+            w.i32(item)
+        }
+        w.u8(0)
+        assert(sent.tell(click_with(held)) == w.into_bytes())
+    }
+    // The server's own data goes on as it came, and so does what can't be read.
+    assert(sent.tell(click_with(plain)) == click_with(plain))
+    assert(sent.tell([0u8, 1u8, 0u8]) == [0u8, 1u8, 0u8])
+}

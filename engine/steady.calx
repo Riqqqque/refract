@@ -1,0 +1,663 @@
+/// Keeps back what the server says of a click if a client up to 1.16.5 shows just that already.
+///
+/// Such a client shows the result of a click at once and never says what it shows, so the server answers
+/// every click with the whole window and the cursor (`steps/s754_755/serverbound.calx`). The answer is right,
+/// but it is as old as the way back is long. A player who has clicked again by then sees the window jump back,
+/// and the next click takes what the old picture shows: at 100 ms each way a stack ended up in the wrong slot
+/// of Mojang's own 1.8.9, and 1.16.5 swallowed a click (`tests/harness/scenes/quick-clicks.json`). A server of
+/// the client's own version says nothing after a click they agree on.
+///
+/// So this follows what the client shows, works out each click as the client does (`guess`), and compares the
+/// server's answer with that. Only one that is the same to the byte is kept back. All of it is at the client's
+/// end of the chain and in the client's format.
+///
+/// **What is on its way.** A click may have been made before or after something that was sent to the client
+/// got there. So a `transaction` goes behind each change of a window, which the client answers without its player
+/// seeing anything. A click that comes before that answer and has to do with what changed is not worked out, and
+/// the client gets the server's word for it. No player clicks a stack between the change and the `transaction`
+/// right behind it, so this is for clicks that cross a change.
+///
+/// **What nobody tells.** A client can be wrong without a word from anyone: it takes one off a stack for a block
+/// the server then refuses. A click on such a stack shows it, since the client says what it had there. For the
+/// rest, a client that had answers kept back gets its own window again as its player closes one, when no click
+/// can cross it (`owed`). So it does if the server had another word for a click in a window that is closed by
+/// then, because a client doesn't look at that answer.
+module steady
+
+import dig_speed.{Sent}
+import guess.{BOX, CURSOR, Change, Drag, Kind, OWN, PACK, Press, Rules, Screen}
+import nbt.tag.{form_of, skip}
+import wire.{Reader, WireError, Writer}
+
+/// The last protocol (1.16.5) whose clicks don't say what the client shows.
+const SILENT: i32 = 754
+/// The first (1.9) with the mode of a click as a varint, and the first (1.13) without a damage value.
+const MODES_VARINT_FROM: i32 = 107
+const FLATTENED: i32 = 393
+/// The first (1.14) that numbers the kinds of windows.
+const NUMBERED_FROM: i32 = 477
+
+/// A window larger than this isn't followed: reading it would cost more than it is worth.
+const MAX_WINDOW: usize = 32768
+/// More clicks than a player makes before the first is answered, and more changes than are worth noting.
+const MAX_CLICKS: usize = 256
+const MAX_NOTES: usize = 8
+const MAX_MOVING: usize = 64
+const MAX_WAITING: usize = 256
+/// How many of its own `transaction`s may be on their way. With a change every tick that lasts for 400 ms, and what
+/// changes after that waits for an answer.
+const MAX_OWN: usize = 8
+const MAX_SLOTS: usize = 1024
+
+/// The windows of `set_slot` that stand for the cursor and for the player's inventory by its own numbers.
+const AT_CURSOR: i32 = -1
+const INVENTORY: i32 = -2
+/// The hotbar in the player's own window.
+const BAR: i32 = 36
+const BAR_END: i32 = 45
+
+/// The numbers up to 1.16.5 for throwing away the stack in the hand and one of it.
+const DROP_ALL: u8 = 3
+const DROP_ONE: u8 = 4
+
+/// What a route needs. Made once and shared by its connections.
+pub struct Steady {
+    client: i32
+    rules: Rules
+    // The server's packets as the client gets them.
+    items: i32
+    slot: i32
+    open: i32
+    horse: i32
+    close: i32
+    login: i32
+    respawn: i32
+    held: i32
+    asked: i32
+    // The client's.
+    click: i32
+    closed: i32
+    answer: i32
+    creative: i32
+    dig: i32
+    select: i32
+    /// A click as the server gets it.
+    pub clicked: i32
+}
+
+/// The window of a `Click` that is the closing of one, which the server doesn't answer.
+const NO_CLICK: i32 = -1
+
+// A click the server hasn't answered: its window, and what it changed on the client, or that this isn't known.
+struct Click {
+    window: i32
+    changes: List<Change>
+    lost: bool
+}
+
+// A window that was sent to the client and that nothing has needed to know yet, with what is at the cursor.
+struct Note {
+    window: i32
+    body: List<u8>
+    cursor: List<u8>
+}
+
+// A `transaction` the client has to answer, and which of these it is, from 1, or 0 for one of the server's.
+struct Asked {
+    number: i16
+    ours: i32
+}
+
+/// What one connection's client shows.
+pub struct Shown {
+    screen: Screen
+    /// The same as of the last click the server has answered.
+    told: List<List<u8>>
+    clicks: List<Click>
+    drag: Drag? = none
+    notes: List<Note>
+    asked: List<Asked>
+    /// How many `transaction`s of these were sent, whether one has to go behind what this call sends, and whether one
+    /// has to go once there is room for it.
+    sent: i32 = 0
+    due: bool = false
+    late: bool = false
+    /// Which of them goes behind the change of each cell of `screen.moving`, and behind the last change of all.
+    behind: List<i32>
+    whole: i32 = 0
+    next: i16 = 0
+    selected: i32 = 0
+    /// Whether the client has to get its own window again, and whether the player has closed one since.
+    owed: bool = false
+    left: bool = false
+}
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+/// The server's packets that can come to one of those this has to see, and the client's own.
+pub const WATCHED: [str; 9] = ["window_items", "set_slot", "open_window", "open_horse_window", "close_window", "login", "respawn", "held_item_slot", "ping"]
+pub const STEADIED: [str; 6] = ["window_click", "close_window", "transaction", "set_creative_slot", "block_dig", "held_item_slot"]
+
+/// What a client of protocol `client` needs on a server of protocol `server`. `clientbound` and `serverbound`
+/// are the play packets of the client, `up` those the server gets. None if the client says what it shows, or
+/// the server doesn't need to be told.
+pub fn steady(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>, up: List<String>) -> Steady? {
+    if client > SILENT or server <= SILENT { return none }
+    return some(Steady {
+        client: client,
+        rules: Rules.new(client),
+        items: place(clientbound, "window_items"),
+        slot: place(clientbound, "set_slot"),
+        open: place(clientbound, "open_window"),
+        horse: place(clientbound, "open_horse_window"),
+        close: place(clientbound, "close_window"),
+        login: place(clientbound, "login"),
+        respawn: place(clientbound, "respawn"),
+        held: place(clientbound, "held_item_slot"),
+        asked: place(clientbound, "transaction"),
+        click: place(serverbound, "window_click"),
+        closed: place(serverbound, "close_window"),
+        answer: place(serverbound, "transaction"),
+        creative: place(serverbound, "set_creative_slot"),
+        dig: place(serverbound, "block_dig"),
+        select: place(serverbound, "held_item_slot"),
+        clicked: place(up, "window_click"),
+    })
+}
+
+/// What a packet from the client is to this.
+pub enum Heard {
+    /// The chain gets it, and nothing more has to be done.
+    Other
+    /// The chain gets it, and then `press` has to know how many clicks came of it.
+    Click(Press)
+    /// It is an answer to a `transaction` of these. Nobody else gets it.
+    Ours
+}
+
+impl Steady {
+    /// Looks at the client's packet `id`.
+    pub fn hear(self, s: mut Shown, id: i32, body: List<u8>) -> Heard {
+        if id == self.click {
+            // One that can't be read is the chain's to refuse.
+            return if let ok(press) = self.read_click(body) { Heard.Click(press) } else { Heard.Other }
+        }
+        if id == self.answer {
+            return if answered(mut s, body) { Heard.Ours } else { Heard.Other }
+        }
+        if id == self.closed {
+            self.shut(mut s)
+        } else if id == self.select {
+            if body.len() == 2usize { s.selected = i32(body[1]) }
+        } else if id == self.creative {
+            // The client has put it there by itself.
+            var r = Reader.new(body.copy())
+            if let ok(slot) = r.i16() {
+                self.settle(mut s)
+                if let cell = s.screen.cell(0, i32(slot)) { s.set(cell, []) }
+            }
+        } else if id == self.dig {
+            if not body.is_empty() and (body[0] == DROP_ALL or body[0] == DROP_ONE) { self.toss(mut s, body[0] == DROP_ALL) }
+        }
+        return Heard.Other
+    }
+
+    fn read_click(self, body: List<u8>) -> Press ! WireError {
+        var r = Reader.new(body.copy())
+        let window = i32(try r.u8())
+        let slot = i32(try r.i16())
+        let button = i32(try r.i8())
+        _ = try r.i16()
+        let mode = if self.client < MODES_VARINT_FROM { i32(try r.i8()) } else { try r.varint() }
+        var press = Press { window: window, slot: slot, button: button, mode: mode }
+        if self.rules.flagged() {
+            if not (try r.bool()) { return press }
+            press.item = try r.varint()
+        } else {
+            press.item = i32(try r.i16())
+            if press.item < 0 {
+                press.item = -1
+                return press
+            }
+        }
+        press.count = i32(try r.i8())
+        return press
+    }
+
+    /// The client made the click `press`, of which the chain made `sent` for the server.
+    pub fn press(self, s: mut Shown, press: Press, sent: usize) {
+        s.left = false
+        self.settle(mut s)
+        var changes: List<Change>? = none
+        if s.clicks.len() >= MAX_CLICKS {
+            s.clicks.clear()
+            s.forget()
+        } else if sent == 1usize {
+            changes = self.rules.after(s.screen, mut s.drag, press)
+        }
+        if let known = changes {
+            for c in known { s.screen.cells[c.cell] = c.stack.copy() }
+            s.clicks.push(Click { window: press.window, changes: known, lost: false })
+            return
+        }
+        s.drag = none
+        // What the client shows now is anyone's guess, until it gets the window again.
+        for cell in 0usize..s.screen.cells.len() { s.screen.cells[cell] = [] }
+        if sent == 0usize { s.forget() }
+        for _ in 0usize..sent { s.clicks.push(Click { window: press.window, changes: [], lost: true }) }
+    }
+
+    /// Looks at packet `id`, which is about to go to the client. `behind` has the bodies of the `set_slot`s right
+    /// behind a window that belong to it, the last of which says what is at the cursor. `reply` says whether this
+    /// comes of a packet from the server. Returns false if the client needs none of them.
+    pub fn send(self, s: mut Shown, id: i32, body: List<u8>, behind: List<List<u8>>, reply: bool) -> bool {
+        if id == self.items {
+            if not fill(mut s, body, behind, reply) { return false }
+            for b in behind { if not at_cursor(b) { self.put(mut s, b) } }
+            return true
+        }
+        if id == self.slot {
+            self.put(mut s, body)
+        } else if id == self.open or id == self.horse {
+            if s.clicks.is_empty() { self.settle(mut s) } else { s.forget() }
+            s.clicks.clear()
+            s.drag = none
+            self.opened(mut s, id, body)
+        } else if id == self.close {
+            // The server answers no more clicks in it.
+            if s.screen.open != 0 and s.clicks.any(|c| c.window == s.screen.open) {
+                s.forget()
+                s.clicks.clear()
+            }
+            self.shut(mut s)
+        } else if id == self.login or id == self.respawn {
+            // The server fills the inventory again.
+            s.forget()
+            s.clicks.clear()
+            s.drag = none
+            s.screen.open = 0
+            s.selected = 0
+        } else if id == self.held {
+            if not body.is_empty() { s.selected = i32(body[0]) }
+        } else if id == self.asked {
+            // A client answers one of its own window that wasn't accepted.
+            if body.len() == 4usize and body[0] == 0 and body[3] == 0 {
+                s.wait(i16.wrap(i32(body[1]) << 8 | i32(body[2])), 0)
+            }
+        }
+        return true
+    }
+
+    /// Whether `send` has to see packet `id`.
+    pub fn watches(self, id: i32) -> bool {
+        return id == self.items or id == self.slot or id == self.asked or id == self.open or id == self.close or id == self.held or id == self.login or id == self.respawn or id == self.horse
+    }
+
+    /// Whether packet `id` has all of a window.
+    pub fn fills(self, id: i32) -> bool {
+        return id == self.items
+    }
+
+    /// Whether packet `id` has one slot.
+    pub fn sets(self, id: i32) -> bool {
+        return id == self.slot
+    }
+
+    /// What to send the client at the end of a call.
+    pub fn end(self, s: mut Shown) -> List<Sent> {
+        var out: List<Sent> = []
+        if s.owed and s.left and s.clicks.is_empty() {
+            self.settle(mut s)
+            if let body = own_window(s) {
+                out.push(Sent { id: self.items, body: body })
+                s.passed()
+                s.owed = false
+            }
+            s.left = false
+        }
+        if s.due {
+            s.due = false
+            if s.asked.filter(|a| a.ours > 0).len() >= MAX_OWN {
+                s.late = true
+            } else {
+                let (number, ours) = (s.next, s.sent + 1)
+                s.sent = ours
+                var w = Writer.new()
+                w.i8(0)
+                w.i16(number)
+                w.bool(false)
+                out.push(Sent { id: self.asked, body: w.into_bytes() })
+                s.wait(number, ours)
+                s.next = i16.wrap(i32(number) + 1)
+            }
+        }
+        return out
+    }
+
+    // The server fills one slot.
+    fn put(self, s: mut Shown, body: List<u8>) {
+        if body.len() < 4usize { return }
+        let (window, slot) = place_of(body)
+        // With another window open, a client looks only at the hotbar of its own.
+        let there = if window == 0 { s.screen.open == 0 or (slot >= BAR and slot < BAR_END) } else { window == s.screen.open or window == AT_CURSOR or (window == INVENTORY and self.client > 47) }
+        if not there { return }
+        self.settle(mut s)
+        let cell = cell_of(s, window, slot) else return
+        s.set(cell, stack_of(body))
+        if s.screen.moving.len() < MAX_MOVING {
+            s.screen.moving.push(cell)
+            s.behind.push(s.sent + 1)
+            s.due = true
+        } else {
+            s.passed()
+        }
+    }
+
+    // Reads what was sent and only noted.
+    fn settle(self, s: mut Shown) {
+        var notes: List<Note> = []
+        for n in s.notes { notes.push(n.copy()) }
+        s.notes.clear()
+        for (i, n) in notes.enumerate() {
+            // Another for the same window behind it says all of it again.
+            if notes[i + 1usize..].any(|m| m.window == n.window) { continue }
+            if let err(_) = self.read_window(mut s, n.window, n.body) { s.forget() }
+            s.set(CURSOR, n.cursor)
+        }
+    }
+
+    fn read_window(self, s: mut Shown, window: i32, body: List<u8>) ! WireError {
+        var r = Reader.new(body.copy())
+        _ = try r.u8()
+        let count = usize.wrap(i32(try r.i16()).max(0)).min(MAX_SLOTS)
+        if window == 0 {
+            s.screen.mine = count.min(BOX - OWN)
+        } else if count < usize.wrap(PACK) {
+            s.forget()
+            return
+        } else {
+            s.resize(count - usize.wrap(PACK))
+        }
+        for i in 0usize..count {
+            let start = r.mark()
+            try self.skip_stack(mut r)
+            let end = r.mark()
+            if let cell = s.screen.cell(window, i32.wrap(i)) { s.set(cell, body[start..end]) }
+        }
+    }
+
+    fn skip_stack(self, r: mut Reader) ! WireError {
+        if self.rules.flagged() {
+            if not (try r.bool()) { return }
+            _ = try r.varint()
+            try r.skip(1usize)
+        } else {
+            if (try r.i16()) < 0 { return }
+            try r.skip(if self.client < FLATTENED { 3usize } else { 1usize })
+        }
+        try skip(mut r, form_of(self.client))
+    }
+
+    fn opened(self, s: mut Shown, id: i32, body: List<u8>) {
+        s.screen.open = 0
+        s.screen.kind = Kind.Other
+        s.resize(0usize)
+        var r = Reader.new(body.copy())
+        // One that can't be read is as good as none.
+        if let ok((window, kind)) = self.read_open(id, mut r) {
+            s.screen.open = window
+            s.screen.kind = kind
+        }
+    }
+
+    fn read_open(self, id: i32, r: mut Reader) -> (i32, Kind) ! WireError {
+        if id == self.horse { return (i32(try r.u8()), Kind.Other) }
+        if self.client < NUMBERED_FROM {
+            let window = i32(try r.u8())
+            let name = try r.string(64)
+            let kind = match name {
+                "minecraft:chest" => Kind.Chest,
+                "minecraft:container" => Kind.Chest,
+                "minecraft:dispenser" => Kind.Chest,
+                "minecraft:dropper" => Kind.Chest,
+                "minecraft:hopper" => Kind.Chest,
+                "minecraft:shulker_box" => Kind.Chest,
+                "minecraft:crafting_table" => Kind.Crafting,
+                _ => Kind.Other,
+            }
+            return (window, kind)
+        }
+        let window = try r.varint()
+        let number = try r.varint()
+        // `MenuType`: chests of one to six rows, 3x3, a workbench, a hopper and a shulker box.
+        if (number >= 0 and number <= 6) or number == 15 or number == 19 { return (window, Kind.Chest) }
+        return (window, if number == 11 { Kind.Crafting } else { Kind.Other })
+    }
+
+    // The client has only its own window, and nothing at the cursor.
+    fn shut(self, s: mut Shown) {
+        self.settle(mut s)
+        s.screen.open = 0
+        s.screen.kind = Kind.Other
+        s.drag = none
+        s.left = true
+        var changes: List<Change> = [Change { cell: CURSOR, stack: self.rules.nothing() }]
+        // What was in the grid goes back.
+        for slot in 0usize..5usize {
+            if s.screen.cells[OWN + slot] != self.rules.nothing() { changes.push(Change { cell: OWN + slot, stack: [] }) }
+        }
+        for c in changes { s.screen.cells[c.cell] = c.stack.copy() }
+        let waits = not s.clicks.is_empty()
+        s.clicks.push(Click { window: NO_CLICK, changes: changes, lost: false })
+        if not waits { s.pop() }
+    }
+
+    // The player throws something away, which the server doesn't answer.
+    fn toss(self, s: mut Shown, all: bool) {
+        self.settle(mut s)
+        let cell = s.screen.cell(0, BAR + s.selected) else return
+        let rest = self.rules.less(s.told[cell], all)
+        s.set(cell, rest)
+    }
+}
+
+// The server fills a window. Whether the client needs it.
+fn fill(s: mut Shown, body: List<u8>, behind: List<List<u8>>, reply: bool) -> bool {
+    if body.len() < 3usize { return true }
+    let window = i32(body[0])
+    var waited = false
+    if reply {
+        if let at = s.clicks.position(|c| c.window == window) {
+            // The server passed over those before it.
+            for _ in 0usize..at { _ = s.clicks.remove(0usize) }
+            let sure = not s.clicks[0].lost and at == 0usize
+            s.pop()
+            if sure and agrees(s, window, body, behind) {
+                s.owed = true
+                return false
+            }
+            waited = true
+        }
+    }
+    // Whatever the client did since goes when this gets there.
+    s.lose()
+    s.passed()
+    if window == 0 {
+        s.owed = false
+    } else if window != s.screen.open {
+        // A client doesn't look at the slots of a window it has closed, so its own has to say what is where.
+        if not waited {
+            s.set(CURSOR, [])
+            return true
+        }
+        s.owed = true
+        s.left = true
+    }
+    if body.len() > MAX_WINDOW or s.notes.len() >= MAX_NOTES {
+        s.forget()
+        return true
+    }
+    s.notes.push(Note { window: window, body: body.copy(), cursor: if behind.is_empty() { [] } else { stack_of(behind[behind.len() - 1usize]) } })
+    return true
+}
+
+// The player's own window as the server has it, if all of it is known.
+fn own_window(s: Shown) -> List<u8>? {
+    var w = Writer.new()
+    w.u8(0)
+    w.i16(i16.wrap(s.screen.mine))
+    for i in 0usize..s.screen.mine {
+        let stack = s.told[OWN + i].copy()
+        if stack.is_empty() { return none }
+        w.raw(stack)
+    }
+    return some(w.into_bytes())
+}
+
+// Whether the client's `transaction` answers one of these.
+fn answered(s: mut Shown, body: List<u8>) -> bool {
+    if body.len() != 4usize or body[0] != 0 { return false }
+    let number = i16.wrap(i32(body[1]) << 8 | i32(body[2]))
+    let at = s.asked.position(|a| a.number == number) else return false
+    let ours = s.asked[at].ours
+    for _ in 0usize..at + 1usize { _ = s.asked.remove(0usize) }
+    if ours == 0 { return false }
+    // What was sent before it is there.
+    var (moving, behind): (List<usize>, List<i32>) = ([], [])
+    for i in 0usize..s.behind.len() {
+        if s.behind[i] > ours {
+            moving.push(s.screen.moving[i])
+            behind.push(s.behind[i])
+        }
+    }
+    s.screen.moving = moving
+    s.behind = behind
+    if s.whole <= ours { s.screen.changing = false }
+    if s.late {
+        s.late = false
+        s.due = true
+    }
+    return true
+}
+
+// Where slot `slot` of window `window` of a `set_slot` is.
+fn cell_of(s: Shown, window: i32, slot: i32) -> usize? {
+    if window == AT_CURSOR { return some(CURSOR) }
+    if window == INVENTORY { return s.screen.cell(0, in_own(slot)) }
+    return s.screen.cell(window, slot)
+}
+
+// Whether a window with these slots and this cursor is what the client shows.
+fn agrees(s: Shown, window: i32, body: List<u8>, behind: List<List<u8>>) -> bool {
+    if behind.is_empty() { return false }
+    for b in behind {
+        let (to, slot) = place_of(b)
+        let cell = cell_of(s, to, slot) else return false
+        if s.told[cell].is_empty() or stack_of(b) != s.told[cell] { return false }
+    }
+    let count = usize.wrap(i32(body[1]) << 8 | i32(body[2]))
+    if count != s.screen.slots(window) { return false }
+    var at = 3usize
+    for i in 0usize..count {
+        let cell = s.screen.cell(window, i32.wrap(i)) else return false
+        let end = at + s.told[cell].len()
+        if end == at or end > body.len() or body[at..end] != s.told[cell] { return false }
+        at = end
+    }
+    return at == body.len()
+}
+
+/// Whether the `set_slot` with `body` says what is at the cursor.
+pub fn at_cursor(body: List<u8>) -> bool {
+    return not body.is_empty() and i32(i8.wrap(body[0])) == AT_CURSOR
+}
+
+// The window and the slot of a `set_slot`.
+fn place_of(body: List<u8>) -> (i32, i32) {
+    if body.len() < 3usize { return (0, -1) }
+    return (i32(i8.wrap(body[0])), i32(i16.wrap(i32(body[1]) << 8 | i32(body[2]))))
+}
+
+// The stack of a `set_slot`.
+fn stack_of(body: List<u8>) -> List<u8> {
+    return if body.len() > 3usize { body[3usize..] } else { [] }
+}
+
+// The slot in the player's own window of slot `slot` of the inventory.
+fn in_own(slot: i32) -> i32 {
+    if slot >= 0 and slot < 9 { return BAR + slot }
+    if slot < BAR { return slot }
+    // The boots come first there, and the helmet here.
+    if slot < 40 { return 44 - slot }
+    return if slot == 40 { 45 } else { -1 }
+}
+
+impl Shown {
+    pub fn new() -> Shown {
+        return Shown { screen: Screen.new(), told: Screen.new().cells, clicks: [], notes: [], asked: [], behind: [] }
+    }
+
+    // The client gets `stack` in a cell, whatever it has done there since.
+    fn set(mut self, cell: usize, stack: List<u8>) {
+        self.screen.cells[cell] = stack.copy()
+        self.told[cell] = stack.copy()
+        for i in 0usize..self.clicks.len() {
+            if self.clicks[i].changes.any(|c| c.cell == cell) {
+                self.clicks[i].changes = self.clicks[i].changes.filter(|c| c.cell != cell)
+            }
+        }
+    }
+
+    // Nothing is known of any cell.
+    fn forget(mut self) {
+        self.notes.clear()
+        for cell in 0usize..self.told.len() {
+            self.screen.cells[cell] = []
+            self.told[cell] = []
+        }
+        self.lose()
+    }
+
+    // The open window has `size` slots of its own.
+    fn resize(mut self, size: usize) {
+        self.screen.size = size
+        while self.told.len() > BOX + size {
+            _ = self.told.pop()
+            _ = self.screen.cells.pop()
+        }
+        while self.told.len() < BOX + size {
+            self.told.push([])
+            self.screen.cells.push([])
+        }
+    }
+
+    // The server has answered the first click.
+    fn pop(mut self) {
+        loop {
+            let click = self.clicks.remove(0usize)
+            for c in click.changes { self.told[c.cell] = c.stack.copy() }
+            // Nobody answers what isn't a click.
+            if self.clicks.is_empty() or self.clicks[0].window != NO_CLICK { return }
+        }
+    }
+
+    // What the client made of the clicks that wait isn't what it shows.
+    fn lose(mut self) {
+        for i in 0usize..self.clicks.len() { self.clicks[i] = Click { window: self.clicks[i].window, changes: [], lost: true } }
+    }
+
+    // A whole window goes to the client.
+    fn passed(mut self) {
+        self.screen.changing = true
+        self.whole = self.sent + 1
+        self.due = true
+    }
+
+    // The client has a `transaction` to answer.
+    fn wait(mut self, number: i16, ours: i32) {
+        if self.asked.len() >= MAX_WAITING { _ = self.asked.remove(0usize) }
+        self.asked.push(Asked { number: number, ours: ours })
+    }
+}

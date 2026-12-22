@@ -12,7 +12,7 @@ module steps.s765_766.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s765_766.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, Explode, HorseWindow, LevelEvent, LevelParticles, Login, MapData, MerchantOffers, MultiBlockChange, RemoveEffect, RemoveEntities, Respawn, ServerData, SetEquipment, Sound, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
+import steps.s765_766.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, Explode, HorseWindow, LevelEvent, LevelParticles, Login, MapData, MerchantOffers, MultiBlockChange, RemoveEffect, RemoveEntities, Respawn, ServerData, SetEquipment, Sound, SoundEntity, SpawnEntity, Statistics, UpdateAttributes, UpdateRecipes}
 import steps.s765_766.commands.{Commands}
 import steps.s765_766.registries.{ConfigTags, CookieRequest, EncryptionBegin, FinishConfiguration, KnownPacks, LoginSuccess, PlayTags, RegistryData}
 import steps.s765_766.serverbound.{ChatCommand, ContainerClick, SetCreativeModeSlot}
@@ -81,8 +81,8 @@ pub fn step() -> Step {
     t.rewrite<Advancements>(down, play, cb, "advancements")
     t.rewrite<Cooldown>(down, play, cb, "set_cooldown")
     t.rewrite<Statistics>(down, play, cb, "statistics")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
     t.rewrite<BlockChange>(down, play, cb, "block_change")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")

@@ -147,7 +147,8 @@ function check (p, result, { from, to, state, direction, renamed }) {
   const out = result.out.filter(o => o.way === TO_CLIENT).map(o => parsePacket(to, state, direction, o.payload))
   for (const o of out) {
     const as = o.data && spawned(o, to)
-    if (as) { row.all.set(o.data.entityId, as); row.spawned = true }
+    // The first one: a value of its data may have it come again as something else, as a baby happy ghast does.
+    if (as && !row.all.has(o.data.entityId)) { row.all.set(o.data.entityId, as); row.spawned = true }
   }
   // A stand-in can be made of more than one entity. The one with the entity's own number stands for it.
   if (row.spawned) row.as = row.all.get(row.entity) ?? [...row.all.values()].at(-1)

@@ -16,7 +16,7 @@ module steps.s770_771.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s770_771.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Statistics, StopSound, UpdateAttributes, UpdateRecipes}
+import steps.s770_771.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Statistics, StepBy, StopSound, SyncEntityPosition, UpdateAttributes, UpdateRecipes}
 import steps.s770_771.commands.{Commands}
 import steps.s770_771.registries.{RegistryData, UpdateTags}
 import steps.s770_771.serverbound.{ContainerClick, PlayerCommand, SetCreativeModeSlot}
@@ -44,7 +44,10 @@ pub fn step() -> Step {
     // Clientbound play: entities, whose type this step keeps.
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
-    t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<StepBy>(down, play, cb, "rel_entity_move")
+    t.custom<StepBy>(down, play, cb, "entity_move_look")
+    t.custom<SyncEntityPosition>(down, play, cb, "sync_entity_position")
+    t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
     t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")
 
     // Clientbound play: registry IDs.

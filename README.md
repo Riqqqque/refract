@@ -7,33 +7,57 @@ install nothing and join on the address they always use.
 
 ## Install
 
-1. Use **Calcite 26.4.1**, a nightly build from after 22 December 2026.
-2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/download/v0.1.0/refract.calcite) in `plugins/`.
+1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one, on a [processor with AVX2](plugin/README.md#install).
+2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/latest/download/refract.calcite) in `plugins/`.
 3. Start the server.
 
 That's it. No proxy, no extra port, nothing to set. **[The guide](plugin/README.md)** says what your players see, what doesn't work yet, and what to do with a resource pack of
 your own, a Velocity proxy or a slow server.
 
-> The file to download is [0.1.0](https://github.com/TrygveDev/refract/releases/tag/v0.1.0), for Linux x64 and Windows x64. This page is about the next version: 0.1.0 has none of the newer textures
-> yet, nor what was put right after 21 December 2026.
+The file is for Linux x64 and Windows x64. [What is new](https://github.com/TrygveDev/refract/releases/latest), and [how to tell if your Calcite is too old](plugin/README.md#install).
 
 ## What players see
 
 Everyone plays in the same world. What a game doesn't know is shown as the closest thing it has, under its real name: leaf litter is a dead bush on 1.8.
 
-With a small resource pack that your server makes and hands out by itself, players see many newer things as they are: **every newer item on 1.14 and newer**, tools and spears on 1.9 to
-1.13.2, and many [newer blocks](docs/BLOCK_LOOKS.md) on some versions. The game asks each player once, and who says no plays on without. On 1.8
+With a small resource pack that your server makes and hands out by itself, players see many newer things as they are: **every newer item on 1.14 and newer**, most that aren't blocks on 1.9 to
+1.13.2, and many [newer blocks](docs/BLOCK_LOOKS.md), though few before 1.13. The game asks each player once, and who says no plays on without. On 1.8
 [each player turns it on themselves](plugin/README.md#newer-textures-on-18), because of a bug in that game.
 
-[By version](plugin/README.md#what-your-players-see) · [Every item](docs/ITEMS.md) · [Every block with its own look](docs/BLOCK_LOOKS.md) · [Every mob](docs/ENTITIES.md) · [Every window](docs/WINDOWS.md) · [What doesn't work yet](plugin/README.md#what-doesnt-work-yet)
+[By version](plugin/README.md#what-your-players-see) · [Every item](docs/ITEMS.md) · [Every block with its own look](docs/BLOCK_LOOKS.md) · [How each block acts](docs/BLOCKS.md) · [Every mob](docs/ENTITIES.md) · [Every sound](docs/SOUNDS.md) · [Every window](docs/WINDOWS.md) · [What doesn't work yet](plugin/README.md#what-doesnt-work-yet)
 
 ## Compatibility
 
-[![Refract client compatibility on Calcite 26.4.1. Open the table for every release and protocol.](assets/compatibility.svg)](docs/COMPATIBILITY.md)
+[![How much of Minecraft 26.4.1's blocks, items, mobs and sounds each version gets as itself, and how much works alike. The table below has the same numbers.](assets/compatibility.svg)](docs/COMPATIBILITY.md)
 
-A check mark means that every version of that family passed. A fraction counts those that did. The player in these tests is a bot, and online login uses a login service
-of our own. Mojang's own game has joined and stayed on all 52 versions of the protocol from 1.8 to 26.4.1, without an account. With a real account it joined on 26.3, 26.2, 1.21.10 and 1.21.1.
-[The table](docs/COMPATIBILITY.md) has every version, and which ones were played in Mojang's own game.
+Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on it sees or hears as itself, once they said yes to the texture pack:
+
+<!-- The table of versions is made by tests/harness/bin/compatibility.js. Do not edit it by hand. -->
+
+| Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
+|---|:---:|---:|---:|---:|---:|---:|---|
+| 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
+| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
+| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
+| 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
+| 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
+| 1.19 to 1.19.3 | ✅ | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 96 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through |
+| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
+| 1.9 to 1.12.2 | ✅ | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
+| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+
+🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
+
+<!-- End of the table of versions. -->
+
+**Red means that much looks different, not that it doesn't work.** What an older game lacks is shown as the nearest thing it has. The numbers are counted from the
+tables Refract works by, and are about the newest code: 0.2.0, the last release, is a little behind.
+
+*Joins and plays* is tried on each of the 52 protocols, by bots and in Mojang's own game, without an account. With a real account it was 26.3, 26.2, 1.21.10 and 1.21.1.
+On a server in online mode players on 1.19.2 and older can't chat until you [change one setting](plugin/README.md#what-doesnt-work-yet).
+**[The table of every version](docs/COMPATIBILITY.md)** says what each number counts, what was played, and all that works differently.
 
 ## How it works
 

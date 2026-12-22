@@ -7,32 +7,8 @@ module steps.s761_762.names
 pub const GAME_EVENTS_762: str = "block_activate block_attach block_change block_close block_deactivate block_destroy block_detach block_open block_place container_close container_open dispense_fail drink eat elytra_glide entity_damage entity_die entity_dismount entity_interact entity_mount entity_place entity_roar entity_shake equip explode flap fluid_pickup fluid_place hit_ground instrument_play item_interact_finish item_interact_start jukebox_play jukebox_stop_play lightning_strike note_block_play piston_contract piston_extend prime_fuse projectile_land projectile_shoot sculk_sensor_tendrils_clicking shear shriek splash step swim teleport"
 pub const NEW_GAME_EVENTS_762: str = "entity_dismount entity_mount"
 
-/// The sound events of each side.
-pub const SOUNDS_761: usize = 1392
-pub const SOUNDS_762: usize = 1454
-
-/// The 62 sound events 1.19.4 added, by their 1.19.4 ID, and the 1.19.3 sound each one is played
-/// as (`NEW_SOUND_AS_761`, same order; -1 for none). 1.19.4 removed none.
-///
-/// The sounds played instead, by name (inferred: the sound of the nearest 1.19.3 block or
-/// entity): the brush as `block.sand.hit` and `block.sand.break`; the cherry wood, door,
-/// trapdoor, button, pressure plate, fence gate and hanging sign as their wooden and
-/// `block.hanging_sign` sounds; cherry leaves, saplings and pink petals as `block.grass`; the
-/// decorated pot as `block.stone` (its shattering as `block.stone.break`); suspicious sand as
-/// `block.sand`; `music.overworld.cherry_grove` as `music.overworld.meadow`; the sniffer as the
-/// cow it falls back to (`entity.cow.*`, eating as `entity.generic.eat`, dropping a seed as
-/// `entity.chicken.egg`, digging as `block.rooted_dirt.hit`); `intentionally_empty` as none.
-pub const NEW_SOUNDS_762: [i32; 62] = [166, 167, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 325, 326, 327, 328, 329, 330, 473, 474, 475, 476, 477, 744, 745, 746, 747, 748, 807, 837, 1210, 1211, 1212, 1213, 1214, 1215, 1216, 1217, 1218, 1219, 1220, 1221]
-pub const NEW_SOUND_AS_761: [i32; 62] = [1030, 1028, 1349, 1352, 1353, 1354, 1357, 517, 518, 519, 520, 521, 517, 518, 519, 520, 521, 542, 543, 544, 545, 546, 1345, 1346, 1347, 1348, 1350, 1351, 1355, 1356, 401, 402, 1183, 1186, 1187, 1191, 1188, 1183, 1028, 1032, 1031, 1030, 1029, 517, 518, 519, 520, 521, 758, -1, 279, 464, 275, 277, 276, 236, 275, 275, 275, 1021, 1021, 275]
-
-/// Apart from the added ones, the two lists keep every name in the same order except eight:
-/// 1.19.4 sorted `block.wooden_button.*` and `block.wooden_pressure_plate.*` before
-/// `block.wood.*` (1.19.4 IDs 1411 to 1418, `MOVED_AS_761` their 1.19.3 IDs).
-pub const MOVED_762: [i32; 8] = [1411, 1412, 1413, 1414, 1415, 1416, 1417, 1418]
-pub const MOVED_AS_761: [i32; 8] = [1350, 1351, 1355, 1356, 1349, 1352, 1353, 1354]
-
-/// What 1.19.4's music for the cherry grove biome is played as in a 1.19.3 client's codec (the
-/// name in `NEW_SOUND_AS_761`).
+/// What 1.19.4's music for the cherry grove biome is played as in a 1.19.3 client's codec, the
+/// same as `mappings.sounds` has.
 pub const CHERRY_GROVE_MUSIC_762: str = "minecraft:music.overworld.cherry_grove"
 pub const CHERRY_GROVE_MUSIC_761: str = "minecraft:music.overworld.meadow"
 

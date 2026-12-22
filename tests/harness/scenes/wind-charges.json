@@ -1,0 +1,39 @@
+{
+  "commands": [
+    "difficulty peaceful",
+    "time set noon",
+    "tp {player} 0.5 -60 0.5 0 0",
+    "fill -8 -61 3 8 -61 9 minecraft:sea_lantern"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.5, 6.5]},
+    {"wait": 1500},
+    {"command": "summon minecraft:wind_charge -6 -58.5 7 {Motion:[0.1d,0.0d,0.0d],acceleration_power:0.0d,Tags:[flies]}"},
+    {"command": "summon minecraft:breeze_wind_charge -6 -57.5 7 {Motion:[0.1d,0.0d,0.0d],acceleration_power:0.0d,Tags:[flies]}"},
+    {"wait": 1000},
+    {"shot": "after one second"},
+    {"wait": 1000},
+    {"shot": "after two seconds"},
+    {"wait": 1000},
+    {"shot": "after three seconds"},
+    {"expect": "entity @e[type=minecraft:wind_charge,tag=flies]"},
+    {"expect": "entity @e[type=minecraft:breeze_wind_charge,tag=flies]"},
+    {"command": "kill @e[tag=flies]"},
+    {"wait": 800},
+    {"command": "summon minecraft:small_fireball 1 -58.5 4 {Motion:[0.0d,0.02d,0.3d],Tags:[flies]}"},
+    {"wait": 150},
+    {"shot": "a fireball without a thrower"},
+    {"wait": 150},
+    {"shot": "and a little later"},
+    {"wait": 1000},
+    {"command": "kill @e[tag=flies]"},
+    {"command": "summon minecraft:wind_charge 0.5 -58.5 3 {Motion:[0.0d,0.0d,0.0d],acceleration_power:0.0d,Tags:[hit]}"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.66, 3]},
+    {"wait": 1000},
+    {"shot": "one that hangs in the air"},
+    {"left": 80},
+    {"wait": 1000},
+    {"shot": "hit away"},
+    {"expect": "entity @e[type=minecraft:wind_charge,tag=hit,x=-10,y=-60,z=8,dx=20,dy=20,dz=100]"}
+  ]
+}

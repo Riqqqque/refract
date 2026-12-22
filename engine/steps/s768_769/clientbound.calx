@@ -12,6 +12,8 @@ import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -24,11 +26,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
-const STAT_MINED: i32 = 0
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 /// `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action` of the 1.21.4 jar, bit =
 /// 1 << ordinal): 1.21.4 appended `update_hat` (0x80, a bool) to 1.21.3's seven.
@@ -302,28 +299,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the block, item or entity type each statistic counts.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category == STAT_MINED {
-                try ctx.store.down.ids.block(id)
-            } else if category >= STAT_CRAFTED and category <= STAT_DROPPED {
-                try ctx.store.down.ids.item(id)
-            } else if category == STAT_KILLED or category == STAT_KILLED_BY {
-                try ctx.store.down.ids.entity(id)
-            } else {
-                id
-            })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 
@@ -359,14 +340,23 @@ impl Handler<Store> for Explode {
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
-/// event. The 15 new ones fall back as the mapping data says.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.3 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

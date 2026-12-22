@@ -2,38 +2,56 @@
 
 Refract lets players on Minecraft Java 1.8 to 26.3 join your Calcite 26.4.1 server, next to those on 26.4 and 26.4.1.
 
-> This page is about the next version. [0.1.0](https://github.com/TrygveDev/refract/releases/tag/v0.1.0), the one to download today, has none
-> of the newer textures yet, nor what was put right after 21 December 2026.
-
 ## Install
 
-1. Use **Calcite 26.4.1**, a nightly build from after 22 December 2026. An older one can't load Refract.
-2. Stop the server and put **refract.calcite** in `plugins/`. Keep only one copy.
-3. Start the server. The log says `Loaded plugin refract`.
+1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one, on a processor with AVX2: most from Intel since 2013 and from AMD since 2015.
+   An older Calcite doesn't load Refract. **On an older processor, where you run Calcite's Legacy build, leave Refract out**: the server crashes as it starts.
+2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/latest/download/refract.calcite) in `plugins/`. Keep only one copy.
+3. Start the server. The log says `Loaded plugin refract 0.2.0`.
 
 That's it. Players join on the address they always use, with the game as Mojang made it. There is no proxy, port or folder to set up, and your
 login and whitelist work as before. The file is for Linux x64 and Windows x64.
 
-To update, stop the server and replace the file.
+**Is your server in online mode?** Then players on 1.19.2 and older can't chat until you [change one setting](#chat-on-a-server-in-online-mode).
+
+To update, stop the server and replace the file. Your world and settings stay as they are. From 0.1.0, update Calcite first.
+
+**Only players on 26.4 and 26.4.1 can join?** Then Refract didn't load, and the log has a line that begins with `Plugin refract didn't load`. Most often Calcite is
+too old: `version` in the console shows which build you have, and `update` gets the newest. An older one may say `missing_capability` there and ask you to grant
+something. There is no need to: with the newer Calcite it works by itself, unless you have [strict trust](#servers-with-strict-trust) on.
 
 ## What your players see
 
 Everyone plays in the same world. What a game doesn't know is shown as the closest thing it has, under its real name.
 With [a small resource pack](#newer-textures) from your server, much of it is shown as itself.
 
-| Players on | Newer items | Newer blocks | What else is different |
-|---|---|---|---|
-| 26.4, 26.4.1 | their own game has them | their own game has them | nothing, Refract leaves them alone |
-| 1.21.2 to 26.3 | as themselves | the closest old one | |
-| 1.19 to 1.21.1 | as themselves | [some as themselves](../docs/BLOCK_LOOKS.md) | |
-| 1.17 to 1.18.2 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | |
-| 1.14 to 1.16.5 | as themselves | [many as themselves](../docs/BLOCK_LOOKS.md) | 256 of the world's 384 blocks of height |
-| 1.9 to 1.13.2 | tools, spears and others that don't stack as themselves | the closest old one | the same |
-| 1.8 | the closest old one | the closest old one | the same, and no off hand or attack cooldown to see |
+How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 
-Players who say no to the pack get the closest old one everywhere. Newer mobs are always the closest old one.
-What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [windows](../docs/WINDOWS.md).
-What each version was tested with, and which ones were played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md).
+<!-- The table of versions is made by tests/harness/bin/compatibility.js. Do not edit it by hand. -->
+
+| Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
+|---|:---:|---:|---:|---:|---:|---:|---|
+| 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
+| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
+| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
+| 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
+| 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
+| 1.19 to 1.19.3 | ✅ | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 96 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through |
+| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
+| 1.9 to 1.12.2 | ✅ | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
+| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+
+🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
+
+<!-- End of the table of versions. -->
+
+**Red means that much looks different, not that it doesn't work.** Up to 1.13.2 the pack shows [most newer items that aren't blocks](../docs/ITEMS.md#with-the-pack-on-19-to-1132), and
+up to 1.12.2 some fifty newer blocks. Players who say no to it get the closest old one everywhere, and have the same mobs and sounds.
+
+What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md), and [how each block acts](../docs/BLOCKS.md).
+Every single version, how each number is counted, and what was played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md). It is about the newest code, and 0.2.0 is a little behind.
 
 ## What doesn't work yet
 
@@ -41,20 +59,42 @@ What each version was tested with, and which ones were played in Mojang's own ga
   whatever runs your server has to start it again.
 - **1.16.5 and older see 256 blocks of height**, from the bottom of the world up, or [from y 0](#true-heights).
 - **1.8** shows one rider on a mount, and can't steer with elytra.
-- **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2: players who walk into one are put back.
-- **Up to 1.18.2 such a block breaks at one click** for the player, and comes back until the server is through with it.
-- **Answers to commands** newer than the player's game show a few English words of the text's name instead of the sentence.
+- **On a server in online mode, players on 1.19.2 and older can't chat** until you [change one setting](#chat-on-a-server-in-online-mode).
+- **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2, or a candle up to 1.16.5: it breaks at one click
+  for them, and comes back until the server is through with it. With 0.2.0 players who walk into one are put back too. The version after 0.2.0 lets them through.
+- **On a slow connection** a filled bundle can jump back for a moment when a player on 1.17 to 26.3 puts something in it or takes something out. With 0.2.0 it does so when it
+  is only moved too, and so do other items: any stack on 1.16.5 and older, when the player clicks quickly, and items shown as another one on 1.21.5 to 26.3. The version after
+  0.2.0 has all of that mended.
 - **Not tried yet**: many players at once, and real accounts on more than four versions. Online login on the others was tested with
   a login service of our own.
 
 [The whole list](../docs/dev/ROADMAP.md#remaining-work) says how sure each entry is. Found something else?
 [Tell us](https://github.com/TrygveDev/refract/issues), with the player's version and [the log](#debug-mode).
 
+## Chat on a server in online mode
+
+With `online-mode=true` a server takes only signed chat, unless you say otherwise. Minecraft's own server does the same. Games up to 1.19.2 can't sign it the way
+26.4 asks, and Refract can't sign for them. Those players get in and play, but nobody sees what they write, and commands such as `/msg` and `/me` are
+refused. With Refract 0.2.0 they are told to reconnect, which doesn't help. Newer builds tell them what is wrong, and say it once in the server's log.
+
+To let them chat, set this in `server.properties` and restart:
+
+```properties
+enforce-secure-profile=false
+```
+
+What that changes:
+
+- **Everyone's account is still checked with Mojang when they join.** That is `online-mode`, which stays as it is.
+- **What players on 1.19.2 and older write is unsigned**, so nobody can report it to Mojang. The log marks it `[Not Secure]`.
+- **Players on 1.19.3 and newer still sign theirs.** The server only stops asking for it, so a modified game can leave the signature out.
+- Newer games say that chat messages can't be verified when they join.
+
 ## Newer textures
 
 The pack shows newer blocks and items with Minecraft's own textures. They are not in Refract. On its first start your server
-fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes 10 to 20 seconds
-and holds nothing up: players who join before it is done see the old ones. If it fails, the log says why in one line and the next start tries again.
+fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes a few seconds.
+Who joins before it is done waits up to ten seconds for theirs. If it takes longer, they are let in with the old blocks and items, and get the pack the next time they join. If it fails, the log says why in one line and the next start tries again.
 
 Players get the pack from your server, on the address and port they play on.
 
@@ -79,7 +119,8 @@ The server can't tell who has the folder. So when a player on 1.8 joins, the cha
 
 Who has answered doesn't get the message again, and who said yes is offered the pack at each join. If a game closes before it has the pack, its player gets
 the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items change at once, and blocks
-already in sight at the next join. What they get for it is few things: leaf litter, moss blocks and torchflowers.
+already in sight at the next join. What they get for it is [56 newer blocks](../docs/BLOCK_LOOKS.md#18-to-189), such as leaf litter, moss, deepslate and
+copper ore, and six of them as items too.
 
 `newer_textures_1_8_message = false` turns the message off, and then nobody on 1.8 gets the pack. `newer_textures_1_8 = true` offers it to all of
 them as they join, without the message: only for a server where everyone on 1.8 has the folder.
@@ -88,10 +129,15 @@ them as they join, without the message: only for a server where everyone on 1.8 
 
 Keep it as it is, with `resource-pack` in `calcite.properties`. It always wins.
 
-- **1.20.3 to 26.3** get yours and Refract's, and are asked once. Up to 1.21.1 a newer item or block keeps its stand-in where your pack changes a file it needs. To
+- **1.20.3 to 26.3** get yours and Refract's, and are asked once. A newer item or block keeps its stand-in where your pack changes a file it needs. To
   know that, Refract reads the list of files in your pack from its address, once while the server runs.
-- **1.20.2 and older** get yours alone, and see the closest old blocks and items. Those games hold one server pack.
-- **A pack from another plugin** is treated like yours, but 1.20.3 to 1.21.1 get stand-ins for everything then.
+- **1.20.2 and older** hold one server pack, so your server makes one file out of yours and Refract's and offers that. Your players are asked once, about your pack, and
+  your files are in it as they are. A newer item or block keeps its stand-in where your pack changes a file it needs. The first player of each version still gets yours alone,
+  because that is when the file is made: it takes a few seconds, stays in `plugins/refract/files/textures/joined`, and is there from the start after a restart.
+  - Only for a pack of up to 10 MB. Your server hands the file out itself, on the port you play on. `newer_textures_joined_mb` changes the limit, up to 15, and 0 turns this off.
+  - Only up to 1 MB if the web server your pack is on can't hand out parts of a file. Most can. The log says so if yours can't.
+  - If anything goes wrong, those players get your pack alone, from its own address, and the log says why. The same goes for a larger pack.
+- **A pack from another plugin** is treated like yours, but 1.20.3 to 26.3 get stand-ins for everything then.
 
 ## A Velocity proxy
 
@@ -103,7 +149,8 @@ itself, such as `http://203.0.113.5:25566/`. Without it the log says so, and pla
 
 ## A slow server
 
-- **The first start** makes the packs beside everything else. On a slow machine that takes longer, and nothing waits for it.
+- **The first start** makes the packs beside everything else. On a slow machine that takes longer, and nothing waits for it. The log may have a line
+  or two there that say `Plugin refract ran over its time budget`: Refract then takes that step again, in smaller ones, and goes on.
 - **If your server can't reach Mojang**, set `newer_textures_source` to another address for Minecraft's client file, or leave it: players see
   the old blocks and items.
 - **If a player on an older version is thrown out** and the log says `Plugin refract ran over its time budget in net: ran past its 20 ms budget`,
@@ -131,6 +178,7 @@ startup. New settings are added to your file by themselves.
 | `newer_textures` | `true` | Offers players on older versions a resource pack that shows [newer blocks and items](#newer-textures) as themselves. |
 | `newer_textures_1_8` | `false` | Offers the pack to everyone on 1.8 as they join. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_1_8_message` | `true` | While `newer_textures_1_8` is `false`, tells players on 1.8 about the pack in the chat and lets [each of them turn it on](#newer-textures-on-18). |
+| `newer_textures_joined_mb` | `10` | How large [your own resource pack](#a-resource-pack-of-your-own) may be, in MB, for players on 1.20.2 and older to get it and the newer textures in one file. 0 to 15, and 0 turns it off. |
 | `newer_textures_source` | `""` | Another address for Minecraft's client file, if the server can't reach Mojang's. |
 | `true_heights` | `false` | Which 256 blocks of the overworld players on 1.16.5 and older see: the lowest 256, shown 64 too high, or y 0 to 255 at the real heights. Not for flat worlds. See [True heights](#true-heights). |
 | `debug` | `false` | [Debug mode](#debug-mode). |
@@ -207,7 +255,7 @@ With Calcite's default settings Refract is granted what it asks for:
 | Capability | What for |
 |---|---|
 | `raw_packets` | Translating, login included. Without it Refract can't translate anything |
-| `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, reading the list of files in your own pack, and keeping what was made in `plugins/refract/files`. Denied, players see the old blocks and items and nothing else changes |
+| `net_http` and `files` | [Newer textures](#newer-textures): fetching them from Mojang once, reading your own pack, and keeping what was made in `plugins/refract/files`. Denied, players see the old blocks and items and nothing else changes |
 | `persistence` | Noticing when the fetching has come to a stop, to start it over, which is only kept until the server stops. And remembering what a player on 1.8 answered about the [textures](#newer-textures-on-18): one word, kept with the world |
 
 If you use `require-trusted-plugins=true`, review the library and add `refract` to `trusted-plugins` in `calcite.properties`. A grant in

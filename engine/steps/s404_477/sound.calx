@@ -57,8 +57,9 @@ fn eighths(n: f64) -> i32 { return i32.saturate(n * 8.0) }
 pub struct EntitySound {}
 impl Handler<Store> for EntitySound {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        let sound = (try ctx.store.down.played(try ctx.r.varint())) else { return }
         var w = Writer.new()
-        w.varint(try ctx.store.down.sound(try ctx.r.varint()))
+        w.varint(sound)
         w.varint(try ctx.r.varint())
         let id = try ctx.r.varint()
         let pos = ctx.store.positions.get(id) else { return }

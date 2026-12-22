@@ -7,6 +7,16 @@ import { offlineUuid, startLine } from './mojang.js'
 
 export const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
+/** Whether `done()` comes true in the next `ms`. */
+export async function within (ms, done) {
+  const end = Date.now() + ms
+  while (!done()) {
+    if (Date.now() > end) return false
+    await sleep(100)
+  }
+  return true
+}
+
 /** Lines that say the client gave up on the server, or the server on it. */
 export const REFUSED = /disconnected with reason|Incomplete server tags|Couldn't connect to server|Failed to (?:decode|load) registr|Network Protocol Error/i
 
@@ -51,7 +61,7 @@ export function serverList (name, address) {
  * Starts the client `installed` describes and lets it join `server` ("host", "port") by itself.
  * Returns a handle with its log lines and the player's hands.
  */
-export function startClient (installed, { display, dir, logFile, name, server, options = {}, memory = '2G' }) {
+export function startClient (installed, { display, dir, logFile, name, server, account, options = {}, memory = '2G' }) {
   // 1.17, told to join at start, draws the connect screen before it has the shaders for it and
   // crashes, on Mojang's server too. It joins through its menu, as a player does.
   const byMenu = installed.values.version_name === '1.17'
@@ -61,11 +71,11 @@ export function startClient (installed, { display, dir, logFile, name, server, o
   fs.writeFileSync(path.join(game, 'options.txt'), Object.entries(settings).map(([k, v]) => `${k}:${v}\n`).join(''))
   // The player is made up and the server is in offline mode, so there is nothing to ask Mojang's
   // account services. With all of these set the client asks this address instead, where nobody
-  // answers, and it carries on as it does offline.
+  // answers, and it carries on as it does offline. With an `account` a service of ours answers (account.js).
   const nobody = 'http://127.0.0.1:9'
   const jvm = [
     `-Xmx${memory}`,
-    ...['auth', 'account', 'session', 'services', 'profiles'].map(s => `-Dminecraft.api.${s}.host=${nobody}`),
+    ...['auth', 'account', 'session', 'services', 'profiles'].map(s => `-Dminecraft.api.${s}.host=${account && ['session', 'services'].includes(s) ? account.origin : nobody}`),
     '-Dminecraft.api.env=custom'
   ]
   // 26.1 and newer ignore those addresses and have a switch for playing without an account. From
@@ -80,12 +90,12 @@ export function startClient (installed, { display, dir, logFile, name, server, o
     values: {
       ...installed.values,
       auth_player_name: name,
-      auth_uuid: offlineUuid(name).replace(/-/g, ''),
-      auth_access_token: '0',
+      auth_uuid: account?.id ?? offlineUuid(name).replace(/-/g, ''),
+      auth_access_token: account?.token ?? '0',
       auth_session: '0',
       auth_xuid: '0',
       clientid: '0',
-      user_type: 'legacy',
+      user_type: account ? 'msa' : 'legacy',
       user_properties: '{}',
       game_directory: game
     }

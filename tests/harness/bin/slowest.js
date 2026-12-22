@@ -22,16 +22,18 @@ if (!xlate) throw new Error(USAGE)
 const LIMIT = { turns: 4000, ms: 5 }
 const OFTEN = { turns: 1600, ms: 2 }
 // Above the limit and known to be, with one of their own: the most a chest of books can hold, copied 50 times.
+// Every player has a login of their own, and nobody gets in without it: a call of it that runs over throws out all who come.
+const LOGIN = { turns: 2000, ms: 3 }
 const KNOWN = { 'a chest with 27 Chinese books of 50 pages': { turns: 5200, ms: 7 } }
 
 const { join, cases } = largeServer()
 const input = Buffer.concat([...join, ...cases.flatMap(c => c.frames)])
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-slowest-'))
 
-function run (protocol, bound, sent) {
+function run (protocol, bound, sent, more) {
   const file = path.join(dir, `${protocol}`)
   return new Promise((resolve, reject) => {
-    const child = spawn(xlate, ['--server', '779', '--client', String(protocol), '--state', 'join', '--bound', bound, '--times', file], { stdio: ['pipe', 'ignore', 'pipe'] })
+    const child = spawn(xlate, ['--server', '779', '--client', String(protocol), '--state', 'join', '--bound', bound, '--times', file, ...more], { stdio: ['pipe', 'ignore', 'pipe'] })
     let problems = ''
     child.stderr.on('data', d => { problems += d })
     child.on('error', reject)
@@ -46,12 +48,23 @@ function run (protocol, bound, sent) {
 }
 
 // What each packet of `sent` took.
-async function spentOn (protocol, bound, sent) {
-  const runs = [await run(protocol, bound, sent)]
-  if (ms) runs.push(await run(protocol, bound, sent), await run(protocol, bound, sent))
+async function spentOn (protocol, bound, sent, more = []) {
+  const runs = [await run(protocol, bound, sent, more)]
+  if (ms) runs.push(await run(protocol, bound, sent, more), await run(protocol, bound, sent, more))
   const spent = runs[0].map(([, turns], i) => ms ? Math.min(...runs.map(r => r[i][0])) / 1000 : turns / 1000)
   if (!ms && !spent.some(t => t)) throw new Error('xlate counts no loop turns: build it with calx build --release --fuel')
   return spent
+}
+
+// The calls that set a player's translator up, on a server that compresses what it sends and on one that doesn't.
+async function login (protocol) {
+  const rows = []
+  for (const [kind, calls] of [['compressed', ['compression', 'success', 'the first call after it']], ['plain', ['success', 'the first call after it']]]) {
+    const spent = await spentOn(protocol, 'clientbound', Buffer.alloc(0), ['--login', kind])
+    if (spent.length !== calls.length) throw new Error(`${protocol}: a ${kind} login has ${spent.length} calls`)
+    calls.forEach((name, i) => rows.push({ name: `the login, ${kind}: ${name}`, login: true, spent: spent[i] }))
+  }
+  return rows
 }
 
 async function measure (protocol) {
@@ -61,7 +74,7 @@ async function measure (protocol) {
   const client = largeClient(xlate, protocol)
   const taken = await spentOn(protocol, 'both', client.input)
   const theirs = client.cases.map(({ name, often, at: nr }) => ({ name: `from the player: ${name}`, often, spent: taken[nr] }))
-  return [{ name: 'the join itself', often: false, spent: Math.max(...spent.slice(0, join.length)) }, ...rows, ...theirs]
+  return [...await login(protocol), { name: 'the join itself', often: false, spent: Math.max(...spent.slice(0, join.length)) }, ...rows, ...theirs]
 }
 
 const queue = (clients.length ? clients.map(toProtocol) : PROTOCOLS).filter(p => p < 779)
@@ -82,7 +95,7 @@ for (const protocol of queue) {
   console.log(`${gameVersionOf(protocol)} (${protocol}): ${show(rows[0].spent)}, ${rows[0].name}`)
   if (all) for (const r of rows.slice(1)) console.log(`    ${show(r.spent)}, ${r.name}`)
   for (const r of rows) {
-    const limit = (KNOWN[r.name] ?? (r.often ? OFTEN : LIMIT))[ms ? 'ms' : 'turns']
+    const limit = (KNOWN[r.name] ?? (r.login ? LOGIN : r.often ? OFTEN : LIMIT))[ms ? 'ms' : 'turns']
     if (r.spent <= limit) continue
     over++
     console.error(`  TOO SLOW ${gameVersionOf(protocol)}: ${r.name} takes ${show(r.spent)}, and the limit is ${show(limit)}`)

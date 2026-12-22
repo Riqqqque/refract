@@ -1,0 +1,778 @@
+/// Has a server look into its own resource pack for what that leaves of Refract's (`textures.theirs`), for each version
+/// whose players get both, in steps small enough for a call of a plugin. `textures.making` does the same for Refract's own packs, and says what
+/// a server does with a call that takes too long: nothing it did has happened. So here too what is remembered says which
+/// answer comes next, and `look` asks for that again if it stays away.
+///
+/// One version is looked at after the other:
+///
+/// 1. The end of the server's pack is fetched, which says where the list of its files is.
+/// 2. The list is gone through a piece at a time, for the files that Refract's pack has too. A piece that wasn't in the end is fetched. All of
+///    them stay in the folder for the next version. An owner's pack can have tens of thousands of files.
+/// 3. Refract's pack is searched for what stands on those, as much of it in a step as there is room for.
+///
+/// What was found goes to every connection that asked, and is kept while the server runs. For a game that holds only one pack
+/// `textures.joining` goes on from there.
+module textures.looking
+
+import std.zip.{Writer as Zipping}
+import steps.s777_778.packs.{SEVERAL_PACKS}
+import textures.joined.{Own, mark, own_of, sum_on}
+import textures.looks.{Looks, MODEL_BASE, looks_for, pack_for}
+import textures.theirs.{Hidden, PIECE, Search, TAIL, left_message, list_in, ours_in, shared}
+import version.{describe}
+import wire.{MAX_STRING, Reader, WireError, Writer}
+
+/// Something the server does meanwhile. Files are done in the order they were asked for.
+pub enum Ask {
+    Read(String)
+    Write(String, List<u8>)
+    /// So many of the last bytes of the file at an address.
+    End(String, usize)
+    /// What that file has from one byte up to another.
+    Fetch(String, usize, usize)
+}
+
+/// What came of it.
+pub struct Answer {
+    pub ok: bool = false
+    /// Why not.
+    pub error: String = String()
+    pub data: List<u8> = List<u8>()
+    /// What a web server answered, and how large it says the whole file is.
+    pub status: i32 = 0
+    pub whole: usize = 0
+}
+
+pub interface Host {
+    /// What it was told to remember under a name by the calls before.
+    fn recall(self, name: String) -> List<u8>
+    fn remember(mut self, name: String, what: List<u8>)
+    /// The answer comes to `took` with `number`.
+    fn ask(mut self, what: own Ask, number: u32) ! String
+    /// Sends a connection the message `what`.
+    fn tell(mut self, connection: u64, what: List<u8>)
+    fn say(mut self, line: String)
+    fn warn(mut self, line: String)
+    /// Has `look` called about once a second, or no more.
+    fn watch(mut self, on: bool)
+    /// The names of the blocks that `count` states are of, from `first` on with `step` between two.
+    fn names(self, first: i32, count: i32, step: i32) -> List<String>
+    /// The names of the items in `looks.worn`.
+    fn bases(self, looks: Looks) -> List<String>
+    /// The server's own pack at `url` was looked into for clients of `protocol`, whose game holds only one.
+    fn join(mut self, url: String, protocol: i32, theirs: Own)
+}
+
+const FOLDER: str = "textures/theirs"
+const NOW: str = "theirs"
+
+/// How many bytes of the files in Refract's pack a step reads, of up to a million there are. After a step that was lost it is a quarter of
+/// that, and so on.
+const ROOM: usize = 150000
+
+/// The numbers that go with what is asked for: this, 4 bits for the step the answer is for, 6 for the job and 14 for the turn.
+pub const STEP: u32 = 0x56000000
+const ENDED: u32 = 1
+const NAMES: u32 = 2
+const FILES: u32 = 3
+const FETCHED: u32 = 4
+const SEARCH: u32 = 5
+// Nothing waits for this one.
+const WRITTEN: u32 = 6
+
+/// How many packs are looked into while the server runs, times the versions that need it.
+const JOBS: usize = 64
+/// After so many ticks a look that failed is taken again for the next player: 60 seconds.
+const AGAIN: i64 = 1200
+
+/// How many looks in a row may find everything where it was before the answer is asked for again. Fetching goes through
+/// other hands and can take longer.
+const PATIENCE: u64 = 3
+const PATIENCE_OUTSIDE: u64 = 10
+/// How many times in a row an answer is asked for again.
+const TRIES: u64 = 4
+/// Calcite turns a plugin off after five faults in a minute, and a lost step may have been one.
+const MINUTE: u64 = 60
+
+enum Stage {
+    Waiting
+    Looking
+    Done
+    Failed
+}
+
+// One pack for one version.
+struct Job {
+    url: String
+    protocol: i32
+    stage: Stage = Stage.Waiting
+    /// The tick somebody asked for it.
+    since: i64 = 0
+    /// The connections that wait for it.
+    waiting: List<u64> = []
+}
+
+/// What is remembered from one call to the next.
+struct Now {
+    jobs: List<Job> = List<Job>()
+    /// The number whose answer comes next, or 0 if nothing is under way.
+    waits: u32 = 0
+    /// Where the pack is that was looked into last, how large it is, where its list is, whether its web server hands out parts, and
+    /// whether all pieces of the list are in the folder.
+    url: String = String()
+    size: usize = 0
+    start: usize = 0
+    len: usize = 0
+    /// How many files that has, or 0 if the pack isn't a plain zip.
+    count: usize = 0
+    parts: bool = false
+    whole: bool = false
+    /// How much of its end was asked for.
+    end: usize = 0
+    /// Of the job under way: the next piece, the checksum of those before and what was left of them, the files of Refract's that weren't in the list so far, and those that were.
+    piece: usize = 0
+    sum: List<u8> = List<u8>()
+    rest: List<u8> = List<u8>()
+    ours: List<u64> = List<u64>()
+    found: List<String> = List<String>()
+    search: Search = Search {}
+    /// The turns so far, so that no two have the same number.
+    turn: u32 = 0
+    /// The looks so far, and how many there were as it last moved.
+    looks: u64 = 0
+    moved: u64 = 0
+    /// Steps lost: in a row, in this job, all, and at which look the last two were.
+    row: u64 = 0
+    slow: u64 = 0
+    lost: u64 = 0
+    last: u64 = 0
+    before: u64 = 0
+}
+
+impl Now {
+    fn write(self) -> List<u8> {
+        var w = Writer.new()
+        w.varint(i32.wrap(self.jobs.len()))
+        for job in self.jobs {
+            w.string(job.url, MAX_STRING)
+            w.varint(job.protocol)
+            w.u8(match job.stage { Stage.Waiting => 0, Stage.Looking => 1, Stage.Done => 2, Stage.Failed => 3 })
+            w.i64(job.since)
+            w.varint(i32.wrap(job.waiting.len()))
+            for c in job.waiting { w.u64(c) }
+        }
+        w.string(self.url, MAX_STRING)
+        for on in [self.parts, self.whole] { w.bool(on) }
+        for n in [self.size, self.start, self.len, self.count, self.end, self.piece] { w.u64(u64(n)) }
+        for n in [u64(self.waits), u64(self.turn), self.looks, self.moved, self.row, self.slow, self.lost, self.last, self.before] { w.u64(n) }
+        self.search.write(mut w)
+        w.varint(i32.wrap(self.ours.len()))
+        for name in self.ours { w.u64(name) }
+        w.varint(i32.wrap(self.found.len()))
+        for path in self.found { w.string(path, MAX_STRING) }
+        w.varint(i32.wrap(self.sum.len()))
+        w.raw(self.sum)
+        w.raw(self.rest)
+        return w.into_bytes()
+    }
+
+    fn read(bytes: own List<u8>) -> Now ! WireError {
+        var r = Reader.new(bytes)
+        var now = Now {}
+        for _ in 0usize..(try r.count(JOBS)) {
+            var job = Job { url: try r.string(MAX_STRING), protocol: try r.varint() }
+            job.stage = match try r.u8() { 0 => Stage.Waiting, 1 => Stage.Looking, 2 => Stage.Done, _ => Stage.Failed }
+            job.since = try r.i64()
+            for _ in 0usize..(try r.count(65536)) { job.waiting.push(try r.u64()) }
+            now.jobs.push(job)
+        }
+        now.url = try r.string(MAX_STRING)
+        now.parts = try r.bool()
+        now.whole = try r.bool()
+        now.size = usize.wrap(try r.u64())
+        now.start = usize.wrap(try r.u64())
+        now.len = usize.wrap(try r.u64())
+        now.count = usize.wrap(try r.u64())
+        now.end = usize.wrap(try r.u64())
+        now.piece = usize.wrap(try r.u64())
+        now.waits = u32.wrap(try r.u64())
+        now.turn = u32.wrap(try r.u64())
+        now.looks = try r.u64()
+        now.moved = try r.u64()
+        now.row = try r.u64()
+        now.slow = try r.u64()
+        now.lost = try r.u64()
+        now.last = try r.u64()
+        now.before = try r.u64()
+        now.search = try Search.read(mut r)
+        for _ in 0usize..(try r.count(65536)) { now.ours.push(try r.u64()) }
+        for _ in 0usize..(try r.count(65536)) { now.found.push(try r.string(MAX_STRING)) }
+        let sum_len = try r.count(20)
+        now.sum = try r.bytes(sum_len)
+        now.rest = r.rest()
+        return now
+    }
+
+    // From where to where in the list the next piece is.
+    fn next_piece(self) -> (usize, usize) {
+        return (self.piece * PIECE, ((self.piece + 1) * PIECE).min(self.len))
+    }
+}
+
+fn recalled<H: Host>(h: H) -> Now {
+    let ok(now) = Now.read(h.recall(String(NOW))) else return Now {}
+    return now
+}
+
+fn piece_file(piece: usize) -> String {
+    return "{FOLDER}/{piece}.bin"
+}
+
+fn answer_of(job: usize) -> String {
+    return "{NOW} {job}"
+}
+
+/// Somebody wants to know what the server's pack at `url` leaves for clients of `protocol`: the connection that is told so, if there is one. `tick` is the server's.
+pub fn wanted<H: Host>(h: mut H, url: String, protocol: i32, connection: u64?, tick: i64) {
+    var now = recalled(h)
+    let at = now.jobs.position(|j| j.url == url and j.protocol == protocol) ?? now.jobs.len()
+    if at == JOBS or pack_for(protocol) == none {
+        // A server that gives each player an address of their own.
+        if let c = connection { h.tell(c, left_message(none)) }
+        return
+    }
+    if at == now.jobs.len() { now.jobs.push(Job { url: url.copy(), protocol: protocol, since: tick }) }
+    let long_ago = tick - now.jobs[at].since > AGAIN or tick < now.jobs[at].since
+    if now.jobs[at].stage == Stage.Failed and long_ago {
+        now.jobs[at].stage = Stage.Waiting
+        now.jobs[at].since = tick
+    }
+    match now.jobs[at].stage {
+        Done => {
+            let found = h.recall(answer_of(at))
+            if let c = connection { h.tell(c, found) }
+            return
+        },
+        Failed => {
+            if let c = connection { h.tell(c, left_message(none)) }
+            return
+        },
+        _ => {},
+    }
+    if let c = connection {
+        if not now.jobs[at].waiting.contains(c) { now.jobs[at].waiting.push(c) }
+    }
+    if now.waits == 0 { next(mut h, mut now) }
+    h.remember(String(NOW), now.write())
+}
+
+// Begins with the first job that waits.
+fn next<H: Host>(h: mut H, now: mut Now) {
+    now.waits = 0
+    while let at = now.jobs.position(|j| j.stage == Stage.Waiting) {
+        now.jobs[at].stage = Stage.Looking
+        now.moved = now.looks
+        now.row = 0
+        now.slow = 0
+        now.piece = 0
+        now.sum = []
+        now.rest = []
+        now.ours = []
+        now.found = []
+        now.search = Search {}
+        if now.url != now.jobs[at].url or not now.whole {
+            now.url = now.jobs[at].url.copy()
+            now.whole = false
+            now.end = TAIL
+        }
+        let step = if now.whole { NAMES } else { ENDED }
+        match go(mut h, mut now, step, at) {
+            ok => {
+                h.watch(true)
+                return
+            },
+            err(why) => failed(mut h, mut now, at, why),
+        }
+    }
+    h.watch(false)
+}
+
+// Asks for what the next step needs.
+fn go<H: Host>(h: mut H, now: mut Now, step: u32, at: usize) ! String {
+    now.turn = (now.turn + 1) & 0x3FFF
+    let number = STEP | (step << 20) | (u32.wrap(at) << 14) | now.turn
+    let (from, to) = now.next_piece()
+    let pack = pack_for(now.jobs[at].protocol) else fail String("there is none for them")
+    try h.ask(match step {
+        ENDED => Ask.End(now.url.copy(), now.end),
+        FILES => Ask.Read(piece_file(now.piece)),
+        FETCHED => Ask.Fetch(now.url.copy(), now.start + from, now.start + to),
+        _ => Ask.Read("textures/{pack.sha1}.zip"),
+    }, number)
+    now.waits = number
+}
+
+/// Takes the answer to what was asked with `number`, and goes on from there. False if that is none of this module's numbers.
+pub fn took<H: Host>(h: mut H, number: u32, answer: Answer) -> bool {
+    if number & 0xFF000000 != STEP {
+        return false
+    }
+    let (step, at) = ((number >> 20) & 0xF, usize((number >> 14) & 0x3F))
+    // A piece that couldn't be written is fetched again when it is wanted.
+    if step == WRITTEN {
+        return true
+    }
+    var now = recalled(h)
+    if number != now.waits or at >= now.jobs.len() {
+        return true
+    }
+    now.moved = now.looks
+    now.row = 0
+    if let err(why) = go_on(mut h, mut now, step, at, answer) {
+        failed(mut h, mut now, at, why)
+        next(mut h, mut now)
+    }
+    h.remember(String(NOW), now.write())
+    return true
+}
+
+fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, answer: Answer) ! String {
+    match step {
+        ENDED => {
+            // 206 is a part. A server that doesn't know ranges answers 200 with the whole file.
+            if not answer.ok or (answer.status != 206 and answer.status != 200) {
+                fail refused(answer)
+            }
+            let place = try list_in(answer.data)
+            now.parts = answer.status == 206
+            now.size = if now.parts { answer.whole } else { answer.data.len() }
+            now.len = place.len
+            now.start = now.size - now.size.min(place.back)
+            now.count = if place.start == now.start { place.count } else { 0 }
+            if place.back <= answer.data.len() {
+                let from = answer.data.len() - place.back
+                for i in 0usize..place.len / PIECE + 1 {
+                    let piece = answer.data[from + i * PIECE..from + ((i + 1) * PIECE).min(place.len)]
+                    try h.ask(Ask.Write(piece_file(i), piece.copy()), STEP | (WRITTEN << 20))
+                }
+                now.whole = true
+            } else if not now.parts or now.size < place.back {
+                fail String("its list of files can't be read")
+            }
+            try go(mut h, mut now, NAMES, at)
+        },
+        NAMES => {
+            if not answer.ok {
+                fail "Refract's own can't be read: {answer.error}"
+            }
+            now.ours = try ours_in(answer.data)
+            try list_on(mut h, mut now, at)
+        },
+        FILES => {
+            let (from, to) = now.next_piece()
+            if answer.ok and answer.data.len() == to - from {
+                try through(mut h, mut now, at, answer.data)
+            } else if now.parts {
+                now.whole = false
+                try go(mut h, mut now, FETCHED, at)
+            } else {
+                now.whole = false
+                fail "its list of files is gone: {answer.error}"
+            }
+        },
+        FETCHED => {
+            let (from, to) = now.next_piece()
+            if not answer.ok or answer.status != 206 {
+                fail refused(answer)
+            }
+            if answer.whole != now.size or answer.data.len() != to - from {
+                fail String("it has changed since")
+            }
+            try h.ask(Ask.Write(piece_file(now.piece), answer.data.copy()), STEP | (WRITTEN << 20))
+            try through(mut h, mut now, at, answer.data)
+        },
+        SEARCH => {
+            if not answer.ok {
+                fail "Refract's own can't be read: {answer.error}"
+            }
+            let looks = looks_for(now.jobs[at].protocol)
+            let bases = h.bases(looks)
+            if try now.search.go_on(looks, answer.data.copy(), now.found, |from: i32, count: i32, by: i32| h.names(from, count, by), bases, ROOM >> u32.wrap(2 * now.slow)) {
+                done(mut h, mut now, at, looks)
+            } else {
+                try go(mut h, mut now, SEARCH, at)
+            }
+        },
+        _ => {},
+    }
+}
+
+fn refused(answer: Answer) -> String {
+    return if answer.ok { "its server answered {answer.status}" } else { answer.error.copy() }
+}
+
+// The next piece of the list, which is in the folder or isn't yet.
+fn list_on<H: Host>(h: mut H, now: mut Now, at: usize) ! String {
+    let step = if now.whole { FILES } else { FETCHED }
+    try go(mut h, mut now, step, at)
+}
+
+// Goes through the next piece of the list.
+fn through<H: Host>(h: mut H, now: mut Now, at: usize, piece: List<u8>) ! String {
+    now.sum = sum_on(now.sum, piece)
+    try shared(mut now.rest, piece, mut now.ours, mut now.found)
+    now.piece += 1
+    if now.piece * PIECE < now.len {
+        try list_on(mut h, mut now, at)
+        return
+    }
+    if not now.rest.is_empty() {
+        fail String("its list of files can't be read")
+    }
+    now.whole = true
+    now.ours = []
+    try go(mut h, mut now, SEARCH, at)
+}
+
+fn done<H: Host>(h: mut H, now: mut Now, at: usize, looks: Looks) {
+    let (url, protocol) = (now.jobs[at].url.copy(), now.jobs[at].protocol)
+    if protocol >= SEVERAL_PACKS {
+        let left = looks.items.len() - now.search.hidden.items.len()
+        h.say("Beside the server's own resource pack, players on {describe(protocol)} see {left} of {looks.items.len()} newer items as they are")
+    }
+    let found = left_message(some(Hidden { items: now.search.hidden.items.copy(), runs: now.search.hidden.runs.copy() }))
+    h.remember(answer_of(at), found)
+    now.jobs[at].stage = Stage.Done
+    tell(mut h, mut now, at, found)
+    if protocol < SEVERAL_PACKS { h.join(url, protocol, Own { list: mark(now.sum), size: now.size, start: now.start, len: now.len, count: now.count, parts: now.parts }) }
+    next(mut h, mut now)
+}
+
+fn failed<H: Host>(h: mut H, now: mut Now, at: usize, why: String) {
+    h.warn("Players on {describe(now.jobs[at].protocol)} see stand-ins for newer items: Refract can't tell which files the server's own resource pack has ({why})")
+    now.jobs[at].stage = Stage.Failed
+    tell(mut h, mut now, at, left_message(none))
+}
+
+// Sends the connections that wait what is known. That reaches those in the world. Who isn't there yet
+// asks again on the way in.
+fn tell<H: Host>(h: mut H, now: mut Now, at: usize, what: List<u8>) {
+    for connection in now.jobs[at].waiting { h.tell(connection, what) }
+    now.jobs[at].waiting = []
+}
+
+/// Sees whether anything has moved lately, and asks again for the answer that seems lost.
+pub fn look<H: Host>(h: mut H) {
+    var now = recalled(h)
+    if now.waits == 0 {
+        h.watch(false)
+        return
+    }
+    now.looks += 1
+    let (step, at) = ((now.waits >> 20) & 0xF, usize((now.waits >> 14) & 0x3F))
+    let patience = if step == ENDED or step == FETCHED { PATIENCE_OUTSIDE } else { PATIENCE }
+    if now.looks - now.moved >= patience and (now.lost < 2 or now.looks - now.before >= MINUTE) {
+        now.row += 1
+        now.slow = (now.slow + 1).min(3)
+        now.lost += 1
+        now.before = now.last
+        now.last = now.looks
+        now.moved = now.looks
+        if let err(why) = again(mut h, mut now, step, at) {
+            failed(mut h, mut now, at, why)
+            next(mut h, mut now)
+        }
+    }
+    h.remember(String(NOW), now.write())
+}
+
+fn again<H: Host>(h: mut H, now: mut Now, step: u32, at: usize) ! String {
+    if now.row > TRIES {
+        fail String("the server was too busy to finish it")
+    }
+    try go(mut h, mut now, step, at)
+}
+
+// A server that drops calls, with files, a web server and an owner's pack.
+struct Pretend {
+    kept: Map<String, List<u8>> = Map<String, List<u8>>()
+    files: Map<String, List<u8>> = Map<String, List<u8>>()
+    /// What was asked for in the calls so far, and in this one, which counts only if the call comes through.
+    asked: List<(Ask, u32)> = List<(Ask, u32)>()
+    now: List<(Ask, u32)> = List<(Ask, u32)>()
+    told: List<(u64, List<u8>)> = List<(u64, List<u8>)>()
+    joined: List<(i32, Own)> = List<(i32, Own)>()
+    log: List<String> = List<String>()
+    looks: bool = false
+    theirs: List<u8> = List<u8>()
+    /// What the web server answers, whether it hands out parts, and what was fetched.
+    status: i32 = 206
+    fetches: usize = 0
+    /// The calls that are dropped, by their number, or all that get an answer.
+    drops: List<usize> = List<usize>()
+    busy: bool = false
+    calls: usize = 0
+    lost: List<u64> = List<u64>()
+}
+
+impl Host for Pretend {
+    fn recall(self, name: String) -> List<u8> { return self.kept.find(name)?.copy() ?? [] }
+    fn remember(mut self, name: String, what: List<u8>) { self.kept.insert(name.copy(), what.copy()) }
+    fn ask(mut self, what: own Ask, number: u32) ! String { self.now.push((what, number)) }
+    fn tell(mut self, connection: u64, what: List<u8>) { self.told.push((connection, what.copy())) }
+    fn say(mut self, line: String) { self.log.push(line.copy()) }
+    fn warn(mut self, line: String) { self.log.push("warning: {line}") }
+    fn watch(mut self, on: bool) { self.looks = on }
+    fn bases(self, looks: Looks) -> List<String> { return looks.worn.map(|base| String("thing_7")) }
+    fn join(mut self, url: String, protocol: i32, theirs: Own) { self.joined.push((protocol, theirs.copy())) }
+    fn names(self, first: i32, count: i32, step: i32) -> List<String> { return [name_of(first)] }
+}
+
+fn name_of(state: i32) -> String {
+    return "block_{state % 40}"
+}
+
+const URL: str = "http://a/b.zip"
+
+impl Pretend {
+    fn does(mut self, what: Ask) -> Answer {
+        match what {
+            Read(path) => {
+                let bytes = self.files.find(path)?.copy() else return Answer { error: "it isn't there" }
+                return Answer { ok: true, data: bytes }
+            },
+            Write(path, bytes) => {
+                self.files.insert(path.copy(), bytes.copy())
+                return Answer { ok: true }
+            },
+            End(url, len) => {
+                assert(url == URL)
+                let all = self.theirs.len()
+                return self.gives(all - all.min(len), all)
+            },
+            Fetch(url, from, to) => {
+                assert(url == URL and from < to and to - from <= PIECE)
+                return self.gives(from, to)
+            },
+        }
+    }
+
+    fn gives(mut self, from: usize, to: usize) -> Answer {
+        self.fetches += 1
+        if self.status == 0 {
+            return Answer { error: "nobody answers" }
+        }
+        let data = if self.status == 206 { self.theirs[from..to].copy() } else { self.theirs.copy() }
+        return Answer { ok: true, status: self.status, whole: self.theirs.len(), data: data }
+    }
+
+    fn stands(self) -> Pretend {
+        return Pretend { kept: self.kept.copy(), told: self.told.copy(), joined: self.joined.copy(), log: self.log.copy(), looks: self.looks }
+    }
+
+    // The end of a call. One that is dropped leaves nothing behind.
+    fn ends(mut self, before: own Pretend, answered: bool) {
+        self.calls += 1
+        if self.drops.contains(self.calls - 1) or (self.busy and answered) {
+            self.lost.push(recalled(before).looks)
+            self.kept = before.kept
+            self.told = before.told
+            self.joined = before.joined
+            self.log = before.log
+            self.looks = before.looks
+        } else {
+            for (what, number) in self.now { self.asked.push((what.copy(), number)) }
+        }
+        self.now = []
+    }
+
+    // Runs the server until there's nothing left to do. Gives the ticks it took.
+    fn runs(mut self) -> usize {
+        for tick in 0usize..20000 {
+            if tick % 20 == 19 and self.looks {
+                let before = self.stands()
+                look(mut self)
+                self.ends(before, false)
+            }
+            if self.asked.is_empty() and not self.looks {
+                return tick
+            }
+            var answers = List<(u32, Answer)>()
+            for (what, number) in self.asked.copy() { answers.push((number, self.does(what))) }
+            self.asked = []
+            for (number, answer) in answers {
+                let before = self.stands()
+                assert(took(mut self, number, answer))
+                self.ends(before, true)
+            }
+        }
+        panic("it never ends: {self.log}")
+    }
+
+    // A player on `protocol` wants to know.
+    fn comes(mut self, protocol: i32, connection: u64, tick: i64) {
+        wanted(mut self, String(URL), protocol, some(connection), tick)
+        for (what, number) in self.now { self.asked.push((what.copy(), number)) }
+        self.now = []
+    }
+}
+
+fn zip_of(files: List<(String, String)>) -> List<u8> {
+    var w = Zipping.new()
+    for (path, text) in files { w.add(path.copy(), text.to_bytes(), level: 0) }
+    return w.finish()
+}
+
+const MODELS: str = "assets/minecraft/models/item"
+
+// An owner's pack of `files` files that change nothing of Refract's, and four that do, one of them the last of all.
+fn pretend(files: usize) -> Pretend {
+    var theirs: List<(String, String)> = [(String("pack.mcmeta"), String("own")), ("{MODELS}/thing_7.json", String("own")), ("{MODELS}/new_11.json", String("own"))]
+    for i in 0usize..files { theirs.push(("{MODELS}/custom/weapon_{i}.json", String("own"))) }
+    theirs.push((String("assets/minecraft/blockstates/block_3.json"), String("own")))
+    theirs.push((String("assets/minecraft/models/block/deep_5.json"), String("own")))
+    var ours = List<(String, String)>()
+    for i in 0usize..40 {
+        let line = |n: usize, model: String| "\{\"predicate\":\{\"custom_model_data\":{MODEL_BASE + i32.wrap(n)}\},\"model\":\"{model}\"\}"
+        let (new, same) = ("item/new_{i}", "item/thing_{i}")
+        let (first, second) = (line(i * 2 + 1, new), line(i * 2 + 2, same))
+        ours.push(("{MODELS}/thing_{i}.json", "\{\"overrides\":[{first},{second}]\}"))
+        ours.push(("{MODELS}/new_{i}.json", String("\{\"parent\":\"item/generated\"\}")))
+        ours.push(("assets/minecraft/blockstates/block_{i}.json", "\{\"variants\":\{\"\":\{\"model\":\"block/deep_{i}\"\}\}\}"))
+        ours.push(("assets/minecraft/models/block/deep_{i}.json", String("\{\"parent\":\"block/cube_all\"\}")))
+    }
+    var out = Pretend { theirs: zip_of(theirs) }
+    for protocol in [340, 754, 765, 767] { out.files.insert("textures/{pack_for(protocol)!.sha1}.zip", zip_of(ours)) }
+    return out
+}
+
+/// 1.20.4 and 1.21.1, whose packs tell items apart by a number.
+const VERSIONS: [i32; 2] = [765, 767]
+
+// What a player on `protocol` ought to hear.
+fn right(protocol: i32) -> List<u8> {
+    var runs = List<i32>()
+    for (i, run) in looks_for(protocol).states.enumerate() {
+        if run.first % 40 == 3 or run.first % 40 == 5 { runs.push(i32.wrap(i)) }
+    }
+    return left_message(some(Hidden { items: [15, 23, 16], runs: runs }))
+}
+
+@test
+fn a_pack_with_many_files_is_looked_into_piece_by_piece() {
+    // The list of the first is all in the end that is fetched, and that of the second is in five pieces.
+    for (files, fetches) in [(20usize, 1usize), (6000, 6)] {
+        var h = pretend(files)
+        h.comes(765, 1, 0)
+        h.comes(765, 2, 0)
+        h.comes(765, 1, 0)
+        h.comes(767, 3, 0)
+        _ = h.runs()
+        assert(h.fetches == fetches and h.log.len() == 2usize, "{h.fetches}: {h.log}")
+        assert(h.told == [(1, right(765)), (2, right(765)), (3, right(767))])
+        // Who comes later hears it at once, and nothing is fetched again.
+        h.comes(765, 4, 9)
+        assert(h.told.len() == 4usize and h.told[3] == (4, right(765)) and h.asked.is_empty() and not h.looks and h.fetches == fetches)
+    }
+}
+
+@test
+fn a_step_that_is_dropped_is_taken_again() {
+    for files in [20usize, 6000] {
+        var whole = pretend(files)
+        whole.comes(765, 1, 0)
+        _ = whole.runs()
+        let calls = whole.calls
+        assert(calls >= 6)
+        for first in 0usize..calls {
+            for many in [1usize, 2] {
+                var h = pretend(files)
+                for i in first..first + many { h.drops.push(i) }
+                h.comes(765, 1, 0)
+                _ = h.runs()
+                assert(h.told == [(1, right(765))] and h.log.len() == 1usize, "without calls {h.drops}: {h.log}")
+            }
+        }
+    }
+}
+
+@test
+fn a_server_that_drops_everything_is_left_in_peace() {
+    var h = pretend(20)
+    h.busy = true
+    h.comes(765, 1, 0)
+    _ = h.runs()
+    assert(h.told == [(1, left_message(none))] and h.log.len() == 1usize and h.log[0].contains("too busy"), "{h.log}")
+    // Never more than three within a minute.
+    assert(h.lost.len() == 5usize)
+    for i in 3usize..h.lost.len() { assert(h.lost[i] - h.lost[i - 3] >= MINUTE, "{h.lost}") }
+}
+
+@test
+fn a_pack_that_cant_be_read_is_tried_again_for_a_later_player() {
+    for (status, why) in [(0, "nobody answers"), (404, "its server answered 404")] {
+        var h = pretend(6000)
+        h.status = status
+        h.comes(765, 1, 100)
+        _ = h.runs()
+        assert(h.told == [(1, left_message(none))] and h.log.len() == 1usize and h.log[0].contains(why), "{h.log}")
+        h.status = 206
+        h.comes(765, 2, 100 + AGAIN)
+        assert(h.told.len() == 2usize and h.asked.is_empty())
+        h.comes(765, 3, 101 + AGAIN)
+        _ = h.runs()
+        assert(h.told.len() == 3usize and h.told[2] == (3, right(765)))
+    }
+    // One that is no zip, and one whose web server only hands out all of it.
+    var h = pretend(20)
+    h.theirs = "<html>".repeat(100).to_bytes()
+    h.comes(765, 1, 0)
+    _ = h.runs()
+    assert(h.told == [(1, left_message(none))] and h.log[0].contains("it is no zip file"))
+    h = pretend(6000)
+    h.status = 200
+    for protocol in VERSIONS { h.comes(protocol, 1, 0) }
+    _ = h.runs()
+    assert(h.told == [(1, right(765)), (1, right(767))] and h.fetches == 1usize)
+}
+
+@test
+fn a_pack_that_changes_meanwhile_is_read_from_the_start() {
+    var h = pretend(6000)
+    h.comes(765, 1, 0)
+    // The end is there, and the pieces come next.
+    for (what, number) in h.asked.copy() {
+        let answer = h.does(what)
+        assert(took(mut h, number, answer))
+    }
+    h.asked = h.now.copy()
+    h.now = []
+    h.theirs = pretend(7000).theirs
+    _ = h.runs()
+    assert(h.told == [(1, left_message(none))] and h.log[0].contains("it has changed since"), "{h.log}")
+    h.comes(767, 2, 0)
+    _ = h.runs()
+    assert(h.told[1] == (2, right(767)))
+}
+
+@test
+fn where_a_game_holds_one_pack_the_two_are_joined() {
+    for files in [20usize, 6000] {
+        var h = pretend(files)
+        for protocol in [340, 754] { h.comes(protocol, 1, 0) }
+        _ = h.runs()
+        let whole = own_of(h.theirs)!
+        assert(h.joined.len() == 2usize and h.log.is_empty() and whole.count == files + 5, "{h.log}")
+        for (i, (protocol, theirs)) in h.joined.enumerate() {
+            assert(protocol == [340, 754][i] and theirs.list == whole.list and theirs.count == whole.count and theirs.parts)
+            assert(theirs.size == whole.size and theirs.start == whole.start and theirs.len == whole.len)
+        }
+    }
+    var h = pretend(20)
+    // One that has something before it isn't a plain zip.
+    h.theirs = "junk".to_bytes()
+    h.theirs.extend(pretend(20).theirs)
+    h.comes(754, 1, 0)
+    _ = h.runs()
+    assert(h.joined.len() == 1usize and h.joined[0].1.count == 0usize)
+}

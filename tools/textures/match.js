@@ -5,7 +5,8 @@
 // has today. Of the carriers that pass, the one that costs least is taken: digging time and sound,
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
-import { apart } from './facts.js'
+import { apart, atRest, missed } from './facts.js'
+import { FLAT } from './old.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
 
@@ -25,7 +26,7 @@ export const WHY = {
 const DRAWS = { solid: 0, cutout: 1, translucent: 2, tripwire: 2, undefined: 2 }
 
 /** The most of what is behind it a carrier can show, as `veil` of states.js counts it. */
-export const draws = carrier => /Leaves/.test(carrier.facts.class) ? 1 : DRAWS[carrier.facts.layer]
+export const draws = carrier => about(carrier.block, carrier.facts).draws
 
 // How fast a tool digs: of stone, of iron, and a good one of diamond with a spell on it.
 const SPEEDS = [4, 6, 18]
@@ -110,6 +111,9 @@ function hidden (outline, side) {
   return sides.get(outline)[side]
 }
 
+/** How often a click on a look may go past its carrier. */
+export const PAST = 0.5
+
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
  * `now` is the state the version shows for it today, as an entry of `carriers().states`, and `protocol`
@@ -128,10 +132,11 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
-  if (tint && its.tint && tint !== its.tint) return 'shape'
-  // Aimed at from the side, most of the block must be there to hit.
-  const aim = apart(real.outline, is.outline)
-  if (aim[0] > 0.6 && volume(aim) > volume(apart(real.outline, now.is.outline))) return 'shape'
+  if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
+  // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
+  // does is no excuse, because that one looks like what it is.
+  const past = missed(atRest(real), atRest(is))
+  if (past > PAST) return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
@@ -146,7 +151,7 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (carrier.by === 'two slabs') sum += 0.25
   if (carrier.turns) sum += 0.1
   if (is.moved) sum += real.moved ? 0 : 3
-  sum += 4 * Math.min(1, aim[0] + aim[1]) + 8 * volume(bump)
+  sum += 4 * Math.min(1, past + apart(real.outline, is.outline)[1]) + 8 * volume(bump)
   // One color in every biome.
   if (tint && !its.tint) sum += 0.5
   sum += Math.abs(real.light - is.light) / 15
@@ -159,6 +164,13 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
 
 // From here on what a player feels and aims at has little to do with what they see.
 const MOST = 14
+// The games before 1.13 have so little to lend that two things wait there until everything else has had its turn: what has
+// a stand-in of its own kind, as a jungle button is a button already and a cornflower a flower, and what fits badly.
+const BADLY = 9
+const kindred = (block, now) => block.looks.every(l => {
+  const { is, facts } = now(l)
+  return !is.solid && facts.class.replace(/^(Wood|Stone)(?=Button)/, '') === block.facts.class
+})
 
 
 // Sounds that pass for each other, by the names of their kinds.
@@ -170,10 +182,11 @@ const SOUNDS = [
   /wool|bed|slime|honey|sponge|ghast/
 ]
 
-const abouts = new Map()
+const abouts = new WeakMap()
 function about (name, facts) {
   if (!abouts.has(facts)) {
     abouts.set(facts, {
+      draws: /Leaves/.test(facts.class) ? 1 : DRAWS[facts.layer],
       type: facts.class.replace(/^WeatheringCopper/, ''),
       tint: tintOf(name, facts),
       climbs: /Ladder|Vine|Scaffolding/.test(facts.class),
@@ -203,9 +216,10 @@ export function match (blocks, spare, now, protocol) {
   const kinds = [...free].map(([kind, list]) => [kind, list[0]])
   const shared = new Map()
   const [shown, left, later] = [[], [], []]
-  const give = (block, slowly) => {
-    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, slowly)
-    if (found.why) return (slowly || block.why ? left : later).push({ block, why: found.why })
+  const give = (block, last) => {
+    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, last)
+    if (found.why) return (last || block.why ? left : later).push({ block, why: found.why })
+    if (!last && protocol < FLAT && (found.cost > BADLY || kindred(block, now))) return later.push({ block })
     for (const { look, carrier } of found.looks) {
       const list = free.get(kindOf(carrier))
       if (list.includes(carrier)) list.splice(list.indexOf(carrier), 1)
@@ -216,7 +230,8 @@ export function match (blocks, spare, now, protocol) {
     for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
     shown.push({ block, ...found })
   }
-  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn.
+  // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn, and on
+  // the oldest games what BADLY says.
   for (const block of blocks) give(block, false)
   for (const { block } of later) give(block, true)
   return { shown, left, free: [...free.values()].flat() }
@@ -228,14 +243,20 @@ const sameness = look => look.drawn
 function choose (block, kinds, free, shared, now, protocol, slowly) {
   const options = block.looks.map(look => {
     const state = now(look)
-    const said = kinds.map(([kind, one]) => ({ kind, one, cost: cost(block, look, one, state, protocol, slowly) }))
-    const fits = said.filter(o => typeof o.cost === 'number').sort((a, b) => a.cost - b.cost)
+    const fits = []
+    const said = new Set()
+    for (const [kind, one] of kinds) {
+      const sum = cost(block, look, one, state, protocol, slowly)
+      if (typeof sum === 'number') fits.push({ kind, one, cost: sum })
+      else said.add(sum)
+    }
+    fits.sort((a, b) => a.cost - b.cost)
     const known = new Map(fits.map(o => [o.kind, o.cost]))
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })
   const bare = options.find(o => !o.fits.length && !o.both.length)
-  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.some(o => o.cost === w)) }
+  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.has(w)) }
   // One kind of block for all of them if there is one, so that every side of a log digs alike.
   const families = new Set(options.flatMap(o => [...o.fits.map(f => f.one), ...o.both]).map(familyOf))
   let best = null
@@ -281,7 +302,7 @@ const BY_CODE = /Sign|Shelf|Skull|Head|Chest|Banner|Pot$|Statue|DecoratedPot|End
 
 /** Says of each block of wanted.js what the choice goes by, and why it can't have a look if it can't. */
 export function prepare (block) {
-  for (const look of block.looks) look.opaque = look.shape.shape === 'cube'
+  for (const look of block.looks) look.opaque = look.shape.wrapped
   const bare = block.looks.filter(l => l.shape.shape === 'none')
   if (bare.length === block.looks.length) block.why = bare.some(l => l.is.outline.length && l.parts.length) ? 'code' : 'nothing'
   if (BY_CODE.test(block.facts.class.replace(/Block$/, '')) && !/^(Bookshelf|ChiseledBookShelf|FlowerPot)/.test(block.facts.class)) block.why = 'code'

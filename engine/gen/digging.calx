@@ -8,4 +8,4 @@
 /// A protocol that isn't there has the blocks of the next one.
 module gen.digging
 
-pub const DIGGING: [u8; 22549] = embed("digging.bin")
+pub const DIGGING: [u8; 22544] = embed("digging.bin")

@@ -3,7 +3,7 @@
 module steps.s762_763.store
 
 import mappings.lookup.{IdMap}
-import steps.s762_763.names.{GAME_EVENTS_762, GAME_EVENTS_763, GONE_SOUNDS_762, NEW_SOUNDS_763, NEW_SOUND_AS_762, SOUNDS_762, SOUNDS_763}
+import steps.s762_763.names.{GAME_EVENTS_762, GAME_EVENTS_763}
 import types.ids.{Ids, by_name}
 
 /// Block entity types (registry reports): 1.20.1 inserted `calibrated_sculk_sensor` at 35 and
@@ -79,38 +79,6 @@ pub fn old_menu(id: i32) -> i32 {
     return id + 1
 }
 
-// The sound map down (`names.NEW_SOUNDS_763`): a new sound as the one standing for it, every
-// other one as the next 1.19.4 sound that 1.20.1 kept.
-fn sounds_down() -> IdMap {
-    var map = List<i32>()
-    var old = 0
-    for i in 0..i32.wrap(SOUNDS_763) {
-        if let k = NEW_SOUNDS_763.position(|n| n == i) {
-            map.push(NEW_SOUND_AS_762[k])
-            continue
-        }
-        while GONE_SOUNDS_762.contains(old) {
-            old += 1
-        }
-        map.push(old)
-        old += 1
-    }
-    return IdMap { map: map, dst_len: SOUNDS_762 }
-}
-
-// The sound map up: the inverse, with each removed 1.19.4 sound as the first new sound played
-// as it (`item.brush.brushing.generic`, `item.brush.brushing.sand.complete`,
-// `music.overworld.forest`). The client sends no sound; this is for completeness of `Ids`.
-fn sounds_up() -> IdMap {
-    let down = sounds_down()
-    var map = List<i32>()
-    for j in 0..i32.wrap(SOUNDS_762) {
-        let at = down.map.position(|v| v == j) ?? 0usize
-        map.push(i32.wrap(at))
-    }
-    return IdMap { map: map, dst_len: SOUNDS_763 }
-}
-
 // The block entity map down, for `Ids`.
 fn block_entities_down() -> IdMap {
     var map = List<i32>()
@@ -120,16 +88,16 @@ fn block_entities_down() -> IdMap {
     return IdMap { map: map, dst_len: 40usize }
 }
 
-/// The maps from `from` to `to` (763 and 762): the mapping data's, with the sound and block
-/// entity maps it lacks.
+/// The maps from `from` to `to` (763 and 762): the mapping data's, with the block entity
+/// maps it lacks.
 pub fn ids(from: i32, to: i32) -> Ids ! Error {
     if from == 763 {
-        var made = try Ids.with_sounds(from, to, sounds_down())
+        var made = try Ids.between(from, to)
         made.block_entities = some(block_entities_down())
         made.particles.map[usize.wrap(CHERRY_LEAVES_763)] = FALLING_CHERRY_LEAVES_762
         return made
     }
-    return try Ids.with_sounds(from, to, sounds_up())
+    return try Ids.between(from, to)
 }
 
 pub fn new_store() -> Store {

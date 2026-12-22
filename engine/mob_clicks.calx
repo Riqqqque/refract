@@ -25,6 +25,9 @@ import steps.s777_778.values.{END, next, value}
 import types.parts.{Parts}
 import wire.{Reader, Writer}
 
+/// The first protocol (26.4) that has every item of 26.4.1. A test holds that against the mappings.
+const EVERY_ITEM_FROM: i32 = 778
+
 /// The first protocol (1.16) whose game leaves a mob to the server.
 const LEAVES_MOBS_FROM: i32 = 735
 
@@ -58,8 +61,9 @@ const MAX_STACK: usize = 65536
 
 /// What a (client, server) pair needs. Made once and shared by its connections.
 pub struct MobClicks {
-    /// By the server's item: whether the client has another one for it.
-    stand_ins: List<bool>
+    /// The protocols from the server's to the client's, and back.
+    down: List<i32>
+    up: List<i32>
     /// Whether the client changes the mob by itself.
     changes_mobs: bool
     items: Items
@@ -104,6 +108,8 @@ pub struct Hands {
     window: i32 = 0
     size: i32 = 0
     mobs: Map<i32, Mob>
+    /// The server's items the player has had, and whether the client has another one for each.
+    others: Map<i32, bool>
 }
 
 fn place(names: List<String>, name: str) -> i32 {
@@ -116,22 +122,14 @@ pub const FOLLOWED: [str; 5] = ["use_entity", "window_click", "held_item_slot", 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are
 /// `clientbound` and `serverbound`. None if it has every item, or the server is one that this doesn't read.
 pub fn mob_clicks(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> MobClicks? {
-    if client >= server or server != NEWEST { return none }
+    if client >= EVERY_ITEM_FROM or client >= server or server != NEWEST { return none }
     let maps = load()
     let down = maps.chain(server, client) else return none
     let up = maps.chain(client, server) else return none
-    let shown = maps.compose(down, Registry.Item) else return none
-    let back = maps.compose(up, Registry.Item) else return none
-    // An item the client has comes back as itself.
-    var stand_ins = List<bool>()
-    for id in 0usize..shown.len() {
-        let same = back.get(shown.get(i32.wrap(id)) ?? -1) == some(i32.wrap(id))
-        stand_ins.push(not same)
-    }
-    if not stand_ins.contains(true) { return none }
     let ok(names) = Maps.between(778, 777) else return none
     return some(MobClicks {
-        stand_ins: stand_ins,
+        down: down,
+        up: up,
         changes_mobs: client < LEAVES_MOBS_FROM,
         items: Items.new(names),
         sheep: mob("sheep"),
@@ -228,14 +226,24 @@ impl MobClicks {
     pub fn fill(self, h: mut Hands, window: i32, slot: i32, held: Parts) {
         let at = h.place(window, slot) else return
         h.slots[at] = none
-        let other = held.item >= 0 and usize.wrap(held.item) < self.stand_ins.len() and self.stand_ins[usize.wrap(held.item)]
-        if not other or held.size() > MAX_STACK { return }
+        if not self.stands_in(mut h, held.item) or held.size() > MAX_STACK { return }
         var w = Writer.new()
         held.write(mut w, false)
         var r = Reader.new(w.into_bytes())
         // Just written.
         let ok(count) = r.varint() else return
         h.slots[at] = some(Stack { count: count, rest: r.rest() })
+    }
+
+    // Whether the client has another item for the server's `item`: one it has comes back as itself. Each item is looked
+    // up when the player first has it. All of them at once took a million loop turns, in the middle of the login.
+    fn stands_in(self, h: mut Hands, item: i32) -> bool {
+        if let known = h.others.get(item) { return known }
+        let maps = load()
+        let shown = maps.trace(self.down, Registry.Item, item) else return false
+        let other = maps.trace(self.up, Registry.Item, shown) != some(item)
+        h.others.insert(item, other)
+        return other
     }
 
     /// Looks at packet `id` on its way to the server, which `r` is at the start of. Returns what to send the
@@ -314,7 +322,7 @@ impl Hands {
     pub fn new() -> Hands {
         var slots = List<Stack?>()
         for _ in 0usize..HANDS { slots.push(none) }
-        return Hands { slots: slots, mobs: Map<i32, Mob>() }
+        return Hands { slots: slots, mobs: Map<i32, Mob>(), others: Map<i32, bool>() }
     }
 
     /// The server fills window `window` of `size` slots.
@@ -344,5 +352,17 @@ impl Hands {
             at = slot - (self.size - 9)
         }
         return if at >= 0 and at < i32.wrap(HANDS) { some(usize.wrap(at)) } else { none }
+    }
+}
+
+@test
+fn the_clients_with_every_item_are_known() {
+    let maps = load()
+    for client in [EVERY_ITEM_FROM - 1, EVERY_ITEM_FROM] {
+        let shown = maps.compose(maps.chain(NEWEST, client)!, Registry.Item)!
+        let back = maps.compose(maps.chain(client, NEWEST)!, Registry.Item)!
+        var every = true
+        for id in 0..i32.wrap(shown.len()) { every = every and back.get(shown.get(id)!) == some(id) }
+        assert(every == (client >= EVERY_ITEM_FROM), "{client}")
     }
 }

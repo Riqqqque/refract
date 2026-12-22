@@ -3,7 +3,7 @@ import test from 'node:test'
 import { glide, lookVector } from '../lib/evening/glide.js'
 import { fly, open, roam } from '../lib/evening/land.js'
 import { homeOf, numbers } from '../lib/evening/player.js'
-import { readMspt, readProfile, summarize, told } from '../lib/evening/summary.js'
+import { readMspt, readProfile, readTicks, summarize, told } from '../lib/evening/summary.js'
 
 /** A client on land where `solid(x, y, z)` says what is there. */
 function clientOn (solid, at) {
@@ -69,7 +69,7 @@ test('a walker who died goes on from the spawn', async () => {
 })
 
 test('every player has a house of their own, and the same evening each time', () => {
-  assert.equal(new Set(Array.from({ length: 60 }, (_, n) => JSON.stringify(homeOf(n)))).size, 60)
+  assert.equal(new Set(Array.from({ length: 110 }, (_, n) => JSON.stringify(homeOf(n)))).size, 110)
   const [a, b] = [numbers(7), numbers(7)]
   for (let n = 0; n < 20; n++) { const x = a(); assert.equal(x, b()); assert.ok(x >= 0 && x < 1) }
 })
@@ -79,6 +79,12 @@ test('what `/profile plugins` and `/mspt` say is read', () => {
   assert.deepEqual({ ...profile, heap: Math.round(profile.heap * 1024) }, { perTick: 2.4, calls: 269089, perCall: 0.032, longest: 24.44, overBudget: 1, faults: 2, heap: 15, handlers: { net: 8618.95, on_load: 3.31 } })
   assert.equal(readProfile(['Plugins  (0)']), null)
   assert.deepEqual(readMspt(['  10s avg 5.74  p50 3.56  p95 17.82  p99 26.19  max 31.12 ms', '   1m avg 5.37  p50 3.34  p95 17.02  p99 49.71  max 75.42 ms']), { avg: 5.37, p50: 3.34, p95: 17.02, p99: 49.71, max: 75.42 })
+})
+
+test('the ticks of a profile are told whole, and Refract in them', () => {
+  const ticks = Array.from({ length: 100 }, (_, n) => [(n + 1) * 1e6, n * 1e5])
+  assert.deepEqual(readTicks({ ticks }), { ticks: 100, late: 50, whole: { mean: 50.5, middle: 51, p95: 96, p99: 100, most: 100 }, refract: { mean: 4.95, middle: 5, p95: 9.5, p99: 9.9, most: 9.9 } })
+  assert.equal(readTicks(null), null)
 })
 
 test('an evening comes down to memory a player, and what stayed after they left', () => {

@@ -1,0 +1,26 @@
+{
+  "commands": [
+    "setblock 2 -60 0 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:bundle\",count:1,components:{\"minecraft:bundle_contents\":[{id:\"minecraft:stone\",count:20}]}},{Slot:1b,id:\"minecraft:bundle\",count:1,components:{\"minecraft:bundle_contents\":[{id:\"minecraft:birch_log\",count:12},{id:\"minecraft:apple\",count:1}]}},{Slot:2b,id:\"minecraft:bundle\",count:1,components:{\"minecraft:bundle_contents\":[{id:\"minecraft:copper_nugget\",count:23}]}},{Slot:3b,id:\"minecraft:bundle\",count:1,components:{\"minecraft:bundle_contents\":[{id:\"minecraft:iron_sword\",count:1,components:{\"minecraft:damage\":30}}]}}]}"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [2, 0.4, 0.5]},
+    {"wait": 800},
+    {"right": 80},
+    {"wait": 1500},
+    {"shot": "before"},
+    {"quick": "chest", "slots": [{"chest": 0}, {"chest": 9}, {"chest": 1}, {"chest": 10}, {"chest": 2}, {"chest": 11}, {"chest": 3}, {"chest": 12}], "gap": 150, "shot": "sorting"},
+    {"wait": 1500},
+    {"shot": "after"},
+    {"expect": "items block 2 -60 0 container.9 minecraft:bundle"},
+    {"expect": "items block 2 -60 0 container.10 minecraft:bundle"},
+    {"expect": "items block 2 -60 0 container.11 minecraft:bundle"},
+    {"expect": "items block 2 -60 0 container.12 minecraft:bundle"},
+    {"expect": "items block 2 -60 0 container.9 minecraft:bundle[bundle_contents=[{id:\"minecraft:stone\",count:20}]]"},
+    {"key": "Escape"},
+    {"wait": 700},
+    {"right": 80},
+    {"wait": 1500},
+    {"shot": "again"},
+    {"key": "Escape"}
+  ]
+}

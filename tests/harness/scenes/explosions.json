@@ -1,0 +1,35 @@
+{
+  "subtitles": true,
+  "commands": [
+    "difficulty normal",
+    "time set noon",
+    "tp {player} 0.5 -60 0.5 0 0",
+    "setblock 3 -60 6 minecraft:sculk_sensor"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 0.5, 9.5]},
+    {"wait": 1500},
+    {"command": "summon minecraft:cow 1.5 -56 6.5 {NoAI:0b}"},
+    {"wait": 700},
+    {"shot": "a sculk sensor hears a cow land"},
+    {"wait": 1500},
+    {"command": "summon minecraft:tnt 0.5 -60 13.5 {fuse:4}"},
+    {"wait": 350},
+    {"shot": "tnt"},
+    {"wait": 1500},
+    {"command": "summon minecraft:creeper -4.5 -60 12.5 {ignited:1b,Fuse:2}"},
+    {"wait": 350},
+    {"shot": "a creeper"},
+    {"wait": 1500},
+    {"command": "summon minecraft:wind_charge 0.5 -58 8.5 {Motion:[0.0d,-1.0d,0.0d]}"},
+    {"wait": 350},
+    {"shot": "a wind charge"},
+    {"wait": 1500},
+    {"command": "summon minecraft:breeze_wind_charge 0.5 -58 8.5 {Motion:[0.0d,-1.0d,0.0d]}"},
+    {"wait": 350},
+    {"shot": "a wind charge of a breeze"},
+    {"wait": 1500},
+    {"expect": "entity @a"},
+    {"shot": "still there"}
+  ]
+}

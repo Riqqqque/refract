@@ -18,12 +18,20 @@ export function watchProcess (pid, every, got) {
     })
     return () => child.kill()
   }
+  // On Linux Calcite runs the server as a process of the one that was started, so with those.
+  const family = id => [id, ...fs.readFileSync(`/proc/${id}/task/${id}/children`, 'utf8').split(' ').filter(Boolean).flatMap(family)]
+  const field = (text, name) => Number(new RegExp(`${name}:\\s+(\\d+)`).exec(text)?.[1] ?? 0) / 1024
   const read = () => {
-    const field = (text, name) => Number(new RegExp(`${name}:\\s+(\\d+)`).exec(text)?.[1] ?? 0) / 1024
+    const sum = { at: Date.now(), private: 0, resident: 0, cpu: 0 }
     try {
-      const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8')
-      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')
-      got({ at: Date.now(), private: field(status, 'RssAnon') + field(status, 'VmSwap'), resident: field(status, 'VmRSS'), cpu: (Number(stat[11]) + Number(stat[12])) / 100 })
+      for (const id of family(pid)) {
+        const status = fs.readFileSync(`/proc/${id}/status`, 'utf8')
+        const stat = fs.readFileSync(`/proc/${id}/stat`, 'utf8').split(') ')[1].split(' ')
+        sum.private += field(status, 'RssAnon') + field(status, 'VmSwap')
+        sum.resident += field(status, 'VmRSS')
+        sum.cpu += (Number(stat[11]) + Number(stat[12])) / 100
+      }
+      got(sum)
     } catch {}
   }
   const timer = setInterval(read, every * 1000)

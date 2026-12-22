@@ -47,8 +47,8 @@ pub enum Kind {
     Stand_in
     /// A boat, with or without a chest. Its wood is an int entry (`BOAT_WOOD`).
     Boat
-    /// A painting waiting for its variant (`spawn_entity`, then the metadata).
-    Painting(Waiting)
+    /// A painting, waiting for its variant (`spawn_entity`, then the metadata) or on the wall.
+    Painting(Painting)
 }
 
 /// A boat's wood (`Boat.DATA_ID_TYPE`, both jars). 1.19 added mangrove, 6. 1.18.2 gets jungle for it,
@@ -61,12 +61,20 @@ pub const JUNGLE_WOOD: i32 = 3
 /// `spawn_entity` with its direction as the data and its variant in the metadata, which the
 /// server sends right after (`Painting.getAddEntityPacket`, `ServerEntity.sendPairingData`,
 /// 1.19 jar); 1.18.2's `spawn_entity_painting` has them all.
-pub struct Waiting {
+///
+/// It is remembered after that, as 1.18.2 can't move a painting: `spawn_entity_painting` leaves the
+/// client without the place moves are counted from, so the first `rel_entity_move` puts the painting
+/// at 0 0 0, also one of nothing, and a newer server sends one of those in the tick after the spawn.
+/// `Painting.lerpTo` misses the block with an absolute place too. (`ClientPacketListener.handleAddPainting`,
+/// `handleMoveEntity`, 1.18.2 jar.)
+pub struct Painting {
     pub uuid: List<u8>
-    /// The block position, packed as on the wire.
-    pub at: i64
+    /// Where the server has it: the corner of its block.
+    pub at: (f64, f64, f64)
     /// The direction, as 1.18.2 numbers horizontal ones (south 0, west 1, north 2, east 3).
     pub facing: u8
+    /// The variant on the client, 1.18.2's, or none as long as it waits.
+    pub shown: i32?
 }
 
 /// How a chat type of the codec shows a message (`ChatType`, 1.19 jar): in the chat, in the

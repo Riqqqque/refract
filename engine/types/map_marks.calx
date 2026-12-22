@@ -1,0 +1,74 @@
+/// The marks on a map (`MapDecorationType`). Explorer maps get new ones with each kind of place they lead to: seven
+/// villages, temples and huts in 1.20.2, the trial chambers in 1.20.5, five more in 26.3. A client reads the
+/// number as an index into its own list, so one past its end can't go, and without its mark the map leads nowhere.
+module types.map_marks
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import wire.{Reader, Writer}
+
+/// The red cross of a buried treasure, which every version since 1.13 has.
+pub const RED_X: i32 = 26
+
+const CROSS: str = "minecraft:red_x"
+
+/// The kinds 26.3 added, which the marks in an item go by (registry reports).
+const NEW_IN_777: str = "abandoned_camp ancient_city desert_pyramid mineshaft ocean_ruin_warm"
+
+/// A mark for a client that knows the first `known` kinds: its own, or the cross at the place the map leads to.
+pub fn older_mark(kind: i32, known: i32) -> i32 { return if kind >= 0 and kind < known { kind } else { RED_X } }
+
+/// `map_decorations`, the marks an item brings to its map (`MapDecorations`), for 26.2 and before. A client since
+/// 1.20.5 that doesn't know the name of a kind can't read the packet the item is in, and leaves the server.
+pub fn older_marks(r: mut Reader, w: mut Writer) ! Error {
+    let tag = try read(mut r, Form.Nameless)
+    if let Tag.Compound(marks) = tag {
+        var out = LinkedMap<String, Tag>()
+        for (name, mark) in marks {
+            var kept = mark.copy()
+            if let Tag.Compound(fields) = mark {
+                if let Tag.String(kind) = fields.find(String("type")) {
+                    if NEW_IN_777.split(" ").any(|n| kind == n or kind == "minecraft:{n}") {
+                        var crossed = fields.copy()
+                        crossed.insert(String("type"), Tag.String(String(CROSS)))
+                        kept = Tag.Compound(crossed)
+                    }
+                }
+            }
+            out.insert(name.copy(), kept)
+        }
+        write(mut w, Form.Nameless, some(Tag.Compound(out)))
+        return
+    }
+    write(mut w, Form.Nameless, tag)
+}
+
+@test
+fn a_place_a_client_has_no_mark_for_gets_a_cross() {
+    assert(older_mark(8, 27) == 8 and older_mark(26, 27) == RED_X and older_mark(39, 35) == RED_X)
+}
+
+@test
+fn a_mark_in_an_item_keeps_its_place() ! Error {
+    let place = [("x", Tag.Double(40.0)), ("z", Tag.Double(-8.0)), ("rotation", Tag.Float(180.0))]
+    for (kind, want) in [("minecraft:mineshaft", CROSS), ("minecraft:monument", "minecraft:monument")] {
+        var sent = LinkedMap<String, Tag>()
+        for (name, value) in place { sent.insert(String(name), value.copy()) }
+        var expected = sent.copy()
+        sent.insert(String("type"), Tag.String(String(kind)))
+        expected.insert(String("type"), Tag.String(String(want)))
+        var body = Writer.new()
+        write(mut body, Form.Nameless, under("+", sent))
+        var r = Reader.new(body.into_bytes())
+        var w = Writer.new()
+        try older_marks(mut r, mut w)
+        var got = Reader.new(w.into_bytes())
+        assert((try read(mut got, Form.Nameless)) == under("+", expected), "{kind}")
+    }
+}
+
+fn under(name: str, fields: LinkedMap<String, Tag>) -> Tag? {
+    var out = LinkedMap<String, Tag>()
+    out.insert(String(name), Tag.Compound(fields.copy()))
+    return some(Tag.Compound(out))
+}

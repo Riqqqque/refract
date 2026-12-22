@@ -17,9 +17,9 @@
 /// | `shriek` (99) | 96 | delay (VarInt) |
 /// | `dust_pillar` (105) | none | a block state |
 ///
-/// A vibration's position source is a `position_source_type` ID in 1.20.6 (0 block, 1 entity,
-/// the same in both registry reports) and its name in 1.20.4; a block source is a position, an
-/// entity source the entity's ID (VarInt) and its eye height (f32), in both.
+/// A vibration's position source is a `position_source_type` ID in both (0 block, 1 entity,
+/// `PositionSourceType.fromNetwork` of the 1.20.4 jar; it was a name up to 1.20.2); a block source is a position, an
+/// entity source the entity's ID (VarInt) and its eye height (f32).
 ///
 /// A 1.20.4 `entity_effect` takes its colour from the velocity the client gives it
 /// (`SpellParticle.MobProvider`), which a `level_particles` packet of count 0 sets from the
@@ -29,7 +29,7 @@ module steps.s765_766.particles
 
 import steps.s765_766.items.{Stack, slot_down, write_slot}
 import steps.s765_766.store.{Store}
-import wire.{MAX_STRING, Reader, Writer}
+import wire.{Reader, Writer}
 
 // Option kinds.
 const NONE: i32 = 0
@@ -114,11 +114,10 @@ pub fn read_particle(s: Store, r: mut Reader) -> Particle? ! Error {
         ITEM => try slot_down(s, mut r, mut w, false),
         VIBRATION => {
             let source = try r.varint()
+            w.varint(source)
             if source == 0 {
-                w.string(String("minecraft:block"), MAX_STRING)
                 try r.copy_to(mut w, 8usize)
             } else if source == 1 {
-                w.string(String("minecraft:entity"), MAX_STRING)
                 w.varint(try r.varint())
                 try r.copy_to(mut w, 4usize)
             } else {

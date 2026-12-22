@@ -91,7 +91,8 @@ instead (`engine/words`). A key is on this list for one of two reasons:
   can't read one themselves. If it has none and no pack defines it, the player saw the key. Give the
   text a `fallback`.
 
-What is still missing is in the [request](requests/legacy-texts.md).
+A test holds the answers of commands, deaths, chat, windows, items and mobs to having a text. The game's own test
+runner (`/test`) has none.
 
 ### Limits
 

@@ -485,6 +485,11 @@ fn particles_take_1_20_4_options() {
     cobweb.varint(47)
     let web = down(mut t, State.Play, "world_particles", particles(1, cobweb))
     assert(web.len() == 1usize and web[0].ends_with("0000000101c1010100"), "{web}")
+    // vibration (45, 43 in 1.20.4) keeps the number that says where it goes: 1, an entity.
+    var vibration = Writer.new()
+    vibration.raw([45, 1, 5, 0x3F, 0x80, 0, 0, 20])
+    let heard = down(mut t, State.Play, "world_particles", particles(1, vibration))
+    assert(heard.len() == 1usize and heard[0].ends_with("0000000101053f80000014"), "{heard}")
     // trial_spawner_detection_ominous (103) falls back to dust, which needs a colour: it goes.
     var ominous = Writer.new()
     ominous.varint(103)
@@ -492,9 +497,65 @@ fn particles_take_1_20_4_options() {
 }
 
 @test
-fn sounds_1_20_4_lacks_go_by_name() {
+fn an_explosion_names_its_sound() {
     var t = translator(State.Play)
-    // entity.generic.explode (576) is 546; entity.armadillo.eat (54) goes inline.
+    for (id, name) in [(576, "minecraft:entity.generic.explode"), (198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")] {
+        assert(down(mut t, State.Play, "explosion", blast(id)) == [named_blast(name)], "{name}")
+    }
+    // entity.dragon_fireball.explode (470, 440 in 1.20.4) has a packet of its own.
+    var apart = Writer.new()
+    apart.varint(441)
+    apart.varint(4)
+    apart.i32(8)
+    apart.i32(-16)
+    apart.i32(28)
+    apart.f32(4.0)
+    apart.f32(0.7)
+    apart.i64(0)
+    let both = down(mut t, State.Play, "explosion", blast(470))
+    assert(both.len() == 2usize and both.contains(play("sound_effect", apart)) and both.contains(named_blast("minecraft:intentionally_empty")), "{both}")
+}
+
+// 1.20.6's explosion with the sound `id`, and particles explosion (22) and explosion_emitter (21).
+fn blast(id: i32) -> Writer {
+    var w = blast_head()
+    w.varint(22)
+    w.varint(21)
+    w.varint(id + 1)
+    return w
+}
+
+// The same one of 1.20.4, whose particles are one number higher.
+fn named_blast(name: str) -> String {
+    var w = blast_head()
+    w.varint(23)
+    w.varint(22)
+    w.string(name, 32767)
+    w.present(false)
+    return play("explosion", w)
+}
+
+// At 1, -2, 3.5 with one block, no knockback and interaction 0.
+fn blast_head() -> Writer {
+    var w = Writer.new()
+    w.f64(1.0)
+    w.f64(-2.0)
+    w.f64(3.5)
+    w.f32(4.0)
+    w.varint(1)
+    w.raw([0, 1, 2])
+    w.f32(0.0)
+    w.f32(0.0)
+    w.f32(0.0)
+    w.varint(0)
+    return w
+}
+
+@test
+fn sounds_1_20_4_lacks_are_the_nearest_or_none() {
+    var t = translator(State.Play)
+    // entity.generic.explode (576) is 546, entity.armadillo.eat (54) entity.generic.eat (545); entity.armadillo.roll (60)
+    // is like nothing. The pipeline plays the armadillo's by name for 1.20.4 itself (`types.sound`).
     var rest = Writer.new()
     rest.varint(0)
     rest.i32(0)
@@ -504,22 +565,19 @@ fn sounds_1_20_4_lacks_go_by_name() {
     rest.f32(1.0)
     rest.i64(0)
     let tail = rest.into_bytes()
-    var explode = Writer.new()
-    explode.varint(577)
-    explode.raw(tail.copy())
-    var explode_765 = Writer.new()
-    explode_765.varint(547)
-    explode_765.raw(tail.copy())
-    assert(down(mut t, State.Play, "sound_effect", explode) == [play("sound_effect", explode_765)])
-    var eat = Writer.new()
-    eat.varint(55)
-    eat.raw(tail.copy())
-    var eat_765 = Writer.new()
-    eat_765.varint(0)
-    eat_765.string("minecraft:entity.armadillo.eat", 32767)
-    eat_765.present(false)
-    eat_765.raw(tail)
-    assert(down(mut t, State.Play, "sound_effect", eat) == [play("sound_effect", eat_765)])
+    for (newer, older) in [(576, 546), (54, 545)] {
+        var given = Writer.new()
+        given.varint(newer + 1)
+        given.raw(tail.copy())
+        var wanted = Writer.new()
+        wanted.varint(older + 1)
+        wanted.raw(tail.copy())
+        assert(down(mut t, State.Play, "sound_effect", given) == [play("sound_effect", wanted)])
+    }
+    var roll = Writer.new()
+    roll.varint(61)
+    roll.raw(tail)
+    assert(down(mut t, State.Play, "sound_effect", roll).is_empty())
 }
 
 // A `spawn_entity` body: entity `id` of type `kind` with spawn data `data`.
@@ -616,6 +674,15 @@ fn entities_take_1_20_4_types_and_metadata() {
     bogged_765.varint(4)
     bogged_765.u8(0xFF)
     assert(down(mut t, State.Play, "entity_metadata", bogged) == [play("entity_metadata", bogged_765)])
+    // An ominous item spawner (61) is an item display (56), which has its item (stone) at 23 and draws it as one on the ground.
+    let spawner = down(mut t, State.Play, "spawn_entity", spawn(5, 61, 0))
+    assert(spawner == [play("spawn_entity", spawn(5, 56, 0))], "{spawner}")
+    var held = Writer.new()
+    held.raw(from_hex("05080701010000ff"))
+    var held_765 = Writer.new()
+    held_765.raw(from_hex("05180007170701010100ff"))
+    let item = down(mut t, State.Play, "entity_metadata", held)
+    assert(item == [play("entity_metadata", held_765)], "{item}")
 }
 
 // A 1.20.6 `Slot` of `item` with a custom name.
@@ -818,7 +885,7 @@ fn recipes_name_their_serializer_first() {
 }
 
 @test
-fn map_decorations_1_20_4_lacks_go() {
+fn a_map_mark_1_20_4_lacks_is_a_red_cross() {
     var t = translator(State.Play)
     // Map 1, scale 0, unlocked; a player (0) and a trial chambers mark (34); no colours.
     var w = Writer.new()
@@ -832,8 +899,8 @@ fn map_decorations_1_20_4_lacks_go() {
     want.varint(1)
     want.raw(from_hex(String("0000")))
     want.present(true)
-    want.varint(1)
-    want.raw(from_hex(String("0001020300")))
+    want.varint(2)
+    want.raw(from_hex(String("00010203001a04050600")))
     want.u8(0)
     assert(down(mut t, State.Play, "map", w) == [play("map", want)])
 }

@@ -70,7 +70,7 @@ export default {
     const lines = [`${LINE} 1`, `${LINE} 2`].map(l => l.replaceAll(' ', '_'))
     const scores = objective => [...board.scores.values()].filter(s => s.objective === objective)
     try {
-      for (const o of objectives) await server.ask(`scoreboard objectives add ${o} dummy {text:"Points",color:"gold"}`)
+      for (const [i, o] of objectives.entries()) await server.ask(`scoreboard objectives add ${o} dummy ${i ? '{translate:"block.minecraft.stone"}' : '{text:"Points",color:"gold"}'}`)
       for (const t of teams) await server.ask(`team add ${t}`)
       await server.ask(`team modify ${teams[0]} color red`)
       await server.ask(`team modify ${teams[0]} prefix {text:"[Red] ",color:"gold"}`)
@@ -100,6 +100,9 @@ export default {
       const coloured = ctx.protocol <= 340
         ? title === '§6Points' && prefix === '§6[Red] §c'
         : [title, prefix].every(text => JSON.stringify(text ?? '').includes('gold'))
+      // Letters can't be looked up, so up to 1.12.2 a translated name comes as English.
+      const translated = board.titles.get(list)
+      if (ctx.protocol <= 340 ? translated !== 'Stone' : !JSON.stringify(translated ?? '').includes('block.minecraft.stone')) ctx.problem(`the title that is the name of stone is ${JSON.stringify(translated)}`)
       if (!coloured) ctx.problem(`the sidebar's title is ${JSON.stringify(title)} and the red team's prefix ${JSON.stringify(prefix)}, without their colours`)
 
       await server.ask(`scoreboard players reset ${lines[0]}`)

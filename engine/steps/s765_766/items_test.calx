@@ -129,7 +129,7 @@ fn potions_books_and_fireworks_go_both_ways() {
     book.bool(true)
     let book_stack = stack(1, [(34, book)])
     let book_old = down(s, book_stack.copy())
-    assert(tag_of(book_old.copy()) == "\{author:\"A\",generation:0,pages:['\"p\"'],resolved:1b,title:\"T\"\}", "{tag_of(book_old.copy())}")
+    assert(tag_of(book_old.copy()) == "\{author:\"A\",generation:0,pages:['\{\"text\":\"p\"\}'],resolved:1b,title:\"T\"\}", "{tag_of(book_old.copy())}")
     assert(to_hex(up(s, book_old)) == to_hex(book_stack))
 }
 

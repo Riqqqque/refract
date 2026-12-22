@@ -11,6 +11,8 @@ import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -19,11 +21,6 @@ const MAX_LIST: usize = 1048576
 /// `level_event` 1010, a jukebox starting a song: its data is the song's `jukebox_song` registry
 /// ID (1.21.8 server jar, `JukeboxSongPlayer.play`).
 const EVENT_JUKEBOX: i32 = 1010
-
-/// The `stat_type` registry IDs whose statistics are items: crafted (1) to dropped (5) (1.21.6
-/// and 1.21.8 registry reports, the same).
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
 
 /// `world_event` (vanilla `level_event`): a jukebox's song. A song the client doesn't have is
 /// dropped with its event, so that jukebox stays silent for the client.
@@ -46,20 +43,12 @@ impl Handler<Store> for LevelEvent {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the item of each item statistic.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category >= STAT_CRAFTED and category <= STAT_DROPPED { try ctx.store.down.ids.item(id) } else { id })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down.ids, ctx.store.up.ids, stats.same)
     }
 }
 
@@ -107,14 +96,23 @@ impl Handler<Store> for Explode {
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the sound
-/// event. `music_disc.lava_chicken` falls back to `music_disc.13` (mapping data).
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.21.6 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.store.down.sound(mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down.ids, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

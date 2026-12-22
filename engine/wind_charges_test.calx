@@ -1,0 +1,92 @@
+/// A wind charge, which 1.20.3 brought, for every older client through the real steps (`steps.s764_765`,
+/// `steps.s766_767`): what it is shown as, and that no client makes it go faster by itself.
+module wind_charges_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import types.lpvec
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+const CHARGE: i32 = 5
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    let at = packet_names(protocol, State.Play, Bound.Clientbound).position(|n| n == name) else panic("{protocol} has no {name}")
+    return i32.wrap(at)
+}
+
+struct Shown {
+    kind: i32
+    // Whether the spawn has a speed in it.
+    moves: bool
+    // The packets after the spawn.
+    after: String
+}
+
+// What a client is told of a wind charge of type `name` thrown along the x axis.
+fn shown(client: i32, name: str) -> Shown ! Error {
+    let type_id = MOBS.position(|m| m.0 == name) else panic("no {name}")
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+    t.set_state(State.Play)
+    var w = Writer.new()
+    w.varint(CHARGE)
+    w.i64(1)
+    w.i64(2)
+    w.varint(i32.wrap(type_id))
+    for at in [8.5, 64.0, -2.5] { w.f64(at) }
+    // Its speed, the three angles and the data.
+    lpvec.write(mut w, 1.5, 0.0, 0.0)
+    for _ in 0..4 { w.u8(0) }
+    var out = Output.new()
+    _ = t.clientbound(id_of(SERVER, "spawn_entity"), w.into_bytes(), mut out)
+    for p in out.problems { panic("{client}: {p.step}: {p.message}") }
+    let names = packet_names(client, State.Play, Bound.Clientbound)
+    var after = List<String>()
+    for p in out.to_client { after.push("{names[usize.wrap(p.id)]}") }
+    assert(after[0usize] == "spawn_entity", "{client}: {after}")
+    _ = after.remove(0usize)
+    var r = Reader.new(out.body(out.to_client[0]).copy())
+    _ = try r.varint()
+    if client > 47 { try r.skip(16usize) }
+    let kind = if client < 477 { i32(try r.u8()) } else { try r.varint() }
+    // The speed is the last six bytes of it.
+    let left = r.left()
+    let rest = try r.bytes(left)
+    var moves = false
+    for byte in rest[rest.len() - 6usize..rest.len()] { if byte != 0 { moves = true } }
+    return Shown { kind: kind, moves: moves, after: after.join(" ") }
+}
+
+@test
+fn a_wind_charge_floats_and_goes_no_faster_by_itself() ! Error {
+    // The client, the type it is shown (an object number up to 1.13.2, a small fireball 64 and a shulker's bullet 67),
+    // whether the spawn has the speed, and what comes after it.
+    let want: [(i32, i32, bool, str); 14] = [
+        (47, 64, true, "entity_velocity"),
+        (107, 67, false, "entity_velocity"),
+        (110, 67, false, "entity_velocity"),
+        (210, 67, false, "entity_velocity"),
+        (340, 67, false, "entity_velocity"),
+        (404, 67, false, "entity_velocity"),
+        (498, 63, false, "entity_velocity"),
+        (578, 64, false, "entity_velocity"),
+        (754, 71, false, "entity_velocity"),
+        (758, 76, false, "entity_velocity"),
+        (764, 84, false, "entity_velocity"),
+        (765, 113, false, "entity_velocity"),
+        (766, 117, false, "entity_velocity"),
+        (767, 117, true, "entity_velocity"),
+    ]
+    for (client, kind, moves, after) in want {
+        let thrown = try shown(client, "wind_charge")
+        assert(thrown.kind == kind and thrown.moves == moves and thrown.after == after, "{client}: {thrown.kind} {thrown.moves} {thrown.after}")
+        // A breeze's is the same, but 1.20.5 has a type of its own for it.
+        let theirs = try shown(client, "breeze_wind_charge")
+        assert(theirs.kind == (if client >= 766 { 13 } else { kind }) and theirs.moves == moves and theirs.after == after, "{client}: {theirs.kind}")
+    }
+}

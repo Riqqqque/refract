@@ -40,7 +40,9 @@ export default {
     const names = enchantments.levels ?? enchantments
     if (!Object.keys(names).length) ctx.problem(`the server's sword has no enchantments: ${JSON.stringify(got)}`)
     if (protocol <= 766) {
-      const name = minecraftData(clientLibrary(protocol).version).enchantments[clues[2].id]?.name
+      // Soul speed came with 1.16, and minecraft-data's lists have it from 1.16.4 on only.
+      const version = protocol >= 735 && protocol < 754 ? '1.16.5' : clientLibrary(protocol).version
+      const name = minecraftData(version).enchantments[clues[2].id]?.name
       const level = names[`minecraft:${SINCE[name] ?? name}`]
       if (level !== clues[2].level) ctx.problem(`the hint of offer 3 was ${name} ${clues[2].level}, and the sword got ${JSON.stringify(names)}`)
     }

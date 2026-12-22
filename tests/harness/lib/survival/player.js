@@ -62,6 +62,8 @@ export async function ride (ctx, keys, done, ms = 2000) {
     }
     return true
   } finally {
+    // From 1.21.2 on a key is down until the client says that it isn't. Left down, the player's next clicks place blocks.
+    if (!old && keys.shift) new Keys(client).input({})
     if (wire) wire.write = write
   }
 }

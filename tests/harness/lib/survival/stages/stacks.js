@@ -23,7 +23,9 @@ export const STACKS = [
   ['a netherite pickaxe', 'netherite_pickaxe[enchantments={fortune:3},damage=100,custom_name="Digger"]', 1],
   ['a mace', 'mace[enchantments={density:5},damage=4]', 1],
   ['named wind charges', 'wind_charge[custom_name="Puff"]', 16],
-  ['a goat horn', 'goat_horn[instrument="minecraft:ponder_goat_horn"]', 1]
+  ['a goat horn', 'goat_horn[instrument="minecraft:ponder_goat_horn"]', 1],
+  // A client since 1.20.5 leaves when it doesn't know the mark by name.
+  ['a map to a mineshaft', 'filled_map[map_decorations={"+":{type:"minecraft:mineshaft",x:40.0d,z:-40.0d,rotation:180.0f}}]', 1]
 ]
 
 const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, x]) => [k, sorted(x)])) : v

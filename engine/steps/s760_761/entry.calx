@@ -37,7 +37,7 @@ pub fn step() -> Step {
 
     // Clientbound play: changed bodies, and state this step keeps.
     t.rewrite_login_codec<Login>()
-    t.rewrite<Respawn>(down, play, cb, "respawn")
+    t.custom<Respawn>(down, play, cb, "respawn")
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")

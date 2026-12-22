@@ -1,0 +1,62 @@
+/// Sizes 1.21.2 brought that 1.21.1's own game doesn't know: young dolphins and squids, and small and large
+/// salmon. From 1.20.5 on an entity has an attribute for its size, `scale`, which makes the box a player hits
+/// as small or large as what they see. An older client sees them full-grown.
+module steps.s767_768.sizes
+
+import step.{Ctx}
+import steps.s767_768.store.{DOLPHIN, GLOW_SQUID, SALMON, SQUID, Size, Store}
+import wire.{MAX_STRING, Reader, Writer}
+
+/// The first game with the attribute `scale`, 1.20.5, and its ID in 1.21.1 (registry report).
+const SCALES: i32 = 766
+pub const SCALE_767: i32 = 24
+
+/// `AgeableMob.DATA_BABY_ID` and `Salmon.DATA_TYPE` (1.21.3 jar).
+const BABY: u8 = 16
+const SALMON_TYPE: u8 = 17
+
+/// How large they are, of a grown one: `Dolphin.getAgeScale` and `Salmon.Variant.boundingBoxScale`, the same in
+/// the 1.21.3 and 26.4.1 jars. A young squid was half as large until 26.4.1 made it 0.5 blocks wide and high, of 0.8.
+const YOUNG_DOLPHIN: f64 = 0.65
+const YOUNG_SQUID: f64 = 0.625
+const SMALL_SALMON: f64 = 0.5
+const LARGE_SALMON: f64 = 1.5
+
+/// How large metadata entry `index` says an entity of type `kind` is, or nothing if it says nothing of that
+/// kind, and then nothing is read.
+pub fn told(kind: i32, index: u8, r: mut Reader) -> f64? ! Error {
+    if index == BABY and (kind == DOLPHIN or kind == SQUID or kind == GLOW_SQUID) {
+        let young = try r.bool()
+        return some(if not young { 1.0 } else if kind == DOLPHIN { YOUNG_DOLPHIN } else { YOUNG_SQUID })
+    }
+    if index == SALMON_TYPE and kind == SALMON {
+        let size = try r.string(MAX_STRING)
+        return some(if size == "small" { SMALL_SALMON } else if size == "large" { LARGE_SALMON } else { 1.0 })
+    }
+    return none
+}
+
+/// Entity `id` is `by` times as large as the client's own.
+pub fn becomes(ctx: mut Ctx<Store>, id: i32, by: f64) {
+    if ctx.words.client < SCALES { return }
+    let before = ctx.store.sizes.get(id) ?? Size { scale: 1.0, by: 1.0 }
+    if before.by == by { return }
+    ctx.store.sizes.insert(id, Size { scale: before.scale, by: by })
+    var w = Writer.new()
+    w.varint(id)
+    w.varint(1)
+    w.varint(SCALE_767)
+    w.f64(before.scale * by)
+    w.varint(0)
+    ctx.to_client("entity_update_attributes", w)
+}
+
+/// The size entity `id` has on the client if the server says `scale`.
+pub fn resize(store: mut Store, id: i32, scale: f64) -> f64 {
+    let mob = store.entities.get(id) else return scale
+    let kind = mob.kind
+    if kind != DOLPHIN and kind != SQUID and kind != GLOW_SQUID and kind != SALMON { return scale }
+    let by = if let before = store.sizes.get(id) { before.by } else { 1.0 }
+    store.sizes.insert(id, Size { scale: scale, by: by })
+    return scale * by
+}

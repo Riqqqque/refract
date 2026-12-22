@@ -136,6 +136,19 @@ pub fn space_of(names: List<str>) -> Space {
     return s
 }
 
+/// A registry as `data/registries` has it: a name for each ID, or an empty one where the game has nothing.
+pub fn space_of_list(names: List<String>, origin: own String) -> Space {
+    var s = empty_space(origin, false)
+    grow(mut s, names.len())
+    for (i, n) in names.enumerate() {
+        s.names[i] = n.copy()
+        s.real[i] = not n.is_empty()
+        s.target[i] = not n.is_empty()
+    }
+    finish(mut s)
+    return s
+}
+
 /// Fills `index` and `default` from the targets, after the names are in.
 fn finish(s: mut Space) {
     for i in 0usize..s.names.len() {

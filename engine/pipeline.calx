@@ -62,6 +62,7 @@
 /// `MAX_HOPS` hops, and a packet from the client that holds more than `CLIENT_WORK` is dropped.
 module pipeline
 
+import checksums.{Checksums, Sent as Summed, checksums}
 import diag.{Diagnostics, Loss}
 import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
 import frame.{put_packet}
@@ -73,10 +74,12 @@ import mounts.{Mounts, Ride, mounts}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
+import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.parts.{Parts}
+import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{NO_LIMIT, Position, Reader, WireError, Writer}
 
@@ -216,6 +219,12 @@ struct Routes {
     dig_speeds: DigSpeeds?
     // What the client's game does by itself with a stand-in on a mob, or none if it has every item.
     clicks: MobClicks?
+    // What the client shows after a click, or none if it says so itself (`steady`).
+    steady: Steady?
+    // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
+    checksums: Checksums?
+    // The packets that carry a sound by its name.
+    sounds: SoundNames?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // The mounts the client can't move, if there are any.
@@ -296,6 +305,16 @@ struct Loaded {
     down: Shared<StepHops>?
     up: Shared<StepHops>?
 }
+
+// How much of a chain is built once a call of the login is over, in percent (`Atlas.prepare_login`): the one with the
+// compression, the one with the success, and that one where nothing came before it.
+const FIRST_SHARE: i32 = 36
+const SECOND_SHARE: i32 = 70
+const ONLY_SHARE: i32 = 60
+
+// What building the step from `protocol` on costs, next to the others: the newer games have far more in their registries,
+// and more packets. In loop turns it is 30,000 for a step before 1.18.2 and 110,000 for one after.
+fn weight(protocol: i32) -> i32 { return if protocol < 758 { 1 } else { 4 } }
 
 fn pair_key(a: i32, b: i32) -> i64 {
     return (i64(a) << 32) | i64(b)
@@ -403,28 +422,27 @@ impl Atlas {
         fail chain_error("there is no chain from {client} to {server}")
     }
 
-    /// Precompile half the steps of a long chain during a login callback.
-    /// For pre-configuration clients spread registry decoding over compression,
-    /// login success and first use. The newer steps have larger tables, so
-    /// leave the last third for the first configuration frame.
-    /// A login without compression can skip the first half without affecting
-    /// correctness. load, node and hops share the same caches as routes_for.
-    pub fn prepare_login(mut self, client: i32, server: i32, second: bool) ! ChainError {
+    /// Builds a part of the chain's steps ahead, in a call during the login. Calcite gives each call 20 ms, and a player on
+    /// 1.8 has 51 steps, so the work is shared between the calls there are: the one with the server's compression, the one
+    /// with its success (`success`), and the first after the login, which builds what is left (`Translator.new`). A server
+    /// without compression has only two of them. Nothing depends on this having been called.
+    pub fn prepare_login(mut self, client: i32, server: i32, success: bool) ! ChainError {
         let chain = try self.chain(client, server)
         let dir = if client <= server { Dir.Down } else { Dir.Up }
-        let end = chain.len() - 1usize
-        let start = if second { end / 2usize } else { 0usize }
-        let until = if second { end } else { end / 2usize }
-        for k in start..until {
-            let a = chain[k]
-            let b = chain[k + 1usize]
+        let share = if not success { FIRST_SHARE } else if self.loaded.is_empty() { ONLY_SHARE } else { SECOND_SHARE }
+        var all = 0
+        for k in 1usize..chain.len() { all += weight(chain[k - 1usize]) }
+        var done = 0
+        for k in 1usize..chain.len() {
+            let (a, b) = (chain[k - 1usize], chain[k])
+            done += weight(a)
+            if done * 100 > all * share { break }
             _ = try self.node(a)
             let at = try self.load(a.min(b), a.max(b))
-            if self.loaded[at].step.translates(dir) {
-                _ = self.hops(at, dir)
-                if client < CONFIGURATION_FROM and dir == Dir.Down and k < end * 2usize / 3usize and self.loaded[at].ready == none {
-                    self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
-                }
+            if not self.loaded[at].step.translates(dir) { continue }
+            _ = self.hops(at, dir)
+            if self.loaded[at].ready == none {
+                self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
             }
         }
     }
@@ -498,6 +516,12 @@ impl Atlas {
                 fast[back][usize.wrap(p.given)] = -1
             }
         }
+        let sounds = sound_names(client, server, nodes[top].value.names[play])
+        if let s = sounds {
+            for id in s.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -516,13 +540,23 @@ impl Atlas {
                 if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
+        let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
+        if steadied != none {
+            for name in WATCHED {
+                if let at = nodes[top].value.names[play].position(|n| n == name) { fast[play][at] = -1 }
+            }
+            for name in STEADIED {
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
+            }
+        }
+        let summed = checksums(client, server, nodes[0].value.names[play], nodes[0].value.names[back])
         let ridden = mounts(client, nodes[nodes.len() - 1usize].value.names[play])
         if let m = ridden {
             for id in [m.login, m.passengers] {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -638,6 +672,12 @@ pub struct Output {
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
     pub packs: List<String>
+    /// Whether a handler asked to hear when the client's own pack is served (`Ctx.await_pack`): send the client what
+    /// `steps.s777_778.packs.ready_message` makes of its address, or of none, as a packet of the server's. A host that says
+    /// `Settings.pack_coming` always answers, and soon.
+    pub awaits: bool
+    /// Whether the server takes only signed chat, which this client can't write (`Ctx.chat_refused`).
+    pub chat_refused: bool
     /// If set, whether the server has to move what the player rides from now on, because the client
     /// can't (`mounts.calx`). It doesn't until the first time.
     pub steers: bool?
@@ -648,7 +688,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], packs: [], steers: none, problems: [],
+            digs: [], packs: [], awaits: false, chat_refused: false, steers: none, problems: [],
         }
     }
 
@@ -664,6 +704,8 @@ impl Output {
         self.around.clear()
         self.digs.clear()
         self.packs.clear()
+        self.awaits = false
+        self.chat_refused = false
         self.steers = none
         self.problems.clear()
     }
@@ -788,6 +830,10 @@ pub struct Translator {
     digger: Digger = Digger {}
     // What the player holds, for `clicks`.
     hands: Hands
+    // What the client shows, for `steady`.
+    shown: Shown
+    // What the client can only name by its checksum.
+    summed: Summed
 }
 
 impl Translator {
@@ -810,7 +856,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), hands: Hands.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -959,14 +1005,18 @@ impl Translator {
         self.stats.translated += 1
         self.hops_left = MAX_HOPS
         self.work_left = CLIENT_WORK
+        let heard = if way == Bound.Serverbound { self.hear(id, body) } else { Heard.Other }
         if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
             self.handshake(id, body, mut out)
         } else if way == Bound.Clientbound and self.keeps(id) {
             if let h = mut self.held {
                 h.keep(id, body)
             }
+        } else if let Heard.Ours = heard {
+            self.recycle(body)
         } else {
-            self.enter(way, id, body, mut out)
+            let told = if way == Bound.Serverbound { self.read_checksums(id, body) } else { body }
+            self.enter(way, id, told, mut out)
             if way == Bound.Serverbound {
                 self.follow_digs(mut out)
                 self.follow_clicks(mut out)
@@ -974,6 +1024,73 @@ impl Translator {
         }
         self.let_go(mut out)
         self.carry_on(mut out)
+        self.keep_steady(way, heard, mut out)
+        self.note_checksums(out)
+    }
+
+    // Looks at a packet from the client for `steady`.
+    fn hear(mut self, id: i32, body: List<u8>) -> Heard {
+        let routes = self.routes.copy()
+        let follower = routes.value.steady else return Heard.Other
+        if self.client_state(Bound.Serverbound) != State.Play { return Heard.Other }
+        return follower.hear(mut self.shown, id, body)
+    }
+
+    // Takes what the client shows already out of what goes to it, and sends what `steady` has to say.
+    fn keep_steady(mut self, way: Bound, heard: Heard, out: mut Output) {
+        let routes = self.routes.copy()
+        let follower = routes.value.steady else return
+        if self.client_state(Bound.Clientbound) != State.Play { return }
+        if let Heard.Click(press) = heard {
+            var sent = 0usize
+            for p in out.to_server { if p.id == follower.clicked { sent += 1 } }
+            follower.press(mut self.shown, press, sent)
+        }
+        var i = 0usize
+        while i < out.to_client.len() {
+            let packet = out.to_client[i]
+            i += 1
+            if not follower.watches(packet.id) { continue }
+            // Behind a window comes what is at the cursor, on 1.11.2 and older after the result of a recipe.
+            var behind: List<List<u8>> = []
+            if follower.fills(packet.id) { behind = self.behind(out, i) }
+            if follower.send(mut self.shown, packet.id, out.body(packet), behind, way == Bound.Clientbound) {
+                i += behind.len()
+            } else {
+                i -= 1
+                for _ in 0usize..behind.len() + 1usize { _ = out.to_client.remove(i) }
+            }
+        }
+        for p in follower.end(mut self.shown) { out.push(Bound.Clientbound, p.id, p.body) }
+    }
+
+    // The slots that follow a window in the packets from `first` on, up to the cursor, or none.
+    fn behind(self, out: Output, first: usize) -> List<List<u8>> {
+        var bodies: List<List<u8>> = []
+        let follower = self.routes.value.steady else return bodies
+        for i in first..out.to_client.len() {
+            if not follower.sets(out.to_client[i].id) { break }
+            bodies.push(out.body(out.to_client[i]))
+            if at_cursor(bodies[i - first]) { return bodies }
+        }
+        return []
+    }
+
+    // A click with what its checksums stand for, or any other packet as it is.
+    fn read_checksums(self, id: i32, body: own List<u8>) -> List<u8> {
+        let summing = self.routes.value.checksums else return body
+        if not summing.clicks(id) or self.client_state(Bound.Serverbound) != State.Play { return body }
+        return self.summed.tell(body)
+    }
+
+    // Notes the checksums of the stacks that go to the client.
+    fn note_checksums(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let summing = routes.value.checksums else return
+        if self.client_state(Bound.Clientbound) != State.Play { return }
+        for packet in out.to_client {
+            if summing.carries(packet.id) { self.summed.note(out.body(packet)) }
+        }
     }
 
     // Looks for digs among the packets that go to the server, and sends the client the speed they need
@@ -1062,7 +1179,8 @@ impl Translator {
                 self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
                 return
             }
-            let watched = self.watch_hands(id, body)
+            let named = self.name_sound(id, body) else return
+            let watched = self.watch_hands(id, named)
             let sent = self.note_stacks(entry, id, watched)
             let same = self.follow_ride(id, sent, mut out)
             self.deliver_watched(entry, id, same, mut out)
@@ -1075,6 +1193,21 @@ impl Translator {
                 // A server that leaves Play sends everything anew when it is back.
                 self.whole = none
             }
+        }
+    }
+
+    // The server's packet `id` with the client's own name for the sound it names, if it names one. None if the
+    // client has nothing like it.
+    fn name_sound(self, id: i32, body: own List<u8>) -> List<u8>? {
+        let sounds = self.routes.value.sounds else return some(body)
+        if not sounds.watched().contains(id) { return some(body) }
+        var r = Reader.new(body)
+        var w = Writer.new()
+        // A packet that can't be read is reported by the step that reads it.
+        return match sounds.turn(id, mut r, mut w) {
+            ok(true) => some(w.into_bytes()),
+            ok(false) => none,
+            err(_) => some(r.into_bytes()),
         }
     }
 
@@ -1742,6 +1875,8 @@ impl Translator {
                 Effect.Remember(what) => out.remember = some(what.copy()),
                 Effect.AskAround(place) => out.around.push(place),
                 Effect.AskPack(url) => out.packs.push(url.copy()),
+                Effect.AwaitPack => out.awaits = true,
+                Effect.ChatRefused => out.chat_refused = true,
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},
             }

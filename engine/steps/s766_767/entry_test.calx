@@ -185,6 +185,30 @@ fn paintings_and_wolves_take_registry_ids() {
 }
 
 @test
+fn a_painting_without_a_picture_has_the_first_one() {
+    var t = translator(State.Configuration)
+    _ = down(mut t, State.Configuration, "registry_data", paintings(["minecraft:alban", "minecraft:orb"], [1, 1, 4, 4]))
+    t.set_state(State.Play)
+    let place = "000000000000000000000000000000000000000000000000"
+    let spawn = "030000000000000000000000000000000049{place}00000003000000000000"
+    let end = "{cb("bundle_delimiter")}:"
+    // Entity 3, a painting (73): the bundle ends without a word of its picture, so it is alban, 2.
+    _ = down(mut t, State.Play, "spawn_entity", spawn.copy())
+    let bare = down(mut t, State.Play, "bundle_delimiter", String(""))
+    assert(bare == ["{cb("entity_metadata")}:03081a02ff", end.copy()], "{bare}")
+    // The same if there is a word of something else: its flags (0), 0.
+    _ = down(mut t, State.Play, "spawn_entity", spawn.copy())
+    let other = down(mut t, State.Play, "entity_metadata", String("03000000ff"))
+    assert(other == ["{cb("entity_metadata")}:03000000081a02ff"], "{other}")
+    assert(down(mut t, State.Play, "bundle_delimiter", String("")) == [end.copy()])
+    // Another one says it is an orb.
+    _ = down(mut t, State.Play, "spawn_entity", spawn.copy())
+    _ = down(mut t, State.Play, "entity_metadata", String("03081a02ff"))
+    let told = down(mut t, State.Play, "bundle_delimiter", String(""))
+    assert(told == [end.copy()], "{told}")
+}
+
+@test
 fn projectile_power_follows_the_velocity() {
     var t = translator(State.Play)
     let uuid = "00000000000000000000000000000000"
@@ -198,6 +222,21 @@ fn projectile_power_follows_the_velocity() {
     // An entity the step doesn't follow gets no direction.
     let other = down(mut t, State.Play, "set_projectile_power", String("083fb999999999999a"))
     assert(other == ["{cb("set_projectile_power")}:08000000000000000000000000000000000000000000000000"], "{other}")
+}
+
+@test
+fn a_wind_charge_is_spawned_without_a_thrust() {
+    var t = translator(State.Play)
+    let still = "00000000000000000000000000000000"
+    let at = "000000000000000000000000000000000000000000000000"
+    // One of the player's (117) and one of a breeze (13), thrown along -z at 4000/8000.
+    for kind in ["75", "0d"] {
+        let sent = down(mut t, State.Play, "spawn_entity", "07{still}{kind}{at}0000000000000000f060")
+        assert(sent == ["{cb("spawn_entity")}:07{still}{kind}{at}00000000000000000000"], "{sent}")
+        // Its speed goes as it is.
+        let speed = down(mut t, State.Play, "entity_velocity", String("0700000000f060"))
+        assert(speed == ["{cb("entity_velocity")}:0700000000f060"], "{speed}")
+    }
 }
 
 @test

@@ -99,7 +99,7 @@ export function compare (ours, theirs) {
 }
 
 // Numbers before 1.13 leave out what the client works out from the blocks around, so a lone block tells nothing.
-const DERIVED = ({ block, props }) => /_door$/.test(block.name) || Object.entries(props).some(([k, v]) =>
+export const DERIVED = ({ block, props }) => /_door$/.test(block.name) || Object.entries(props).some(([k, v]) =>
   (/^(north|south|east|west|up)$/.test(k) && !/^(false|none)$/.test(v)) || (k === 'shape' && v !== 'straight') ||
   (k === 'waterlogged' && v === 'true') || (k === 'type' && /^(left|right)$/.test(v)))
 

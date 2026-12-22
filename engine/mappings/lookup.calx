@@ -253,6 +253,21 @@ fn decode(e: Entry, body: usize) -> IdMap {
     return IdMap { map: out, dst_len: e.dst_len }
 }
 
+// Where one ID goes, read from the runs as they are.
+fn find(e: Entry, id: i32) -> i32? {
+    if id < 0 or usize.wrap(id) >= e.src_len { return none }
+    var stop = 0usize
+    var at = BODY_START + e.offset
+    loop {
+        let head = varint(mut at)
+        let v = varint(mut at)
+        stop += usize.wrap(head >> 1)
+        if usize.wrap(id) >= stop { continue }
+        if head & 1 == 1 { return some(i32.wrap(v)) }
+        return some(i32.wrap(i64(id) + (if v & 1 == 1 { -i64.wrap(v >> 1) - 1 } else { i64.wrap(v >> 1) })))
+    }
+}
+
 impl Mappings {
     /// The protocols the data knows, ascending. A protocol with no data is listed but has no
     /// tables.
@@ -278,6 +293,11 @@ impl Mappings {
     /// either order: `from < to` is up, `from > to` is down. None if they aren't adjacent or a
     /// side has no data for `reg` (docs/steps/mappings says which).
     pub fn table(self, from: i32, to: i32, reg: Registry) -> IdMap? {
+        let entry = self.entry(from, to, reg) else return none
+        return some(decode(entry, BODY_START))
+    }
+
+    fn entry(self, from: i32, to: i32, reg: Registry) -> Entry? {
         let a = self.index_of(from) else {
             return none
         }
@@ -295,7 +315,20 @@ impl Mappings {
         if at == 0usize {
             return none
         }
-        return some(decode(read_entry(mut at, i, width), BODY_START))
+        return some(read_entry(mut at, i, width))
+    }
+
+    /// Where `id` ends up through a whole chain: what `compose` gives for it, without unfolding a table. For one ID
+    /// now and then. None if the source side has no such ID or a step lacks the table.
+    pub fn trace(self, chain: List<i32>, reg: Registry, id: i32) -> i32? {
+        if chain.len() < 2usize { return none }
+        var at = id
+        for i in 1usize..chain.len() {
+            let entry = self.entry(chain[i - 1usize], chain[i], reg) else return none
+            let next = find(entry, at) else return none
+            at = next
+        }
+        return some(at)
     }
 
     /// One table for a whole chain of adjacent protocols, `chain[0]` to the last, ascending or

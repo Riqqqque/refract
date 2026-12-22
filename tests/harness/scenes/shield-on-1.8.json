@@ -1,0 +1,33 @@
+{
+  "commands": [
+    "item replace entity {player} hotbar.0 with oak_planks 20",
+    "item replace entity {player} hotbar.3 with shield",
+    "item replace entity {player} hotbar.5 with shield[damage=100]"
+  ],
+  "steps": [
+    {"key": "9"},
+    {"key": "e"},
+    {"wait": 1000},
+    {"shot": "two shields"},
+    {"click": "inventory", "slot": {"hotbar": 3}, "held": "shift"},
+    {"wait": 600},
+    {"shot": "one out of the hotbar"},
+    {"expect": "items entity {player} inventory.0 minecraft:shield"},
+    {"click": "inventory", "slot": {"main": 0}, "held": "shift"},
+    {"wait": 600},
+    {"shot": "and back"},
+    {"expect": "items entity {player} hotbar.1 minecraft:shield"},
+    {"click": "inventory", "slot": {"hotbar": 1}, "held": "shift"},
+    {"click": "inventory", "slot": {"hotbar": 5}, "held": "shift"},
+    {"wait": 600},
+    {"shot": "both right behind each other"},
+    {"expect": "items entity {player} inventory.0 minecraft:shield"},
+    {"expect": "items entity {player} inventory.1 minecraft:shield"},
+    {"key": "Escape"},
+    {"wait": 700},
+    {"key": "e"},
+    {"wait": 1000},
+    {"shot": "opened again"},
+    {"key": "Escape"}
+  ]
+}

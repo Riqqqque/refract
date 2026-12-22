@@ -10,14 +10,17 @@ import refract.diag.{loss_name}
 import refract.pipeline.{Atlas, Mode, Output, Translator}
 import refract.refract.{atlas}
 import refract.settings.{Settings, default_text}
+import refract.steps.s777_778.packs.{ready_message}
 import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
 import std.nbt.{Tag}
 import textures
+import joined
 import theirs
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
+import unsigned
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
 
@@ -54,12 +57,21 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
         // A fault here costs the textures and never a connection.
         let g = GlobalCtx { token: ctx }
         if let ok(true) = theirs.done(g, target) { return STATUS_OK }
+        if let ok(true) = joined.done(g, target) { return STATUS_OK }
         if let err(e) = textures.done(g, target) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
     if kind == CALL_KIND_TASK and target == u64(textures.WATCH) {
         let g = GlobalCtx { token: ctx }
         if let err(e) = textures.watch(g) { textures.give_up(g, "Calcite answered {e.name()}") }
+        return STATUS_OK
+    }
+    if kind == CALL_KIND_TASK and target == u64(joined.WATCH) {
+        joined.watch(GlobalCtx { token: ctx })
+        return STATUS_OK
+    }
+    if kind == CALL_KIND_TASK and target == u64(theirs.WATCH) {
+        theirs.watch(GlobalCtx { token: ctx })
         return STATUS_OK
     }
     if kind == CALL_KIND_PACKET {
@@ -69,6 +81,10 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
         if target == theirs.ASKED {
             // A fault here leaves the stand-ins, and is no reason to count one against the plugin.
             if let err(_) = theirs.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
+        } else if target == textures.WAITS {
+            if let err(_) = textures.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
+        } else if target == unsigned.REFUSED {
+            unsigned.told(GlobalCtx { token: ctx })
         } else {
             answer(RegionCtx { token: ctx }, target)
             memory.serve(RegionCtx { token: ctx }, target)
@@ -167,7 +183,8 @@ impl Session {
             var t = made
             if not t.stubs().is_empty() { fail invalid() }
             var settings = self.settings.take() ?? Settings.defaults()
-            settings.pack_url = textures.pack_url(net, CURRENT, self.protocol, settings)
+            textures.find(net, CURRENT, self.protocol, mut settings)
+            settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
             t.configure(settings)
             if self.debug.on { t.diagnose() }
             t.set_state(State.Configuration)
@@ -316,6 +333,11 @@ fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player
     if out.recall and not memory.recall(net, CURRENT) {
         // Nobody to ask, and the step waits for an answer.
         _ = t.clientbound(i32.wrap(memory.custom_payload()), memory.told(String(NO_MEMORY)), mut out)
+        try emit(net, protocol, out, direction, true)
+    }
+    if out.chat_refused { unsigned.tell(net) }
+    if out.awaits and not textures.await_pack(net, CURRENT, protocol) {
+        _ = t.clientbound(i32.wrap(memory.custom_payload()), ready_message(String()), mut out)
         try emit(net, protocol, out, direction, true)
     }
     return problems

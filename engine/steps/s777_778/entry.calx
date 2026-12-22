@@ -21,7 +21,7 @@ import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.packs.{Answer, Click, Offer, OtherPack, PackGone, Told}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
-import steps.s777_778.serverbound.{ContainerClick, PlayerAction, SetCreativeModeSlot, UseItemOn}
+import steps.s777_778.serverbound.{Arrived, ContainerClick, Move, PlayerAction, SetCreativeModeSlot, Stay, UseItemOn}
 import steps.s777_778.store.{Store, new_store, serve}
 import types.text.{NEW_FORM_FROM}
 import types.text_packets.{OneText, ShowDialog, texts}
@@ -124,5 +124,10 @@ pub fn step() -> Step {
     t.rewrite<UseItemOn>(down, play, sb, "block_place")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.rewrite<Move>(down, play, sb, "position")
+    t.rewrite<Move>(down, play, sb, "position_look")
+    t.custom<Stay>(down, play, sb, "look")
+    t.custom<Stay>(down, play, sb, "flying")
+    t.custom<Arrived>(down, play, sb, "teleport_confirm")
     return t.build_serving(new_store, serve)
 }

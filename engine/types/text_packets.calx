@@ -84,6 +84,10 @@ impl Texts for BossBar {
         let action = try r.varint()
         w.varint(action)
         if action == 0 or action == 3 {
+            // 1.8 has no boss bars. It sees the title above the hotbar (`s047_107`), as letters.
+            if words.client < 107 {
+                words.naming()
+            }
             try copy_down(mut r, mut w, mut words)
         }
         r.copy_rest_to(mut w)
@@ -261,6 +265,7 @@ impl Texts for SetObjective {
         let mode = try r.u8()
         w.u8(mode)
         if mode == 0u8 or mode == 2u8 {
+            words.naming()
             try copy_down(mut r, mut w, mut words)
             w.varint(try r.varint())
             try number_format(mut r, mut w, mut words)

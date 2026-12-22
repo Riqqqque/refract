@@ -19,13 +19,13 @@ export async function clickThrough (ctx, gap, item = 'birch_log') {
   await ctx.give(20, item, 16)
   const right15 = `15 ${item.replace(/\[.*/, '')}`
   const start = Date.now()
-  let flickers = 0
+  const turned = []
   const cursor = () => describe(clientStack(ctx.protocol, client.cursor()))
   for (const click of CLICKS) {
     await client.click(...click)
     const held = cursor()
     if (gap) await ctx.idle(gap)
-    if (cursor() !== held) flickers++
+    if (cursor() !== held) turned.push(`after click ${click}: ${held} to ${cursor()}`)
   }
   // The client is right at once by its own prediction. What counts is what it shows after the server
   // has handled the last click, and a busy server can take a while.
@@ -38,13 +38,14 @@ export async function clickThrough (ctx, gap, item = 'birch_log') {
   const kept = await after()
   const result = {
     item,
-    flickers,
+    flickers: turned.length,
     ghost: Boolean(client.cursor()),
     cursor: describe(clientStack(ctx.protocol, client.cursor())),
     slot23: describe(ctx.shown(23)),
     server: kept,
     lost: kept !== right15,
-    packets: right() ? undefined : ctx.packets(/window_click|set_slot|set_cursor|transaction/, start, 40)
+    turned: turned.length ? turned : undefined,
+    packets: right() && !turned.length ? undefined : ctx.packets(/window_click|set_slot|set_cursor|transaction/, start, 40)
   }
   // Closing the window puts the cursor's stack away on the client too.
   client.closeInventory()

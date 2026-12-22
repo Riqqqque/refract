@@ -40,6 +40,7 @@ import nbt.tag.{Form, copy, read, write}
 import mappings.lookup.{IdMap}
 import std.nbt.{Tag}
 import types.hashed.{Hashed}
+import types.map_marks.{older_marks}
 import types.ids.{Ids, by_name}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
@@ -149,9 +150,10 @@ fn before_1_21_5(protocol: i32) -> bool {
     return protocol < 770
 }
 
-/// Whether `protocol` sends `entity_data` and `block_entity_data` as a type ID and NBT and
+/// Whether `protocol` sends `entity_data`, each of the `bees` and `block_entity_data` as a type ID and NBT and
 /// `profile` as a `ResolvableProfile` (1.21.9 on), rather than as bare NBT and a plain profile
-/// (minecraft-data `SlotComponent` of 1.21.8 and 1.21.9; not checked against the jars).
+/// (minecraft-data `SlotComponent` of 1.21.8 and 1.21.9, which misses the type of a bee; that one is from the
+/// 1.21.8 and 1.21.10 jars).
 fn typed_data(protocol: i32) -> bool {
     return protocol >= 773
 }
@@ -207,6 +209,7 @@ const KINETIC_WEAPON: i32 = 39
 const SWING_ANIMATION: i32 = 40
 const STORED_ENCHANTMENTS: i32 = 42
 const DYED_COLOR: i32 = 44
+const MAP_DECORATIONS: i32 = 47
 const CHARGED_PROJECTILES: i32 = 49
 const BUNDLE_CONTENTS: i32 = 50
 const POTION_CONTENTS: i32 = 51
@@ -1185,9 +1188,9 @@ impl Items {
             }
         }
         match c {
-            // custom_data, intangible_projectile, map_decorations, debug_stick_state, recipes, lock,
-            // container_loot
-            0 | 22 | 47 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
+            // custom_data, intangible_projectile, debug_stick_state, recipes, lock, container_loot
+            0 | 22 | 57 | 66 | 78 | 79 => try nbt(mut r, mut w),
+            MAP_DECORATIONS => if self.ids.from == 777 { try older_marks(mut r, mut w) } else { try nbt(mut r, mut w) },
             // custom_name, item_name
             // A name is letters before 1.13, and lore before 1.14.
             6 | 9 => try self.text(mut r, mut w, 393),
@@ -1206,8 +1209,10 @@ impl Items {
             44 | 45 => try r.copy_to(mut w, 4usize),
             // enchantment_glint_override
             21 => try r.copy_to(mut w, 1usize),
-            // item_model, tooltip_style, provides_banner_patterns (a tag), note_block_sound
-            10 | 35 | 65 | 71 => try string(mut r, mut w),
+            // item_model, tooltip_style, note_block_sound
+            10 | 35 | 71 => try string(mut r, mut w),
+            // provides_banner_patterns
+            65 => return try self.tag_or_set(mut r, mut w),
             DAMAGE_TYPE | CHICKEN_VARIANT | ZOMBIE_NAUTILUS_VARIANT => return try self.id_or_name(mut r, mut w),
             LORE => {
                 let n = try list(mut r, mut w)
@@ -1493,18 +1498,7 @@ impl Items {
                 _ = try self.holder(mut r, mut w, Inline.TrimMaterial)
                 _ = try self.holder(mut r, mut w, Inline.TrimPattern)
             },
-            // `TypedEntityData`: the type's registry ID, then the data. Before 773 the data alone.
-            ENTITY_DATA => {
-                if self.crosses() {
-                    return try self.data_across(mut r, mut w, false)
-                }
-                if try self.untyped() {
-                    try self.data(mut r, mut w)
-                    return true
-                }
-                w.varint(try self.ids.entity(try r.varint()))
-                try self.data(mut r, mut w)
-            },
+            ENTITY_DATA => return try self.entity_data(mut r, mut w),
             BLOCK_ENTITY_DATA => {
                 if self.crosses() {
                     return try self.data_across(mut r, mut w, true)
@@ -1607,13 +1601,24 @@ impl Items {
                     try string(mut r, mut w)
                 }
             },
+            // `BeehiveBlockEntity.Occupant`: what `entity_data` has, then two times. An occupant of a type the
+            // other side lacks is left out.
             BEES => {
-                let n = try list(mut r, mut w)
+                let n = try r.count(MAX_LIST)
+                var body = Writer.new()
+                var kept = 0
                 for _ in 0usize..n {
-                    try self.data(mut r, mut w)
-                    _ = try varint(mut r, mut w)
-                    _ = try varint(mut r, mut w)
+                    var one = Writer.new()
+                    let known = try self.entity_data(mut r, mut one)
+                    _ = try varint(mut r, mut one)
+                    _ = try varint(mut r, mut one)
+                    if known {
+                        body.raw(one.into_bytes())
+                        kept += 1
+                    }
                 }
+                w.varint(kept)
+                w.raw(body.into_bytes())
             },
             BREAK_SOUND => try self.sound(mut r, mut w),
             PAINTING_VARIANT => return try self.holder(mut r, mut w, Inline.Painting),
@@ -1646,7 +1651,20 @@ impl Items {
         }
     }
 
-    // Whether `entity_data`, `block_entity_data` and `profile` change form between the two sides
+    // `entity_data`, and an occupant of `bees`. A `TypedEntityData` (1.21.9 on) is the type's registry ID, then
+    // the data; before, the data alone. False if the other side can't have it.
+    fn entity_data(self, r: mut Reader, w: mut Writer) -> bool ! Error {
+        if self.crosses() {
+            return try self.data_across(mut r, mut w, false)
+        }
+        if not try self.untyped() {
+            w.varint(try self.ids.entity(try r.varint()))
+        }
+        try self.data(mut r, mut w)
+        return true
+    }
+
+    // Whether `entity_data`, `bees`, `block_entity_data` and `profile` change form between the two sides
     // (`typed_data`): a map across 1.21.9.
     fn crosses(self) -> bool {
         return typed_data(self.ids.from) != typed_data(self.ids.to)
@@ -2055,7 +2073,8 @@ impl Items {
     }
 
     // `damage_resistant` and `blocks_attacks.bypassed_by`: a damage type tag in 1.21.11, a set of
-    // damage types in 26.1 (both jars). A set going down survives only if it is a tag.
+    // damage types in 26.1 (both jars). `provides_banner_patterns` the same with banner patterns. A set going
+    // down survives only if it is a tag.
     fn tag_or_set(self, r: mut Reader, w: mut Writer) -> bool ! Error {
         if Items.templates(self.ids.from) {
             let n = try r.varint()
@@ -2071,8 +2090,8 @@ impl Items {
                 fail "a set of {n - 1} entries with {r.left()} bytes left"
             }
             if Items.templates(self.ids.to) {
-                // The same form on both sides: damage type IDs come from the synchronized
-                // registry, so they are copied.
+                // The same form on both sides: these IDs come from a synchronized registry, so
+                // they are copied.
                 w.varint(n)
                 for _ in 0..n - 1 {
                     w.varint(try r.varint())
@@ -2082,7 +2101,7 @@ impl Items {
             for _ in 0..n - 1 {
                 _ = try r.varint()
             }
-            // A list of damage types has no 1.21.11 form.
+            // A list has no 1.21.11 form.
             return false
         }
         let tag = try r.string(MAX_STRING)
@@ -2183,6 +2202,8 @@ impl Items {
                 try self.text(mut r, mut w)
                 try r.copy_to(mut w, 4usize)
                 _ = try varint(mut r, mut w)
+                // Up to 1.21.4 a disc's song is one of the registry's (constructor of `EitherHolder`, 1.21.1 and 1.21.4 jars).
+                return not before_1_21_5(self.ids.to)
             },
             Inline.TrimMaterial => {
                 if before_1_21_5(self.ids.from) {
@@ -2773,6 +2794,16 @@ fn damage_resistance_by_tag_goes_down_and_by_list_is_dropped() ! Error {
 }
 
 @test
+fn the_patterns_a_banner_pattern_provides_go_down_by_tag() ! Error {
+    // provides_banner_patterns (65, 1.21.11 63) = tag "a:b" / = the set {5}.
+    let at = (try component_names(774)).position(|n| n == "provides_banner_patterns")!
+    let old = to_hex([u8.wrap(at)])
+    assert((try run(down(), "01e5010100410003613a62", 0)) == "01e5010100{old}03613a62")
+    assert((try run(down(), "01e5010100410205", 0)) == "01e5010000")
+    assert((try run(up(), "01e5010100{old}03613a62", 0)) == "01e5010100410003613a62")
+}
+
+@test
 fn sounds_inside_components_are_mapped() ! Error {
     // break_sound (80, 1.21.11 78) = sound event 1658 (ui.button.click) + 1, which 1.21.11
     // numbers 1601.
@@ -2904,6 +2935,13 @@ fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
     assert((try run(items, "01010100370102", 0)) == "01010000")
     // By name it stays.
     assert((try run(items, "0101010037000162", 0)) == "0101010037000162")
+    // So does a song that is written out: a sound "a" without a range, the text "x", 1 second, strength 1.
+    let written = "010000016100080001783f80000001"
+    assert((try run(items, "0101010037{written}", 0)) == "0101010037{written}")
+    // 1.21.4 can't read that one (the number in front is 1.21.5's).
+    let at = (try component_names(770)).position(|n| n == "jukebox_playable")!
+    let shown = try run(try Items.new(try Ids.between(770, 769)), "01010100{to_hex([u8.wrap(at)])}{written}", 0)
+    assert(shown == "01010000", "{shown}")
     // painting/variant (89): c becomes 1.
     assert((try run(items, "010101005903", 0)) == "010101005902")
     var r = Reader.new(from_hex("02"))
@@ -2966,6 +3004,20 @@ fn entity_data_and_profiles_go_down_across_1_21_9() ! Error {
     // patch) gives both fields; a partial one keeps its own and loses its skin model.
     assert((try run(items, "010101003d01000102030405060708090a0b0c0d0e0f036162630000000000", 0)) == "010101003d010361626301000102030405060708090a0b0c0d0e0f00")
     assert((try run(items, "010101003d00010361626300000000000101", 0)) == "010101003d01036162630000")
+}
+
+@test
+fn the_bees_of_a_nest_cross_1_21_9() ! Error {
+    // bees (68): two of type 147 (145 in 1.21.8), 5 ticks in the hive, 600 at least.
+    let at = (try component_names(773)).position(|n| n == "bees")!
+    assert(at == 68usize and (try component_names(772)).position(|n| n == "bees")! == at, "{at}")
+    let typed = "01010100440293010a0005d80493010a0005d804"
+    let one = "0a0800026964000e6d696e6563726166743a653134350005d804"
+    assert((try run(try across(773, 772), typed, 0)) == "010101004402{one}{one}", try run(try across(773, 772), typed, 0))
+    let back = try across(772, 773)
+    assert((try run(back, "010101004402{one}{one}", 0)) == typed, try run(back, "010101004402{one}{one}", 0))
+    // One of a type 1.21.8 doesn't know is left out, the other stays.
+    assert((try run(back, "0101010044020a000102{one}", 0)) == "01010100440193010a0005d804", "one left out")
 }
 
 @test
@@ -3204,14 +3256,9 @@ fn potion_names_and_instruments_cross_1_21_2() ! Error {
 
 // 1.21.1 (767) to 1.20.6 (766). Item 1 (stone) is the same in both; component IDs are those of
 // the two registry reports (both: attribute_modifiers 12, food 20; 767: jukebox_playable 42).
-// Sounds don't occur here, so any map does.
 
 fn items_766(from: i32, to: i32) -> Items {
-    var sounds = List<i32>()
-    for i in 0..1607 {
-        sounds.push(i)
-    }
-    return Items.new(Ids.with_sounds(from, to, IdMap { map: sounds, dst_len: 1607usize })!)!
+    return Items.new(Ids.between(from, to)!)!
 }
 
 @test

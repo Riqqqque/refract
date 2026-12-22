@@ -42,7 +42,8 @@ fn sent(client: i32) -> String ! Error {
     }
     var out = Output.new()
     _ = t.clientbound(id, w.into_bytes(), mut out)
-    assert(out.problems.is_empty() and out.to_client.len() == 1usize, "client {client}: {out.problems}")
+    // A client up to 1.16.5 gets a `transaction` behind it (`steady`).
+    assert(out.problems.is_empty() and out.to_client.len() == (if client < 755 { 2usize } else { 1usize }), "client {client}: {out.problems}")
     return to_hex(out.body(out.to_client[0]))
 }
 

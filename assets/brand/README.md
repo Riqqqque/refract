@@ -27,10 +27,11 @@ size: [128](icon-128.png), [64](icon-64.png), [32](icon-32.png) or [16](icon-16.
 16-pixel icon is [drawn separately](icon-16.svg).
 
 The first gallery image is also the store banner, which cuts it to 2:1. Gallery image 5 shows debug
-mode, which came after 0.1.0. Upload it with the first release that has it.
+mode, which came after 0.1.0: upload it with 0.2.0. Image 4 has changed since 0.1.0 too.
 
-The compatibility chart in [`assets/compatibility.svg`](../compatibility.svg) has its own
-[generator](../../docs/dev/TESTING.md#recording-compatibility) and uses the same lettering.
+The picture of how much each version gets, [`assets/compatibility.svg`](../compatibility.svg), has its own
+[generator](../../docs/dev/TESTING.md#the-numbers-on-that-page) and uses the same lettering. Only there are four more colours,
+for how high a number is: `#5BC08A` `#F0C541` `#E8823A` `#C23B4E`. Any two of them stay apart for colour-blind people, and a number and a bar say the same.
 
 ## Colours
 

@@ -1,0 +1,63 @@
+/// The colors of a map. Each pixel is the number of a color, times four, and one of four shades. Every so
+/// often the game got more colors (`MapColor`): 36 to 51, of terracotta, in 1.12, 52 to 58, of the Nether's
+/// woods, in 1.16, and 59 to 61, of deepslate, raw iron and glow lichen, in 1.17.
+///
+/// A client up to 1.16.5 that meets a color it lacks stops with an error in the middle of the picture, and the map
+/// stays blank (`MapItemRenderer`, 1.8.9 jar; `MapRenderer`, 1.16.5 jar).
+module types.map_colors
+
+import wire.{Reader, Writer, to_hex}
+
+/// A map is 128 pixels wide and high.
+const MAX_PIXELS: usize = 16384
+
+/// For each color, the nearest to the eye (by CIE Lab) of those that were there before its own group. Deepslate
+/// is as near to stone, which every version has, as to cyan terracotta.
+const NEAREST: [u8; 64] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+    3, 34, 11, 11, 15, 27, 28, 29, 11, 21, 21, 21, 26, 26, 28, 29, 28, 38, 50, 23, 23, 46, 31, 11, 36, 56, 0, 0,
+]
+
+/// The end of a `map` packet, from its number of columns on, for a client whose colors end before `first`.
+pub fn copy_colors(first: usize, r: mut Reader, w: mut Writer) ! Error {
+    let columns = try r.u8()
+    w.u8(columns)
+    if columns == 0 {
+        return
+    }
+    // Rows, and where the part begins.
+    try r.copy_to(mut w, 3usize)
+    let n = try r.count(MAX_PIXELS)
+    w.varint(i32.wrap(n))
+    var pixels = try r.bytes(n)
+    for i in 0usize..n {
+        let color = usize(pixels[i]) >> 2
+        if color >= first {
+            pixels[i] = u8.wrap((usize(NEAREST[color]) << 2) | (usize(pixels[i]) & 3))
+        }
+    }
+    w.raw(pixels)
+}
+
+@test
+fn a_newer_color_becomes_an_older_one_of_the_same_shade() ! Error {
+    var sent = Writer.new()
+    sent.raw([4, 1, 0, 0, 4])
+    // Grass, raw iron, the red of a crimson stem and white terracotta, each in a shade of its own.
+    sent.raw([1 * 4 + 1, 60 * 4 + 2, 53 * 4 + 3, 36 * 4])
+    for (first, want) in [(59usize, "0592d790"), (52usize, "05929b90"), (36usize, "05929b0c")] {
+        var r = Reader.new(sent.copy().into_bytes())
+        var w = Writer.new()
+        try copy_colors(first, mut r, mut w)
+        let got = to_hex(w.into_bytes())
+        assert(got == "0401000004{want}" and r.left() == 0usize, "{first}: {got}")
+    }
+    // Every color ends up with one a 1.8 client has, after all three steps.
+    for color in 0usize..62usize {
+        var last = color
+        for first in [59usize, 52usize, 36usize] {
+            if last >= first { last = usize(NEAREST[last]) }
+        }
+        assert(last < 36usize and (color == 0usize or last != 0usize), "{color}")
+    }
+}

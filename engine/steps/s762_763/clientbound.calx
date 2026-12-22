@@ -9,6 +9,9 @@ import step.{Ctx, Handler}
 import steps.s762_763.blocks.{block_entity_nbt}
 import steps.s762_763.store.{Store, old_menu}
 import types.chunk.{sections_counted}
+import types.features.{copy_features}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
@@ -27,15 +30,8 @@ const EVENT_BRUSHED: i32 = 3008
 const EVENT_RECORD: i32 = 1010
 const EVENT_EGG_CRACK: i32 = 3009
 
-/// The feature flag 1.19.4 keeps the 1.20 blocks and items behind (`FeatureFlags.UPDATE_1_20`,
-/// 1.19.4 jar); 1.20.1 made them vanilla and has no such flag.
-const UPDATE_1_20: str = "minecraft:update_1_20"
-const VANILLA: str = "minecraft:vanilla"
-
 /// The `stat_type` registry, the same nine in both (registry reports): `mined` counts blocks,
 /// `crafted` to `dropped` items, `killed` and `killed_by` entity types, `custom` its own.
-const STAT_MINED: i32 = 0
-const STAT_DROPPED: i32 = 5
 
 /// `respawn`: 1.20.1 appended the portal cooldown (`ClientboundRespawnPacket`, both jars).
 pub struct Respawn {}
@@ -297,14 +293,23 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
-/// sound event (`store.sounds_down`).
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.19.4 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try v120.sound(ctx.store.down, mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 
@@ -459,59 +464,20 @@ impl Handler<Store> for Advancements {
     }
 }
 
-/// `feature_flags` (vanilla `update_enabled_features`): with the vanilla flag, 1.19.4's
-/// `update_1_20` too, so the client has the 1.20 blocks and items the server uses (inferred: a
-/// 1.19.4 client without it hides them from its creative menu and its recipe book).
+/// `feature_flags`: with 1.19.4's `update_1_20`, so the client has the 1.20 blocks and items the server uses.
 pub struct FeatureFlags {}
 
 impl Handler<Store> for FeatureFlags {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var flags = List<String>()
-        for _ in 0usize..n {
-            flags.push(try ctx.r.string(MAX_STRING))
-        }
-        if flags.contains(String(VANILLA)) and not flags.contains(String(UPDATE_1_20)) {
-            flags.push(String(UPDATE_1_20))
-        }
-        ctx.w.varint(i32.wrap(flags.len()))
-        for f in flags {
-            ctx.w.string(f, MAX_STRING)
-        }
+        try copy_features(762, mut ctx.r, mut ctx.w)
     }
 }
 
-/// `statistics` (vanilla `award_stats`): blocks and items mapped; a block or item 1.19.4 lacks
-/// is left out rather than counted as its fallback.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var out = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            let stat = try ctx.r.varint()
-            let value = try ctx.r.varint()
-            var old = stat
-            if category == STAT_MINED {
-                old = try ctx.store.down.block(stat)
-                if (try ctx.store.up.block(old)) != stat {
-                    continue
-                }
-            } else if category > STAT_MINED and category <= STAT_DROPPED {
-                old = try ctx.store.down.item(stat)
-                if (try ctx.store.up.item(old)) != stat {
-                    continue
-                }
-            }
-            out.varint(category)
-            out.varint(old)
-            out.varint(value)
-            kept += 1
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(out.into_bytes())
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }

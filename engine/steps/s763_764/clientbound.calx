@@ -7,6 +7,8 @@ import nbt.tag.{Form, copy}
 import step.{Ctx, Handler}
 import steps.s763_764.store.{BLOCK_DISPLAY, DISPLAY_NEW, FALLING_BLOCK, ITEM_DISPLAY, PLAYER, Store, TEXT_DISPLAY}
 import types.chunk.{sections}
+import types.map_marks.{older_mark}
+import types.sound.{sound_held}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -23,10 +25,8 @@ const LIMITED_CRAFTING: u8 = 12
 
 /// Map decoration types: 1.20.2 appended seven (village icons, jungle temple, swamp hut: 27 to
 /// 33) to 1.20.1's 27, which reads the type as an index into its own list and fails past it
-/// (`MapDecoration.Type`, 1.20.1 and 1.20.2 jars). They are shown as `target_point` (5), the
-/// red structure marker (inferred).
+/// (`MapDecoration.Type`, 1.20.1 and 1.20.2 jars). They are shown as a red cross.
 const MAP_TYPES_763: i32 = 27
-const TARGET_POINT: i32 = 5
 
 fn nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Named)
@@ -192,8 +192,7 @@ impl Handler<Store> for MapData {
             let n = try ctx.r.count(MAX_LIST)
             ctx.w.varint(i32.wrap(n))
             for _ in 0usize..n {
-                let kind = try ctx.r.varint()
-                ctx.w.varint(if kind >= MAP_TYPES_763 { TARGET_POINT } else { kind })
+                ctx.w.varint(older_mark(try ctx.r.varint(), MAP_TYPES_763))
                 // X, Z, rotation.
                 try ctx.r.copy_to(mut ctx.w, 3usize)
                 let named = try ctx.r.present()
@@ -345,14 +344,23 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
-/// sound event (eleven sponge sounds were inserted in 1.20.2).
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.20.1 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try v120.sound(ctx.store.down, mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

@@ -29,7 +29,7 @@ async function peer (socket, protocol, attempt, keys, scenario) {
   const [start] = await once(server, 'login_start')
   assert.equal(start.username, attempt.name)
   assert.notEqual(start.playerUUID, attempt.uuid)
-  const refusal = { reason: '{"translate":"multiplayer.disconnect.unverified_username"}' }
+  const refusal = { reason: protocol < 335 ? '{"text":"The server couldn\'t verify your account."}' : '{"translate":"multiplayer.disconnect.unverified_username"}' }
   if (scenario === 'plaintext') return server.write('disconnect', refusal)
 
   const verifyToken = randomBytes(4)
@@ -81,6 +81,12 @@ async function peer (socket, protocol, attempt, keys, scenario) {
   })
   server.write('update_health', { health: 20, food: 20, foodSaturation: 5 })
   if (scenario === 'no-chunks') return
+  // The question about the textures, which has to be answered before the server sends the world.
+  const offer = { url: 'http://127.0.0.1/a.zip', hash: '0'.repeat(40), forced: false }
+  if (protocol >= 765) server.write('add_resource_pack', { ...offer, uuid: attempt.uuid })
+  else server.write('resource_pack_send', offer)
+  const [answer] = await once(server, 'resource_pack_receive')
+  assert.equal(answer.result, 1)
   // A single stone block at the origin. Require the real client to load it.
   if (protocol === 47) {
     const chunkData = Buffer.alloc(8192 + 2048 + 2048 + 256)

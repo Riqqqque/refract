@@ -13,7 +13,7 @@ module steps.s736_751.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s736_751.clientbound.{AckDigging, Advancements, BlockAction, BlockChange, Chunk, Cooldown, DeclareRecipes, EntityMetadata, Equipment, LevelEvent, LevelParticles, MultiBlockChange, RemoveEntities, SetSlot, Sound, SpawnEntity, SpawnLiving, Statistics, Tags, TradeList, UnlockRecipes, WindowItems}
+import steps.s736_751.clientbound.{AckDigging, Advancements, BlockAction, BlockChange, Chunk, Cooldown, DeclareRecipes, EntityMetadata, Equipment, LevelEvent, LevelParticles, MultiBlockChange, RemoveEntities, SetSlot, Sound, SoundEntity, SpawnEntity, SpawnLiving, Statistics, Tags, TradeList, UnlockRecipes, WindowItems}
 import steps.s736_751.codec.{Login, Respawn}
 import steps.s736_751.commands.{Commands}
 import steps.s736_751.serverbound.{CraftingBookData, CreativeSlot, EditBook, WindowClick}
@@ -55,8 +55,8 @@ pub fn step() -> Step {
     t.rewrite<Tags>(down, play, cb, "tags")
     t.rewrite<Commands>(down, play, cb, "declare_commands")
     t.rewrite<Statistics>(down, play, cb, "statistics")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
 
     // Serverbound play.
     t.custom<CraftingBookData>(down, play, sb, "crafting_book_data")

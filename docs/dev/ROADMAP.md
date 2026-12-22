@@ -3,7 +3,7 @@
 ## Current target
 
 One native plugin on current Calcite. See the [install guide](../../plugin/README.md).
-Version 0.1.0 is [released](https://github.com/TrygveDev/refract/releases) as one `refract.calcite`, and
+Every [version](https://github.com/TrygveDev/refract/releases) is one `refract.calcite`, and
 `plugin/get-sdk.sh` pins the host revision the plugin is built and tested against. The next goal is that every item
 and block of 26.4.1 looks right and works on every client from 1.8 to 26.4.
 
@@ -15,25 +15,29 @@ One section per area. Each entry says what a player notices, on which versions, 
 - **read in code**: follows from our code, the tables or the client's own files, not tried in play
 - **suspected**: a lead nobody has followed yet
 
-Take an entry out in the pull request that fixes it, and add what you find.
+Take an entry out in the pull request that fixes it, and add what you find. What a player notices in ordinary play also has a line in
+`docs/what-differs.json`, from which the [table of all versions](../COMPATIBILITY.md) is made ([how](TESTING.md#the-numbers-on-that-page)).
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.14.4 shows 242 of the 635 blocks it lacks as themselves,
-  1.16.5 211 of 548, 1.18.2 155 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, and 1.8 three. 1.9 to 1.13.2 and 1.21.2 to 26.3 show none yet.
-  *Measured.* Which blocks, and why not the others, is in [BLOCK_LOOKS](../BLOCK_LOOKS.md). Next: 1.13 and 1.21.2 to 26.3, then 1.8 to
-  1.12.2.
+- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 248 of the 713 blocks it lacks as themselves, 1.14.4 240 of 635,
+  1.16.5 207 of 548, 1.18.2 160 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and the games before
+  1.13 about 50 of 900, because they have few states to spare. *Measured.* Which blocks, and why not the others, is in
+  [BLOCK_LOOKS](../BLOCK_LOOKS.md).
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **After a plugin's resource pack** players on 1.20.3 to 1.21.1 see stand-ins, because nobody knows which files that pack has. From 1.21.2 on they
-  will too, once the packs there have looks for blocks. Calcite knows the files of the pack it makes from its plugins' assets, and
+- **Two slabs on each other are another material** where the game lacks the slabs, although it has the whole block or the pack shows it: two orange wool slabs are acacia planks on every version up to 26.2, and two
+  slabs of deepslate bricks are stone bricks up to 1.16.5. *Read from the tables.* Begun on the branch `textures/double-slabs`: they go where their whole block goes. Start: `whole_of` in `tools/datagen/mapbuild.calx` there.
+- **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
-- **One pack out of the server's and Refract's** is the only way on a server with a resource pack of its own up to 1.20.2, where a game holds one. Not built, and the owner hasn't
-  said yes to it. What it would win, hide and cost is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md#an-idea-one-pack-out-of-the-servers-and-ours).
+- **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
+  [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
+- **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
+  bots. The same would mend it, and Calcite has no call for that. Start: `asked` in `plugin/textures.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
@@ -58,9 +62,9 @@ packets. What is left:
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
   does that by itself, from the frame's metadata, which `engine/whole.calx` doesn't mark. *Read in code.*
-- **Items that stack have no look of their own before 1.14**, and on 1.8 none has. They show as their stand-in. From 1.9 to 1.13.2 a
-  stack of an item that wears out would do, which #205 tried in Mojang's own client. Boats, rafts, and buckets and bowls with something in
-  them wait for the same fix there: the game would use the other hand too.
+- **On 1.8 no item has a look of its own**, because that game can't tell two of one kind apart. From 1.9 to 1.13.2 blocks, food, maps, boats and
+  full buckets keep their stand-in, which does what they do. Why is in [ITEMS](../ITEMS.md). Boats, rafts and buckets could have
+  theirs since Calcite leaves out the rest of a click that was taken, but would show late when they are used.
 
 ### Blocks
 
@@ -83,37 +87,31 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
-- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5. *Read in code.* Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **Stand-ins that are not solid where the block is**: lanterns, candles, amethyst, bamboo, rods, wall hanging signs and pitcher
-  crops on versions without them. Who walks into one is put back until they turn away. *Measured* with bots on 1.8.9, 1.13.2 and
-  1.16.5. Those versions have nothing small and solid that looks like them.
+- **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
   server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
+  On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
+  does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
+  1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
 - Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
   emptied under spawn protection can leave water only the client sees. *Read in code.*
 
 ### Movement
 
-- **Blocks that are lower or narrower on the client than on the server.** The candle on a cake puts the player back up to 1.16.5
-  (*measured*). A sculk sensor is 2/16 lower, a piglin head and pointed dripstone 1/16 narrower, a hopper's floor 1/16 lower and a
-  chain that lies down has the post of an upright one: bots walked over and into the first four without being put back.
-  Idea for a fix: a step that remembers where such blocks are, as `engine/steps/s047_107/thin.calx` does for
-  ladders and lily pads, and gives the server a place outside of them.
+- **Small blocks an older game has less of, on a mount.** On foot the player is led over or around a lantern the client walks through
+  (`engine/steps/s777_778/obstacles.calx`). A horse or a boat steered into one is put back. *Read in code.* Players who crouch, swim or glide are
+  taken to stand, so one who crawls under a hanging lantern is led around it. *Read in code.*
 - **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
   [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
 ### Containers and crafting
 
-- **Windows**: [WINDOWS](../WINDOWS.md) has what opens as what, and which versions bots have played every check on. The versions
-  in between are left, and so are the ones it names as not played with latency.
-- **A click on a slow connection shows its result, then the old picture, then the result again**: for every stack up to 1.16.5, whose
-  clicks never say what the client shows, so the server sends it all again. From 1.17 on only for a filled bundle, and from 1.21.5 on for an
-  item the client has a stand-in for, such as a copper sword on 1.21.8: the click names it only by a checksum. Nothing is lost.
-  *Measured* with `fast-clicks` with 200 ms there and back. For the stand-ins each step could note the checksum of the `custom_data` it sends down, with the
-  real item, and look a click up in that.
+- **A click that fills or empties a bundle is answered with the bundle again**, from 1.17 on. On a slow connection the player may have clicked on by then, sees an older picture for a moment, and a click
+  made in it can go missing. *Read in the code.* One that only moves the bundle isn't (`engine/steps/s777_778/bundles.calx`), nor is one on any other stack (`engine/steady.calx`, `engine/checksums.calx`).
+  Idea: make the server's own checksum of `bundle_contents`, which takes that of every component a stack in it can have.
 
 ### Entities
 
@@ -122,17 +120,16 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
-- **Not shown at all**: cushions before 26.3.
-  An ominous item spawner is an armour stand up to 1.20.4, which it should not be. *Measured.*
+- **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
+  takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
-- **Not looked at**: the wood of a boat in Mojang's own client, and hitting a mob with Mojang's own 1.8.9.
+- **Wind charges burn** on 1.8, where they are small fireballs, and a player can't hit one away. Nothing white flies there without falling.
 
 ### Interface
 
-- **Sounds**: some newer sounds have a poor stand-in, and deepslate, copper and tuff are silent on clients without them. Stopping a
-  sound by name does nothing when an older client knows it by another. *Read in the tables.* A `sounds` stage is on the branch
-  `steps/stop-ui-sound`.
-- **Texts.** Answers to commands show the words of their key on versions without it. The list is in the [request](requests/legacy-texts.md), and `text/commands` has a start.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
+  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
+  misses 17 sounds that 1.8 has.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags
@@ -140,22 +137,25 @@ out. All *read in the client's files* unless it says otherwise.
 - **Real accounts.** Mojang's own client has joined and stayed on all 52 versions, but offline. In online mode only four releases
   were tried by hand ([real-client checks](TESTING.md#real-client-checks)), the rest are bots. 1.21.2 was never started: it shares its
   protocol with 1.21.3.
-- **Join time.** The slowest parts are the end of the login, compression, the first configuration frame (4 to 7 ms on two cores)
-  and the tags packet (2 to 3 ms). *Measured.* The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
+- **Join time.** Building the chain is the slowest part. On 1.8.9 it came to 8.5 million loop turns in one call, the first configuration
+  frame (`custom_payload`). On one of GitHub's machines Calcite stopped that call at 21.7 ms, and the player was out. Now no call of a login takes
+  more than 1.2 million, or 1.7 on a server without compression. *Counted.* The one that was also timed to its end, 0.9 million on 1.15.2, took
+  5.2 ms there while two servers started at once, so the largest may take 7 to 10 of the 20 ms on such a machine. Then comes the tags packet (2 to 3 ms, *measured*). The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
-- **Tags with the right name and other members** than the client's own version: `dirt`, `enderman_holdable`, `mineable/axe`,
-  `inside_step_sound_blocks`, `deepslate_ore_replaceables`, `goats_spawnable_on`, `snow_layer_cannot_survive_on` and
-  `azalea_root_replaceable`. *Measured* in the packets, the effect in play is not known.
-- **Tags that hold a stand-in**: `mineable/pickaxe` has oak doors in it, `needs_stone_tool` something like it. `s768_769` and
-  `s774_775` map their members without the check that `types.tags.members` makes. *Read in code.*
-- **Lines in the client's log**: `Unknown feature flag: minecraft:update_1_21` on 1.19.3 to 1.20.2, and `Received expired chat packet`
-  on 1.19. *Measured*, no effect seen.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
+- **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
+  connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
+  known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
+  the dearest on 1.21.1 is the registries at the join with 548,000 (1.21.8: 320,000), and a chunk in flight takes at most 74,000 (60,000).
+  A million is 0.5 to 1.7 ms ([how](TESTING.md#the-slowest-call)).
 
 ### Tools and tests
 
+- **Processors without AVX2 can't run Refract.** Both libraries are built for x86-64-v3, and with one in `plugins/` Calcite's Legacy build ends with an illegal instruction as it
+  starts. *Measured* on Linux, with qemu as an Ivy Bridge: without Refract it starts. A bundle holds one library for each system, so a file for both needs help from
+  Calcite, or a second file built with `--cpu x86-64-v2`. Or one built that way for everybody: what that costs in speed isn't measured.
 - **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
   `plugin/refract_plugin.calx` and `plugin/debug.calx`.
 - **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its
@@ -170,8 +170,14 @@ out. All *read in the client's files* unless it says otherwise.
 - **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
-- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): a camel on 1.18.2, a mooshroom on 1.21.1, a small salmon
-  on 1.21.3, the scoreboard and `stopsound` for `ui`.
+- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
+- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
+  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list. It is the game's own (*read in the client's
+    files*). A dropped item comes in two packets, the entity and then its data with the stack, and 1.8.9 takes in what has arrived once a frame. If only the first is there, it draws the item as a stone
+    block for that frame and logs this. No rule lets the line through yet.
+  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
+    every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
+    Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.
 
 ## Translation and multiplayer checks
 

@@ -29,6 +29,6 @@ process.on('message', async m => {
   if (m.over) over = true
   if (m.player) {
     const player = new EveningPlayer({ ...m.player, ask, log: () => {} })
-    process.send({ report: await player.play(() => over) })
+    process.send({ report: await player.play(() => over, () => process.send({ joined: player.name })) })
   }
 })

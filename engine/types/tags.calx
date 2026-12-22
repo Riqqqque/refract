@@ -66,6 +66,19 @@ const LOST: [(i32, str, str, str); 35] = [
     (498, "block", "dirt_like", "8-11 245"),
 ]
 
+/// The tags that protocol `lo` and the next one both have, but with less in the newer one, as rows like those of `LOST`. The
+/// client gets the members of all the parts under its own name.
+///
+/// 26.1 cut `dirt` down to dirt itself, and what it was goes by `substrate_overworld`. A client from 1.17 on asks `dirt`
+/// whether a flower or a sapling can stand (`BushBlock.mayPlaceOn`), and plants none on grass without it: the server does, but
+/// the player hears nothing and the arm stays still. 1.20 split the blocks a player hears when walking through them
+/// (`Entity.playStepSound`) in two, and snow and carpets are in the other half.
+const CUT: [(i32, str, str, str); 3] = [
+    (774, "block", "dirt", "substrate_overworld"),
+    (774, "item", "dirt", "dirt grass_blocks moss_blocks mud"),
+    (762, "block", "inside_step_sound_blocks", "inside_step_sound_blocks combination_step_sound_blocks"),
+]
+
 /// The lists of a `tags` packet before 1.17, which doesn't name them. Before 1.14 there are only
 /// the first three.
 pub const TAG_LISTS: [str; 4] = ["minecraft:block", "minecraft:item", "minecraft:fluid", "minecraft:entity_type"]
@@ -129,7 +142,7 @@ fn mapped(n: usize, down: IdMap, up: IdMap, kind: str, from: i32, to: i32, r: mu
 }
 
 /// Ends a step's `tags` handler: gives the body in `w`, which is in protocol `lo`'s form, every tag
-/// of `LOST` it lacks. A tag the server does send under its old name stays as sent.
+/// of `LOST` it lacks, and those of `CUT` what they had. A tag of `LOST` the server does send under its old name stays as sent.
 ///
 /// The packet is the largest one of a join, and it passes here once for every step with such a tag, so
 /// the bytes are walked once and copied, and only the few tags a row speaks of are read.
@@ -158,11 +171,21 @@ pub fn restore(lo: i32, w: mut Writer) ! Error {
 
 fn restore_group(lo: i32, registry: String, r: mut Reader, w: mut Writer) ! Error {
     var rows = List<usize>()
+    var cut = List<usize>()
     // The tags the rows speak of, and the lengths of their names: a cheap first look at each tag sent.
     var wanted = List<String>()
     for (i, (at, kind, tag, parts)) in LOST.enumerate() {
         if at == lo and registry == "minecraft:{kind}" {
             rows.push(i)
+            wanted.push("minecraft:{tag}")
+            for part in parts.split(" ") {
+                wanted.push("minecraft:{part}")
+            }
+        }
+    }
+    for (i, (at, kind, tag, parts)) in CUT.enumerate() {
+        if at == lo and registry == "minecraft:{kind}" {
+            cut.push(i)
             wanted.push("minecraft:{tag}")
             for part in parts.split(" ") {
                 wanted.push("minecraft:{part}")
@@ -193,7 +216,7 @@ fn restore_group(lo: i32, registry: String, r: mut Reader, w: mut Writer) ! Erro
         passed += 1usize
     }
     let end = r.mark()
-    if rows.len() == 0usize {
+    if rows.len() + cut.len() == 0usize {
         r.copy_since(start, mut w)
         return
     }
@@ -206,26 +229,54 @@ fn restore_group(lo: i32, registry: String, r: mut Reader, w: mut Writer) ! Erro
         if sent.contains(name) {
             continue
         }
-        var ids = List<i32>()
-        for part in parts.split(" ") {
-            for id in try members_of(part, sent, made, mut r) {
-                if not ids.contains(id) {
-                    ids.push(id)
-                }
-            }
-        }
+        let ids = try all_members(parts, sent, made, mut r)
         put(mut added, name, ids)
         made.insert(name, ids)
         count += 1usize
     }
-    r.seek(end)
+    // Where a list to replace begins and ends, and the row it is for.
+    var places = List<(usize, usize, usize)>()
+    for i in cut {
+        let at = sent.get("minecraft:{CUT[i].2}") else continue
+        r.seek(at)
+        let ids = try r.count(MAX_LIST)
+        try r.skip_varints(ids)
+        places.push((at, r.mark(), i))
+    }
+    places.sort()
     w.varint(i32.wrap(count))
-    r.copy_since(tags, mut w)
+    var from = tags
+    for (at, after, i) in places {
+        let ids = try all_members(CUT[i].3, sent, made, mut r)
+        r.seek(at)
+        r.copy_since(from, mut w)
+        put_ids(mut w, ids)
+        from = after
+    }
+    r.seek(end)
+    r.copy_since(from, mut w)
     w.append(added)
+}
+
+// The members of every part of a row, each once.
+fn all_members(parts: str, sent: Map<String, usize>, made: Map<String, List<i32>>, r: mut Reader) -> List<i32> ! Error {
+    var ids = List<i32>()
+    for part in parts.split(" ") {
+        for id in try members_of(part, sent, made, mut r) {
+            if not ids.contains(id) {
+                ids.push(id)
+            }
+        }
+    }
+    return ids
 }
 
 fn put(w: mut Writer, name: String, ids: List<i32>) {
     w.string(name, MAX_STRING)
+    put_ids(mut w, ids)
+}
+
+fn put_ids(w: mut Writer, ids: List<i32>) {
     w.varint(i32.wrap(ids.len()))
     for id in ids {
         w.varint(id)
@@ -314,6 +365,29 @@ fn lost_tags_come_back_after_the_sent_ones() ! Error {
     try restore(736, mut old)
     let named = body_of([("block", []), ("item", [("stone_crafting_materials", [14]), ("furnace_materials", [14])]), ("fluid", []), ("entity_type", [])], false)
     assert(to_hex(old.into_bytes()) == to_hex(named.into_bytes()))
+}
+
+@test
+fn a_cut_tag_gets_back_what_it_had() ! Error {
+    // In its place, whatever the order they are sent in, with what `LOST` has for the same step after it.
+    var w = body_of([("block", [("substrate_overworld", [9, 8, 10]), ("dirt", [9]), ("cannot_support_snow_layer", [7])]), ("item", [("mud", [4]), ("dirt", [1, 2]), ("grass_blocks", [3, 1])])], true)
+    try restore(774, mut w)
+    let want = body_of([("block", [("substrate_overworld", [9, 8, 10]), ("dirt", [9, 8, 10]), ("cannot_support_snow_layer", [7]), ("bamboo_plantable_on", []), ("big_dripleaf_placeable", []), ("dry_vegetation_may_place_on", []), ("mushroom_grow_block", []), ("small_dripleaf_placeable", []), ("snow_layer_can_survive_on", []), ("snow_layer_cannot_survive_on", [7])]), ("item", [("mud", [4]), ("dirt", [1, 2, 3, 4]), ("grass_blocks", [3, 1]), ("dyeable", [])])], true)
+    assert(to_hex(w.into_bytes()) == to_hex(want.into_bytes()))
+    // Not in another step, and not where the server doesn't send it.
+    var other = body_of([("block", [("dirt", [9]), ("substrate_overworld", [9, 8])])], true)
+    try restore(777, mut other)
+    let same = body_of([("block", [("dirt", [9]), ("substrate_overworld", [9, 8])])], true)
+    assert(to_hex(other.into_bytes()) == to_hex(same.into_bytes()))
+    var without = body_of([("block", [("inside_step_sound_blocks", [2]), ("combination_step_sound_blocks", [5, 2])])], true)
+    try restore(762, mut without)
+    let steps = body_of([("block", [("inside_step_sound_blocks", [2, 5]), ("combination_step_sound_blocks", [5, 2]), ("replaceable_plants", ids_of("122-124 316-317 496-501 962"))])], true)
+    assert(to_hex(without.into_bytes()) == to_hex(steps.into_bytes()))
+}
+
+fn ids_of(parts: str) -> List<i32> {
+    var none_sent = Reader.new(List<u8>())
+    return all_members(parts, Map<String, usize>(), Map<String, List<i32>>(), mut none_sent)!
 }
 
 @test

@@ -3,7 +3,7 @@ module steps.s047_107.chain_test
 
 import gen.packets.{packet_names}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
-import state.{State}
+import state.{Bound, State}
 import step.{Step}
 import steps.s047_107.entry as legacy
 import steps.s107_108.entry as dimension
@@ -150,6 +150,39 @@ fn shield_only_changes_sword_use_in_air_while_equipped() ! Error {
 }
 
 @test
+fn a_shift_clicked_shield_stays_out_of_the_off_hand() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    // Nothing but a shield in the first hotbar slot, which 1.8 shows as an iron sword.
+    var contents = Writer.new()
+    contents.raw(from_hex("00002e"))
+    contents.raw([255; 72])
+    contents.raw(from_hex("01ba01000000"))
+    contents.raw([255; 18])
+    _ = t.clientbound(0x14, contents.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    var window = Reader.new(out.body(out.to_client[0]))
+    try window.skip(75usize)
+    let left = window.left()
+    let sword = try window.bytes(left - 16usize)
+    assert(to_hex(sword).starts_with("010b010000"), to_hex(sword))
+    // The server puts it in the off hand, and from there in the first free slot of the main inventory.
+    var click = Writer.new()
+    click.raw(from_hex("00002400000501"))
+    click.raw(sword)
+    _ = t.serverbound(14, click.into_bytes(), mut out)
+    assert(out.problems.is_empty() and out.to_server.len() == 2usize)
+    let sent = [to_hex(out.body(out.to_server[0])), to_hex(out.body(out.to_server[1]))]
+    assert(sent[0] == "0000240000050101ba01000000" and sent[1] == "00002d0000050101ba01000000", "{sent}")
+    // Back again, before the server has said a thing.
+    var back = Writer.new()
+    back.raw(from_hex("00000900000601"))
+    back.raw(sword)
+    _ = t.serverbound(14, back.into_bytes(), mut out)
+    server(out, 7, "0000090000060201ba01000000")
+}
+
+@test
 fn brewing_inventory_click_reverses_the_slot_shift_and_the_item() ! Error {
     var t = try translator(107)
     var out = Output.new()
@@ -223,9 +256,9 @@ fn object_motion_retains_fractions_and_reuses_orientation_for_large_moves() ! Er
     var t = try translator(107)
     var out = Output.new()
     _ = t.clientbound(0, spawn(2), mut out)
-    assert(out.problems.is_empty() and out.to_client.len() == 2usize)
-    assert(out.to_client[0].id == 14 and out.to_client[1].id == 18)
-    assert(to_hex(out.body(out.to_client[1])) == "01000100020003")
+    // Its speed follows in an `entity_velocity` of its own (`s769_770`), so 1.8 needs none here.
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    assert(out.to_client[0].id == 14)
     _ = t.clientbound(0x39, from_hex("010505000101000000ff"), mut out)
     client(out, 28, "01aa0001010000007f")
     for expected in ["0100000001", "0101000001"] {
@@ -293,6 +326,27 @@ fn a_boat_lies_the_way_it_goes() ! Error {
         _ = t.clientbound(0x4a, from_hex("01{"00".repeat(24usize)}200501"), mut out)
         assert(only(out) == "24 01{"00".repeat(12usize)}{further}0501")
     }
+}
+
+@test
+fn a_leash_knot_stays_on_its_fence() ! Error {
+    var t = try translator(107)
+    var out = Output.new()
+    _ = t.clientbound(0, spawn(77), mut out)
+    assert(out.problems.is_empty() and out.to_client.len() == 1usize)
+    // A move of nothing, one with a turn, a turn, and the place it has: each would lift it.
+    for (id, body) in [
+        (0x25, "0100000000000001"),
+        (0x26, "0100000000000016 0501"),
+        (0x27, "01200501"),
+        (0x4a, "01000000000000000000000000000000000000000000000000200501"),
+    ] {
+        _ = t.clientbound(id, from_hex(body), mut out)
+        assert(out.problems.is_empty() and out.to_client.is_empty(), "{id}")
+    }
+    // To another fence it goes.
+    _ = t.clientbound(0x25, from_hex("0110000000000001"), mut out)
+    assert(only(out) == "21 0120000001")
 }
 
 fn mob(id: i32) -> List<u8> {
@@ -426,4 +480,59 @@ fn a_climber_stands_outside_the_servers_thicker_ladder() ! Error {
     assert(out.problems.is_empty())
     _ = t.serverbound(4, from_hex("{against}00"), mut out)
     server(out, 12, "40252666666666664051800000000000c00400000000000000")
+}
+
+// The line above the hotbar the client is left with after a packet of the server's, "" for an empty one, or none if none came.
+fn above_hotbar(t: mut Translator, name: str, body: String) -> String? ! Error {
+    let id = packet_names(110, State.Play, Bound.Clientbound).position(|n| n == name)!
+    var out = Output.new()
+    _ = t.clientbound(i32.wrap(id), from_hex(body), mut out)
+    assert(out.problems.is_empty())
+    var line: String? = none
+    for p in out.to_client {
+        if p.id != 2 { continue }
+        var r = Reader.new(out.body(p))
+        let text = try r.string(32767)
+        if try r.u8() == 2 { line = some(text.replace("\{\"text\":\"", "").replace("\"\}", "")) }
+    }
+    return line
+}
+
+fn title(text: str) -> String {
+    var w = Writer.new()
+    w.string("\"{text}\"", 32767)
+    return to_hex(w.into_bytes())
+}
+
+@test
+fn a_boss_bar_stays_above_the_hotbar_and_gives_way_to_the_servers_own_line() ! Error {
+    var t = try translator(110)
+    let (one, two) = ("00000000000000000000000000000001", "00000000000000000000000000000002")
+    let second = String("00000000000000010000000000000001")
+    // No bar: the time brings no line.
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == none)
+    // Added, half full, and there again each second.
+    assert(try above_hotbar(mut t, "boss_bar", "{one}00{title("One")}3f000000000000") == some("One§r 50%"))
+    for _ in 0..4 { assert(try above_hotbar(mut t, "update_time", second.copy()) == some("One§r 50%")) }
+    // The one that changed last is shown.
+    assert(try above_hotbar(mut t, "boss_bar", "{two}00{title("Two")}3f800000000000") == some("Two§r 100%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}023e800000") == some("One§r 25%"))
+    // The server's own line has its three seconds, whatever the bar does.
+    var line = Writer.new()
+    line.string("\{\"text\":\"Coins\"\}", 32767)
+    line.u8(2)
+    assert(try above_hotbar(mut t, "chat", to_hex(line.into_bytes())) == some("Coins"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}023f800000") == none)
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == none)
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == none)
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == some("One§r 100%"))
+    // A bar that isn't shown goes without a word, the shown one makes room for the other.
+    assert(try above_hotbar(mut t, "boss_bar", "{one}01") == some("Two§r 100%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}00{title("One")}3f000000000000") == some("One§r 50%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{two}01") == none)
+    // It outlives a death, and leaves an empty line behind.
+    _ = try above_hotbar(mut t, "respawn", String("0000000000000764656661756c74"))
+    assert(try above_hotbar(mut t, "update_time", second.copy()) == some("One§r 50%"))
+    assert(try above_hotbar(mut t, "boss_bar", "{one}01") == some(""))
+    assert(try above_hotbar(mut t, "update_time", second) == none)
 }

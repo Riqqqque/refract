@@ -1,0 +1,74 @@
+/// The features a client is told of, through every step from the newest server. The list of each version is
+/// from `FeatureFlags` in its jar.
+module steps.features_test
+
+import gen.packets.{packet_names}
+import pipeline.{Mode, Output, Routed, Translator}
+import refract.{atlas}
+import state.{Bound, State}
+import wire.{MAX_STRING, Reader, Writer}
+
+const SERVER: i32 = 779
+
+fn id_of(protocol: i32) -> i32 {
+    for (i, name) in packet_names(protocol, State.Configuration, Bound.Clientbound).enumerate() {
+        if name == "feature_flags" { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no feature_flags")
+}
+
+// What a client of `protocol` is told of when the server names `sent`.
+fn told(protocol: i32, sent: str) -> String ! Error {
+    var catalog = atlas()
+    var t = try Translator.new(mut catalog, protocol, SERVER, Mode.Strict)
+    t.set_state(State.Configuration)
+    var w = Writer.new()
+    let names = sent.split(" ")
+    w.varint(i32.wrap(names.len()))
+    for name in names { w.string("minecraft:{name}", MAX_STRING) }
+    let packet = w.into_bytes()
+    var out = Output.new()
+    var body = packet.copy()
+    if t.clientbound(id_of(SERVER), packet, mut out) == Routed.Translated {
+        for p in out.problems { fail "{p.message}" }
+        body = out.body(out.to_client[0]).copy()
+    }
+    var r = Reader.new(body)
+    var got = List<String>()
+    for _ in 0usize..try r.count(100usize) { got.push((try r.string(MAX_STRING)).replace("minecraft:", "")) }
+    assert(r.left() == 0usize)
+    return got.join(" ")
+}
+
+@test
+fn every_client_is_told_of_what_its_game_knows() ! Error {
+    let plain: [(i32, str); 8] = [
+        (778, "vanilla"),
+        (774, "vanilla"),
+        (769, "vanilla"),
+        (768, "vanilla winter_drop"),
+        (767, "vanilla bundle"),
+        (766, "vanilla bundle update_1_21"),
+        (765, "vanilla bundle update_1_21"),
+        (764, "vanilla bundle"),
+    ]
+    for (protocol, want) in plain {
+        let got = try told(protocol, "vanilla")
+        assert(got == want, "{protocol}: {got}")
+    }
+}
+
+@test
+fn an_experiment_stays_where_the_game_has_it() ! Error {
+    let all = "vanilla trade_rebalance redstone_experiments minecart_improvements"
+    let some_of: [(i32, str); 4] = [
+        (769, "vanilla trade_rebalance redstone_experiments minecart_improvements"),
+        (768, "vanilla trade_rebalance redstone_experiments minecart_improvements winter_drop"),
+        (767, "vanilla trade_rebalance bundle"),
+        (764, "vanilla trade_rebalance bundle"),
+    ]
+    for (protocol, want) in some_of {
+        let got = try told(protocol, all)
+        assert(got == want, "{protocol}: {got}")
+    }
+}

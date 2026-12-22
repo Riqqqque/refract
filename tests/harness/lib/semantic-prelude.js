@@ -125,9 +125,12 @@ async function make (xlate, server, client) {
  * Gives `[{ out, problems }]`, one for each packet.
  *
  * Clients before 1.20.2 have no configuration state. The plugin writes their login itself, so a
- * chain that crosses 1.20.2 can't begin with one; it goes in two halves that meet there.
+ * chain that crosses 1.20.2 can't begin with one; it goes in two halves that meet there. The near half's
+ * client is 1.20.2 to its steps, so what a step decides by the client at the end is wrong that way. From
+ * 26.4.1 the chain can be whole.
  */
 export async function runInGame (xlate, server, client, packets) {
+  if (server === 779 && client < 764) return runWhole(xlate, client, packets)
   if (client >= 764 || server <= 764) {
     const start = await prelude(xlate, server, client)
     const results = await runBoth(xlate, server, client, start.start, [...start.packets, ...packets])

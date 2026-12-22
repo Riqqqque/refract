@@ -1,0 +1,193 @@
+/// A cushion, for a client before 26.3. Its game has no such entity, and players sit on it, hit it to take it
+/// along, and want to see it.
+///
+/// It is a flat box of a whole block, 4 pixels high (`CushionModel`), and who sits on it is on its top: its type
+/// has no riding offset of its own (`EntityTypes`, all 26.4.1 jar). The client gets two things for it:
+///
+/// - **The seat** has the cushion's own ID, so that whatever the server says of the cushion finds it. From 1.19.4
+///   on that is an `interaction` of the cushion's size, which a click finds. Before that it is an invisible marker
+///   stand, which has no size: its rider sits as low as on a cushion.
+/// - **What is seen** has an ID of ours. From 1.19.4 on it is a block display of a carpet in the cushion's
+///   color, four times as high as a carpet, which is exactly the cushion's box. Before that it is a falling block,
+///   a carpet that stays where it is: it is as wide as the cushion and a quarter as high, and it can be
+///   aimed at. A click on it is one on the cushion (`whose`). For a click it is a whole block high.
+module steps.s776_777.cushions
+
+import step.{Ctx}
+import steps.s776_777.store.{Cushion, Place, Store}
+import types.lpvec
+import types.metadata.{END}
+import wire.{Uuid, Writer}
+
+/// The first game with interactions and block displays, 1.19.4.
+const DISPLAYS: i32 = 762
+
+/// 26.2's entity types and the state of its white carpet. The other carpets follow in the order of `DyeColor`
+/// (registry and block reports).
+const ARMOR_STAND: i32 = 5
+const BLOCK_DISPLAY: i32 = 15
+const FALLING_BLOCK: i32 = 51
+const INTERACTION: i32 = 69
+const WHITE_CARPET: i32 = 12896
+const COLORS: i32 = 16
+
+/// 26.2's entity data that is used here, by its place, and the serializers of it.
+const FLAGS: u8 = 0
+const NO_GRAVITY: u8 = 5
+const INTERACTION_HEIGHT: u8 = 9
+const DISPLAY_TRANSLATION: u8 = 11
+const DISPLAY_SCALE: u8 = 12
+const STAND_FLAGS: u8 = 15
+const DISPLAY_STATE: u8 = 23
+const BYTE: i32 = 0
+const FLOAT: i32 = 3
+const BOOLEAN: i32 = 8
+const BLOCK_STATE: i32 = 14
+const VECTOR: i32 = 39
+const INVISIBLE: u8 = 0x20
+const MARKER: u8 = 0x10
+
+const HEIGHT: f32 = 0.25f32
+/// A carpet is one pixel high, and a cushion four.
+const CARPETS: f32 = 4.0f32
+
+/// `Cushion.DATA_COLOR` in 26.3, and its serializer.
+pub const COLOR: u8 = 8
+pub const DYE_COLOR: i32 = 43
+
+/// `spawn_entity` of cushion `entity`.
+pub fn spawn(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, at: Place) {
+    let shows = ctx.words.client >= DISPLAYS
+    put(mut ctx, entity, uuid, if shows { INTERACTION } else { ARMOR_STAND }, at, 0)
+    var w = Writer.new()
+    w.varint(entity)
+    if shows {
+        w.u8(INTERACTION_HEIGHT)
+        w.varint(FLOAT)
+        w.f32(HEIGHT)
+    } else {
+        w.u8(FLAGS)
+        w.varint(BYTE)
+        w.u8(INVISIBLE)
+        w.u8(STAND_FLAGS)
+        w.varint(BYTE)
+        w.u8(MARKER)
+    }
+    w.u8(END)
+    ctx.to_client("entity_metadata", w)
+    let seen = ctx.store.next
+    ctx.store.next += 1
+    let it = Cushion { uuid: uuid, at: at, color: 0, seen: seen }
+    draw(mut ctx, it)
+    ctx.store.seen.insert(seen, entity)
+    ctx.store.cushions.insert(entity, it)
+}
+
+/// Gives cushion `entity` another color.
+pub fn dye(ctx: mut Ctx<Store>, entity: i32, color: i32) {
+    let old = ctx.store.cushions.remove(entity) else return
+    var it = old
+    if color != it.color and color >= 0 and color < COLORS {
+        it.color = color
+        if ctx.words.client >= DISPLAYS {
+            var w = Writer.new()
+            w.varint(it.seen)
+            carpet(mut w, color)
+            w.u8(END)
+            ctx.to_client("entity_metadata", w)
+        } else {
+            // A falling block's state is only told when it appears.
+            destroy(mut ctx, [it.seen])
+            draw(mut ctx, it)
+        }
+    }
+    ctx.store.cushions.insert(entity, it)
+}
+
+/// Cushion `entity` is at `at` now. Only a command moves one. Does nothing for any other entity.
+pub fn moved(ctx: mut Ctx<Store>, entity: i32, at: Place) {
+    let old = ctx.store.cushions.remove(entity) else return
+    var it = old
+    it.at = at
+    var w = Writer.new()
+    w.varint(it.seen)
+    w.f64(at.0)
+    w.f64(at.1)
+    w.f64(at.2)
+    // No motion, no turn, not on the ground.
+    for _ in 0..3 { w.f64(0.0) }
+    for _ in 0..2 { w.f32(0.0f32) }
+    w.bool(false)
+    ctx.to_client("sync_entity_position", w)
+    ctx.store.cushions.insert(entity, it)
+}
+
+pub fn destroy(ctx: mut Ctx<Store>, gone: List<i32>) {
+    var w = Writer.new()
+    w.count(gone.len())
+    for id in gone { w.varint(id) }
+    ctx.to_client("entity_destroy", w)
+}
+
+/// Forgets cushion `entity`, and returns the ID of what is seen of it, which goes with it.
+pub fn remove(ctx: mut Ctx<Store>, entity: i32) -> i32? {
+    let it = ctx.store.cushions.remove(entity) else return none
+    _ = ctx.store.seen.remove(it.seen)
+    return some(it.seen)
+}
+
+/// The cushion the client means by entity `id`, or `id` itself.
+pub fn whose(store: Store, id: i32) -> i32 {
+    return store.seen.get(id) ?? id
+}
+
+fn draw(ctx: mut Ctx<Store>, it: Cushion) {
+    let uuid = Uuid { most: it.uuid.most ^ 1, least: ~it.uuid.least }
+    var w = Writer.new()
+    w.varint(it.seen)
+    if ctx.words.client >= DISPLAYS {
+        put(mut ctx, it.seen, uuid, BLOCK_DISPLAY, it.at, 0)
+        // A display has the corner of its block where it is.
+        vector(mut w, DISPLAY_TRANSLATION, (-0.5f32, 0.0f32, -0.5f32))
+        vector(mut w, DISPLAY_SCALE, (1.0f32, CARPETS, 1.0f32))
+        carpet(mut w, it.color)
+    } else {
+        put(mut ctx, it.seen, uuid, FALLING_BLOCK, it.at, WHITE_CARPET + it.color)
+        w.u8(NO_GRAVITY)
+        w.varint(BOOLEAN)
+        w.bool(true)
+    }
+    w.u8(END)
+    ctx.to_client("entity_metadata", w)
+}
+
+fn carpet(w: mut Writer, color: i32) {
+    w.u8(DISPLAY_STATE)
+    w.varint(BLOCK_STATE)
+    w.varint(WHITE_CARPET + color)
+}
+
+fn vector(w: mut Writer, index: u8, v: (f32, f32, f32)) {
+    w.u8(index)
+    w.varint(VECTOR)
+    w.f32(v.0)
+    w.f32(v.1)
+    w.f32(v.2)
+}
+
+// A 26.2 `spawn_entity` that neither moves nor turns.
+fn put(ctx: mut Ctx<Store>, id: i32, uuid: Uuid, kind: i32, at: Place, data: i32) {
+    var w = Writer.new()
+    w.varint(id)
+    w.uuid(uuid)
+    w.varint(kind)
+    w.f64(at.0)
+    w.f64(at.1)
+    w.f64(at.2)
+    lpvec.write(mut w, 0.0, 0.0, 0.0)
+    w.u8(0)
+    w.u8(0)
+    w.u8(0)
+    w.varint(data)
+    ctx.to_client("spawn_entity", w)
+}

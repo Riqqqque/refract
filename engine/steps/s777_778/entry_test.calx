@@ -367,15 +367,14 @@ fn what_the_server_cannot_check_asks_for_the_whole_window() {
     var t = translator(State.Play)
     let name = sb("window_click")
     // A bundle (1153, 26.4's 1177) with `bundle_contents` (52, 26.4's 53) and its hash 7.
-    let (held, gone) = ("01810901013400000007 00".replace(" ", ""), "01990901013500000007 00".replace(" ", ""))
-    // Taken from slot 5 with state 2, and the start of a drag.
-    let taken = up(mut t, "window_click", "01020005000001000500{held}")
-    assert(taken == ["{name}:01020005000001000500{gone}"], "{taken}")
-    let start = up(mut t, "window_click", "0102fc19000500{held}")
-    assert(start == ["{name}:0102fc19000500{gone}"], "{start}")
-    // The end: slot 6 has it, the cursor nothing. No server has state -1.
-    let end = up(mut t, "window_click", "0102fc190205010006{held}00")
-    assert(end == ["{name}:01ffffffff0ffc190205010006{gone}00"], "{end}")
+    let (held, gone, moved) = ("0181090101340000000700", "0199090101350000000700", "019909010000")
+    // Taken from slot 5 with state 2, and laid on a stack in slot 7, which goes in.
+    _ = up(mut t, "window_click", "01020005000001000500{held}")
+    let filled = up(mut t, "window_click", "01020007000001000700{held}")
+    assert(filled == ["{name}:01020007000001000700{gone}"], "{filled}")
+    // Put down in slot 6, with nothing on the cursor. No server has state -1.
+    let put = up(mut t, "window_click", "010200060000010006{held}00")
+    assert(put == ["{name}:01ffffffff0f00060000010006{moved}00"], "{put}")
     // So does what may stand in for another item: a stone (1) with `custom_data` (0) and its hash 7.
     _ = up(mut t, "window_click", String("0103000500000100050001010101000000000700"))
     let other = up(mut t, "window_click", String("0103000600000100060101010100000000070000"))
@@ -384,4 +383,68 @@ fn what_the_server_cannot_check_asks_for_the_whole_window() {
     _ = up(mut t, "window_click", String("0103000500000100050001010101030000000700"))
     let after = up(mut t, "window_click", String("0103000600000100060101010103000000070000"))
     assert(after == ["{name}:010300060000010006010101000000"], "{after}")
+}
+
+@test
+fn a_bundle_that_only_moves_is_checked_by_its_item() {
+    var t = translator(State.Play)
+    let name = sb("window_click")
+    // As above: a bundle with something in it, then what goes to the server with and without the checksum.
+    let (held, gone, moved) = ("0181090101340000000700", "0199090101350000000700", "019909010000")
+    // Picked up from slot 5, dragged over slot 6 and let go, and then shift clicked away to slot 40.
+    let taken = up(mut t, "window_click", "01020005000001000500{held}")
+    assert(taken == ["{name}:01020005000001000500{moved}"], "{taken}")
+    let start = up(mut t, "window_click", "0102fc19000500{held}")
+    assert(start == ["{name}:0102fc19000500{moved}"], "{start}")
+    let end = up(mut t, "window_click", "0102fc190205010006{held}00")
+    assert(end == ["{name}:0102fc190205010006{moved}00"], "{end}")
+    let away = up(mut t, "window_click", "010200060001020006000028{held}00")
+    assert(away == ["{name}:010200060001020006000028{moved}00"], "{away}")
+    // Stone from slot 7, put into the bundle in its slot.
+    _ = up(mut t, "window_click", String("010200070000010007000101050000"))
+    let filled = up(mut t, "window_click", "010200280000010028{held}00")
+    assert(filled == ["{name}:010200280000010028{gone}00"], "{filled}")
+    // The server puts a bundle on the cursor: count 1, item 1177 and nothing more. A right click then empties it into slot 8.
+    _ = down(mut t, State.Play, "set_cursor_item", String("0199090000"))
+    let emptied = up(mut t, "window_click", "0102000801000100080101050000{held}")
+    assert(emptied == ["{name}:0102000801000100080101050000{gone}"], "{emptied}")
+}
+
+// The thick end of an icicle of the server's, which 26.3 has as pointed dripstone.
+const ICICLE: i32 = 35659
+
+// A move to `x`, `y` and `z` as the client writes it, on the ground.
+fn move_to(x: f64, y: f64, z: f64, looks: bool) -> String {
+    var w = Writer.new()
+    w.f64(x)
+    w.f64(y)
+    w.f64(z)
+    if looks {
+        w.f32(-90.0)
+        w.f32(10.0)
+    }
+    w.u8(1)
+    return hex_of(w)
+}
+
+@test
+fn a_client_in_a_block_it_lacks_is_told_beside_it() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "block_change", change(2, 64, 0, ICICLE))
+    let (place, looked) = (sb("position"), sb("position_look"))
+    assert(up(mut t, "position", move_to(1.8, 64.0, 0.5, false)) == ["{place}:{move_to(1.8, 64.0, 0.5, false)}"])
+    // The icicle is 12/16 wide, and the player 0.6.
+    let beside = 2.125 - 0.3 - 0.0001
+    assert(up(mut t, "position", move_to(1.95, 64.0, 0.5, false)) == ["{place}:{move_to(beside, 64.0, 0.5, false)}"])
+    assert(up(mut t, "position_look", move_to(1.95, 64.0, 0.5, true)) == ["{looked}:{move_to(beside, 64.0, 0.5, true)}"])
+    // The client is out at the other side. The player goes around the block, a place in every tick, also when the client only turns.
+    var last = up(mut t, "position", move_to(3.3, 64.0, 0.5, false))
+    assert(last.len() == 1usize and last[0].starts_with("{place}:"))
+    for _ in 0..3 { last = up(mut t, "look", String("c2b400004120000001")) }
+    assert(last == ["{sb("look")}:c2b400004120000001"])
+    assert(up(mut t, "flying", String("01")) == ["{sb("flying")}:01"])
+    // Where the server puts the player stands.
+    let arrived = "{sb("teleport_confirm")}:07"
+    assert(up(mut t, "teleport_confirm", "07") == [arrived])
+    assert(up(mut t, "position_look", move_to(2.5, 64.0, 0.5, true)) == ["{looked}:{move_to(2.5, 64.0, 0.5, true)}"])
 }

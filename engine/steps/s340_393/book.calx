@@ -3,6 +3,7 @@ module steps.s340_393.book
 
 import step.{Ctx, Handler}
 import steps.s340_393.store.{Store, new_store}
+import types.substitute.{stand_in}
 import wire.{MAX_STRING, Writer}
 
 /// The legacy book has just the crafting tab and two preferences.
@@ -151,8 +152,24 @@ const CUSTOM: [str; 52] = ["leaveGame", "playOneMinute", "timeSinceDeath", "", "
 // Living names from the old entity registry (vi), in 1.13 order (aes).
 const MOB: [str; 91] = ["", "ArmorStand", "", "Bat", "Blaze", "", "CaveSpider", "Chicken", "", "Cow", "Creeper", "Donkey", "", "", "", "ElderGuardian", "", "EnderDragon", "Enderman", "Endermite", "", "EvocationIllager", "", "", "", "", "Ghast", "Giant", "Guardian", "Horse", "Husk", "IllusionIllager", "", "", "", "", "Llama", "", "LavaSlime", "", "", "", "", "", "", "", "Mule", "MushroomCow", "Ozelot", "", "Parrot", "Pig", "", "PigZombie", "PolarBear", "", "Rabbit", "", "Sheep", "Shulker", "", "Silverfish", "Skeleton", "SkeletonHorse", "Slime", "", "SnowMan", "", "", "Spider", "Squid", "Stray", "", "", "", "", "", "", "Vex", "Villager", "VillagerGolem", "VindicationIllager", "Witch", "WitherBoss", "WitherSkeleton", "", "Wolf", "Zombie", "ZombieHorse", "ZombieVillager", ""]
 
+// The blocks 1.13 added, by the first and last ID of each row: stripped logs and wood, seagrass, the
+// pressure plates, trapdoors and buttons of the other woods, prismarine stairs and slabs, the shulker
+// box without a colour, and all from kelp on. 1.12.2 has something else in their place (`common/legacy.json`
+// and the registry of 1.13).
+const NEW_BLOCKS: [(i32, i32); 9] = [(40, 45), (52, 57), (97, 98), (160, 164), (203, 207), (285, 289), (359, 364), (482, 482), (547, 591)]
+
+fn is_new(category: i32, id: i32) -> bool {
+    if category > 0 { return stand_in(393, id) != none }
+    for (first, last) in NEW_BLOCKS {
+        if id >= first and id <= last { return true }
+    }
+    return false
+}
+
+// The older name of a statistic, or none if 1.12.2 lacks what it counts.
 fn stat(s: Store, category: i32, id: i32) -> String? ! Error {
     if category >= 0 and category <= 5 {
+        if is_new(category, id) { return none }
         let prefix = ["mineBlock", "craftItem", "useItem", "breakItem", "pickup", "drop"]
         let old = if category == 0 { try s.down.block(id) } else { (try s.down.item(id)) >> 4 }
         let i = usize.wrap(if old >= 2256 { old - 2256 + 454 } else { old })
@@ -168,23 +185,24 @@ fn stat(s: Store, category: i32, id: i32) -> String? ! Error {
     return none
 }
 
-/// Variants are one statistic on the older client. Sum them within this update.
+/// `statistics`: by name, and the variants of a block or an item in one sum. What 1.12.2 lacks is left
+/// out, as in `types.stats`.
 pub struct Stats {}
 impl Handler<Store> for Stats {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        var totals = LinkedMap<String, i32>()
+        var changed = LinkedMap<String, i32>()
         let n = try ctx.r.count(65536usize)
         for _ in 0usize..n {
             let category = try ctx.r.varint()
             let id = try ctx.r.varint()
             let value = try ctx.r.varint()
             if let name = try stat(ctx.store, category, id) {
-                let previous = totals.get(name) ?? 0
-                totals.insert(name, previous + value)
+                let sum = ctx.store.counted.add(name, category, id, value)
+                changed.insert(name, sum)
             }
         }
-        ctx.w.count(totals.len())
-        for (name, value) in totals {
+        ctx.w.count(changed.len())
+        for (name, value) in changed {
             ctx.w.string(name, MAX_STRING)
             ctx.w.varint(value)
         }

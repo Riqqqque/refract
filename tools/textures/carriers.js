@@ -77,7 +77,7 @@ const DOUBLES = /^(waxed|infested|petrified)_/
 const alike = (a, b) => a === b || (a > 0 && b > 0 && a / b >= 0.75 && a / b <= 1.34)
 
 const felt = is => JSON.stringify([is.collision, is.outline, is.light, is.dims, is.solid, is.moved])
-const wetness = (block, props) => props.waterlogged === 'true' || /^(kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/.test(block.name)
+export const wetness = (block, props) => props.waterlogged === 'true' || /^(kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/.test(block.name)
 
 /**
  * Every spare state of a client: { id, to, block, props, all, is, facts, wet, by, ... }, where `to` is

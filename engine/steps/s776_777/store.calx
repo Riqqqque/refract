@@ -4,8 +4,9 @@ module steps.s776_777.store
 
 import types.ids.{Ids}
 import types.item.{Items}
+import wire.{Uuid}
 
-/// Entity type IDs of 26.3 (registry report). `cushion` is new and has no 26.2 counterpart.
+/// Entity type IDs of 26.3 (registry report). `cushion` is new: `cushions` has what stands in for it.
 pub const CUSHION: i32 = 33
 pub const FALLING_BLOCK: i32 = 52
 pub const PLAYER: i32 = 159
@@ -15,6 +16,21 @@ pub const SLEEP_IN_STRAW_BED: i32 = 61
 
 /// `map_decoration_type`: 26.3 appended five types at 35 to 39 (registry reports, 35 → 40).
 pub const MAP_DECORATIONS_776: i32 = 35
+
+pub type Place = (f64, f64, f64)
+
+/// A cushion the client has a stand-in for.
+pub struct Cushion {
+    pub uuid: Uuid
+    pub at: Place
+    /// `DyeColor`: 0 is white, which a new cushion has (`Cushion.DEFAULT_COLOR`).
+    pub color: i32
+    /// The ID of what is seen of it.
+    pub seen: i32
+}
+
+/// The first of our own IDs. The server's count up from 1, and `s761_762` has its own from the lowest number on.
+pub const FIRST_ID: i32 = -1073741824
 
 /// A teleport the server asked for, resolved against where the client was: what a 26.3 client
 /// reports in `accept_teleportation`.
@@ -41,6 +57,11 @@ pub struct Store {
     pub up: Items
     /// Entity ID → entity type (26.3's), from `spawn_entity` and, for the player, `login`.
     pub entities: Map<i32, i32>
+    /// The cushions the client has a stand-in for, by their IDs.
+    pub cushions: Map<i32, Cushion>
+    /// Whose each thing is that is seen of a cushion, by its own ID, and the next such ID.
+    pub seen: Map<i32, i32>
+    pub next: i32
     /// The player's position and rotation as last known: from the client's movement packets,
     /// and from the teleports the server sends.
     pub x: f64
@@ -72,6 +93,9 @@ pub fn new_store() -> Store {
         down: down,
         up: up,
         entities: Map<i32, i32>(),
+        cushions: Map<i32, Cushion>(),
+        seen: Map<i32, i32>(),
+        next: FIRST_ID,
         x: 0.0,
         y: 0.0,
         z: 0.0,
@@ -131,20 +155,13 @@ impl Store {
         }
         return found
     }
-
-    /// Whether entity `id` is one the client was never shown.
-    pub fn hidden(self, id: i32) -> bool {
-        return (self.entities.get(id) ?? -1) == CUSHION
-    }
 }
 
 @test
 fn new_entities_and_ids_are_known() ! Error {
-    var s = new_store()
+    let s = new_store()
     assert(not (try s.has_entity(CUSHION)) and (try s.has_entity(PLAYER)))
     assert((try s.down.ids.entity(PLAYER)) == 156)
-    s.entities.insert(5, CUSHION)
-    assert(s.hidden(5) and not s.hidden(6))
 }
 
 @test

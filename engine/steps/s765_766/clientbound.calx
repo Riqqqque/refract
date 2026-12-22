@@ -12,6 +12,9 @@ import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, rea
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
 import steps.s765_766.names.{DYES, RECIPE_SERIALIZERS}
 import types.chunk.{sections}
+import types.map_marks.{older_mark}
+import types.sound.{sound_held}
+import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
 
@@ -27,11 +30,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
-const STAT_MINED: i32 = 0
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
-const STAT_KILLED: i32 = 6
-const STAT_KILLED_BY: i32 = 7
 
 /// `vault`, the block entity type 1.20.6 appended (43; registry reports).
 const VAULT_766: i32 = 43
@@ -94,10 +92,18 @@ const CLOUD_COLOUR_765: u8 = 9
 /// variant 21 (`Llama` of both jars).
 const LLAMA_VARIANT_766: u8 = 20
 
-/// `sheared` of a bogged (16) and `item` of an ominous item spawner (8), which the 1.20.4 types
-/// they fall back to (`skeleton`, `armor_stand`) have under another meaning or serializer.
+/// `sheared` of a bogged (16), which `skeleton`, the 1.20.4 type it falls back to, has under another
+/// meaning.
 const BOGGED_SHEARED: u8 = 16
+
+/// The item of an ominous item spawner, and where 1.20.4's `item_display`, which it is there, has its
+/// own (`ItemDisplay.DATA_ITEM_STACK_ID`, 1.20.4 jar).
 const SPAWNER_ITEM: u8 = 8
+const DISPLAY_ITEM_765: u8 = 23
+/// How an `item_display` draws its item (`DATA_ITEM_DISPLAY_ID`), and the way one is drawn that lies on the
+/// ground, which is how the newer client draws a spawner's (`ItemClusterRenderState`, 26.4.1 jar).
+const DISPLAY_CONTEXT_765: u8 = 24
+const GROUND: u8 = 7
 
 const END: u8 = 0xFF
 
@@ -303,13 +309,27 @@ impl Handler<Store> for LevelParticles {
     }
 }
 
-/// `explosion` (vanilla `explode`): the two particles. One that doesn't fit becomes 1.20.4's
-/// `explosion`.
+/// The sounds of the game's own explosions, by their 1.20.6 numbers. 1.20.3 and 1.20.4 read the sound of an explosion as a
+/// name, never as a number (`ClientboundExplodePacket` of the 1.20.4 jar), and have the recordings of the last two under
+/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
+const BLASTS: [(i32, str); 3] = [(576, "minecraft:entity.generic.explode"), (198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
+/// The game's name for no sound at all.
+const SILENCE: str = "minecraft:intentionally_empty"
+/// `SoundSource.BLOCKS`, and how loud and how high the client plays an explosion itself.
+const BLOCKS: i32 = 4
+const LOUDNESS: f32 = 4.0
+const PITCH: f32 = 0.7
+
+/// `explosion` (vanilla `explode`): the two particles and the sound. A particle that doesn't fit
+/// becomes 1.20.4's `explosion`. A sound without a name in `BLASTS` is played by a packet of its own.
 pub struct Explode {}
 
 impl Handler<Store> for Explode {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 28usize)
+        let (x, y, z) = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        for at in [x, y, z] { ctx.w.f64(at) }
+        // The radius.
+        try ctx.r.copy_to(mut ctx.w, 4usize)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
         // The blocks, three bytes each, the player's knockback, the block interaction.
@@ -319,45 +339,47 @@ impl Handler<Store> for Explode {
             let p = (try read_particle(ctx.store, mut ctx.r)) ?? Particle { id: EXPLOSION_765, data: [], colour: none }
             write_particle(mut ctx.w, p)
         }
-        try sound(ctx.store, mut ctx.r, mut ctx.w)
-    }
-}
-
-/// Copies a sound event holder (VarInt 0 and an inline event, or the registry ID + 1, in both):
-/// a sound 1.20.4 lacks goes inline by name, with no fixed range.
-pub fn sound(s: Store, r: mut Reader, w: mut Writer) ! Error {
-    let id = try r.varint()
-    if id == 0 {
-        w.varint(0)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
-        let ranged = try r.present()
-        w.present(ranged)
-        if ranged {
-            try r.copy_to(mut w, 4usize)
+        let v = try ctx.r.varint()
+        if v == 0 {
+            ctx.r.copy_rest_to(mut ctx.w)
+            return
         }
-        return
+        var name = SILENCE
+        for (id, known) in BLASTS {
+            if v == id + 1 { name = known }
+        }
+        ctx.w.string(name, MAX_STRING)
+        ctx.w.present(false)
+        if name != SILENCE { return }
+        let to = (try ctx.store.down.played(v - 1)) else { return }
+        var out = Writer.new()
+        out.varint(to + 1)
+        out.varint(BLOCKS)
+        for at in [x, y, z] { out.i32(i32.saturate((at * 8.0).floor())) }
+        out.f32(LOUDNESS)
+        out.f32(PITCH)
+        out.i64(0)
+        ctx.to_client("sound_effect", out)
     }
-    let to = try s.down.sound(id - 1)
-    if to >= 0 {
-        w.varint(to + 1)
-        return
-    }
-    let name = s.new_sound_name(id - 1) else {
-        fail "sound event {id - 1} has no 1.20.4 counterpart and no name"
-    }
-    w.varint(0)
-    w.string(name, MAX_STRING)
-    w.present(false)
 }
 
-/// `sound_effect` (vanilla `sound`) and `entity_sound_effect` (vanilla `sound_entity`): the
-/// sound event.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.20.4 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try sound(ctx.store, mut ctx.r, mut ctx.w)
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+pub struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try sound_held(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 
@@ -411,8 +433,8 @@ impl Handler<Store> for RemoveEntities {
 /// - **Area effect cloud**: waiting and the particle move up one (10, 11) for the colour (9),
 ///   which 1.20.6 keeps in its `entity_effect` particle.
 /// - **Llama** and **trader llama**: the variant moves from 20 to 21, past the carpet colour.
-/// - **Bogged** (as a skeleton) loses `sheared`, **ominous item spawner** (as an armour stand)
-///   its item.
+/// - **Bogged** (as a skeleton) loses `sheared`, and an **ominous item spawner**'s item is that of an
+///   item display.
 /// - Values of the serializers 1.20.4 lacks (`wolf_variant`, `armadillo_state`) go.
 pub struct EntityMetadata {}
 
@@ -442,7 +464,7 @@ impl Handler<Store> for EntityMetadata {
             if to < 0 {
                 continue
             }
-            if (kind == BOGGED_766 and index == BOGGED_SHEARED) or (kind == OMINOUS_ITEM_SPAWNER_766 and index == SPAWNER_ITEM) {
+            if kind == BOGGED_766 and index == BOGGED_SHEARED {
                 continue
             }
             var at = index
@@ -455,6 +477,11 @@ impl Handler<Store> for EntityMetadata {
                 }
             } else if (kind == LLAMA_766 or kind == TRADER_LLAMA_766) and index >= LLAMA_VARIANT_766 {
                 at = index + 1
+            } else if kind == OMINOUS_ITEM_SPAWNER_766 and index == SPAWNER_ITEM {
+                at = DISPLAY_ITEM_765
+                ctx.w.u8(DISPLAY_CONTEXT_765)
+                ctx.w.varint(S_BYTE)
+                ctx.w.u8(GROUND)
             }
             ctx.w.u8(at)
             ctx.w.varint(to)
@@ -680,28 +707,12 @@ impl Handler<Store> for BlockAction {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the block, item or entity type each statistic counts.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let category = try ctx.r.varint()
-            ctx.w.varint(category)
-            let id = try ctx.r.varint()
-            ctx.w.varint(if category == STAT_MINED {
-                try ctx.store.down.block(id)
-            } else if category >= STAT_CRAFTED and category <= STAT_DROPPED {
-                try ctx.store.down.item(id)
-            } else if category == STAT_KILLED or category == STAT_KILLED_BY {
-                try ctx.store.down.entity(id)
-            } else {
-                id
-            })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }
 
@@ -973,7 +984,7 @@ fn ingredient(s: Store, r: mut Reader, w: mut Writer) ! Error {
     }
 }
 
-/// `map` (vanilla `map_item_data`): decorations of the type 1.20.4 lacks (`trial_chambers`) go.
+/// `map` (vanilla `map_item_data`): the mark 1.20.4 lacks (`trial_chambers`) becomes a red cross.
 pub struct MapData {}
 
 impl Handler<Store> for MapData {
@@ -984,25 +995,17 @@ impl Handler<Store> for MapData {
         ctx.w.present(has)
         if has {
             let n = try ctx.r.count(MAX_LIST)
-            var body = Writer.new()
-            var kept = 0
+            ctx.w.varint(i32.wrap(n))
             for _ in 0usize..n {
-                let kind = try ctx.r.varint()
-                var one = Writer.new()
-                one.varint(kind)
-                try ctx.r.copy_to(mut one, 3usize)
+                ctx.w.varint(older_mark(try ctx.r.varint(), MAP_DECORATIONS_765))
+                // X, Z, rotation.
+                try ctx.r.copy_to(mut ctx.w, 3usize)
                 let named_icon = try ctx.r.present()
-                one.present(named_icon)
+                ctx.w.present(named_icon)
                 if named_icon {
-                    try copy(mut ctx.r, mut one, Form.Nameless, Form.Nameless)
-                }
-                if kind >= 0 and kind < MAP_DECORATIONS_765 {
-                    body.raw(one.into_bytes())
-                    kept += 1
+                    try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
                 }
             }
-            ctx.w.varint(kept)
-            ctx.w.raw(body.into_bytes())
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }

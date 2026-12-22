@@ -10,7 +10,7 @@ module steps.s763_764.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s763_764.clientbound.{Advancements, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, DisplayObjective, EntityMetadata, ForgetChunk, GameEvent, LevelEvent, LevelParticles, MapData, MerchantOffers, MultiBlockChange, RemoveEntities, RemoveMobEffect, Respawn, SetEquipment, Sound, SpawnEntity, TagQuery, UpdateMobEffect, UpdateRecipes}
+import steps.s763_764.clientbound.{Advancements, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, DisplayObjective, EntityMetadata, ForgetChunk, GameEvent, LevelEvent, LevelParticles, MapData, MerchantOffers, MultiBlockChange, RemoveEntities, RemoveMobEffect, Respawn, SetEquipment, Sound, SoundEntity, SpawnEntity, TagQuery, UpdateMobEffect, UpdateRecipes}
 import steps.s763_764.configuration.{ChunkBatchFinished, Disconnect, FinishConfiguration, HoldFeatures, HoldPayload, HoldTags, KeepAlive, Login, LoginStart, LoginSuccess, Ping, RegistryData, ResourcePack, StartConfiguration}
 import steps.s763_764.registries.{UpdateTags}
 import steps.s763_764.serverbound.{ContainerClick, SetBeacon, SetCreativeModeSlot}
@@ -68,8 +68,8 @@ pub fn step() -> Step {
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.custom<LevelParticles>(down, play, cb, "world_particles")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
     t.rewrite<ContainerContent>(down, play, cb, "window_items")
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")

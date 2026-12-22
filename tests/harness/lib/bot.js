@@ -263,6 +263,11 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
       return true
     }
   }
+  // Refract asks about its textures once they are made, and what the server sends waits for the answer. This player says no: the
+  // stages know each block by its stand-in. `--packs` of survival.js and all of textures.js say yes.
+  for (const name of ['resource_pack_send', 'add_resource_pack']) {
+    client.on(name, ({ hash, uuid }) => client.write('resource_pack_receive', { hash, uuid, result: 1 }))
+  }
   // mineflayer forwards the client's own errors (the socket's) as bot errors too; the others are
   // its plugins failing on what a packet held, such as a chunk it can't decode, and count as
   // handler errors.

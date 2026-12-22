@@ -15,7 +15,7 @@ module steps.s758_759.entry
 import state.{Bound, Dir, State}
 import step.{Step, Table}
 import steps.s758_759.chat.{Chat, PlayerChat, PlayerInfo, SystemChat}
-import steps.s758_759.clientbound.{Advancements, BlockAction, BlockChange, BlockChangedAck, BlockEntityData, Chunk, Clock, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, EntitySound, KeepAlive, LevelEvent, LevelParticles, LoginSuccess, MerchantOffers, MultiBlockChange, NamedSound, OpenWindow, RemoveEntities, RemoveEntityEffect, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes, UpdateTags}
+import steps.s758_759.clientbound.{Advancements, BlockAction, BlockChange, BlockChangedAck, BlockEntityData, Chunk, Clock, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, EntityEffect, EntityMetadata, EntitySound, KeepAlive, LevelEvent, LevelParticles, LoginSuccess, Look, MerchantOffers, MultiBlockChange, NamedSound, OpenWindow, RemoveEntities, RemoveEntityEffect, SetEquipment, Sound, SpawnEntity, Statistics, StepBy, Teleport, UpdateRecipes, UpdateTags}
 import steps.s758_759.codec.{Login, Respawn}
 import steps.s758_759.commands.{Commands}
 import steps.s758_759.serverbound.{ContainerClick, Dig, LoginStart, Move, Sequenced, SetBeaconEffect, SetCreativeModeSlot, Swing}
@@ -45,6 +45,10 @@ pub fn step() -> Step {
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<StepBy>(down, play, cb, "rel_entity_move")
+    t.custom<StepBy>(down, play, cb, "entity_move_look")
+    t.custom<Look>(down, play, cb, "entity_look")
+    t.custom<Teleport>(down, play, cb, "entity_teleport")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
     t.rewrite<EntityEffect>(down, play, cb, "entity_effect")
     t.rewrite<RemoveEntityEffect>(down, play, cb, "remove_entity_effect")

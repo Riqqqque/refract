@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // One line a version from the reports of a real-client run: node bin/real-client-table.js <dir>
-// where <dir> holds the downloaded client-<version> artifacts. Needs no packages.
+// where <dir> holds the downloaded client-<version> artifacts. Clients that played on one server share the artifact of the
+// first. Needs no packages.
 import fs from 'node:fs'
 import path from 'node:path'
 import { outcome, table } from '../lib/real-client/table.js'
@@ -14,8 +15,11 @@ const read = (file) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'u
 const rows = []
 for (const name of fs.readdirSync(dir).filter(n => n.startsWith('client-'))) {
   const version = name.slice('client-'.length)
+  const played = (d) => fs.existsSync(path.join(d, 'summary.md')) || fs.existsSync(path.join(d, 'refract'))
+  const row = (version, at) => rows.push({ version, ...outcome(read(path.join(at, 'refract', 'report.json')), read(path.join(at, 'control', 'report.json'))) })
   // Zipped from one folder up, or from the version's own, by what the artifact held.
-  const at = [path.join(dir, name, version), path.join(dir, name)].find(d => fs.existsSync(path.join(d, 'summary.md')) || fs.existsSync(path.join(d, 'refract'))) ?? path.join(dir, name)
-  rows.push({ version, ...outcome(read(path.join(at, 'refract', 'report.json')), read(path.join(at, 'control', 'report.json'))) })
+  const own = fs.readdirSync(path.join(dir, name), { withFileTypes: true }).filter(d => d.isDirectory() && played(path.join(dir, name, d.name))).map(d => d.name)
+  if (own.length) for (const v of own) row(v, path.join(dir, name, v))
+  else row(version, path.join(dir, name))
 }
 process.stdout.write(table(rows))

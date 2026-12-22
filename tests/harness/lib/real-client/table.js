@@ -30,6 +30,7 @@ export function outcome (refract, control) {
     control: other,
     passed: refract ? `${refract.checks.length - failed.length} of ${refract.checks.length}` : '',
     log: refract?.troubles.length ?? '',
+    soundEngine: refract?.soundEngine,
     why: why.join('<br>')
   }
 }
@@ -44,5 +45,12 @@ export function table (rows) {
   const counts = new Map()
   for (const r of rows) counts.set(r.result, (counts.get(r.result) ?? 0) + 1)
   out.push('', [...counts].map(([k, n]) => `${k}: ${n}`).join(', '))
+  // The game says these by itself, "Stop: Invalid name parameter." about once in 220 changes of world (logs.js). If one comes more often, look at why.
+  const played = rows.filter(r => r.soundEngine?.changes)
+  const changes = played.reduce((n, r) => n + r.soundEngine.changes, 0)
+  for (const said of new Set(played.flatMap(r => Object.keys(r.soundEngine.heard)))) {
+    const heard = played.filter(r => r.soundEngine.heard[said])
+    out.push('', `The sound engine said "${said}" ${heard.reduce((n, r) => n + r.soundEngine.heard[said], 0)} times in ${changes} changes of world, on ${heard.map(r => r.version).join(', ')}`)
+  }
   return out.join('\n') + '\n'
 }

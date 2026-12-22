@@ -1,0 +1,112 @@
+/// What each step makes of a sound by its name, `engine/mappings/sounds.calx`. The tables go by number, but a
+/// plugin's `playsound` and every `stop_sound` carry a name, and a client says nothing of a name it doesn't know.
+import emit.{HEADER}
+import maprules.{Named}
+import regdata.{Space, space_of}
+
+/// The sound that plays nothing, which 1.19.4 to 26.3 have, and the click the rules give where there is none.
+const SILENCE: str = "intentionally_empty"
+const CLICK: str = "ui.button.click"
+
+/// The sounds one step has another name for on its older side, or nothing.
+pub struct SoundStep {
+    /// The newer protocol of the step.
+    pub hi: i32
+    pub changed: List<(String, String)>
+}
+
+/// Which number stands for "plays nothing" in the lists of `protocol`, and which one is a real click.
+pub struct Quiet {
+    pub protocol: i32
+    pub silent: i32
+    pub click: i32
+}
+
+/// None for a version that numbers no sounds.
+pub fn quiet_of(protocol: i32, sounds: Space) -> Quiet? {
+    let click = sounds.default.get(CLICK) else return none
+    return some(Quiet { protocol, silent: sounds.default.get(SILENCE) ?? click, click })
+}
+
+/// `down` is the step's table from `hi` to `lo`.
+pub fn sound_step(protocol: i32, down: List<i32>, hi: Space, lo: Space) -> SoundStep {
+    var changed: List<(String, String)> = []
+    for (id, to) in down.enumerate() {
+        let name = hi.names[id].copy()
+        let older = lo.names[usize.wrap(to)].copy()
+        if name.is_empty() or name == older { continue }
+        changed.push((name, if older == CLICK or older == SILENCE { String() } else { older }))
+    }
+    changed.sort_by(|a, b| a.0.cmp(b.0))
+    return SoundStep { hi: protocol, changed }
+}
+
+/// What a version has among its files but not in its list, by the numbers of `newest`.
+pub fn by_name(named: List<Named>, newest: Space) -> List<(i32, i32, String, String)> {
+    var out: List<(i32, i32, String, String)> = []
+    for n in named {
+        let id = newest.default.get(n.hi) else continue
+        out.push((n.protocol, id, n.hi.copy(), n.lo.copy()))
+    }
+    out.sort_by(|a, b| if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) })
+    return out
+}
+
+/// `engine/mappings/sounds.calx`. `newest` is the protocol the numbers of `named` belong to.
+pub fn sounds_source(steps: List<SoundStep>, quiet: List<Quiet>, newest: i32, named: List<(i32, i32, String, String)>) -> String {
+    var s = String(HEADER)
+    s.push_str("/// The sounds each step has another name for on its older side, and the numbers that stand for silence.\n")
+    s.push_str("/// See docs/dev/MAPPINGS.md; `types.sound` reads it.\n")
+    s.push_str("module mappings.sounds\n\n")
+    s.push_str("/// By protocol: the sound the tables give where the version has nothing alike, and the click of a\n")
+    s.push_str("/// button. They are the same one in a version without `intentionally_empty`.\n")
+    s.push_str("pub const QUIET: [(i32, i32, i32); {quiet.len()}] = [\n")
+    for q in quiet { s.push_str("    ({q.protocol}, {q.silent}, {q.click}),\n") }
+    s.push_str("]\n\n")
+    var rows = String()
+    var at = 0usize
+    var used = 0usize
+    for step in steps {
+        if step.changed.is_empty() { continue }
+        used += 1
+        rows.push_str("    ({step.hi}, {at}, {at + step.changed.len()}),\n")
+        at += step.changed.len()
+    }
+    s.push_str("/// The newer protocol of each step that has any, with its first entry and the one after its last.\n")
+    s.push_str("pub const STEPS: [(i32, u32, u32); {used}] = [\n{rows}]\n\n")
+    s.push_str("/// The newer name, in order within a step, and the older one; empty where nothing is played.\n")
+    s.push_str("pub const CHANGED: [(str, str); {at}] = [\n")
+    for step in steps {
+        for (name, older) in step.changed { s.push_str("    (\"{name}\", \"{older}\"),\n") }
+    }
+    s.push_str("]\n\n")
+    s.push_str("/// The protocol whose numbers `BY_NAME` has.\n")
+    s.push_str("pub const NEWEST: i32 = {newest}\n\n")
+    s.push_str("/// The sounds a client has among its files but not in its list, so that only their name plays them:\n")
+    s.push_str("/// its protocol, the number and the name in the newest version, and its own name.\n")
+    s.push_str("pub const BY_NAME: [(i32, i32, str, str); {named.len()}] = [\n")
+    for (protocol, id, name, own_name) in named { s.push_str("    ({protocol}, {id}, \"{name}\", \"{own_name}\"),\n") }
+    s.push_str("]\n")
+    return s
+}
+
+@test
+fn a_step_lists_what_is_called_otherwise_and_what_is_silent() {
+    let hi = space_of(["block.a", "block.new", "block.odd", "ui.button.click"])
+    let lo = space_of(["block.old", "ui.button.click", "block.a"])
+    let step = sound_step(2, [2, 0, 1, 1], hi, lo)
+    assert(step.changed.len() == 2)
+    assert(step.changed[0].0 == "block.new" and step.changed[0].1 == "block.old")
+    assert(step.changed[1].0 == "block.odd" and step.changed[1].1 == "")
+    let q = quiet_of(1, lo) ?? panic("it has a click")
+    assert(q.silent == 1 and q.click == 1)
+    assert(quiet_of(1, space_of(["block.a"])) == none)
+}
+
+@test
+fn a_sound_among_the_files_goes_by_its_number_in_the_newest_version() {
+    let newest = space_of(["block.a", "block.b"])
+    let named = by_name([Named { protocol: 5, hi: "block.b", lo: "block.old_b" }, Named { protocol: 3, hi: "block.gone", lo: "block.gone" }], newest)
+    assert(named.len() == 1)
+    assert(named[0].0 == 5 and named[0].1 == 1 and named[0].3 == "block.old_b")
+}

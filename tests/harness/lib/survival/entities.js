@@ -36,12 +36,16 @@ export async function summon (ctx, heard, type, { x, y = -60, z, nbt = '' }) {
   const start = Date.now()
   await ctx.server.order(`summon minecraft:${type} ${x} ${y} ${z} {Tags:["${tag}"],NoAI:1b,Silent:1b,PersistenceRequired:1b,DeathLootTable:"minecraft:empty"${nbt}}`)
   const k = unit(ctx.protocol)
-  const near = p => Math.hypot(p.data.x / k - x, p.data.z / k - z) < 0.1
+  // From 1.21.5 on an experience orb comes in the same packet, and the animal killed before may drop one here.
+  const near = p => Math.hypot(p.data.x / k - x, p.data.z / k - z) < 0.1 && typeOf(ctx.client, p.data.entityId) !== 'experienceorb'
   const seen = await ctx.until(() => heard.since(start, /^spawn_entity(_living)?$/).find(near), 2000)
   if (!seen) throw new Error(`the ${type} at ${x} ${z} never reached the client`)
   const selector = `@e[tag=${tag},limit=1]`
   return { type, id: seen.data.entityId, selector, health: () => entityData(ctx.server, selector, 'Health') }
 }
+
+/** What the client takes entity `id` for, in small letters and without underscores ('undefined' if it doesn't know it). */
+export const typeOf = (client, id) => String(client.bot ? client.bot.entities[id]?.name : client.world.mobs.get(id)?.kind?.name).toLowerCase().replaceAll('_', '')
 
 /** One swing of the main arm, as the client tells of it. From 26.3 on that is a punch. */
 export function swing (client) {

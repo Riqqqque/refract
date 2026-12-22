@@ -15,11 +15,11 @@ module steps.s578_735.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s578_735.clientbound.{AckDigging, Advancements, Attributes, BlockAction, BlockChange, Chunk, Commands, Cooldown, DeclareRecipes, EntityMetadata, Equipment, GameEvent, LevelEvent, LevelParticles, MultiBlockChange, OpenWindow, RemoveEntities, SetSlot, Sound, SpawnEntity, SpawnLiving, Statistics, Tags, TileData, TradeList, UnloadChunk, UpdateLight, WindowItems, WindowProperty}
+import steps.s578_735.clientbound.{AckDigging, Advancements, Attributes, BlockAction, BlockChange, Chunk, Commands, Cooldown, DeclareRecipes, EntityMetadata, Equipment, GameEvent, LevelEvent, LevelParticles, MultiBlockChange, OpenWindow, RemoveEntities, SetSlot, Sound, SoundEntity, SpawnEntity, SpawnLiving, Statistics, Tags, TileData, TradeList, UnloadChunk, UpdateLight, WindowItems, WindowProperty}
 import steps.s578_735.codec.{Login, Respawn}
 import steps.s578_735.serverbound.{Abilities, CreativeSlot, Dig, EditBook, EntityAction, Jigsaw, UseEntity, WindowClick}
 import steps.s578_735.store.{Store, new_store}
-import steps.s578_735.texts.{BossBar, Chat, Combat, Kick, Objective, PlayerInfo, TabHeader, Teams, Title}
+import steps.s578_735.texts.{BossBar, Chat, Combat, Kick, MapData, Objective, PlayerInfo, TabHeader, Teams, Title}
 
 pub fn step() -> Step {
     var t = Table<Store>.new(578, 735)
@@ -39,6 +39,7 @@ pub fn step() -> Step {
     t.custom<Equipment>(down, play, cb, "entity_equipment")
 
     // Clientbound play: chunks and blocks.
+    t.rewrite<MapData>(down, play, cb, "map")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
     t.rewrite<TileData>(down, play, cb, "tile_entity_data")
     t.custom<UnloadChunk>(down, play, cb, "unload_chunk")
@@ -62,8 +63,8 @@ pub fn step() -> Step {
     t.rewrite<DeclareRecipes>(down, play, cb, "declare_recipes")
     t.rewrite<Tags>(down, play, cb, "tags")
     t.rewrite<Statistics>(down, play, cb, "statistics")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
     t.rewrite<Commands>(down, play, cb, "declare_commands")
 
     // Clientbound play: text.

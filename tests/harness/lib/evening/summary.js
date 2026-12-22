@@ -2,6 +2,7 @@
 
 const UNIT = { 'µs': 0.001, ms: 1, s: 1000, KB: 1 / 1024, MB: 1, GB: 1024, B: 1 / 1048576 }
 const middle = list => list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : null
+const at = (list, q) => { const sorted = [...list].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] }
 const round = (n, to = 1) => n == null ? null : Number(n.toFixed(to))
 
 /** What `/profile plugins` says of Refract: times in milliseconds, the heap in MiB. Null when Refract isn't there. */
@@ -30,6 +31,16 @@ export function readMspt (lines) {
   return m ? { avg: Number(m[1]), p50: Number(m[2]), p95: Number(m[3]), p99: Number(m[4]), max: Number(m[5]) } : null
 }
 
+/** What the ticks between `/profile start` and `stop` took in milliseconds, whole and Refract's part of them. */
+export function readTicks (profiled) {
+  if (!profiled?.ticks.length) return null
+  const of = k => {
+    const ms = profiled.ticks.map(t => t[k] / 1e6)
+    return { mean: round(ms.reduce((a, b) => a + b, 0) / ms.length, 2), middle: round(at(ms, 0.5), 2), p95: round(at(ms, 0.95)), p99: round(at(ms, 0.99)), most: round(Math.max(...ms)) }
+  }
+  return { ticks: profiled.ticks.length, late: profiled.ticks.filter(t => t[0] > 50e6).length, whole: of(0), refract: of(1) }
+}
+
 export function summarize (report) {
   const { marks, samples, players } = report
   const during = (from, to) => samples.filter(s => s.at >= from && s.at < to)
@@ -55,8 +66,10 @@ export function summarize (report) {
     machine: round(100 * middle(playing.map(s => s.load)), 0),
     refract: refract.length ? { perTick: round(middle(refract.map(r => r.perTick)), 2), perPlayerTick: round(middle(refract.map(r => r.perTick)) / players, 3), calls: refract.at(-1).calls, perCall: round(refract.at(-1).perCall, 4), longest: round(refract.at(-1).longest), overBudget: refract.at(-1).overBudget, faults: refract.at(-1).faults } : null,
     tick: mspt.length ? { avg: round(middle(mspt.map(m => m.avg)), 2), p95: round(middle(mspt.map(m => m.p95))), max: round(Math.max(...mspt.map(m => m.max))) } : null,
+    ticks: readTicks(report.ticks),
     joins: report.people.reduce((n, p) => n + p.joins, 0),
     joinMs: middle(report.people.flatMap(p => p.joinMs)),
+    longestJoin: Math.max(0, ...report.people.flatMap(p => p.joinMs)),
     walked: round(report.people.reduce((n, p) => n + p.far, 0), 0),
     done,
     failed,
@@ -76,8 +89,12 @@ export function told (s) {
     `${s.players} players: ${m.empty} MiB with nobody, ${m.quarters.join(', ')} MiB over the four quarters, ${m.most} at most, ${m.left} after they left; ${m.perPlayer} MiB a player`,
     `the server took ${s.cores} cores, the machine was ${s.machine} % busy; ticks ${s.tick?.avg} ms on average, ${s.tick?.p95} at the 95th, ${s.tick?.max} at most`,
     s.refract ? `Refract: ${s.refract.perTick} ms a tick (${s.refract.perPlayerTick} a player), ${s.refract.calls} calls of ${s.refract.perCall} ms, the longest ${s.refract.longest} ms, ${s.refract.overBudget} over budget, ${s.refract.faults} faults` : 'Refract: not there',
-    `${s.joins} joins of ${s.joinMs} ms, ${s.walked} blocks over new land; ${Object.entries(s.done).map(([what, n]) => `${what} ${n}`).join(', ')}`
+    `${s.joins} joins of ${s.joinMs} ms, the longest ${s.longestJoin}, ${s.walked} blocks over new land; ${Object.entries(s.done).map(([what, n]) => `${what} ${n}`).join(', ')}`
   ]
+  if (s.ticks) {
+    const line = t => `${t.mean} ms on average, ${t.middle} in the middle, ${t.p95} at the 95th of 100, ${t.p99} at the 99th, ${t.most} at most`
+    lines.splice(2, 0, `${s.ticks.ticks} ticks as they played, ${s.ticks.late} over 50 ms: ${line(s.ticks.whole)}`, `Refract in them: ${line(s.ticks.refract)}`)
+  }
   for (const [what, why] of Object.entries(s.failed)) for (const [w, n] of tally(why).slice(0, 6)) lines.push(`  ${what} failed ${n}x: ${w}`)
   for (const [w, n] of tally(s.lost).slice(0, 10)) lines.push(`  lost ${n}x: ${w}`)
   for (const [w, n] of tally(s.errors).slice(0, 10)) lines.push(`  error ${n}x: ${w.slice(0, 200)}`)

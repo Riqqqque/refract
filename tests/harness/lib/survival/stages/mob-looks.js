@@ -17,6 +17,17 @@ const BOATS = [
 ]
 const SINCE = { pale_oak: 768, poplar: 777 }
 
+/** Animals 1.21.2 gave a size of their own, by type, data and size of a grown one. 1.20.5 to 1.21.1 hear of it as `scale`. */
+const SIZES = [
+  ['dolphin', ',Age:-24000', 0.65], ['squid', ',Age:-24000', 0.625], ['glow_squid', ',Age:-24000', 0.625], ['salmon', ',type:"small"', 0.5], ['salmon', ',type:"large"', 1.5], ['salmon', '', 1], ['dolphin', '', 1]
+]
+
+/** How large the client was last told entity `id` is, of its usual size. */
+function sizeOf (heard, id) {
+  const told = heard.packets.filter(p => p.name === 'entity_update_attributes' && p.data.entityId === id).flatMap(p => p.data.properties)
+  return told.findLast(a => /(^|[.:])scale$/.test(String(a.key)))?.value ?? 1
+}
+
 /** What entity `id` is to the client: its type, and its metadata by index where the driver has it. */
 function look (client, id) {
   if (!client.bot) return { type: client.world.mobs.get(id)?.kind?.name, data: null }
@@ -61,6 +72,19 @@ export default {
         await ctx.idle(60)
         if (!await ctx.until(ok, 1000)) ctx.problem(`${type}: the client shows ${seen()}, and should show ${right}`)
         await server.ask(`kill ${selector}`)
+      }
+      if (ctx.protocol === 766 || ctx.protocol === 767) {
+        for (const [type, nbt, size] of SIZES) {
+          const { id, selector } = await summon(ctx, heard, type, { ...at, nbt })
+          const right = by => ctx.until(() => Math.abs(sizeOf(heard, id) - by) < 1e-6, 1000)
+          await ctx.idle(60)
+          if (!await right(size)) ctx.problem(`${type}${nbt}: the client has it ${sizeOf(heard, id)} times as large, and should have it ${size}`)
+          if (nbt.includes('Age')) {
+            await server.ask(`data merge entity ${selector} {Age:0}`)
+            if (!await right(1)) ctx.problem(`${type}: grown up, the client has it ${sizeOf(heard, id)} times as large`)
+          }
+          await server.ask(`kill ${selector}`)
+        }
       }
     } finally {
       heard.stop()

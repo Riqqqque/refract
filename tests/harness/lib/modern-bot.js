@@ -45,6 +45,10 @@ export async function runModernBot ({
     onPacket?.(name, p)
     world.observe(name, p)
     switch (name) {
+      case 'add_resource_pack':
+        // It says no, as the bot in bot.js does.
+        send('resource_pack_receive', { uuid: p.uuid, result: 1 })
+        break
       case 'login':
         entityId = p.entityId
         mode = p.worldState.gamemode

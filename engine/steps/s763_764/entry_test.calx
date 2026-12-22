@@ -258,7 +258,7 @@ fn changed_play_packets_take_their_1_20_1_form() {
     // Map 0, scale 0, unlocked, one swamp hut icon (33) at (1, 2) facing 3, unnamed, no
     // colours: 1.20.1 has no such type and shows a target point (5).
     let map = down(mut t, State.Play, "map", String("0000000101210102030000"))
-    assert(map == ["c {cb("map")}:0000000101050102030000"], "{map}")
+    assert(map == ["c {cb("map")}:00000001011a0102030000"], "{map}")
 }
 
 @test

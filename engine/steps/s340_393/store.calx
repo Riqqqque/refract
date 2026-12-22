@@ -3,6 +3,7 @@
 module steps.s340_393.store
 
 import mappings.lookup.{IdMap, Registry, load}
+import steps.s340_393.counted.{Counted}
 import steps.s340_393.recipes.{Recipes}
 import steps.s340_393.sidebar.{Board}
 import types.ids.{Ids}
@@ -25,80 +26,18 @@ pub struct Store {
     /// state. Their type or colour is in the block entity up to 1.12.2, and the server's own data for
     /// it, which takes the place of what is there, doesn't say.
     pub tiles: Map<i64, Map<i32, i32>> = Map<i64, Map<i32, i32>>()
-}
-
-/// The sound registration orders in 1.13 (wh.b) and 1.12.2 (qe.b).
-/// Contiguous runs after matching names, including renamed events. Leave
-/// underwater ambience and other genuinely new sounds silent.
-fn sound(id: i32) -> i32 {
-    return match id {
-        0 => 0,
-        7..=14 => id - 6,
-        19 => 9,
-        25..=35 => id - 15,
-        41..=64 => id - 20,
-        75..=115 => id - 30,
-        117..=196 => id - 31,
-        201..=208 => id - 35,
-        219..=223 => id - 45,
-        233..=261 => id - 54,
-        262..=268 => id - 53,
-        269 => 208,
-        270..=279 => id - 54,
-        281..=325 => id - 55,
-        327..=381 => id - 56,
-        383..=391 => id - 57,
-        393..=409 => id - 58,
-        416..=436 => id - 64,
-        438..=444 => id - 65,
-        452..=456 => id - 72,
-        461..=487 => id - 76,
-        493..=504 => id - 81,
-        505..=508 => id - 80,
-        509 => 424,
-        510..=518 => id - 81,
-        520..=524 => id - 82,
-        541..=581 => id - 98,
-        583 => 484,
-        585..=607 => id - 100,
-        610..=613 => id - 102,
-        615..=616 => id - 103,
-        618..=627 => id - 104,
-        636..=642 => id - 112,
-        644..=656 => id - 113,
-        657 => 546,
-        658..=659 => id - 114,
-        660..=661 => id - 113,
-        _ => -1,
-    }
+    pub counted: Counted
 }
 
 /// Resolve embedded tables once per connection.
 pub fn new_store() -> Store {
     let maps = load()
-    var sounds = List<i32>()
-    for i in 0..662 {
-        sounds.push(sound(i))
-    }
     return Store {
-        down: Ids.with_sounds(393, 340, IdMap { map: sounds, dst_len: 549usize })!,
+        down: Ids.between(393, 340)!,
         items: maps.table(340, 393, Registry.Item)!,
         biomes: maps.table(393, 340, Registry.Biome)!,
         effects: maps.table(393, 340, Registry.Effect)!,
         objects: maps.table(393, 340, Registry.ObjectType)!,
-        skylight: true, kinds: Map<i32, i32>(), completion: 0, slash: false, enchanting: -1, recipes: Recipes.new(), board: Board.new(),
+        skylight: true, kinds: Map<i32, i32>(), completion: 0, slash: false, enchanting: -1, recipes: Recipes.new(), board: Board.new(), counted: Counted.new(),
     }
-}
-
-@test
-fn all_old_sounds_have_one_source_and_new_sounds_are_silent() {
-    let s = new_store()
-    var seen = Set<i32>()
-    for n in s.down.sounds.map {
-        if n >= 0 {
-            assert(n < 549 and not seen.contains(n))
-            seen.insert(n)
-        }
-    }
-    assert(seen.len() == 549usize and sound(656) == 543 and sound(1) == -1)
 }

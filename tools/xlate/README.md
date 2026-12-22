@@ -5,7 +5,7 @@ describes its place; this file is the reference.
 
 ```
 xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-      [--reverse-out <file>] [--times <file>] [--memory] [--settings <toml>] [--strict]
+      [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--strict]
 ```
 
 | Option | Meaning |
@@ -17,6 +17,7 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 | `--reverse-out` | A file for the packets the engine sends the other way. Left out, they are discarded. |
 | `--times` | A file for what the engine took for each input packet, one line per packet: the processor time in microseconds, and the loop turns and calls, which only a build with `calx build --fuel` counts. Calcite ends a connection whose packet takes more than 20,000 µs or 20 million turns. |
 | `--memory` | Runs the engine in a heap like the one Calcite gives each older player, and writes what the heap holds instead of the translated packets: one line at the start and one per input packet, the bytes in use, the bytes taken from the system and, for a packet, the processor time in microseconds. A heap gives nothing back until its player leaves, so the second number is what the player costs. |
+| `--login` | `compressed` or `plain`: set the translator up in the calls of a login, as the plugin does, on a server that compresses what it sends or doesn't. The `--times` file then begins with one line for each of those calls: the compression, if there is any, the success, and the first call after the login. |
 | `--settings` | The plugin's settings, written as in its `config.toml`: `--settings "true_heights = true"`. Left out, the defaults. |
 | `--strict` | Refuse to start if any step of the chain leaves a packet unhandled. Without it such packets are dropped and reported. |
 
@@ -28,6 +29,9 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 - **Standard output:** the translated packets going the same way, framed the same.
 - **`--reverse-out`:** the packets handlers sent the other way, framed the same, in the order
   they were sent.
+
+What came of the packets is written out before more are read, so a program can wait for it and then send what depends
+on it, in the same session (`converseTwice` in `tests/harness/lib/item-sweep.js`).
 
 The whole stream goes through one translator, in order, so handlers that keep state work and
 packets that change the protocol state (the handshake, the login's `success`, and so on) change

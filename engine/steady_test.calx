@@ -1,0 +1,554 @@
+/// Clicks in windows and the server's answers to them, through the real steps (`steady`, `guess`).
+module steady_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.lookup.{Registry, load}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+
+/// One client per layout and rule.
+const CLIENTS: [i32; 8] = [47, 107, 316, 340, 404, 498, 578, 754]
+
+/// The server's numbers for some items every client has.
+const STONE: i32 = 1
+const DIRT: i32 = 67
+const SWORD: i32 = 1073
+const PEARL: i32 = 1289
+const PUMPKIN: i32 = 446
+
+/// The numbers of three kinds of windows on the server.
+const CHEST: i32 = 2
+const WORKBENCH: i32 = 13
+const FURNACE: i32 = 15
+
+const OUTSIDE: i32 = -999
+
+// One player at a window, with what the server has in it.
+struct Player {
+    t: Translator
+    client: i32
+    window: i32 = 0
+    slots: List<(i32, i32)>
+    cursor: (i32, i32) = (0, 0)
+    /// The numbers of the `transaction`s the client has to answer.
+    asks: List<i16>
+    /// The client's numbers for the server's items.
+    theirs: List<i32>
+}
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+fn player(client: i32) -> Player ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+    t.set_state(State.Play)
+    let maps = load()
+    let down = maps.compose(maps.chain(SERVER, client)!, Registry.Item)!
+    var theirs: List<i32> = []
+    for id in 0..i32.wrap(down.len()) {
+        let there = down.get(id) ?? 0
+        theirs.push(if client < 393 { there / 16 } else { there })
+    }
+    return Player { t: t, client: client, slots: [], asks: [], theirs: theirs }
+}
+
+impl Player {
+    // What the client got, with a `transaction` it has to answer as `ask` and any other as `ack`.
+    fn got(mut self, out: Output) -> List<String> {
+        for p in out.problems { panic("{p.step}: {p.message}") }
+        let names = packet_names(self.client, State.Play, Bound.Clientbound)
+        var all = List<String>()
+        for p in out.to_client {
+            let name = names[usize.wrap(p.id)].copy()
+            if name != "transaction" {
+                all.push(name.copy())
+                continue
+            }
+            let body = out.body(p)
+            if body[3] == 1 {
+                all.push(String("ack"))
+            } else {
+                var r = Reader.new(body)
+                _ = r.u8()!
+                self.asks.push(r.i16()!)
+                all.push(String("ask"))
+            }
+        }
+        return all
+    }
+
+    fn down(mut self, packet: str, w: own Writer) -> List<String> {
+        var out = Output.new()
+        let routed = self.t.clientbound(id_of(SERVER, Bound.Clientbound, packet), w.into_bytes(), mut out)
+        if let Routed.Forward(_) = routed { return [String(packet)] }
+        return self.got(out)
+    }
+
+    fn up(mut self, packet: str, w: own Writer) -> List<String> {
+        var out = Output.new()
+        let routed = self.t.serverbound(id_of(self.client, Bound.Serverbound, packet), w.into_bytes(), mut out)
+        if let Routed.Forward(_) = routed { return [] }
+        return self.got(out)
+    }
+
+    // The server opens a window of `size` slots before the player's, all empty.
+    fn open(mut self, kind: i32, size: usize) {
+        self.window += 1
+        var w = Writer.new()
+        w.varint(self.window)
+        w.varint(kind)
+        w.raw([8, 0, 1, 65])
+        _ = self.down("open_window", w)
+        self.slots = [(0, 0); size + 36usize]
+    }
+
+    // The server says what is in the window and at the cursor.
+    fn fill(mut self) -> List<String> {
+        var w = Writer.new()
+        w.varint(self.window)
+        w.varint(0)
+        w.varint(i32.wrap(self.slots.len()))
+        for s in self.slots { stack(mut w, s) }
+        stack(mut w, self.cursor)
+        return self.down("window_items", w)
+    }
+
+    // It fills one slot.
+    fn put(mut self, slot: i32, now: (i32, i32)) -> List<String> {
+        self.slots[usize.wrap(slot)] = now
+        var w = Writer.new()
+        w.varint(self.window)
+        w.varint(0)
+        w.i16(i16.wrap(slot))
+        stack(mut w, now)
+        return self.down("set_slot", w)
+    }
+
+    // The client clicks, and says what it had in the slot in mode 0, and before 1.12 in mode 1, where all of it goes.
+    fn press(mut self, slot: i32, button: i32, mode: i32) {
+        let had = if slot >= 0 and (mode == 0 or (mode == 1 and self.client < 335)) { self.slots[usize.wrap(slot)] } else { (0, 0) }
+        let given = self.press_on(slot, button, mode, had)
+        assert(given == ["ack"], "{self.client}: {given}")
+    }
+
+    fn press_on(mut self, slot: i32, button: i32, mode: i32, had: (i32, i32)) -> List<String> {
+        var w = Writer.new()
+        w.u8(u8.wrap(self.window))
+        w.i16(i16.wrap(slot))
+        w.u8(u8.wrap(button))
+        w.i16(1)
+        if self.client < 107 { w.u8(u8.wrap(mode)) } else { w.varint(mode) }
+        let item = self.theirs[usize.wrap(had.0)]
+        if self.client >= 404 {
+            w.bool(had.1 > 0)
+            if had.1 > 0 { w.varint(item) }
+        } else {
+            w.i16(if had.1 > 0 { i16.wrap(item) } else { -1 })
+        }
+        if had.1 > 0 {
+            w.u8(u8.wrap(had.1))
+            if self.client < 393 { w.i16(0) }
+            w.u8(0)
+        }
+        return self.up("window_click", w)
+    }
+
+    // The server has done as the click says, and answers.
+    fn answer(mut self, cursor: (i32, i32), changes: List<(i32, (i32, i32))>) -> List<String> {
+        for (slot, now) in changes { self.slots[usize.wrap(slot)] = now }
+        self.cursor = cursor
+        return self.fill()
+    }
+
+    // The client answers the oldest `transaction`, which no server hears of.
+    fn reply(mut self) -> List<String> {
+        var w = Writer.new()
+        w.u8(0)
+        w.i16(self.asks.remove(0usize))
+        w.bool(true)
+        var out = Output.new()
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "transaction"), w.into_bytes(), mut out)
+        assert(out.to_server.is_empty(), "{self.client}: the server gets an answer to nothing")
+        return self.got(out)
+    }
+
+    fn close(mut self) -> List<String> {
+        var w = Writer.new()
+        w.u8(u8.wrap(self.window))
+        return self.up("close_window", w)
+    }
+}
+
+fn stack(w: mut Writer, s: (i32, i32)) {
+    w.varint(s.1)
+    if s.1 == 0 { return }
+    w.varint(s.0)
+    w.varint(0)
+    w.varint(0)
+}
+
+const NOTHING: (i32, i32) = (0, 0)
+
+// A client at a chest of 27 slots with these in it, once it has them.
+fn at_chest(client: i32, has: List<(i32, (i32, i32))>) -> Player ! Error {
+    var p = try player(client)
+    p.open(CHEST, 27)
+    let first = p.answer(NOTHING, has)
+    assert(first == ["window_items", "set_slot", "ask"], "{client}: {first}")
+    assert(p.reply().is_empty() and p.asks.is_empty())
+    return p
+}
+
+// A client in its own window with these in it.
+fn at_home(client: i32, has: List<(i32, (i32, i32))>) -> Player ! Error {
+    var p = try player(client)
+    p.slots = [(0, 0); 46]
+    let first = p.answer(NOTHING, has)
+    assert(first == ["window_items", "set_slot", "ask"], "{client}: {first}")
+    assert(p.reply().is_empty() and p.asks.is_empty())
+    return p
+}
+
+@test
+fn every_kind_of_click_is_answered_with_nothing_new() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        // All of it, one of it and the rest.
+        p.press(0, 0, 0)
+        assert(p.answer((STONE, 20), [(0, NOTHING)]).is_empty(), "{client}")
+        p.press(5, 1, 0)
+        assert(p.answer((STONE, 19), [(5, (STONE, 1))]).is_empty(), "{client}")
+        p.press(5, 0, 0)
+        assert(p.answer(NOTHING, [(5, (STONE, 20))]).is_empty(), "{client}")
+        // Half of it, for something else, and out of the window.
+        p.press(5, 1, 0)
+        assert(p.answer((STONE, 10), [(5, (STONE, 10))]).is_empty(), "{client}")
+        p.press(1, 0, 0)
+        assert(p.answer((DIRT, 5), [(1, (STONE, 10))]).is_empty(), "{client}")
+        p.press(OUTSIDE, 1, 0)
+        assert(p.answer((DIRT, 4), []).is_empty(), "{client}")
+        p.press(OUTSIDE, 0, 0)
+        assert(p.answer(NOTHING, []).is_empty(), "{client}")
+        // With shift to the end of the hotbar, and back on the stack that has room.
+        p.press(1, 0, 1)
+        assert(p.answer(NOTHING, [(1, NOTHING), (62, (STONE, 10))]).is_empty(), "{client}")
+        p.press(62, 0, 1)
+        assert(p.answer(NOTHING, [(5, (STONE, 20)), (62, NOTHING)]).is_empty(), "{client}")
+        // With the key 3, and one thrown away.
+        p.press(5, 2, 2)
+        assert(p.answer(NOTHING, [(5, NOTHING), (56, (STONE, 20))]).is_empty(), "{client}")
+        p.press(56, 0, 4)
+        assert(p.answer(NOTHING, [(56, (STONE, 19))]).is_empty(), "{client}")
+        // Drawn over three slots, an even share each, and then one each.
+        p.press(56, 0, 0)
+        assert(p.answer((STONE, 19), [(56, NOTHING)]).is_empty(), "{client}")
+        p.press(OUTSIDE, 0, 5)
+        assert(p.fill().is_empty(), "{client}")
+        for slot in [10, 11, 12] {
+            p.press(slot, 1, 5)
+            assert(p.fill().is_empty(), "{client}")
+        }
+        p.press(OUTSIDE, 2, 5)
+        assert(p.answer((STONE, 1), [(10, (STONE, 6)), (11, (STONE, 6)), (12, (STONE, 6))]).is_empty(), "{client}")
+        // The whole row comes at once, as a game sends it.
+        p.press(OUTSIDE, 4, 5)
+        p.press(10, 5, 5)
+        p.press(13, 5, 5)
+        p.press(OUTSIDE, 6, 5)
+        for _ in 0..3 { assert(p.fill().is_empty(), "{client}") }
+        assert(p.answer(NOTHING, [(10, (STONE, 7))]).is_empty(), "{client}")
+        // Picked up, and all of its kind gathered with a double click.
+        p.press(11, 0, 0)
+        assert(p.answer((STONE, 6), [(11, NOTHING)]).is_empty(), "{client}")
+        p.press(11, 0, 6)
+        assert(p.answer((STONE, 19), [(10, NOTHING), (12, NOTHING)]).is_empty(), "{client}")
+        assert(p.asks.is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_client_that_is_wrong_is_put_right() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        // The server lets nobody take the stone.
+        p.press(0, 0, 0)
+        assert(p.fill() == ["window_items", "set_slot", "ask"], "{client}")
+        // The player may have clicked the dirt before or after that got there.
+        p.press(1, 0, 0)
+        assert(p.answer((DIRT, 5), [(1, NOTHING)]) == ["window_items", "set_slot", "ask"], "{client}")
+        assert(p.reply().is_empty(), "{client}")
+        p.press(2, 0, 0)
+        assert(p.answer(NOTHING, [(2, (DIRT, 5))]) == ["window_items", "set_slot", "ask"], "{client}")
+        assert(p.reply().is_empty() and p.reply().is_empty(), "{client}")
+        // From here on both show the same again.
+        p.press(2, 0, 0)
+        assert(p.answer((DIRT, 5), [(2, NOTHING)]).is_empty(), "{client}")
+        // Another number, another item, another cursor.
+        p.press(3, 0, 0)
+        assert(p.answer(NOTHING, [(3, (DIRT, 4))]).len() == 3usize, "{client}")
+        assert(p.reply().is_empty())
+        p.press(3, 0, 0)
+        assert(p.answer((STONE, 4), [(3, NOTHING)]).len() == 3usize, "{client}")
+    }
+}
+
+@test
+fn a_shift_click_says_what_the_client_had_there() ! Error {
+    for client in CLIENTS {
+        // The client counts one too few, and has nothing where there is a stack.
+        for (at, had) in [(0, (STONE, 19)), (1, NOTHING)] {
+            var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+            let there = p.slots[usize.wrap(at)]
+            _ = p.press_on(at, 0, 1, had)
+            let given = p.answer(NOTHING, [(at, NOTHING), (62, there)])
+            // From 1.12 on a game doesn't say what it moved all of.
+            assert(given.is_empty() == (client >= 335 and had == NOTHING), "{client}: {given}")
+        }
+        // Of a stack that finds too little room it says so in every version.
+        var p = try at_chest(client, [(0, (PEARL, 10))])
+        for slot in 27..63 { _ = p.put(slot, if slot == 40 { (PEARL, 12) } else { (STONE, 64) }) }
+        while not p.asks.is_empty() { _ = p.reply() }
+        _ = p.press_on(0, 0, 1, (PEARL, 10))
+        assert(p.answer(NOTHING, [(0, (PEARL, 6)), (40, (PEARL, 16))]).is_empty(), "{client}")
+    }
+}
+
+@test
+fn what_only_the_client_puts_on_is_not_guessed() ! Error {
+    for client in CLIENTS {
+        var p = try at_home(client, [(9, (PUMPKIN, 20))])
+        p.press(9, 0, 1)
+        // From 1.9 to 1.12.2 the player has one of them on their head now.
+        let given = p.answer(NOTHING, [(9, NOTHING), (36, (PUMPKIN, 20))])
+        assert(given.is_empty() == (client < 107 or client >= 393), "{client}: {given}")
+    }
+}
+
+@test
+fn answers_to_clicks_on_their_way_are_told_apart() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        // Three clicks before the first answer.
+        p.press(0, 0, 0)
+        _ = p.press_on(9, 0, 0, NOTHING)
+        _ = p.press_on(1, 0, 0, (DIRT, 5))
+        assert(p.answer((STONE, 20), [(0, NOTHING)]).is_empty(), "{client}")
+        assert(p.answer(NOTHING, [(9, (STONE, 20))]).is_empty(), "{client}")
+        assert(p.answer((DIRT, 5), [(1, NOTHING)]).is_empty(), "{client}")
+        // The server goes its own way on the first of two, and the second goes by what the server has.
+        _ = p.press_on(1, 0, 0, NOTHING)
+        _ = p.press_on(9, 0, 0, (STONE, 20))
+        assert(p.fill() == ["window_items", "set_slot", "ask"], "{client}")
+        assert(p.answer((STONE, 20), [(9, (DIRT, 5))]) == ["window_items", "set_slot", "ask"], "{client}")
+    }
+}
+
+@test
+fn a_slot_that_changes_by_itself_only_counts_for_clicks_on_it() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        // A hopper puts more in.
+        assert(p.put(1, (DIRT, 6)) == ["set_slot", "ask"], "{client}")
+        p.press(0, 0, 0)
+        assert(p.answer((STONE, 20), [(0, NOTHING)]).is_empty(), "{client}")
+        // Whether the player saw five or six there, nobody knows.
+        _ = p.press_on(1, 0, 0, (DIRT, 5))
+        assert(p.answer((DIRT, 6), [(1, (STONE, 20))]).len() == 3usize, "{client}")
+        // It comes while the answer to a click is on its way here.
+        p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        p.press(0, 0, 0)
+        assert(p.put(1, (DIRT, 6)) == ["set_slot", "ask"], "{client}")
+        assert(p.answer((STONE, 20), [(0, NOTHING)]).is_empty(), "{client}")
+        // It goes in the slot the player has just emptied.
+        assert(p.reply().is_empty())
+        p.press(1, 0, 0)
+        assert(p.put(1, (DIRT, 7)) == ["set_slot", "ask"], "{client}")
+        assert(not p.answer((STONE, 20), []).is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_change_is_there_once_the_client_answers_what_went_behind_it() ! Error {
+    for client in CLIENTS {
+        // Two slots change right behind each other, and the player clicks the second when they see it.
+        var p = try at_chest(client, [(0, (STONE, 20)), (1, (DIRT, 5))])
+        assert(p.put(0, (STONE, 21)) == ["set_slot", "ask"], "{client}")
+        assert(p.put(1, (DIRT, 6)) == ["set_slot", "ask"], "{client}")
+        assert(p.put(2, (DIRT, 1)) == ["set_slot", "ask"], "{client}")
+        assert(p.reply().is_empty() and p.reply().is_empty(), "{client}")
+        p.press(1, 0, 0)
+        assert(p.answer((DIRT, 6), [(1, NOTHING)]).is_empty(), "{client}")
+        // The third one is still on its way.
+        _ = p.press_on(2, 0, 0, NOTHING)
+        assert(not p.answer((DIRT, 1), [(2, (DIRT, 6))]).is_empty(), "{client}")
+    }
+}
+
+@test
+fn with_a_change_every_tick_no_more_than_a_few_are_asked_about() ! Error {
+    var p = try at_chest(47, [(0, (STONE, 20))])
+    for n in 1..9 { assert(p.put(1, (DIRT, n)) == ["set_slot", "ask"], "{n}") }
+    for n in 9..12 { assert(p.put(1, (DIRT, n)) == ["set_slot"], "{n}") }
+    // The first answer makes room for one behind all of them.
+    assert(p.reply() == ["ask"])
+    assert(p.put(1, (DIRT, 12)) == ["set_slot"])
+    for _ in 0..7 { _ = p.reply() }
+    _ = p.press_on(1, 0, 0, (DIRT, 11))
+    assert(not p.answer((DIRT, 12), [(1, NOTHING)]).is_empty())
+    while not p.asks.is_empty() { _ = p.reply() }
+    p.press(1, 0, 0)
+    assert(p.answer(NOTHING, [(1, (DIRT, 12))]).is_empty())
+}
+
+@test
+fn a_slot_takes_as_many_as_the_clients_game_says() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (PEARL, 10)), (1, (PEARL, 10)), (2, (SWORD, 1)), (3, (SWORD, 1))])
+        p.press(0, 0, 0)
+        assert(p.answer((PEARL, 10), [(0, NOTHING)]).is_empty(), "{client}")
+        p.press(1, 0, 0)
+        assert(p.answer((PEARL, 4), [(1, (PEARL, 16))]).is_empty(), "{client}")
+        p.press(OUTSIDE, 0, 0)
+        assert(p.answer(NOTHING, []).is_empty(), "{client}")
+        // Two swords go in two slots.
+        p.press(2, 0, 1)
+        assert(p.answer(NOTHING, [(2, NOTHING), (62, (SWORD, 1))]).is_empty(), "{client}")
+        p.press(3, 0, 1)
+        assert(p.answer(NOTHING, [(3, NOTHING), (61, (SWORD, 1))]).is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_drag_goes_only_where_the_stack_can() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (STONE, 9)), (1, (DIRT, 5)), (2, (STONE, 60))])
+        p.press(0, 0, 0)
+        assert(p.answer((STONE, 9), [(0, NOTHING)]).is_empty(), "{client}")
+        p.press(OUTSIDE, 0, 5)
+        for slot in [1, 2, 3] { p.press(slot, 1, 5) }
+        p.press(OUTSIDE, 2, 5)
+        for _ in 0..4 { assert(p.fill().is_empty(), "{client}") }
+        // Four each for two of them. The stack of 60 is full with them, and one stays.
+        assert(p.answer((STONE, 1), [(2, (STONE, 64)), (3, (STONE, 4))]).is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_grid_takes_stacks_and_the_result_is_the_servers() ! Error {
+    for client in CLIENTS {
+        var p = try player(client)
+        p.open(WORKBENCH, 10)
+        _ = p.answer((DIRT, 5), [(10, (STONE, 3))])
+        assert(p.reply().is_empty())
+        p.press(1, 0, 0)
+        let given = p.answer(NOTHING, [(1, (DIRT, 5))])
+        // Up to 1.11 the game works out the result too, by its own recipes.
+        assert(given.is_empty() == (client >= 335), "{client}: {given}")
+        if client < 335 { assert(p.reply().is_empty()) }
+        p.press(10, 0, 0)
+        assert(p.answer((STONE, 3), [(10, NOTHING)]).is_empty(), "{client}")
+        p.press(0, 0, 0)
+        assert(p.fill().len() >= 3usize, "{client}")
+        // What goes in a furnace is for the server to say.
+        p.open(FURNACE, 3)
+        _ = p.answer((DIRT, 5), [])
+        while not p.asks.is_empty() { _ = p.reply() }
+        p.press(1, 0, 0)
+        assert(p.fill().len() == 3usize, "{client}")
+    }
+}
+
+@test
+fn the_own_window_comes_again_as_one_is_closed() ! Error {
+    for client in CLIENTS {
+        var p = try at_home(client, [(9, (STONE, 20)), (36, (DIRT, 5))])
+        assert(p.close().is_empty(), "{client}")
+        p.press(9, 0, 1)
+        assert(p.answer(NOTHING, [(9, NOTHING), (37, (STONE, 20))]).is_empty(), "{client}")
+        // The client may have been wrong about something before that.
+        assert(p.close() == ["window_items", "ask"], "{client}")
+        assert(p.reply().is_empty() and p.close().is_empty(), "{client}")
+        // A stack the client counts otherwise than the server is put right with the click on it.
+        _ = p.press_on(36, 0, 0, (DIRT, 4))
+        assert(p.answer((DIRT, 5), [(36, NOTHING)]).len() == 3usize, "{client}")
+        assert(p.close().is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_window_closed_before_the_answer_leaves_the_rest_known() ! Error {
+    for client in CLIENTS {
+        var p = try at_home(client, [(9, (STONE, 20))])
+        p.open(CHEST, 27)
+        _ = p.answer(NOTHING, [(0, (DIRT, 5)), (27, (STONE, 20))])
+        while not p.asks.is_empty() { _ = p.reply() }
+        // The first slot of the inventory gets the dirt, the chest the stone.
+        p.press(0, 0, 0)
+        _ = p.press_on(27, 0, 0, (STONE, 20))
+        _ = p.press_on(0, 0, 0, NOTHING)
+        assert(p.close().is_empty(), "{client}")
+        assert(p.answer((DIRT, 5), [(0, NOTHING)]).is_empty(), "{client}")
+        assert(p.answer((STONE, 20), [(27, (DIRT, 5))]).is_empty(), "{client}")
+        assert(p.answer(NOTHING, [(0, (STONE, 20))]) == ["window_items", "ask"], "{client}")
+        assert(p.reply().is_empty())
+        // The own window has the dirt now.
+        p.window = 0
+        p.slots = [(0, 0); 46]
+        p.slots[9] = (DIRT, 5)
+        p.press(9, 0, 1)
+        assert(p.answer(NOTHING, [(9, NOTHING), (36, (DIRT, 5))]).is_empty(), "{client}")
+        assert(p.asks.is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_wrong_guess_in_a_window_closed_since_is_put_right_in_the_own_window() ! Error {
+    for client in CLIENTS {
+        var p = try at_home(client, [(9, (STONE, 20))])
+        p.open(CHEST, 27)
+        _ = p.answer(NOTHING, [(0, (DIRT, 5)), (27, (STONE, 20))])
+        while not p.asks.is_empty() { _ = p.reply() }
+        // The server lets nobody take the dirt, and the player has closed the window by the time it says so.
+        p.press(0, 0, 1)
+        assert(p.close().is_empty(), "{client}")
+        assert(p.fill() == ["window_items", "set_slot", "window_items", "ask"], "{client}")
+        assert(p.reply().is_empty())
+        p.window = 0
+        p.slots = [(0, 0); 46]
+        p.slots[9] = (STONE, 20)
+        p.press(9, 0, 1)
+        assert(p.answer(NOTHING, [(9, NOTHING), (36, (STONE, 20))]).is_empty(), "{client}")
+    }
+}
+
+@test
+fn a_ping_of_the_servers_still_gets_its_answer() ! Error {
+    for client in CLIENTS {
+        var p = try at_chest(client, [(0, (STONE, 20))])
+        assert(p.put(1, (DIRT, 6)) == ["set_slot", "ask"])
+        var w = Writer.new()
+        w.i32(7)
+        assert(p.down("ping", w) == ["ask"], "{client}")
+        assert(p.put(1, (DIRT, 7)) == ["set_slot", "ask"])
+        assert(p.asks.len() == 3usize and p.asks[1] == 7)
+        assert(p.reply().is_empty(), "{client}")
+        var answer = Writer.new()
+        answer.u8(0)
+        answer.i16(p.asks.remove(0usize))
+        answer.bool(true)
+        var out = Output.new()
+        _ = p.t.serverbound(id_of(client, Bound.Serverbound, "transaction"), answer.into_bytes(), mut out)
+        assert(out.to_server.len() == 1usize and out.to_server[0].id == id_of(SERVER, Bound.Serverbound, "pong"), "{client}")
+        assert(p.reply().is_empty(), "{client}")
+    }
+}

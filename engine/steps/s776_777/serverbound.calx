@@ -4,6 +4,7 @@
 module steps.s776_777.serverbound
 
 import step.{Ctx, Handler}
+import steps.s776_777.cushions.{whose}
 import steps.s776_777.store.{Store, Teleport}
 import wire.{Writer}
 
@@ -99,18 +100,44 @@ impl Handler<Store> for Look {
     }
 }
 
-/// `attack`: only watched, as the swing behind it is its own (see `Swing`).
+/// `attack`: watched, as the swing behind it is its own (see `Swing`). A hit on what is seen of a cushion is one on
+/// the cushion.
 pub struct Attack {}
 
 impl Handler<Store> for Attack {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.used = false
         send_held(mut ctx)
-        ctx.pass()
+        try meant(mut ctx, "attack")
     }
 }
 
-/// `use_entity`, `block_place` (vanilla `use_item_on`) and `use_item`: only watched, as the swing
+/// `use_entity`: the same for a click. The swing behind it is the server's to make (see `Swing`).
+pub struct UseEntity {}
+
+impl Handler<Store> for UseEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.used = true
+        send_held(mut ctx)
+        try meant(mut ctx, "use_entity")
+    }
+}
+
+// Sends packet `name`, which starts with the entity it is about, with the entity the client means by it.
+fn meant(ctx: mut Ctx<Store>, name: str) ! Error {
+    let id = try ctx.r.varint()
+    let whom = whose(ctx.store, id)
+    if whom == id {
+        ctx.pass()
+        return
+    }
+    var w = Writer.new()
+    w.varint(whom)
+    ctx.r.copy_rest_to(mut w)
+    ctx.to_server(name, w)
+}
+
+/// `block_place` (vanilla `use_item_on`) and `use_item`: only watched, as the swing
 /// behind them is the server's to make (see `Swing`).
 pub struct Used {}
 

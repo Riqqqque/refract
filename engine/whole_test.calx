@@ -143,6 +143,19 @@ fn a_note_from_another_day_is_taken_off() ! Error {
 }
 
 @test
+fn a_debug_stick_still_knows_its_properties() ! Error {
+    // A stone with debug_stick_state (60): the axis of a poplar log, a block 26.2 doesn't have. 26.3 and older get none of it.
+    let stack = "010101003c1f0a0800146d696e6563726166743a706f706c61725f6c6f6700046178697300"
+    for client in [404, 765, 766] {
+        var t = try session(client)
+        let shown = try down(mut t, client, stack_of(stack))
+        assert(not to_hex(shown).contains("706f706c6172"), "{client}: {to_hex(shown)}")
+        let back = try up(mut t, client, shown)
+        assert(back == "0024{stack}", "{client}: {to_hex(shown)} -> {back}")
+    }
+}
+
+@test
 fn a_client_that_gives_lengths_gets_its_stack_back_whole() ! Error {
     // A stone whose attack needs half a charge (7), which 1.21.8 doesn't know.
     let stack = "0101010007043f000000"

@@ -9,6 +9,7 @@ import steps.s498_573.entities.{EntityMetadata, EntityStatus, LevelParticles, Lo
 import steps.s498_573.items.{Advancements, Cooldown, CreativeSlot, DeclareRecipes, EditBook, Equipment, SetSlot, TradeList, WindowClick, WindowItems}
 import steps.s498_573.store.{Store, new_store}
 import steps.s498_573.world.{AckDigging, BlockAction, BlockChange, Chunk, GameState, LevelEvent, MultiBlockChange, TileEntity}
+import types.sound.{numbered}
 import types.tags.{TAG_LISTS, members, restore}
 import types.v1161.{MAX_LIST}
 import wire.{MAX_STRING, Writer}
@@ -46,21 +47,31 @@ pub fn step() -> Step {
     t.rewrite<DeclareRecipes>(down, play, cb, "declare_recipes")
     t.rewrite<Tags>(down, play, cb, "tags")
     t.rewrite<Statistics>(down, play, cb, "statistics")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
     t.rewrite<WindowClick>(down, play, sb, "window_click")
     t.rewrite<CreativeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<EditBook>(down, play, sb, "edit_book")
     return t.build(new_store)
 }
 
-/// `sound_effect` and `entity_sound_effect` (vanilla `sound`, `sound_entity`): the sound event.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.14.4 has nothing like it.
 struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.store.down.sound(try ctx.r.varint()))
-        ctx.r.copy_rest_to(mut ctx.w)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
+    }
+}
+
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
+struct SoundEntity {}
+
+impl Handler<Store> for SoundEntity {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 

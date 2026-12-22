@@ -110,7 +110,8 @@ calx fmt --check engine tools docs plugin/*.calx     # exit 1 and the file names
 ```
 
 CI does the same for every tracked `.calx` file under `engine/`, `plugin/` and `tools/`, from the repository
-root: `bash .github/scripts/calx-ci.sh check`, `fmt` or `test`; run it before you push.
+root: `bash .github/scripts/calx-ci.sh check`, `fmt` or `test`; run it before you push. It takes two files at a time, or `JOBS`.
+`test 1/3` runs a third of the tests, as `ci` does ([CI](CI.md)).
 
 `calx test f.calx name` exits 1 if no test name contains `name`. `calx fmt` at the repository
 root formats everything, so a `.calx` file that does not parse breaks it; that is why the

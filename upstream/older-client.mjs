@@ -40,7 +40,8 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
   const version = loadVersion(protocol)
   const lib = clientLibrary(protocol)
   const message = 'probe-' + randomUUID()
-  let announced, challenged, identity, play, spawned, positioned, sent, echo, refused, failure
+  let announced, challenged, identity, play, spawned, positioned, sent, echo, unheard, refused, failure
+  let refusals = 0
   let chunks = 0
 
   function inspect (state, name, data) {
@@ -58,7 +59,9 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
       expect(attempt.matches(), 'missing or mismatched session lookup')
       if (name === 'disconnect') {
         expect(client.compressionThreshold < 0 && !identity, 'login advanced before refusal')
-        expect(JSON.parse(data.reason)?.translate === 'multiplayer.disconnect.unverified_username', 'wrong login refusal')
+        // 1.8 to 1.11.2 don't know the key, so Refract sends them the words.
+        const reason = JSON.parse(data.reason)
+        expect(protocol < 335 ? /couldn't verify your account/.test(reason?.text) : reason?.translate === 'multiplayer.disconnect.unverified_username', 'wrong login refusal')
         refused = true
         return
       }
@@ -73,6 +76,10 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
     }
     expect(identity && name !== 'kick_disconnect' && name !== 'disconnect', 'unexpected disconnect in ' + state)
     attempt.observe?.(name, data)
+    // Refract asks about its textures once they are made, and what the server sends waits for the answer. This player says no.
+    if (name === 'resource_pack_send' || name === 'add_resource_pack') {
+      client.write('resource_pack_receive', { hash: data.hash, uuid: data.uuid, result: 1 })
+    }
     if (name === 'login') {
       expect(state === 'play' && !play && client.uuid === attempt.uuid, 'expected one verified Play login')
       play = true
@@ -86,6 +93,7 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
     auth (client, options) {
       client.username = attempt.name
       client.uuid = randomUUID()
+      if (attempt.keys) client.profileKeys = attempt.keys
       // Includes the harness's documented 1.14.2 supplement. Inspect the
       // serialized bytes with the target schema even for a shared codec.
       options.protocolVersion = lib.announce
@@ -107,6 +115,19 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
   bot.once('spawn', () => { spawned = true })
   bot.once('forcedMove', () => { positioned = true })
   bot.on('messagestr', (text, type, _, sender) => {
+    // Where the server wants chat signed, it answers a game that can't with why. Whoever is told so has to stay in.
+    // The same goes for a command with words of their own, and every other command works.
+    if (attempt.keys && sent && /only takes signed chat/.test(text)) {
+      refusals++
+      if (refusals === 1) bot.chat('/me waves')
+      if (refusals === 2) bot.chat('/help')
+      return
+    }
+    if (refusals === 2 && !unheard && text.startsWith('/')) {
+      unheard = true
+      setTimeout(() => bot.quit(), 1000)
+      return
+    }
     if (!sent || echo || type !== 'chat' || !text.includes(message)) return
     if (sender ? sender !== attempt.uuid : !text.includes(attempt.name)) return
     echo = true
@@ -134,10 +155,11 @@ export async function olderSessionClient (protocol, port, attempt, timeoutMs = 2
     expect(!client.splitter.buffer.length, 'connection ended during a frame')
     expect(announced === protocol, 'wrong handshake protocol')
     expect(challenged && client.cipher && client.decipher, 'missing authenticated encryption')
-    expect(refused || echo, 'unexpected end in ' + client.state)
+    expect(refused || echo || unheard, 'unexpected end in ' + client.state)
     return {
       announced, exact: attempt.matches(), identity: Boolean(identity), chunks,
       played: Boolean(play && chunks && echo),
+      ...(unheard ? { unheard } : {}),
       refused: Boolean(refused && client.state === 'login' && !identity && !play && !chunks)
     }
   } finally {

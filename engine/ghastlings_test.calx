@@ -1,0 +1,94 @@
+/// A baby happy ghast, which 1.21.6 brought, for the clients before 1.20.5, whose entities have no size of their
+/// own, through the real steps (`steps.s770_771.ghastlings`).
+module ghastlings_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+const GHAST: i32 = 5
+/// `AgeableMob.DATA_BABY_ID` in 26.4.1, and a boolean's serializer.
+const BABY: u8 = 16
+const BOOLEAN: i32 = 8
+
+fn id_of(protocol: i32, name: str) -> i32 {
+    let at = packet_names(protocol, State.Play, Bound.Clientbound).position(|n| n == name) else panic("{protocol} has no {name}")
+    return i32.wrap(at)
+}
+
+// What the client gets of the server's packet `name`: the names, and what follows the entity's ID.
+fn down(t: mut Translator, client: i32, name: str, body: own Writer) -> List<(String, List<u8>)> ! Error {
+    var out = Output.new()
+    _ = t.clientbound(id_of(SERVER, name), body.into_bytes(), mut out)
+    for p in out.problems { panic("{client}: {p.step}: {p.message}") }
+    let names = packet_names(client, State.Play, Bound.Clientbound)
+    var all = List<(String, List<u8>)>()
+    for p in out.to_client {
+        var r = Reader.new(out.body(p).copy())
+        let sent = "{names[usize.wrap(p.id)]}"
+        if sent == "entity_destroy" { _ = try r.varint() }
+        assert((try r.varint()) == GHAST, "{client}: {sent}")
+        var rest = Writer.new()
+        r.copy_rest_to(mut rest)
+        all.push((sent, rest.into_bytes()))
+    }
+    return all
+}
+
+fn baby(yes: bool) -> Writer {
+    var w = Writer.new()
+    w.varint(GHAST)
+    w.u8(BABY)
+    w.varint(BOOLEAN)
+    w.bool(yes)
+    w.u8(0xff)
+    return w
+}
+
+// The type a mob is spawned with. 1.8 leaves out the UUID and has a byte for it.
+fn kind(client: i32, spawn: List<u8>) -> i32 ! Error {
+    var r = Reader.new(spawn.copy())
+    if client > 47 { try r.skip(16usize) }
+    return if client < 315 { i32(try r.u8()) } else { try r.varint() }
+}
+
+fn spawned(sent: List<(String, List<u8>)>) -> List<u8>? {
+    for (name, rest) in sent {
+        if name == "spawn_entity_living" or name == "spawn_entity" { return some(rest.copy()) }
+    }
+    return none
+}
+
+@test
+fn a_baby_happy_ghast_is_small_on_every_older_client() ! Error {
+    let type_id = MOBS.position(|m| m.0 == "happy_ghast") else panic("no happy ghast")
+    for client in [47, 107, 210, 340, 404, 498, 578, 754, 758, 762, 765] {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        var w = Writer.new()
+        w.varint(GHAST)
+        w.i64(1)
+        w.i64(2)
+        w.varint(i32.wrap(type_id))
+        for at in [8.5, 64.0, -2.5] { w.f64(at) }
+        // The speed, the three angles and the data.
+        for _ in 0..5 { w.u8(0) }
+        let big = spawned(try down(mut t, client, "spawn_entity", w)) else panic("{client}: nothing")
+        let small = try down(mut t, client, "entity_metadata", baby(true))
+        assert(small[0].0 == "entity_destroy" or small[0].0 == "destroy_entity", "{client}: {small}")
+        let squid = spawned(small) else panic("{client}: {small}")
+        assert((try kind(client, squid)) != (try kind(client, big)), "{client}")
+        // It keeps its real name: the metadata behind the spawn isn't empty.
+        assert(small.len() >= 3usize, "{client}: {small}")
+        // Saying it again changes nothing.
+        assert(spawned(try down(mut t, client, "entity_metadata", baby(true))) == none, "{client}")
+        let grown = spawned(try down(mut t, client, "entity_metadata", baby(false))) else panic("{client}: it stays small")
+        assert((try kind(client, grown)) == (try kind(client, big)), "{client}")
+    }
+}

@@ -24,9 +24,17 @@ export class Bytes {
 const STORED = 0
 const DEFLATED = 8
 
-/** What an entry's bytes are: in the recipe itself, or in the plugin's file of what it fetched. */
+/** What an entry's bytes are: in the recipe itself, or in the plugin's files of what it fetched. */
 const HERE = 1
 const FETCHED = 2
+
+/**
+ * What the packs are made of lies in pieces of at most so many bytes, each a file of the plugin's. It reads one of them at a time and
+ * adds what is in it to every pack, because reading everything at each step was most of what a step took.
+ */
+const PIECE = 84 * 1024
+/** How many of them the plugin has numbers for (`making.calx`). */
+const MOST_PIECES = 30
 
 const textOf = json => JSON.stringify(json) + '\n'
 const keyOf = f => JSON.stringify(f)
@@ -51,9 +59,6 @@ function edited (jar, { file, edits }) {
  * `where` is what `locate` gives for the files they need.
  */
 export function plan (jar, where, packs) {
-  const raw = new Map()
-  let at = 0
-  for (const f of where.files) { raw.set(f.name, { ...f, at }); at += f.packed }
   const texts = new Map()
   const made = new Map()
   const entries = new Map()
@@ -68,20 +73,44 @@ export function plan (jar, where, packs) {
       entries.set(id, { path, f })
     }
   }
-  return { jar, where, raw, fetched: at, texts: [...texts.keys()], made: [...made.values()], entries, packs }
+  // Where the plugin keeps each file: `at` among those that go into a pack as they are, and `from` among those it changes.
+  const asIs = new Set([...entries.values()].filter(e => e.f.kind === 1).map(e => e.f.file))
+  const toChange = new Set([...made.values()].flatMap(f => [f.file, ...(f.pictures ?? []).map(p => p.file), ...(f.more ?? [])]))
+  const raw = new Map()
+  const pieces = []
+  let at = 0
+  let from = 0
+  let next = 0
+  for (const part of where.parts) {
+    const files = where.files.slice(next, next += part.files)
+    for (const f of files) {
+      raw.set(f.name, { ...f, at: asIs.has(f.name) ? at : null, original: toChange.has(f.name) ? from : null })
+      if (asIs.has(f.name)) at += f.packed
+      if (toChange.has(f.name)) from += f.packed
+    }
+    const last = pieces.at(-1)
+    if (last && at - last.from <= PIECE) Object.assign(last, { to: at, parts: last.parts + 1 })
+    else pieces.push({ from: last?.to ?? 0, to: at, parts: 1, changed: 0 })
+  }
+  return { jar, where, raw, pieces, texts: [...texts.keys()], made: [...made.values()], entries, packs }
 }
 
 /** The files `plan` has the plugin change. `bytes` is what those changed by the engine came to. */
 export function finish (p, bytes) {
   const made = new Map()
-  let at = p.fetched
+  const pieces = p.pieces.map(piece => ({ ...piece }))
+  let at = pieces.at(-1).to
   for (const [i, f] of p.made.entries()) {
     const b = f.kind === 4 ? edited(p.jar, f) : bytes[i]
     if (f.kind === 4 && !b.equals(bytes[i])) throw new Error(`${f.file} is edited in two ways`)
     made.set(keyOf(f), { at, bytes: b })
     at += b.length
+    const last = pieces.at(-1)
+    if (last.changed && at - last.from <= PIECE) Object.assign(last, { to: at, changed: last.changed + 1 })
+    else pieces.push({ from: last.to, to: at, parts: 0, changed: 1 })
   }
-  return { ...p, done: made }
+  if (pieces.length > MOST_PIECES) throw new Error(`what the packs are made of is in ${pieces.length} pieces, and the plugin has numbers for ${MOST_PIECES}: raise PIECE`)
+  return { ...p, pieces, done: made }
 }
 
 function rawTable (p) {
@@ -90,23 +119,19 @@ function rawTable (p) {
   out.varint(p.where.files.length)
   for (const f of p.where.files) {
     if (f.method !== STORED && f.method !== DEFLATED) throw new Error(`${f.name} is packed by method ${f.method}`)
-    out.varint(f.from).varint(f.packed)
+    const { at, original } = p.raw.get(f.name)
+    out.varint(f.from).varint(f.packed * 4 + (at === null ? 0 : 1) + (original === null ? 0 : 2))
   }
   return out
 }
 
-// The files to change: which one, where it is among the fetched, and what to do.
+// The files to change: which one, where it is among those that are kept for it, and what to do.
 function madeTable (p) {
   const out = new Bytes().varint(p.made.length)
   for (const f of p.made) {
-    const place = (to, { at, packed, size, method }) => to.varint(at).varint(packed).varint(size).raw([method])
+    const place = (to, { original, packed, size, method }) => to.varint(original).varint(packed).varint(size).raw([method])
     const body = place(new Bytes().raw([f.kind]), p.raw.get(f.file))
     if (f.kind === 2) body.raw([f.color >> 16, (f.color >> 8) & 255, f.color & 255])
-    if (f.kind === 3) {
-      const s = textOf(f.json)
-      if (s.split('"elements":[]').length !== 2) throw new Error(`${f.file}: a cut-out model needs one empty "elements"`)
-      body.raw([f.quarters]).text(s)
-    }
     if (f.kind === 4) {
       body.varint(f.edits.length)
       let at = 0
@@ -114,7 +139,9 @@ function madeTable (p) {
     }
     if (f.kind === 5) {
       body.varint(f.how).varint(f.pictures.length)
-      for (const { key, name, file } of f.pictures) place(body.text(key).text(name), file ? p.raw.get(file) : { at: 0, packed: 0, size: 0, method: STORED })
+      for (const { key, name, file } of f.pictures) place(body.text(key).text(name), file ? p.raw.get(file) : { original: 0, packed: 0, size: 0, method: STORED })
+      body.varint(f.more?.length ?? 0)
+      for (const file of f.more ?? []) place(body, p.raw.get(file))
     }
     out.varint(body.length).raw(body.done())
   }
@@ -132,8 +159,8 @@ function zipped (p, { path, f }, texts) {
   return { path, in: FETCHED, method: STORED, at, packed: bytes.length, size: bytes.length, crc: crc32(bytes), bytes }
 }
 
-// The packs' order: by name, and the same for each.
-const byPath = (a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0
+// The order in every pack: as the bytes lie in the pieces, and then what is in the recipe itself. One place can have several names.
+const byPlace = (a, b) => a.in !== b.in ? b.in - a.in : a.at - b.at || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
 
 /**
  * The recipe, and each pack's SHA-1 and size.
@@ -153,7 +180,7 @@ export function recipe (p) {
     texts.set(s, { at: packed.length, method: bytes === small ? DEFLATED : STORED, packed: bytes.length, size: plain.length, crc: crc32(plain), bytes })
     packed.raw(bytes)
   }
-  const entries = p.done ? [...p.entries].map(([id, e]) => ({ id, ...zipped(p, e, texts) })).sort(byPath) : []
+  const entries = p.done ? [...p.entries].map(([id, e]) => ({ id, ...zipped(p, e, texts) })).sort(byPlace) : []
   const number = new Map(entries.map((e, i) => [e.id, i]))
   const index = new Bytes()
   const table = new Bytes()
@@ -161,22 +188,32 @@ export function recipe (p) {
     index.u32(table.length)
     table.raw([e.in === HERE ? e.method | 1 : e.method]).varint(e.at).varint(e.packed).varint(e.size).u32(e.crc).text(e.path)
   }
+  // Which piece an entry's bytes are in. What is in the recipe itself counts as one more.
+  const pieceOf = e => e.in === HERE ? p.pieces.length : p.pieces.findIndex(piece => e.at >= piece.from && e.at + e.packed <= piece.to)
   const lists = new Bytes().varint(p.done ? p.packs.length : 0)
+  const places = new Bytes()
   const packs = []
   for (const { files } of p.done ? p.packs : []) {
     const own = [...files].map(([path, f]) => number.get(`${path}\0${keyOf(f)}`)).sort((a, b) => a - b)
-    const list = new Bytes().varint(own.length)
-    own.forEach((n, i) => list.varint(i ? n - own[i - 1] : n))
-    lists.varint(list.length).raw(list.done())
+    const from = Array.from({ length: p.pieces.length + 1 }, () => [])
+    for (const n of own) from[pieceOf(entries[n])].push(n)
+    for (const some of from) {
+      places.u32(lists.length)
+      lists.varint(some.length)
+      some.forEach((n, i) => lists.varint(i ? n - some[i - 1] : n))
+    }
     packs.push(measure(own.map(n => entries[n])))
   }
-  const head = new Bytes().raw('RFTX').raw([3]).text(p.where.version).text(p.where.url)
-  const sections = [first, second, index, table, packed, lists]
+  const head = new Bytes().raw('RFTX').raw([5]).text(p.where.version).text(p.where.url)
+  const pieces = new Bytes().varint(p.pieces.length)
+  for (const { from, to, parts, changed } of p.pieces) pieces.varint(to - from).varint(parts).varint(changed)
+  pieces.raw(places.done())
+  const sections = [first, second, index, table, packed, lists, pieces]
   // Where each section starts, counted from the start of the recipe.
   let at = head.length + 4 * sections.length
   for (const s of sections) { head.u32(at); at += s.length }
   for (const s of sections) head.raw(s.done())
-  return { bytes: head.done(), packs, entries: entries.length }
+  return { bytes: head.done(), packs, entries: entries.length, pieces: p.pieces.map(piece => piece.to - piece.from) }
 }
 
 // The zip of a pack, for its size and SHA-1. engine/textures/zip.calx writes the same.

@@ -37,7 +37,6 @@ module types.v1161
 import nbt.tag as nbt
 import nbt.tag.{Form, copy}
 import std.nbt.{Tag}
-import mappings.lookup.{IdMap}
 import steps.s578_735.text.{on_item}
 import types.chunk.{bits_for}
 import types.fires.{Burning}
@@ -500,7 +499,7 @@ pub fn pack(w: mut Writer, entries: List<i32>, bits: u8) {
 
 // 1.16.2 to 1.16.1 with no sounds: these tests use none.
 fn down_ids() -> Ids {
-    return match Ids.with_sounds(751, 736, IdMap { map: List<i32>(), dst_len: 0usize }) {
+    return match Ids.between(751, 736) {
         ok(ids) => ids,
         err(e) => panic(e.message()),
     }
@@ -582,7 +581,7 @@ fn a_particles_block_and_item_are_mapped() ! Error {
 
 @test
 fn other_protocols_are_refused() {
-    let ids = match Ids.with_sounds(736, 735, IdMap { map: List<i32>(), dst_len: 0usize }) {
+    let ids = match Ids.between(736, 735) {
         ok(made) => made,
         err(e) => panic(e.message()),
     }

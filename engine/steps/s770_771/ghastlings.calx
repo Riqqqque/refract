@@ -1,0 +1,110 @@
+/// A happy ghast, which 1.21.6 brought, is a ghast for the clients before it. A baby (a ghastling) is a small
+/// one, less than a block wide (`HappyGhast.BABY_SCALE`, 0.2375 of 4 blocks, 1.21.8 jar), and a ghast has no
+/// babies: without help it is four blocks wide in the player's living room, and clicks go to it from everywhere
+/// around.
+///
+/// - From 1.20.5 on an entity has an attribute for its size, `scale`. A ghastling's is multiplied.
+/// - Before that it is a squid, which has tentacles too and is 0.8 blocks wide. It is taken away and a ghast
+///   put in its place when it grows up, with the name it had.
+module steps.s770_771.ghastlings
+
+import step.{Ctx}
+import steps.s770_771.store.{Ghast, SCALE_770, Store}
+import types.metadata
+import wire.{Writer}
+
+/// The first game with the attribute `scale`, 1.20.5.
+const SCALES: i32 = 766
+
+/// 1.21.5's entity types (registry report).
+const GHAST: i32 = 55
+const SQUID: i32 = 121
+
+/// `AgeableMob.DATA_BABY_ID` and its serializer, a boolean (1.21.8 jar).
+pub const BABY: u8 = 16
+pub const BOOLEAN: i32 = 8
+
+const BABY_SCALE: f64 = 0.2375
+
+/// Entity `id` is at `at` now, if it is a happy ghast somebody has to put back.
+pub fn moved(store: mut Store, id: i32, at: (f64, f64, f64)) {
+    let old = store.ghasts.remove(id) else return
+    var it = old
+    it.at = at
+    store.ghasts.insert(id, it)
+}
+
+/// Entity `id` moves by `by`, in 1/4096 blocks.
+pub fn moves(store: mut Store, id: i32, by: (i16, i16, i16)) {
+    let old = store.ghasts.remove(id) else return
+    var it = old
+    let (x, y, z) = it.at
+    it.at = (x + f64(by.0) / 4096.0, y + f64(by.1) / 4096.0, z + f64(by.2) / 4096.0)
+    store.ghasts.insert(id, it)
+}
+
+/// Happy ghast `id` is a baby, or has grown up.
+pub fn grow(ctx: mut Ctx<Store>, id: i32, baby: bool) {
+    let old = ctx.store.ghasts.remove(id) else return
+    var it = old
+    if it.baby != baby {
+        it.baby = baby
+        if ctx.words.client >= SCALES {
+            var w = Writer.new()
+            w.varint(id)
+            w.varint(1)
+            w.varint(SCALE_770)
+            w.f64(scaled(it))
+            w.varint(0)
+            ctx.to_client("entity_update_attributes", w)
+        } else {
+            var gone = Writer.new()
+            gone.varint(1)
+            gone.varint(id)
+            ctx.to_client("entity_destroy", gone)
+            var w = Writer.new()
+            w.varint(id)
+            w.raw(it.uuid)
+            w.varint(if baby { SQUID } else { GHAST })
+            w.f64(it.at.0)
+            w.f64(it.at.1)
+            w.f64(it.at.2)
+            w.raw(it.turn)
+            // No data and no motion.
+            w.varint(0)
+            w.raw([0; 6])
+            ctx.to_client("spawn_entity", w)
+            var kept = Writer.new()
+            kept.varint(id)
+            for (index, value) in it.kept {
+                kept.u8(index)
+                kept.raw(value)
+            }
+            kept.u8(metadata.END)
+            ctx.to_client("entity_metadata", kept)
+        }
+    }
+    ctx.store.ghasts.insert(id, it)
+}
+
+/// Remembers what the client is told in place `index` of happy ghast `id`'s metadata, with its serializer.
+pub fn keep(store: mut Store, id: i32, index: u8, value: List<u8>) {
+    let old = store.ghasts.remove(id) else return
+    var it = old
+    it.kept.insert(index, value.copy())
+    store.ghasts.insert(id, it)
+}
+
+/// The size entity `id` has on the client if the server says `scale`.
+pub fn resize(store: mut Store, id: i32, scale: f64) -> f64 {
+    let old = store.ghasts.remove(id) else return scale
+    var it = old
+    it.scale = scale
+    let shown = scaled(it)
+    store.ghasts.insert(id, it)
+    return shown
+}
+
+fn scaled(it: Ghast) -> f64 {
+    return if it.baby { it.scale * BABY_SCALE } else { it.scale }
+}

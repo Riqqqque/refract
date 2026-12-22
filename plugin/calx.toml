@@ -1,6 +1,6 @@
 [package]
 name = "refract_plugin"
-version = "0.1.0"
+version = "0.2.0"
 description = "Refract as a Calcite plugin: native multi-version translation for Calcite"
 # Calcite's SDK glue, the one module with `unsafe` and `extern`. Calcite's own source builds force
 # exactly this list, and nothing of Refract's is on it.

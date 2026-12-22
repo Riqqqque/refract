@@ -137,9 +137,14 @@ fn a_happy_ghast_uses_a_ghast_and_frames_lose_their_direction_entry() {
     assert(ghast[1] == "{cb("entity_update_attributes")}:050112403400000000000000", "{ghast}")
     // Its real name follows as a custom name (2), an optional component (6).
     assert(ghast[2].starts_with("{cb("entity_metadata")}:05020601") and ghast[2].contains(to_hex("entity.minecraft.happy_ghast".to_bytes())), "{ghast}")
-    // Keep mob flags, but never turn a baby (16) into a charging ghast.
+    // Keep mob flags, but never turn a baby (16) into a charging ghast. Its size (scale, 24) is 0.2375.
     let ghast_meta = down(mut t, State.Play, "entity_metadata", String("050f0001100801120801ff"))
-    assert(ghast_meta == ["{cb("entity_metadata")}:050f0001ff"], "{ghast_meta}")
+    assert(ghast_meta == ["{cb("entity_update_attributes")}:0501183fce66666666666600", "{cb("entity_metadata")}:050f0001ff"], "{ghast_meta}")
+    // The server's own scale (25) of 2 is 0.475 while it is a baby, and 2 once it has grown up.
+    let scale = down(mut t, State.Play, "entity_update_attributes", String("050119400000000000000000"))
+    assert(scale == ["{cb("entity_update_attributes")}:0501183fde66666666666600"], "{scale}")
+    let grown = down(mut t, State.Play, "entity_metadata", String("05100800ff"))
+    assert(grown == ["{cb("entity_update_attributes")}:050118400000000000000000", "{cb("entity_metadata")}:05ff"], "{grown}")
     // spawn_entity 6: item_frame (71) is 70; its direction (8, direction 12) goes and its
     // rotation (10, int) is 9.
     let frame = down(mut t, State.Play, "spawn_entity", "06{zeros}47{place}00000000000000000000")

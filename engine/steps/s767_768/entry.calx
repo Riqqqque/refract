@@ -10,10 +10,10 @@ module steps.s767_768.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HeldByServer, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HeldByServer, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
 import steps.s767_768.recipes.{ChangeSettings, PlaceGhostRecipe, PlaceRecipe, RecipeBookAdd, RecipeBookRemove, RecipeBookSettings, SeenRecipe}
-import steps.s767_768.registries.{RegistryData, UpdateTags}
-import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, HeldByClient, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItemOn}
+import steps.s767_768.registries.{FeatureFlags, RegistryData, UpdateTags}
+import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, HeldByClient, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItem, UseItemOn}
 import steps.s767_768.store.{Store, new_store, serve}
 
 pub fn step() -> Step { return table().build_serving(new_store, serve) }
@@ -30,6 +30,7 @@ pub fn table() -> Table<Store> {
     // Configuration.
     t.custom<RegistryData>(down, config, cb, "registry_data")
     t.rewrite<UpdateTags>(down, config, cb, "tags")
+    t.rewrite<FeatureFlags>(down, config, cb, "feature_flags")
     t.rewrite<ClientInformation>(down, config, sb, "settings")
 
     // Clientbound play: changed bodies.
@@ -87,8 +88,8 @@ pub fn table() -> Table<Store> {
     t.rewrite<LevelParticles>(down, play, cb, "world_particles")
     t.rewrite<BlockAction>(down, play, cb, "block_action")
     t.rewrite<Statistics>(down, play, cb, "statistics")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
 
     // Serverbound play.
     t.rewrite<ClientInformation>(down, play, sb, "settings")
@@ -96,6 +97,7 @@ pub fn table() -> Table<Store> {
         t.custom<Moved>(down, play, sb, name)
     }
     t.rewrite<UseItemOn>(down, play, sb, "block_place")
+    t.custom<UseItem>(down, play, sb, "use_item")
     t.rewrite<ContainerCloseUp>(down, play, sb, "close_window")
     t.custom<ContainerClick>(down, play, sb, "window_click")
     t.custom<HeldByClient>(down, play, sb, "held_item_slot")

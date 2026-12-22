@@ -490,14 +490,15 @@ fn stacks_go_by_the_items_name() {
 }
 
 @test
-fn sounds_go_around_the_brutes() {
+fn a_brute_sounds_like_what_it_is_shown_as() {
     var t = translator()
-    // entity.piglin_brute.angry (627) is entity.piglin.angry (617).
+    // entity.piglin_brute.angry (627) is entity.zombified_piglin.angry (975). The pipeline plays the brute's own by name
+    // for 1.16 and 1.16.1 themselves (`types.sound`).
     var w = Writer.new()
     w.varint(627)
     w.raw(from_hex("05000000010000000200000003"))
     var e = Writer.new()
-    e.varint(617)
+    e.varint(975)
     e.raw(from_hex("05000000010000000200000003"))
     assert(down(mut t, "sound_effect", w) == [cb("sound_effect", e)])
 }

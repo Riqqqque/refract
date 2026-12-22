@@ -13,6 +13,7 @@
 module settings
 
 import std.toml.{Toml, parse}
+import textures.joined.{Joined}
 
 /// A setting's value.
 pub enum Value {
@@ -48,6 +49,7 @@ pub fn catalog() -> List<Setting> {
         Setting { key: "newer_textures", default: Value.Flag(true), about: "Show newer blocks and items to players on older versions as they really look, with a small\n# resource pack their game asks them about when they join. On its first start Refract fetches the\n# textures from Mojang and makes the packs in plugins/refract/files/textures. Players who say no,\n# or a server without them, get the closest old ones, as with false. Every item has its look on\n# 1.14 and newer, and few blocks so far. See Newer textures in plugin/README.md." },
         Setting { key: "newer_textures_1_8", default: Value.Flag(false), about: "The same for players on 1.8 to 1.8.9, by itself and off, because of a bug in Minecraft 1.8.7,\n# 1.8.8 and 1.8.9 that Mojang fixed in 1.9: the game crashes when a player accepts any server's\n# resource pack and the game folder has no folder named server-resource-packs. Making that empty\n# folder once prevents it. With true, everyone on 1.8 is offered the pack." },
         Setting { key: "newer_textures_1_8_message", default: Value.Flag(true), about: "While newer_textures_1_8 is false: a message in the chat that tells players on 1.8 of the pack and\n# of that bug, and lets each of them turn it on once they have made the folder, or download it\n# themselves. It comes at every join until they have answered, and /refract textures brings it\n# back. With false they are told nothing and see the closest old blocks and items." },
+        Setting { key: "newer_textures_joined_mb", default: Value.Number(10), min: 0, max: 15, about: "Only for a server with a resource pack of its own (resource-pack in server.properties). Players on\n# 1.20.2 and older can have one server's pack at a time, so Refract makes one out of both, and this\n# server hands it out. That is done for a pack of up to this many MB. With 0, or a bigger pack, they\n# get the server's own as it is, and no newer textures." },
         Setting { key: "newer_textures_source", default: Value.Text(String()), about: "Where to fetch Minecraft's client from, if this server can't reach Mojang's: the address of a\n# copy of 26.4.1's client.jar on a web server that answers range requests. What comes is checked\n# as if it came from Mojang." },
     ]
 }
@@ -66,6 +68,11 @@ pub struct Settings {
     /// Not the operator's: where this client gets its resource pack, if the host serves it one
     /// (`steps/s777_778/packs.calx`). Empty if not.
     pub pack_url: String = ""
+    /// Whether it may still get one: the host has none for it now and answers `Ctx.await_pack`.
+    pub pack_coming: bool = false
+    /// Not the operator's either: the packs the host has for this client that are made of the server's own and
+    /// Refract's (`textures.joined`).
+    pub joined: List<Joined> = []
 }
 
 impl Settings {

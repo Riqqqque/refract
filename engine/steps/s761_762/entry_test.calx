@@ -4,11 +4,13 @@
 module steps.s761_762.entry_test
 
 import gen.packets.{packet_names}
+import gen.versions.{protocols}
 import nbt.tag.{Form, write}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
 import std.nbt.{Tag}
 import step.{Step, expect_complete}
+import steps.all.{step_between}
 import steps.s761_762.entry.{step}
 import wire.{MAX_STRING, Writer, from_hex, to_hex}
 
@@ -454,6 +456,22 @@ fn a_block_display_is_a_block_on_the_head_of_an_invisible_stand() {
     assert(down(mut t, "entity_metadata", data_of(8, "0b1a{"3f800000".repeat(3usize)}")).contains(worn(8, 73)))
     // Air is nothing.
     assert(down(mut t, "entity_metadata", data_of(8, "160e00")) == [worn(8, 0), moved_to(8, 70.0)])
+}
+
+@test
+fn stairs_and_chests_face_the_right_way_on_1_8() ! Error {
+    // Oak stairs to the east and a chest to the south (states 2941 and 2957), as their models are drawn. The game turns a
+    // chest on a head by half, and stairs by a quarter from 1.9 on. The pose undoes that.
+    let (straight, quarter, half) = ("0000000000000000", "c3340000c2b40000", "c334000000000000")
+    for (state, client, pose) in [(2941, 47, straight), (2941, 107, quarter), (2957, 47, half), (2957, 107, half)] {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, 762, Mode.Strict)
+        t.set_state(State.Play)
+        _ = down(mut t, "spawn_entity", spawned(8, "11".repeat(16usize), "08", 70.0))
+        let shown = down(mut t, "entity_metadata", data_of(8, "160e{varint(state)}"))
+        // The head's turn about x and y: entry 11, whose number and type 1.8 has in one byte.
+        assert(shown.any(|p| p.contains("{if client == 47 { "10eb" } else { "100b07" }}{pose}")), "{state} {client}: {shown}")
+    }
 }
 
 @test

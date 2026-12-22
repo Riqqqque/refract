@@ -1,0 +1,62 @@
+/// What the server counts for a player (`statistics`, vanilla `award_stats`), for a step whose older
+/// side lacks some of what is counted.
+///
+/// A block, item or mob the client lacks is a stand-in there, and the client keeps one number for each
+/// thing: the last one it gets (`StatsCounter.setValue`). With the count of a stand-in along, a player
+/// who has dug 5,000 stone and 3 of something newer that looks like stone would read 3. So what the
+/// client lacks is left out, and what it has is right.
+module types.stats
+
+import types.ids.{Ids}
+import wire.{Reader, Writer}
+
+/// The kinds of statistic (`stat_type`), the same since 1.13. Those between are of items too.
+const MINED: i32 = 0
+const DROPPED: i32 = 5
+const KILLED: i32 = 6
+const KILLED_BY: i32 = 7
+const CUSTOM: i32 = 8
+
+const MAX_STATS: usize = 65536
+
+/// The packet from `r` to `w`. `custom` gives the older side's number for a custom statistic, or none
+/// if it lacks it.
+pub fn rewrite(r: mut Reader, w: mut Writer, down: Ids, up: Ids, custom: fn(i32) -> i32?) ! Error {
+    let n = try r.count(MAX_STATS)
+    var out = Writer.new()
+    var kept = 0
+    for _ in 0usize..n {
+        let kind = try r.varint()
+        let id = try r.varint()
+        let value = try r.varint()
+        let to = (if kind == CUSTOM { custom(id) } else { try held(kind, id, down, up) }) else continue
+        out.varint(kind)
+        out.varint(to)
+        out.varint(value)
+        kept += 1
+    }
+    w.varint(kept)
+    w.raw(out.into_bytes())
+}
+
+/// The custom statistics where both sides have the same.
+pub fn same(id: i32) -> i32? {
+    return some(id)
+}
+
+// The older side's number for what `id` counts, or none if it has only a stand-in for it.
+fn held(kind: i32, id: i32, down: Ids, up: Ids) -> i32? ! Error {
+    if kind == MINED {
+        let old = try down.block(id)
+        return if (try up.block(old)) == id { some(old) } else { none }
+    }
+    if kind > MINED and kind <= DROPPED {
+        let old = try down.item(id)
+        return if (try up.item(old)) == id { some(old) } else { none }
+    }
+    if kind == KILLED or kind == KILLED_BY {
+        let old = try down.entity(id)
+        return if (try up.entity(old)) == id { some(old) } else { none }
+    }
+    fail "unknown kind of statistic {kind}"
+}

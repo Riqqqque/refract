@@ -10,6 +10,8 @@ module steps.s756_757.clientbound
 import nbt.tag.{Form, copy, read, write}
 import step.{Ctx, Handler}
 import steps.s756_757.store.{Store}
+import types.sound.{numbered}
+import types.stats
 import types.substitute.{note}
 import types.tags.{members, restore}
 import types.v117
@@ -24,8 +26,6 @@ const EVENT_RECORD: i32 = 1010
 /// The `stat_type` registry, the same in both (registry reports): 0 mined (blocks), 1 to 5
 /// crafted, used, broken, picked up and dropped (items), 6 and 7 killed and killed by (entity
 /// types), 8 custom.
-const STAT_CRAFTED: i32 = 1
-const STAT_DROPPED: i32 = 5
 
 /// The `action` of 1.17.1's `tile_entity_data` for each block entity type that has one, by the
 /// type's name: the client loads the data only when action and type agree
@@ -180,36 +180,23 @@ impl Handler<Store> for LevelEvent {
     }
 }
 
-/// `sound_effect` (vanilla `sound`): the event mapped, left out where the mapping data gives
-/// 1.17.1 nothing.
+/// `sound_effect` (vanilla `sound`): the sound event; nothing if 1.17.1 has nothing like it.
 pub struct Sound {}
 
 impl Handler<Store> for Sound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 {
-            return
-        }
-        var w = Writer.new()
-        w.varint(id)
-        ctx.r.copy_rest_to(mut w)
-        ctx.to_client("sound_effect", w)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("sound_effect", out)
     }
 }
 
-/// `entity_sound_effect` (vanilla `sound_entity`): as `Sound`.
+/// `entity_sound_effect` (vanilla `sound_entity`): the same.
 pub struct EntitySound {}
 
 impl Handler<Store> for EntitySound {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.store.down.sound(try ctx.r.varint())
-        if id < 0 {
-            return
-        }
-        var w = Writer.new()
-        w.varint(id)
-        ctx.r.copy_rest_to(mut w)
-        ctx.to_client("entity_sound_effect", w)
+        let out = (try numbered(ctx.store.down, mut ctx.r)) else { return }
+        ctx.to_client("entity_sound_effect", out)
     }
 }
 
@@ -359,20 +346,12 @@ impl Handler<Store> for Cooldown {
     }
 }
 
-/// `statistics` (vanilla `award_stats`): the item statistics' items.
+/// `statistics` (vanilla `award_stats`): `types.stats`. The custom ones are the same on both sides.
 pub struct Statistics {}
 
 impl Handler<Store> for Statistics {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            let kind = try ctx.r.varint()
-            let id = try ctx.r.varint()
-            ctx.w.varint(kind)
-            ctx.w.varint(if kind >= STAT_CRAFTED and kind <= STAT_DROPPED { try ctx.store.down.item(id) } else { id })
-            ctx.w.varint(try ctx.r.varint())
-        }
+        try stats.rewrite(mut ctx.r, mut ctx.w, ctx.store.down, ctx.store.up, stats.same)
     }
 }
 

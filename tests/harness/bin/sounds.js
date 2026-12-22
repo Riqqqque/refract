@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+// Writes docs/SOUNDS.md: what every older client hears for every sound of the newest version.
+//
+//   sounds.js path/to/xlate            writes the page
+//   sounds.js path/to/xlate --check    fails if the page is out of date
+//
+// Either way it fails if a client hears another sound, or none, for one whose recordings it has, if it is given one it
+// doesn't know, or if it hears the click of a button for anything else.
+import fs from 'node:fs'
+import { counts, page, PAGE } from '../lib/sound-page.js'
+import { faults, soundTable } from '../lib/sound-table.js'
+
+const args = process.argv.slice(2)
+const [xlate] = args
+if (!xlate || xlate.startsWith('--')) throw new Error('usage: sounds.js path/to/xlate [--check]')
+const table = await soundTable(xlate)
+const errors = [...table].flatMap(([protocol, rows]) => faults(protocol, rows))
+const text = page(table)
+if (!args.includes('--check')) fs.writeFileSync(PAGE, text)
+else if (fs.readFileSync(PAGE, 'utf8').replaceAll('\r\n', '\n') !== text) errors.push('docs/SOUNDS.md is out of date: run tests/harness/bin/sounds.js without --check')
+for (const [protocol, rows] of table) {
+  const c = counts(rows)
+  console.log(`${protocol}: ${c.same} the same, ${c.other} stand-ins, ${c.none} not played`)
+}
+for (const e of errors.slice(0, 40)) console.error(e)
+if (errors.length) { console.error(`${errors.length} errors`); process.exitCode = 1 }

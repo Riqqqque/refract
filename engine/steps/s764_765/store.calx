@@ -10,6 +10,10 @@ import wire.{Uuid}
 /// 102 (101), moved by `breeze` (10) and `wind_charge` (113).
 pub const FALLING_BLOCK: i32 = 37
 pub const TNT: i32 = 102
+pub const WIND_CHARGE: i32 = 113
+
+/// 1.20.2's `shulker_bullet` (registry report).
+pub const SHULKER_BULLET_764: i32 = 84
 
 /// The entry 1.20.4 added to `tnt`: its block state, index 9 after the fuse (8)
 /// (`PrimedTnt.DATA_BLOCK_STATE_ID`, 1.20.4 jar; 1.20.2's ends at `DATA_FUSE_ID`).

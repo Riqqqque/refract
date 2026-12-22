@@ -150,6 +150,16 @@ fn the_codec_carries_the_old_chat_types() {
 }
 
 @test
+fn a_message_without_a_time_never_expires() {
+    var t = translator(State.Play)
+    let sent = chat_760("hi", 1, String("00"), "00").replace(TIME_SALT, "00000000000000070000000000000002")
+    let got = down(mut t, "player_chat", sent)
+    // The last second of the year 9999, and the salt as it was.
+    let never = "0000e677d21fd818"
+    assert(got == ["{cb("player_chat")}:{text("\{\"text\":\"hi\"\}")}0000{UUID}{text("A")}00{never}000000000000000200"], "{got}")
+}
+
+@test
 fn player_chat_arrives_unsigned_with_the_old_type() {
     var t = translator(State.Play)
     _ = down(mut t, "login", login_hex())

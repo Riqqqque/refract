@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// Every value a server of the newest version can send in play, read by the older games' own code. See "What the games themselves
+// read" in docs/dev/TESTING.md.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { cli } from '../lib/cli.js'
+import { everyValue } from '../lib/every-value.js'
+import { readVarInt } from '../lib/framing.js'
+import { repoRoot } from '../lib/paths.js'
+import { packetTable, serializePacket } from '../lib/protocol.js'
+import { fetchGame } from '../lib/real-client/mojang.js'
+import { runBoth, TO_CLIENT, TO_SERVER } from '../lib/semantic-prelude.js'
+import { everyText } from '../lib/text-places.js'
+import { loadVersion, toProtocol } from '../lib/versions.js'
+
+const tool = name => import(pathToFileURL(path.join(repoRoot(), 'tools', 'texts', name)))
+const { games, VERSIONS } = await tool('games.mjs')
+
+const NEWEST = 779
+const USAGE = `usage: node bin/every-value.js <xlate> [<version> ...] [options]
+
+Makes a packet for every value a server of 26.4.1 can send, sends them through Refract, and has the code of each older game read
+what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one, or Refract can't translate it.
+
+  --games <folder>   where the games are, or are put when they aren't: jars/ and libraries/. They come from Mojang and may not go
+                     in the repository, a cache or an artifact. Without it they are fetched into a folder that is deleted again
+  --session <file>   what a server sends as a player joins (tools/texts/session.mjs). Without it Calcite is started for it
+  --packet <regex>   only these packets
+  --jobs <n>         games at a time (default 2, each takes 1 GB)
+  --part <i>/<n>     every n-th of the games, from the i-th on
+  --own              instead, whether each game reads what is made from the schema the bots have of its version: what it can't
+                     read at all, the schema has wrong
+  --out <file>       everything that was refused, as JSON`
+
+const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
+  games: { type: 'string' }, session: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
+}, { allowPositionals: true })
+if (!xlate) { console.error(USAGE); process.exit(2) }
+
+const [part, parts] = values.part.split('/').map(Number)
+if (!(part >= 1 && part <= parts)) { console.error(USAGE); process.exit(2) }
+const protocols = (wanted.length ? wanted.map(toProtocol) : Object.keys(VERSIONS).map(Number).filter(p => values.own || p < NEWEST).reverse())
+  .filter((_, i) => i % parts === part - 1)
+for (const p of protocols) if (!VERSIONS[p]) throw new Error(`there are no names for the code of protocol ${p}`)
+const only = values.packet ? new RegExp(values.packet) : null
+const hex = c => c.payload.toString('hex')
+const at = c => `${c.packet} ${c.at}`
+/** The same, and which of the forms a value there can have. */
+const form = c => /[?#@]$|^metadata\[\]\.type$/.test(c.at) || (typeof c.pick === 'string' && isNaN(c.pick)) ? `${at(c)} ${plainly(c.pick)}` : at(c)
+const plainly = pick => typeof pick === 'object' ? JSON.stringify(pick) : String(pick)
+
+/** Runs `fn` on each of `list`, `jobs` at a time. */
+async function each (list, fn) {
+  const todo = [...list]
+  await Promise.all(Array.from({ length: Number(values.jobs) }, async () => { while (todo.length) await fn(todo.shift()) }))
+}
+
+/** The packets of a session, as `ReadPackets.java` takes them, and as a client of `protocol` answers them. */
+function joining (session, protocol) {
+  const last = session.findLastIndex(l => l[0] === 'c')
+  return session.flatMap((line, i) => {
+    const packet = { way: TO_CLIENT, payload: Buffer.from(line.slice(2), 'hex') }
+    if (i !== last || protocol < 764) return [packet]
+    return [packet, { way: TO_SERVER, payload: serializePacket(loadVersion(protocol), 'configuration', 'toServer', 'finish_configuration', {}) }]
+  })
+}
+
+/** What Refract makes of `packets` for a client of `protocol`: the lines for its game, which packet each came from, and the faults. */
+async function translated (session, protocol, cases) {
+  const join = joining(session, protocol)
+  const results = await runBoth(xlate, NEWEST, protocol, 'join', [...join, ...cases.map(c => ({ way: TO_CLIENT, payload: c.payload }))])
+  const lines = []
+  const from = []
+  const faults = []
+  let state = protocol >= 764 ? 'c' : 'p'
+  results.forEach((r, i) => {
+    const own = cases[i - join.length] ?? null
+    for (const p of r.problems) faults.push([own, `Refract: ${p.kind} ${p.message}`])
+    for (const o of r.out) if (o.way === TO_CLIENT) { lines.push(`${state} ${o.payload.toString('hex')}`); from.push(own) }
+    if (join[i]?.way === TO_SERVER) state = 'p'
+  })
+  return { lines, from, faults }
+}
+
+/** The cases the newest game reads as they are. A number it takes for another one no server sends. */
+async function readable (all, session) {
+  const start = session.filter(l => l[0] === 'c')
+  const answers = (await ask(VERSIONS[NEWEST], 'ReadPackets.java', [...start, ...all.map(c => `p ${hex(c)}`)], 'again')).slice(start.length)
+  const made = new Map(all.map(c => [hex(c), c]))
+  const good = all.filter((c, i) => {
+    if (!answers[i].startsWith('ok')) return false
+    const taken = made.get(answers[i].slice(3))
+    // To take away what an item doesn't have says nothing there, and everything to a game that lacks that component.
+    return !taken || taken === c || hex(taken) === hex(c) || taken.packet !== c.packet || /removeComponents/.test(c.at)
+  })
+  const places = new Set(good.map(form))
+  const none = [...new Set(all.map(form))].filter(p => !places.has(p))
+  return { good, none, why: p => answers[all.findIndex(c => form(c) === p)] }
+}
+
+const folder = values.games ?? fs.mkdtempSync(path.join(os.tmpdir(), 'games-'))
+const [jars, libraries] = ['jars', 'libraries'].map(n => path.join(folder, n))
+let ask
+const report = {}
+try {
+  const began = Date.now()
+  const passed = () => `${Math.round((Date.now() - began) / 1000)} s`
+  for (const p of new Set([NEWEST, ...protocols])) await fetchGame(VERSIONS[p], jars, libraries)
+  ask = games(jars, libraries).ask
+  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await (await tool('session.mjs')).recordSession()
+  console.log(`the games and a session after ${passed()}`)
+
+  if (values.own) {
+    await each(protocols, async p => {
+      const { cases } = everyValue(loadVersion(p, { prefer: p === NEWEST ? 'supplement' : undefined }), { only })
+      const start = p === NEWEST ? { lines: session } : await translated(session, p, [])
+      const answers = (await ask(VERSIONS[p], 'ReadPackets.java', [...start.lines, ...cases.map(c => `p ${hex(c)}`)])).slice(start.lines.length)
+      const read = new Set(cases.filter((_, i) => answers[i] === 'ok').map(form))
+      report[p] = [...new Map(cases.flatMap((c, i) => read.has(form(c)) ? [] : [[form(c), answers[i]]]))].map(([place, why]) => ({ place, why }))
+      console.log(`${VERSIONS[p]}: ${cases.length} packets, ${report[p].length} places it can't read at all`)
+    })
+  } else {
+    const { cases, unmade } = everyValue(loadVersion(NEWEST, { prefer: 'supplement' }), { only })
+    const all = [...cases, ...everyText(loadVersion(NEWEST)).filter(c => !only || only.test(c.packet))]
+    for (const u of unmade) console.log(`not made: ${u.packet} ${u.where}: ${u.why}`)
+    const { good, none, why } = await readable(all, session)
+    console.log(`${good.length} of ${all.length} packets are read by ${VERSIONS[NEWEST]} itself, after ${passed()}`)
+    for (const place of none) if (!why(place).startsWith('ok')) console.log(`none of it read by ${VERSIONS[NEWEST]}: ${place}: ${why(place).slice(0, 160)}`)
+    await each(protocols, async p => {
+      const { lines, from, faults } = await translated(session, p, good)
+      const answers = await ask(VERSIONS[p], 'ReadPackets.java', lines)
+      const names = packetTable(loadVersion(p), 'play', 'toClient').byId
+      answers.forEach((a, i) => { if (a !== 'ok') faults.push([from[i], `${names.get(readVarInt(Buffer.from(lines[i].slice(2, 14), 'hex')).value)} ${a}`]) })
+      const places = new Map()
+      for (const [c, said] of faults) {
+        const place = c ? at(c) : 'the join itself'
+        if (!places.has(place)) places.set(place, { place, picks: [], why: said.slice(0, 400) })
+        if (c) places.get(place).picks.push(plainly(c.pick))
+      }
+      report[p] = [...places.values()]
+      console.log(`${VERSIONS[p]}: ${lines.length} packets, ${faults.length ? `${faults.length} REFUSED` : 'all read'}, after ${passed()}`)
+    })
+  }
+} finally {
+  if (!values.games) fs.rmSync(folder, { recursive: true, force: true })
+}
+if (values.out) fs.writeFileSync(values.out, JSON.stringify(report, null, 1) + '\n')
+for (const [p, places] of Object.entries(report)) {
+  for (const { place, picks, why } of places) console.log(`${VERSIONS[p]}  ${place}${picks ? ` [${picks.length}: ${picks.slice(0, 8).join(', ').slice(0, 120)}]` : ''}\n    ${why.slice(0, 220)}`)
+}
+if (!values.own && Object.values(report).some(places => places.length)) process.exitCode = 1

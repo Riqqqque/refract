@@ -62,22 +62,28 @@ export function writePng ({ width, height, at }) {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))])
 }
 
-/**
- * Where the block at `spot` is on a screen of `width` by `height`, for a player at `from` who looks at
- * `look`: the pixels around it, as { x, y, w, h }.
- */
-export function onScreen (spot, from, look, { width, height }) {
+/** Where points of the world are on a screen of `width` by `height`, for a player at `from` who looks at `look`. */
+export function project (from, look, { width, height }) {
   const [yaw, pitch] = aim(from, look).map(a => a * Math.PI / 180)
   const ahead = [-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]
   const right = [-Math.cos(yaw), 0, -Math.sin(yaw)]
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)]
   const far = height / 2 / Math.tan(VIEW / 2 * Math.PI / 180)
   const dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0)
-  const points = [0, 1, 2, 3, 4, 5, 6, 7].map(n => {
-    const to = [spot[0] + (n & 1) - from[0], spot[1] + (n >> 1 & 1) - from[1] - EYES, spot[2] + (n >> 2 & 1) - from[2]]
+  return (point) => {
+    const to = [point[0] - from[0], point[1] - from[1] - EYES, point[2] - from[2]]
     const depth = dot(to, ahead)
     return [width / 2 + far * dot(to, right) / depth, height / 2 - far * dot(to, up) / depth]
-  })
+  }
+}
+
+/**
+ * Where the block at `spot` is on a screen of `width` by `height`, for a player at `from` who looks at
+ * `look`: the pixels around it, as { x, y, w, h }.
+ */
+export function onScreen (spot, from, look, { width, height }) {
+  const to = project(from, look, { width, height })
+  const points = [0, 1, 2, 3, 4, 5, 6, 7].map(n => to([spot[0] + (n & 1), spot[1] + (n >> 1 & 1), spot[2] + (n >> 2 & 1)]))
   const [xs, ys] = [0, 1].map(i => points.map(p => p[i]))
   const clamp = (v, most) => Math.max(0, Math.min(most, Math.round(v)))
   const [x, y] = [clamp(Math.min(...xs), width), clamp(Math.min(...ys), height)]

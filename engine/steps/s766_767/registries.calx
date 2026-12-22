@@ -6,14 +6,11 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s766_767.names.{REGISTRIES_766}
 import steps.s766_767.store.{Store}
+import types.features.{copy_features}
 import types.tags.{members, restore}
 import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
-
-/// The feature flags a 1.20.6 client knows (`FeatureFlags` of the 1.20.6 jar).
-const FLAGS_766: [str; 4] = ["minecraft:vanilla", "minecraft:bundle", "minecraft:trade_rebalance", "minecraft:update_1_21"]
-const UPDATE_1_21: str = "minecraft:update_1_21"
 
 /// `registry_data`. 1.21 synchronizes three registries a 1.20.6 client has built in or lacks:
 /// `enchantment` and `painting_variant`, built into 1.20.6 in a fixed order (`names`), and
@@ -146,20 +143,6 @@ pub struct FeatureFlags {}
 
 impl Handler<Store> for FeatureFlags {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var flags = List<String>()
-        for _ in 0usize..n {
-            let flag = try ctx.r.string(MAX_STRING)
-            if FLAGS_766.position(|f| flag == f) != none and not flags.contains(flag) {
-                flags.push(flag)
-            }
-        }
-        if not flags.contains(String(UPDATE_1_21)) {
-            flags.push(String(UPDATE_1_21))
-        }
-        ctx.w.varint(i32.wrap(flags.len()))
-        for f in flags {
-            ctx.w.string(f, MAX_STRING)
-        }
+        try copy_features(766, mut ctx.r, mut ctx.w)
     }
 }

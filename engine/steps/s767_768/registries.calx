@@ -6,6 +6,7 @@ import std.nbt.{Tag}
 import step.{Ctx, Handler}
 import steps.s767_768.names.{ATTRIBUTES_767}
 import steps.s767_768.store.{Store}
+import types.features.{copy_features}
 import types.tags.{members}
 import wire.{MAX_STRING, Writer}
 
@@ -183,4 +184,13 @@ fn enchantments_get_their_1_21_1_names() {
     // Only the `attribute` value changes.
     assert(text.contains("\"minecraft:movement_speed\"") or text.contains("minecraft:movement_speed\""), text)
     assert(not text.contains("change_item_damage"), text)
+}
+
+/// `feature_flags`: with 1.21.1's `bundle`, without which bundles aren't in its creative menu.
+pub struct FeatureFlags {}
+
+impl Handler<Store> for FeatureFlags {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try copy_features(767, mut ctx.r, mut ctx.w)
+    }
 }

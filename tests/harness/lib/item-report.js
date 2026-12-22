@@ -1,14 +1,18 @@
 // docs/ITEMS.md, out of what the item sweep found.
-import { gameVersionOf, PROTOCOLS, RELEASES } from './versions.js'
+import { lackedWorn } from '../../../tools/textures/version.js'
+import { items as newest } from '../../../tools/textures/data.js'
+import { staysFor } from '../../../tools/textures/items.js'
+import { gameVersionOf, PROTOCOLS, RELEASES, toProtocol } from './versions.js'
 
 const COLORS = 'light_blue|light_gray|white|orange|magenta|yellow|lime|pink|gray|cyan|purple|blue|brown|green|red|black'
 const COLOR = new RegExp(`^(${COLORS})_`)
 const COPPER = /^(waxed_)?((exposed|weathered|oxidized)_)?(?=(cut_|chiseled_)?copper|lightning_rod)/
+const family = name => name.replace(COLOR, '*_').replace(COPPER, '')
 /** Names in one line, colours and stages of copper together when there are many. */
 export const grouped = names => {
   const groups = new Map()
   for (const name of names) {
-    const key = name.replace(COLOR, '*_').replace(COPPER, '')
+    const key = family(name)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(name)
   }
@@ -30,6 +34,12 @@ export function versions (protocols) {
   }).join(', ')
 }
 
+/** The protocols that `versions` made `text` of. */
+export const protocolsOf = text => text.split(', ').flatMap(run => {
+  const [first, last = first] = run.split(' to ').map(v => PROTOCOLS.indexOf(toProtocol(v)))
+  return PROTOCOLS.slice(first, last + 1)
+})
+
 const table = (head, body) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...body.map(r => `| ${r.join(' | ')} |`), '']
 
 // What the items that became usable look like now. Read in Mojang's 1.8.9, 1.10.2 and 1.12.2: which picture each
@@ -49,9 +59,37 @@ const TRADE = [
     ['`weeping_vines`, `twisting_vines`', 'Red or cyan dye', 'Green vines', 'The shape is worse, the color better'],
     ['Campfires', 'Blaze powder', 'A torch', '**Worse**']
   ]),
-  'Refract\'s resource pack changes this from 1.14 on, where every item looks like itself. The pack for 1.8, which is off by default, has none of',
-  'these items, and 1.9 to 1.13.2 have no look for them: those games can only give one to items that don\'t stack.', ''
+  'Refract\'s resource pack changes this from 1.9 on, where all of these look like themselves. The pack for 1.8, which is off by default, has none of them.', ''
 ]
+
+// Why an item keeps its stand-in with the pack on 1.9 to 1.13.2, by what `staysFor` calls it.
+const KEEPS = {
+  block: ['A block shown as a block', 'The game puts it down at once. A sword would show nothing until the server has answered.'],
+  food: ['Food and drink', 'The game itself holds it to the mouth.'],
+  map: ['A map', 'The game draws the map in the hand.'],
+  rest: ['A wind charge', 'It rests between two, which every other item shown as a sword would show too.'],
+  loom: ['A dye or a banner pattern', 'These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are.'],
+  boat: ['A boat or raft', 'The game puts it down at once.'],
+  bucket: ['A bucket with something in it', 'The game pours it out or drinks it by itself.'],
+  box: ['A shulker box', 'A block, which the game puts down at once.'],
+  stew: ['Suspicious stew', 'The game itself holds it to the mouth.']
+}
+
+/** What the pack leaves as it is on 1.9 to 1.13.2, and why. From 1.14 on it has every item. */
+function kept (reports) {
+  const some = reports.map(r => r.protocol).filter(p => p > 47 && p < 477)
+  if (!some.length) return []
+  const missing = some.map(p => lackedWorn(p).map(i => ({ why: staysFor(i, newest) })))
+  const range = counts => Math.min(...counts) === Math.max(...counts) ? `${counts[0]}` : `${Math.min(...counts)} to ${Math.max(...counts)}`
+  const per = why => range(missing.map(m => m.filter(i => i.why === why).length))
+  return [
+    '## With the pack on 1.9 to 1.13.2', '',
+    'From 1.14 on Refract\'s resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes',
+    `as a sword, a tool or a piece of armor whose wear stands for it. That gives ${range(missing.map(m => m.filter(i => !i.why).length))} of the ${range(missing.map(m => m.length))} missing items their own look. The others keep the`,
+    'stand-in they have without the pack, because their stand-in does something in the player\'s hand that a sword doesn\'t, and being usable goes before looks:', '',
+    ...table(['Item', 'How many', 'Why'], Object.entries(KEEPS).map(([why, [what, because]]) => [what, per(why), because]))
+  ]
+}
 
 // The faults of a stand-in, each with its heading and what it means to a player.
 const OF_A_STAND_IN = {
@@ -66,6 +104,8 @@ const OF_A_STAND_IN = {
   name: ['Another name', ''],
   replaced: ['Has the item, and gets another', '']
 }
+// Those a player notices in the hand or in a slot. The rest is how it looks, sounds and is called.
+const IN_USE = ['places', 'held back', 'use', 'stack', 'wear']
 const BROKEN = ['failed', 'unreadable', 'unknown', 'count', 'text', 'inside', 'unread']
 const BACK = ['lost', 'changed', 'added', 'other item', 'other count']
 
@@ -94,6 +134,7 @@ function rows (reports, wanted, keyOf) {
 export function itemReport (reports, stacks, reasons) {
   const items = new Set(stacks.map(s => s.item)).size
   const plain = (r, c) => r.faults.filter(f => f.class === c && f.variant === 'plain').length
+  const usedAlike = r => items - new Set(r.faults.filter(f => IN_USE.includes(f.class) && f.variant === 'plain').map(f => f.item)).size
   const wrongBack = r => new Set(r.faults.filter(f => BACK.includes(f.class)).map(f => `${f.item} ${f.variant} ${f.nr}`)).size
   const out = [
     '<!-- GENERATED by tests/harness/bin/item-table.js. Do not edit by hand. -->', '',
@@ -104,11 +145,12 @@ export function itemReport (reports, stacks, reasons) {
     'not what the game does with it. [TESTING.md](dev/TESTING.md#every-item) says how to run it.', '',
     'An item a game doesn\'t have is shown as another one, its *stand-in*, under its own name. The server never hears of that.', '',
     '## By version', '',
-    'The columns from "Another kind" on count stand-ins that differ from the real item in a way a player can notice. The last column counts',
+    `"Used alike" counts the items, of all ${items.toLocaleString('en')}, that have no mark under "Block or item", "Held back", "Used another way", "Stack size" or`,
+    '"Durability". The columns from "Another kind" on count stand-ins that differ from the real item in a way a player can notice. The last column counts',
     'stacks that don\'t come back whole when a creative player moves them.', '',
-    ...table(['Version', 'Not in that game', 'Broken', 'Another kind', 'Block or item', 'Held back', 'Used another way', 'Stack size', 'Durability', 'Material', 'Known word in English', 'Changed on the way back'],
+    ...table(['Version', 'Not in that game', 'Used alike', 'Broken', 'Another kind', 'Block or item', 'Held back', 'Used another way', 'Stack size', 'Durability', 'Material', 'Known word in English', 'Changed on the way back'],
       reports.map(r => [
-        versions([r.protocol]), r.rows.filter(([, x]) => !x.native).length, r.faults.filter(f => BROKEN.includes(f.class)).length,
+        versions([r.protocol]), r.rows.filter(([, x]) => !x.native).length, usedAlike(r), r.faults.filter(f => BROKEN.includes(f.class)).length,
         ...['kind', 'places', 'held back', 'use', 'stack', 'wear', 'made of', 'language'].map(c => plain(r, c)), `${wrongBack(r)} of ${r.sent}`
       ])),
     'Broken: a packet the game can\'t read, an item it doesn\'t have, a wrong count, or a stack Refract failed to translate.', ''
@@ -125,6 +167,7 @@ export function itemReport (reports, stacks, reasons) {
     })
     out.push(`### ${title}`, '', ...(text ? [text, ''] : []), ...table(['Items', 'What', 'Shown as', 'Versions', 'Why'], body), ...note)
   }
+  out.push(...kept(reports))
   out.push('## What a creative player\'s stack loses', '',
     'In survival the server keeps every stack itself, and none of this happens. A server in creative mode keeps the stack the player\'s game sends.', '')
   const back = rows(reports, f => BACK.includes(f.class), f => `${f.variant}\t${f.class}\t${f.class === 'lost' ? f.detail : f.detail.split(':')[0]}`)
@@ -136,3 +179,32 @@ export function itemReport (reports, stacks, reasons) {
 }
 // Stand-ins that come in as many colors as the real thing make one row.
 const FAMILY = shown => shown?.replace(COLOR, '*_') ?? '?'
+
+/**
+ * What a page of `itemReport` says of `protocols`: `{ <version, heading, row and family of items>: <how many of them> }`.
+ * A page of some versions joins its rows otherwise than the page of all, but says the same of each in this.
+ */
+export function saidOf (page, protocols) {
+  const said = new Map()
+  let heading, head
+  for (const line of page.split('\n')) {
+    if (line.startsWith('#')) heading = line
+    if (!line.startsWith('| ')) { head = line.startsWith('|--') ? head : null; continue }
+    const cells = line.slice(2, -2).split(' | ')
+    if (!head) { head = cells; continue }
+    const at = Object.fromEntries(head.map((name, i) => [name, cells[i]]))
+    const span = at.Versions ?? at.Version
+    if (span === undefined) continue
+    // Why a stand-in is one is asked for a whole row, and hangs on the engine in nothing. A long list of items is only a number.
+    const rest = head.filter(name => !['Version', 'Versions', 'Items', 'Why'].includes(name)).map(name => `${name}: ${at[name]}`).join(', ')
+    const named = [...(at.Items ?? '').matchAll(/`([^`]+)`(?: \((\d+)\))?/g)].map(([, name, many]) => many ? [name, Number(many)] : [family(name), 1])
+    const items = at.Items === undefined ? [['', 1]] : at.Stack === undefined ? named : [['', Number(at.Items) || named.reduce((sum, [, many]) => sum + many, 0)]]
+    for (const protocol of protocolsOf(span).filter(p => protocols.includes(p))) {
+      for (const [name, many] of items) {
+        const key = `${versions([protocol])}, ${heading.replace(/^#+ /, '')}, ${name && `\`${name}\`, `}${rest}`
+        said.set(key, (said.get(key) ?? 0) + many)
+      }
+    }
+  }
+  return said
+}

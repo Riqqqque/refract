@@ -10,8 +10,8 @@ module steps.s768_769.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s768_769.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, HeldItemSlot, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerInfo, PlayerPosition, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SpawnEntity, StartLoading, Statistics, UpdateRecipes}
-import steps.s768_769.registries.{RegistryData, UpdateTags}
+import steps.s768_769.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, HeldItemSlot, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerInfo, PlayerPosition, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, StartLoading, Statistics, UpdateRecipes}
+import steps.s768_769.registries.{FeatureFlags, RegistryData, UpdateTags}
 import steps.s768_769.serverbound.{ContainerClick, HeldItemSlot as HeldItemSlotUp, PickItem, PositionLook, SetCreativeModeSlot, TeleportConfirm, TickEnd, VehicleMove, WorldReady}
 import steps.s768_769.store.{Store, new_store, serve}
 
@@ -25,6 +25,7 @@ pub fn step() -> Step {
     // Configuration.
     t.custom<RegistryData>(down, State.Configuration, cb, "registry_data")
     t.rewrite<UpdateTags>(down, State.Configuration, cb, "tags")
+    t.rewrite<FeatureFlags>(down, State.Configuration, cb, "feature_flags")
 
     // Clientbound play: changed bodies, and state this step keeps.
     t.custom<StartLoading>(down, play, cb, "login")
@@ -46,8 +47,8 @@ pub fn step() -> Step {
     t.rewrite<BlockAction>(down, play, cb, "block_action")
     t.rewrite<Statistics>(down, play, cb, "statistics")
     t.rewrite<Explode>(down, play, cb, "explosion")
-    t.rewrite<Sound>(down, play, cb, "sound_effect")
-    t.rewrite<Sound>(down, play, cb, "entity_sound_effect")
+    t.custom<Sound>(down, play, cb, "sound_effect")
+    t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")
     t.rewrite<ContainerContent>(down, play, cb, "window_items")
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")

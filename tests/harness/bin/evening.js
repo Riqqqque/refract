@@ -12,6 +12,7 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
 import { machineLoad, watchProcess } from '../lib/evening/measure.js'
 import { summarize, told } from '../lib/evening/summary.js'
+import { weighAll } from '../lib/evening/weigh.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { overBudget } from '../lib/survival/diagnostics.js'
@@ -30,12 +31,33 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --view <chunks>     the server's view distance, default 8
   --per-process <n>   players in one process, default 6
   --rest <seconds>    how long the empty server is watched before and after, default 45
+  --at-once           they all join in the same second, as after a restart, and not one after the other
   --record            keep what the server sent the first 26.4.1 player, for tools/xlate
+  --weigh             and send it through the translator for each older version (bin/weigh.js)
+  --xlate <exe>       that translator, default $REFRACT_XLATE or build/xlate
   --plugin <path>     default build/plugin/refract.calcite
+  --no-plugin         a server without Refract, for 26.4.1 players only
   --calcite <exe>     default as in the survival suite
-  --log-dir <dir>     default tests/harness/.cache/evening/<time>`
+  --log-dir <dir>     default tests/harness/.cache/evening/<time>
+  --out <file>        the report, default report.json in that folder`
 
 const HALF = 47
+/** As many houses as the village has room for, but for the last street, where the portal is. */
+const MOST = 110
+
+/** The ticks of `/profile start` to `stop`, from the report Calcite leaves in the server's folder. */
+async function profiled (dir) {
+  const folder = path.join(dir, 'debug', 'profiling')
+  for (const by = Date.now() + 20000; Date.now() < by; await sleep(250)) {
+    const file = fs.existsSync(folder) && fs.readdirSync(folder).find(f => f.endsWith('.calcite-profile.json'))
+    if (!file) continue
+    try {
+      const { summary, ticks } = JSON.parse(fs.readFileSync(path.join(folder, file), 'utf8'))
+      return { summary, ticks: ticks.map(t => [t.ns, t.plugin_ns]) }
+    } catch {}
+  }
+  return null
+}
 
 /** A village in the sky: a floor with a house's place and a chest for each player, and a way to the Nether. */
 async function buildVillage (server, players) {
@@ -62,19 +84,22 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
   const players = Number(values.players)
-  if (!(players >= 1 && players <= 60)) throw new Error('Use 1 to 60 players')
+  if (!(players >= 1 && players <= MOST)) throw new Error(`Use 1 to ${MOST} players`)
   const first = Number(values.first)
   const protocols = values.clients.split(',').map(v => toProtocol(v.trim()))
+  if (values['no-plugin'] && protocols.some(p => p !== 779)) throw new Error('Without Refract only 26.4.1 can join: --clients 26.4.1')
+  if (values.weigh && !protocols.includes(779)) throw new Error('--weigh needs a 26.4.1 player to record')
+  const recorded = values.record || values.weigh
   const log = m => console.log(`[evening] ${m}`)
   const lines = []
   const backend = await startCalcite({
-    port: portsFor(taskFrom(values)).backend, calcite: values.calcite, plugin: values.plugin || path.join(repoRoot(), 'build/plugin/refract.calcite'), copyLogTo: path.join(dir, 'backend.log'),
-    viewDistance: Number(values.view), pluginConfig: PACKS_OFF,
+    port: portsFor(taskFrom(values)).backend, calcite: values.calcite, plugin: values['no-plugin'] ? undefined : values.plugin || path.join(repoRoot(), 'build/plugin/refract.calcite'), copyLogTo: path.join(dir, 'backend.log'),
+    viewDistance: Number(values.view), pluginConfig: values['no-plugin'] ? undefined : PACKS_OFF,
     properties: { 'level-type': 'minecraft:normal', 'generator-settings': '{}', difficulty: 'normal', 'max-players': players + 1, 'allow-flight': false }
   })
   const report = { players, protocols, minutes: Number(values.minutes), samples: [], profiles: [], marks: {}, people: [], stray: [], late: [] }
@@ -92,6 +117,7 @@ run(async () => {
     mark('coming')
     const each = Number(values['per-process'])
     const reports = []
+    const joined = new Set()
     for (let n = 0; n < players; n++) {
       if (n % each === 0) {
         const child = fork(fileURLToPath(new URL('../lib/evening/worker.js', import.meta.url)), { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: ['--max-old-space-size=3072'] })
@@ -100,15 +126,21 @@ run(async () => {
         child.on('message', async m => {
           if (m.ask) { try { child.send({ answer: m.ask, lines: await server.ask(m.command) }) } catch (e) { if (child.connected) child.send({ answer: m.ask, error: e.message }) } }
           if (m.report) { reports.push(m.report) }
+          if (m.joined) joined.add(m.joined)
           if (m.stray) report.stray.push(m.stray)
           if (m.late !== undefined) report.late.push({ at: Date.now(), ms: m.late, mb: m.mb })
         })
         workers.push(child)
       }
-      workers.at(-1).send({ player: { n: first + n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(','), record: values.record && n === protocols.indexOf(779) ? dir : null } })
-      await sleep(1500)
+      workers.at(-1).send({ player: { n: first + n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(','), record: recorded && n === protocols.indexOf(779) ? dir : null } })
+      if (!values['at-once']) await sleep(1500)
     }
+    // Their first join is a time of its own: what they need then, they need once.
+    for (const by = Date.now() + 120000; joined.size < players && Date.now() < by;) await sleep(200)
+    if (joined.size < players) report.stray.push(`only ${joined.size} of ${players} were in after two minutes`)
+    report.profiles.push({ at: Date.now(), text: await server.ask('profile plugins'), mspt: await server.ask('mspt') })
     mark('playing')
+    await server.ask('profile start --local')
     const end = Date.now() + Number(values.minutes) * 60000
     while (Date.now() < end) {
       await sleep(Math.min(30000, Math.max(0, end - Date.now())))
@@ -118,6 +150,7 @@ run(async () => {
       if (s) log(`${Math.round((Date.now() - report.marks.playing) / 1000)} s: ${s.private.toFixed(0)} MiB, machine ${(s.load * 100).toFixed(0)} %, ${s.free} MiB free`)
       if (os.freemem() < 2 * 1024 ** 3) { report.stopped = 'less than 2 GB of memory free on this machine'; break }
     }
+    await server.ask('profile stop --local')
     mark('leaving')
     for (const w of workers) w.send({ over: true })
     for (const by = Date.now() + 120000; reports.length < players && Date.now() < by;) await sleep(200)
@@ -126,6 +159,7 @@ run(async () => {
     await sleep(Number(values.rest) * 1000)
     report.profiles.push({ at: Date.now(), text: await server.ask('profile plugins'), mspt: await server.ask('mspt'), health: await server.ask('health') })
     mark('end')
+    report.ticks = await profiled(backend.dir)
   } finally {
     stopWatching()
     for (const w of workers) w.kill()
@@ -136,7 +170,12 @@ run(async () => {
   report.overBudget = overBudget(text)
   if (lines.length) fs.writeFileSync(path.join(dir, 'players.log'), lines.join(''))
   report.summary = summarize(report)
-  writeJson(path.join(dir, 'report.json'), report)
+  if (values.weigh) {
+    // The longest visit says the most.
+    const visits = fs.readdirSync(dir).filter(f => /^Eve\d+-\d+\.bin$/.test(f)).sort((a, b) => fs.statSync(path.join(dir, b)).size - fs.statSync(path.join(dir, a)).size)
+    if (visits.length) report.weights = await weighAll({ xlate: values.xlate || process.env.REFRACT_XLATE || path.join(repoRoot(), 'build/xlate'), record: path.join(dir, visits[0]), clients: [...new Set(protocols)].filter(p => p < 779), log })
+  }
+  writeJson(values.out || path.join(dir, 'report.json'), report)
   for (const l of told(report.summary)) log(l)
   log(`in ${dir}`)
   return 0

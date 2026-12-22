@@ -37,55 +37,6 @@ pub struct Store {
     pub mount: ShownAs
 }
 
-// Sound registration in qc.b (335), nm.b (316 and 315) and ni.b (210).
-// A missing event is silent. Two elder guardian entries exchanged places,
-// and experience_orb.touch disappeared in 1.11.
-fn sound(protocol: i32, id: i32) -> i32 {
-    if protocol == 335 {
-        return match id {
-            0..=25 => id,
-            28..=71 => id - 2,
-            76..=79 => id - 6,
-            81..=149 => id - 7,
-            153..=184 => id - 10,
-            185 => 176,
-            186 => 175,
-            187..=194 => id - 10,
-            196..=273 => id - 11,
-            281..=318 => id - 18,
-            352..=367 => id - 51,
-            370..=543 => id - 53,
-            547..=548 => id - 56,
-            _ => -1,
-        }
-    }
-    if protocol == 316 { return id }
-    return match id {
-        0..=84 => id,
-        87..=175 => id - 2,
-        177..=196 => id - 3,
-        205..=206 => id - 11,
-        207..=278 => id - 10,
-        288..=295 => id - 19,
-        297..=389 => id - 20,
-        394..=399 => id - 24,
-        403..=449 => id - 27,
-        451..=454 => id - 28,
-        456..=469 => id - 29,
-        471..=492 => id - 30,
-        _ => -1,
-    }
-}
-
-fn maps(hi: i32, lo: i32) -> Ids ! Error {
-    if hi == 210 { return try Ids.between(hi, lo) }
-    var sounds = List<i32>()
-    let count = if hi == 335 { 549 } else { 493 }
-    for id in 0..count { sounds.push(sound(hi, id)) }
-    let n = if lo == 210 { 463usize } else { 493usize }
-    return try Ids.with_sounds(hi, lo, IdMap { map: sounds, dst_len: n })
-}
-
 fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32, map_item: bool = true) {
     ids.blocks.map[usize.wrap(id)] = block
     for meta in 0..16 {
@@ -99,7 +50,7 @@ fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32, map_item: bool = tr
 /// Build a store for the named adjacent protocols. The data lacks 1.10's polar bear,
 /// which is only downgraded at the boundary below 210.
 pub fn make(hi: i32, lo: i32) -> Store {
-    var ids = maps(hi, lo)!
+    var ids = Ids.between(hi, lo)!
     if hi == 335 {
         set_block(mut ids, 252, 12, 0)
     } else if hi == 315 {
@@ -145,20 +96,4 @@ fn magma_and_polar_bears_are_1_10s_own() ! Error {
     assert((try newer.ids.item(249 * 16)) == 159 * 16 + 14)
     assert((try newer.ids.entity(105)) == 65 and (try newer.ids.entity(37)) == 34)
     assert((try make(316, 315).ids.item(452 * 16)) == 371 * 16)
-}
-
-@test
-fn every_retained_sound_has_one_source() {
-    for (hi, count, kept) in [(335, 549, 493), (316, 493, 493), (315, 493, 462)] {
-        var seen = Set<i32>()
-        for i in 0..count {
-            let result = sound(hi, i)
-            if result >= 0 {
-                assert(not seen.contains(result))
-                seen.insert(result)
-            }
-        }
-        assert(seen.len() == usize.wrap(kept))
-    }
-    assert(sound(335, 185) == 176 and sound(315, 207) == 197)
 }

@@ -22,15 +22,17 @@ export function itemId (name) {
   return items.get(name).id
 }
 
-/** The folder of minecraft-data's `kind` for a Java version, or of data/supplement's. */
-export function dataFile (minecraftData, version, kind) {
+/** Where minecraft-data's `kind` for a Java version is, or data/supplement's. */
+export function dataPath (minecraftData, version, kind) {
   const ours = fileURLToPath(new URL(`../../data/supplement/pc/${version}/${kind}.json`, import.meta.url))
-  if (fs.existsSync(ours)) return load(ours)
+  if (fs.existsSync(ours)) return ours
   const paths = load(path.join(minecraftData, 'data/dataPaths.json')).pc
   const found = paths[version] ?? paths[version.split('.').slice(0, 2).join('.')]
   if (!found?.[kind]) throw new Error(`minecraft-data has no ${kind} for ${version}`)
-  return load(path.join(minecraftData, 'data', found[kind], `${kind}.json`))
+  return path.join(minecraftData, 'data', found[kind], `${kind}.json`)
 }
+
+export const dataFile = (...which) => load(dataPath(...which))
 
 const valuesOf = p => p.type === 'bool' ? ['true', 'false'] : (p.values ?? Array.from({ length: p.num_values }, (_, i) => i)).map(String)
 

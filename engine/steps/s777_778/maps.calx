@@ -34,9 +34,6 @@ pub const DISPENSE_BEHAVIOR: i32 = 45
 const COMPONENTS_777: i32 = 122
 const COMPONENTS_778: i32 = 123
 
-/// `ui.button.click`, where the mapping data sends every 26.4 sound event 26.3 lacks.
-pub const CLICK_777: i32 = 1672
-pub const CLICK_778: i32 = 1145
 /// `intentionally_empty`, a 26.3 sound event that plays nothing. 26.4 removed it: a sound that
 /// may be absent is optional there instead.
 pub const SILENT_777: i32 = 1119
@@ -127,14 +124,10 @@ impl Maps {
         return try self.ids.particle(id)
     }
 
-    /// A sound event ID. Going down, one 26.3 lacks becomes `intentionally_empty`, which plays
-    /// nothing, rather than the click the mapping data gives it.
+    /// A sound event ID. Going down, one 26.3 has nothing like becomes `intentionally_empty`, which
+    /// plays nothing.
     pub fn sound(self, id: i32) -> i32 ! Error {
-        let to = try self.ids.sound(id)
-        if self.down() and to == CLICK_777 and id != CLICK_778 {
-            return SILENT_777
-        }
-        return to
+        return try self.ids.sound(id)
     }
 
     pub fn entity(self, id: i32) -> i32 ! Error {
@@ -287,7 +280,8 @@ fn new_entities_take_their_closest_old_form() ! Error {
 @test
 fn sounds_26_3_lacks_are_silent() ! Error {
     let d = down()
-    assert((try d.sound(CLICK_778)) == CLICK_777)
+    // `ui.button.click` (registry reports).
+    assert((try d.sound(1145)) == 1672)
     // 26.4's `entity.generic.explode` is 501, 26.3's 703 (registry reports).
     assert((try d.sound(501)) == 703)
     var silent = 0
@@ -296,9 +290,9 @@ fn sounds_26_3_lacks_are_silent() ! Error {
             silent += 1
         }
     }
-    // Of the 59 sound events 26.4 added, the 13 the mapping data sends to the click
+    // Of the 59 sound events 26.4 added, the 11 the mapping data has nothing for
     // (`docs/steps/mappings/s777_778.md`); the others fall back to a sound of the same kind.
-    assert(silent == 13, "{silent}")
+    assert(silent == 11, "{silent}")
 }
 
 @test

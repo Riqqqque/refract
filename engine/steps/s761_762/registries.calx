@@ -129,7 +129,7 @@ fn effects(fx: Tag) -> Tag {
 
 // A sound event named by its registry name as the event itself (`SoundEvent.DIRECT_CODEC`, 1.19.3
 // jar: `sound_id` and an optional `range`); one already written out stays. The cherry grove's
-// music, which 1.19.3 lacks, is the meadow's (`names.NEW_SOUND_AS_761`).
+// music, which 1.19.3 lacks, is the meadow's.
 fn sound(s: Tag) -> Tag {
     var name = s.as_str() else return s.copy()
     if name == CHERRY_GROVE_MUSIC_762 {

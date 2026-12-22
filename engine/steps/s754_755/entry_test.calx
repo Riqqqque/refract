@@ -209,11 +209,11 @@ fn sounds_1_16_5_lacks_are_not_played() {
     var t = translator()
     // Category 0, at 8, 64, 8 (times 8), volume 1, pitch 1.
     let rest = "000000004000000200000000403f8000003f800000"
-    // 1.17's `block.amethyst_block.break` (22) is new; `entity.generic.explode` is 399 in 1.17
+    // 1.17's `block.big_dripleaf.tilt_down` (295) is like nothing older; `entity.generic.explode` is 399 in 1.17
     // and 297 in 1.16.5 (registry reports).
-    assert(down(mut t, "sound_effect", "16{rest}") == [])
+    assert(down(mut t, "sound_effect", "{v(295)}{rest}") == [])
     assert(down(mut t, "sound_effect", "{v(399)}{rest}") == ["{cb("sound_effect")}:{v(297)}{rest}"])
-    assert(down(mut t, "entity_sound_effect", String("160005013f8000003f800000")) == [])
+    assert(down(mut t, "entity_sound_effect", "{v(295)}0005013f8000003f800000") == [])
 }
 
 @test
