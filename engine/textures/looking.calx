@@ -17,7 +17,7 @@ module textures.looking
 import std.zip.{Writer as Zipping}
 import steps.s777_778.packs.{SEVERAL_PACKS}
 import textures.joined.{Own, mark, own_of, sum_on}
-import textures.looks.{Looks, MODEL_BASE, Run, looks_for, pack_for}
+import textures.looks.{Looks, MODEL_BASE, looks_for, pack_for}
 import textures.theirs.{Hidden, PIECE, Search, TAIL, left_message, list_in, ours_in, shared}
 import version.{describe}
 import wire.{MAX_STRING, Reader, WireError, Writer}
@@ -55,8 +55,8 @@ pub interface Host {
     fn warn(mut self, line: String)
     /// Has `look` called about once a second, or no more.
     fn watch(mut self, on: bool)
-    /// The names of the blocks a run of states goes as.
-    fn carriers(self, run: Run) -> List<String>
+    /// The names of the blocks that `count` states are of, from `first` on with `step` between two.
+    fn names(self, first: i32, count: i32, step: i32) -> List<String>
     /// The names of the items in `looks.worn`.
     fn bases(self, looks: Looks) -> List<String>
     /// The server's own pack at `url` was looked into for clients of `protocol`, whose game holds only one.
@@ -397,7 +397,7 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, answer: Answer) 
             }
             let looks = looks_for(now.jobs[at].protocol)
             let bases = h.bases(looks)
-            if try now.search.go_on(looks, answer.data.copy(), now.found, |i: usize| h.carriers(looks.states[i]), bases, ROOM >> u32.wrap(2 * now.slow)) {
+            if try now.search.go_on(looks, answer.data.copy(), now.found, |from: i32, count: i32, by: i32| h.names(from, count, by), bases, ROOM >> u32.wrap(2 * now.slow)) {
                 done(mut h, mut now, at, looks)
             } else {
                 try go(mut h, mut now, SEARCH, at)
@@ -525,11 +525,11 @@ impl Host for Pretend {
     fn watch(mut self, on: bool) { self.looks = on }
     fn bases(self, looks: Looks) -> List<String> { return looks.worn.map(|base| String("thing_7")) }
     fn join(mut self, url: String, protocol: i32, theirs: Own) { self.joined.push((protocol, theirs.copy())) }
-    fn carriers(self, run: Run) -> List<String> { return [carrier(run)] }
+    fn names(self, first: i32, count: i32, step: i32) -> List<String> { return [name_of(first)] }
 }
 
-fn carrier(run: Run) -> String {
-    return "block_{run.first % 40}"
+fn name_of(state: i32) -> String {
+    return "block_{state % 40}"
 }
 
 const URL: str = "http://a/b.zip"

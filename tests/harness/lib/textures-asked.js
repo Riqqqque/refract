@@ -6,12 +6,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { removeDir, startCalcite } from './backend.js'
+import { looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { faultLines } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ServerView } from './survival/server.js'
 import { READY_WITHIN, dressedItem, shown, stackLook, until } from './textures.js'
+import { below } from '../../../tools/textures/mappings.js'
 
 const PROTOCOL = 47
 // What a 1.8 game can send in one line, a click's command included.
@@ -23,9 +25,12 @@ const ON = /Newer textures are on\./
 
 const LITTER = 'leaf_litter[facing=south,segment_amount=3]'
 const LITTER_AT = { x: 2, y: -60, z: 3 }
-// With the pack it is a pressure plate at one of its powers.
-const LITTER_DRESSED = '148:12'
-const ITEM = ['leaf_litter', 343, '97:1']
+// With the pack it is what the table says, such as a pressure plate at one of its powers.
+function dressedLitter () {
+  const id = below(PROTOCOL)[looksOf(PROTOCOL).get(stateId(LITTER))]
+  return `${id >> 4}:${id & 15}`
+}
+const ITEM = ['leaf_litter', 343]
 
 // The texts of a chat message in order, and what a click on each part does.
 export function readChat (json) {
@@ -105,7 +110,7 @@ class Player {
   // Whether the game is sent the looks of the pack, in the chunks it got at join and in its inventory.
   async wears (dressed, chunks = dressed) {
     const block = shown(this.client, LITTER_AT)
-    this.check(`leaf litter in a chunk is ${block}`, (block === LITTER_DRESSED) === chunks)
+    this.check(`leaf litter in a chunk is ${block}`, (block === dressedLitter()) === chunks)
     const server = new ServerView(this.backend, this.username)
     await server.order(`clear ${this.username}`)
     await server.setSlot(36, ITEM[0], 3)

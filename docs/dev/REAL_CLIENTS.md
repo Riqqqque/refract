@@ -35,7 +35,7 @@ gh run download <run id> -D out        # one folder per version
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
 | `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
-| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots`. More than one are played one after the other, with a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, and have a folder each there. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots-1`. With a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, each has a machine of its own, `at_once` at the same time, and an artifact with its number. [`bots.js`](TESTING.md#a-round-of-bots) fills this in and reads the answer. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
 
 ### Only what a change reaches
 

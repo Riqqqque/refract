@@ -24,7 +24,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 84 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens doesn't show |
 | 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 81 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | In creative, picking a newer block can give another one |
+| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | In creative, picking a newer block can give another one |
 | 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Worn copper armor looks like iron armor |
 | 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟨 77 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should |
@@ -32,8 +32,8 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); the game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a worn piglin head looks like a skeleton skull |
-| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 80 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a worn piglin head looks like a skeleton skull |
+| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 80 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown |
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
@@ -46,11 +46,11 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2) |
 | 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
 | 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
@@ -60,10 +60,10 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
 | 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
 | 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟧 54 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | A shulker box opens as a chest |
-| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 33 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 33 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 33 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 33 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
 | 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | The pack is off until the player turns it on; there is no off hand and no attack cooldown to see; powder snow can be stood on; a mount shows one rider, and elytra can't be steered |
 
 Versions in one row speak the same protocol. The last column adds up: a player on 1.12.2 has what stands in that row and in every row above it, but for what names

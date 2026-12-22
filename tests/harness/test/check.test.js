@@ -100,5 +100,5 @@ test('the command says what it would run, the nearest first', () => {
   const at = (line) => said.findIndex(l => l === `  ${line}`)
   assert.ok(at('calx fmt') > 0 && at('calx check --safe-only engine/refract.calx') > 0)
   assert.ok(at('calx test engine/steps/s107_108/entry.calx') < at('calx test engine/steps/s107_108/chain_test.calx'))
-  assert.ok(at('tags.js on 47 107') > 0 && at('sounds.js --check') > 0)
+  assert.ok(at('tags.js 47') > 0 && at('sounds.js --check') > 0)
 })

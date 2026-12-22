@@ -94,6 +94,9 @@ export function oldStates (folder, version, { up, next }) {
   return all
 }
 
+/** The oak slab from before 1.3. Only a command gives one, so it goes as the oak slab of today and never the other way round. */
+const PETRIFIED = 'petrified_oak_slab'
+
 const alike = (a, b) => a === b || (a > 0 && b > 0 && a / b >= 0.75 && a / b <= 1.34)
 const felt = ({ is }) => JSON.stringify([is.collision, is.outline, is.light, is.dims, is.solid])
 const busy = s => Number(s.props.power ?? s.props.age ?? s.props.moisture ?? s.props.stage ?? 0)
@@ -127,8 +130,8 @@ export function oldCarriers (jar, all, down) {
   const reach = new Map(down.map((id, i) => [id, i]).reverse())
   const spare = []
   for (const group of groups.values()) {
-    const rank = line => { const [s] = lines.get(line); return [s.facts.class in LEND ? 1 : 0, busy(s), s.id] }
-    const [first, ...others] = group.sort((a, b) => { const [x, y] = [rank(a), rank(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] })
+    const rank = line => { const [s] = lines.get(line); return [s.facts.class in LEND ? 1 : 0, s.block === PETRIFIED ? 1 : 0, busy(s), s.id] }
+    const [first, ...others] = group.sort((a, b) => { const y = rank(b); return rank(a).map((n, i) => n - y[i]).find(Boolean) ?? 0 })
     const keep = lines.get(first)
     for (const line of others) {
       const those = lines.get(line)
@@ -146,9 +149,9 @@ export function oldCarriers (jar, all, down) {
 }
 
 // A silverfish makes a stone quick to dig. Few of those are met, and one that is sent as plain stone is dug as the
-// server says: the game shows it dug a little early or late.
+// server says: the game shows it dug a little early or late. The slab only a command gives sounds like stone.
 function same (a, b) {
-  return felt(a) === felt(b) && a.facts.sound === b.facts.sound && a.facts.layer === b.facts.layer && !a.facts.tinted === !b.facts.tinted &&
+  return felt(a) === felt(b) && (a.facts.sound === b.facts.sound || a.block === PETRIFIED) && a.facts.layer === b.facts.layer && !a.facts.tinted === !b.facts.tinted &&
     (alike(a.is.hard, b.is.hard) || a.facts.class === 'InfestedBlock')
 }
 

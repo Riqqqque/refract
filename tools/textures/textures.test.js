@@ -215,4 +215,5 @@ test('runs and pairs say the same', () => {
   const pairs = [[1, 9], [2, 9], [3, 9], [7, 20], [8, 21], [9, 22], [10, 5]]
   const back = runs(pairs).flatMap(([first, count, target, step]) => Array.from({ length: count }, (_, i) => [first + i, target + i * step]))
   assert.deepEqual(back, pairs)
+  assert.deepEqual(runs(pairs, id => id < 3 ? 'copper' : 'waxed_copper'), [[1, 2, 9, 0], [3, 1, 9, 0], [7, 3, 20, 1], [10, 1, 5, 0]])
 })

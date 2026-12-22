@@ -6,34 +6,37 @@ import path from 'node:path'
 import { onCleanup } from './proc.js'
 
 /**
- * Runs one process for each of `clients`, `atOnce` at a time, and returns what they reported, in the order of `clients`.
+ * Runs one process for each of `clients`, `atOnce` at a time, and returns what they reported, in the order of `clients`. One is a
+ * version, or anything with a `name`, when a version has several.
  *
  * `command(client, worker, out)` is the arguments for Node. `worker` is below `atOnce` and no other process has it at the
  * same time. The process writes `{ clients: [one] }` to `out`. One that doesn't, or that ends with an error although it
- * reports none, has failed.
+ * reports none, has failed. `turn(worker)` is waited for before each one, and its `giveBack` called after it (lib/queue.js).
  */
-export async function sideBySide (clients, atOnce, { command, outDir, log }) {
+export async function sideBySide (clients, atOnce, { command, outDir, log, turn = async () => null }) {
   const results = []
   const waiting = clients.map((client, i) => [client, i])
   const work = async worker => {
     while (waiting.length) {
       const [client, i] = waiting.shift()
-      const out = path.join(outDir, `${client}.json`)
+      const name = client.name ?? client
+      const out = path.join(outDir, `${name}.json`)
       fs.rmSync(out, { force: true })
-      const { code, said } = await ended(command(client, worker, out))
+      const has = await turn(worker)
+      const { code, said } = await ended(command(client, worker, out)).finally(() => has?.giveBack())
       let result
       try {
         const { clients: reports } = JSON.parse(fs.readFileSync(out, 'utf8'))
         if (reports.length !== 1) throw new Error(`${reports.length} reports`)
         result = reports[0]
       } catch (e) {
-        result = { client, ok: false, error: `no report: ${e.message}` }
+        result = { client: name, ok: false, error: `no report: ${e.message}` }
       }
       if (result.ok && code !== 0) result = { ...result, ok: false, error: `ended with ${code}` }
       results[i] = result
       // All at once when it is over, or the lines of several would mix.
       process.stderr.write(said)
-      log(`${client}: ${result.ok ? 'PASS' : `FAIL (${result.error})`}, ${clients.length - results.filter(Boolean).length} to go`)
+      log(`${name}: ${result.ok ? 'PASS' : `FAIL (${result.error})`}, ${clients.length - results.filter(Boolean).length} to go`)
     }
   }
   await Promise.all(Array.from({ length: Math.min(atOnce, clients.length) }, (_, worker) => work(worker)))

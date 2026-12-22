@@ -1,7 +1,7 @@
 // One version's pack: which looks go on what of its own, and the files that give them those looks.
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { meta } from './clients.js'
-import { dataFile, itemId, items } from './data.js'
+import { dataFile, itemId, items, stateOf } from './data.js'
 import { FACTS } from './facts/all.mjs'
 import { factsOf } from './facts.js'
 import { Files, text } from './files.js'
@@ -17,12 +17,15 @@ const TAGGED = 755
 /** The first protocol whose models can go by how worn an item is. */
 export const WORN = 107
 
-/** [first, count, target, step]: `count` states from `first` go to `target`, `target + step`... */
-export function runs (pairs) {
+/**
+ * [first, count, target, step]: `count` states from `first` go to `target`, `target + step`... Those of two blocks are
+ * never in one, by what `blockOf` says of a state: a server's own pack can change the one block and not the other.
+ */
+export function runs (pairs, blockOf = () => '') {
   const out = []
   for (const [from, to] of pairs) {
     const last = out.at(-1)
-    if (last && from === last[0] + last[1]) {
+    if (last && from === last[0] + last[1] && blockOf(from) === blockOf(last[0])) {
       const step = to - (last[2] + (last[1] - 1) * last[3])
       if ((last[1] === 1 && (step === 0 || step === 1)) || (last[1] > 1 && step === last[3])) {
         last[1]++
@@ -131,7 +134,7 @@ export async function make (entry, world, minecraftData) {
     swaps: stones.length / 2,
     list,
     chosen,
-    states: runs(pairs),
+    states: runs(pairs, id => stateOf(id)[0]),
     turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }
 }

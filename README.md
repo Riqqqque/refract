@@ -39,13 +39,13 @@ Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
 | 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
 | 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
-| 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
+| 1.21.2 to 1.21.8 | ✅ | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
-| 1.19 to 1.19.3 | ✅ | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 96 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.19 to 1.19.3 | ✅ | 🟨 80 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 96 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
 | 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
 | 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
-| 1.9 to 1.12.2 | ✅ | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
+| 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
 | 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.

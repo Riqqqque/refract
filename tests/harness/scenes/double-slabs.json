@@ -1,0 +1,8 @@
+{
+  "blocks": [
+    "orange_wool_slab[type=double]", "white_concrete_slab[type=double]", "granite_slab[type=double]", "mossy_cobblestone_slab[type=double]", "smooth_quartz_slab[type=double]", "cut_sandstone_slab[type=double]", "end_stone_brick_slab[type=double]",
+    "blackstone_slab[type=double]", "crimson_slab[type=double]", "cobbled_deepslate_slab[type=double]", "deepslate_brick_slab[type=double]", "deepslate_tile_slab[type=double]", "cut_copper_slab[type=double]", "oxidized_cut_copper_slab[type=double]",
+    "cherry_slab[type=double]", "bamboo_slab[type=double]", "tuff_slab[type=double]", "tuff_brick_slab[type=double]", "sulfur_slab[type=double]", "polished_cinnabar_slab[type=double]", "resin_brick_slab[type=double]",
+    "snow_brick_slab[type=double]", "mud_brick_slab[type=double]", "calcite_slab[type=double]", "petrified_oak_slab[type=double]", "petrified_oak_slab[type=bottom]", "blackstone_slab[type=bottom]", "smooth_sandstone_slab[type=bottom]"
+  ]
+}

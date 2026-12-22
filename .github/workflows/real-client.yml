@@ -38,7 +38,7 @@ on:
         type: boolean
         default: true
       at_once:
-        description: How many versions to play at the same time. The repository's other workflows share the machines
+        description: How many versions to play at the same time, and how many programs of bots. The repository's other workflows share the machines
         default: "4"
       per_machine:
         description: "How many versions share a machine, one or two"
@@ -57,7 +57,7 @@ on:
         description: A public Calcite release to play on, such as nightly-2026-12-22 (empty for the commit the SDK comes from)
         default: ""
       bots:
-        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5. More than one: a semicolon between them"
+        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5. More than one: a semicolon between them, and each has a machine of its own"
         default: ""
   # The same, for release-file.yml. `file_run` is then its own run, and the first job waits for the file.
   workflow_call:
@@ -87,6 +87,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       machines: ${{ steps.plan.outputs.machines }}
+      bots: ${{ steps.plan.outputs.bots }}
       calcite: ${{ steps.calcite.outputs.key }}
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +111,7 @@ jobs:
         id: plan
         env:
           VERSIONS: ${{ inputs.versions }}
+          BOTS: ${{ inputs.bots }}
           PER_MACHINE: ${{ inputs.together && '5' || inputs.per_machine }}
           TOGETHER: ${{ inputs.together }}
           GH_TOKEN: ${{ github.token }}
@@ -133,6 +135,9 @@ jobs:
           echo "machines=$(jq -cn --arg v "$VERSIONS" --argjson each "$PER_MACHINE" '
             $v | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | . as $all
             | (($all | length) / $each | ceil) as $n | [range($n) as $i | [$all[range($i; $all | length; $n)]]]')" >> "$GITHUB_OUTPUT"
+
+          # Each program of the bots with its options, for a machine of its own.
+          echo "bots=$(jq -cn --arg b "$BOTS" '$b | split(";") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) | to_entries | map({number: (.key + 1), run: .value, program: (.value | split(" ")[0])})')" >> "$GITHUB_OUTPUT"
 
       - name: See which test plugins the scene asks for
         id: beside
@@ -175,6 +180,7 @@ jobs:
           builds: plugin
 
       - name: Fetch the display's packages for the clients
+        if: steps.plan.outputs.machines != '[]'
         uses: ./harness/.github/actions/display
         with:
           store: true
@@ -348,11 +354,16 @@ jobs:
 
   # Not the game but the harness's bots, for what only Linux shows, such as a hot restart.
   bots:
-    name: Bots
+    name: Bots ${{ matrix.number }} (${{ matrix.program }})
     needs: build
-    if: inputs.bots != ''
+    if: needs.build.outputs.bots != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.at_once) }}
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.bots) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -378,31 +389,23 @@ jobs:
 
       - name: Run
         env:
-          BOTS: ${{ inputs.bots }}
+          BOTS: ${{ matrix.run }}
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           mkdir -p build/plugin
           cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/
-          IFS=';' read -ra programs <<< "$BOTS"
-          failed=0
-          number=0
-          for program in "${programs[@]}"; do
-            number=$((number + 1))
-            read -ra args <<< "$program"
-            [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
-            # One has the folder for itself, more than one a folder each.
-            out="$RUNNER_TEMP/bots"
-            [ "${#programs[@]}" = 1 ] || out="$out/$number-${args[0]%.js}"
-            mkdir -p "$out"
-            node "tests/harness/bin/${args[0]}" --task bots "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; failed=1; }
-          done
-          exit $failed
+          read -ra args <<< "$BOTS"
+          [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
+          out="$RUNNER_TEMP/bots"
+          mkdir -p "$out"
+          # Ports from 31000 on. Linux hands out those from 32768 on to whoever connects, so a server may find one of them taken.
+          node "tests/harness/bin/${args[0]}" --slot 100 "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bots
+          name: bots-${{ matrix.number }}
           path: ${{ runner.temp }}/bots
           retention-days: 14
 

@@ -38,9 +38,20 @@ test('a line lends itself when all its states have a twin that looks and acts th
   const [spare, ...more] = slabs()
   assert.equal(more.length, 0)
   assert.deepEqual([spare.line, spare.ids, [...spare.twins], spare.as, spare.by], ['slab#all', [8], [[8, 16]], 2, 'two slabs'])
+  // One that sounds otherwise doesn't, but for the oak slab only a command gives.
+  const wood = { facts: facts({ class: 'SlabBlock', sound: 'wood' }) }
+  assert.deepEqual(slabs(wood), [])
+  assert.equal(slabs({ ...wood, block: 'petrified_oak_slab' }).length, 1)
   // Not one that takes twice as long to dig, and none whose looks depend on the blocks beside it.
   assert.deepEqual(slabs({ is: is({ hard: 2 }) }), [])
   assert.deepEqual(slabs({ placed: true }), [])
+})
+
+test('the oak slab only a command gives lends its line to the other, though its number is lower', () => {
+  const slab = (id, block, line, sound) => ({ id, block, props: { type: 'top' }, line, placed: false, is: is(), facts: facts({ class: 'SlabBlock', sound }), wet: false })
+  const jar = jarOf({ 'blockstates/old': { variants: { top: { model: 'top' } } }, 'blockstates/oak': { variants: { top: { model: 'top' } } }, 'models/block/top': cube('blocks/oak') })
+  const spare = oldCarriers(jar, [slab(0, 'petrified_oak_slab', 'old#top', 'stone'), slab(8, 'oak_slab', 'oak#top', 'wood')], [0, 8])
+  assert.deepEqual(spare.map(s => [s.line, [...s.twins], s.by]), [['old#top', [[0, 8]], 'petrified']])
 })
 
 test('a line names its models without their folder', () => {

@@ -243,15 +243,15 @@ impl Search {
     }
 
     /// Goes on with `room` for so many bytes of files, and says whether that was all. What stays hidden of `looks` beneath a server's pack with the
-    /// files `theirs` is in `hidden` then. `ours` is Refract's pack for them, `carriers` gives the names of the blocks
-    /// that a run of `looks.states` goes as, by its place, and `bases` has that of each of `looks.worn`.
-    pub fn go_on<F: Fn(usize) -> List<String>>(mut self, looks: Looks, ours: own List<u8>, theirs: List<String>, carriers: F, bases: List<String>, room: usize) -> bool ! String {
-        var pack = Ours { zip: try Zip.open(ours), theirs: Map<String, bool>(), known: Map<u64, bool>(), room: room }
+    /// files `theirs` is in `hidden` then. `ours` is Refract's pack for them, `names` gives those of the blocks that so many
+    /// states from one on are of, with so many between two, and `bases` has that of each of `looks.worn`.
+    pub fn go_on<F: Fn(i32, i32, i32) -> List<String>>(mut self, looks: Looks, ours: own List<u8>, theirs: List<String>, names: F, bases: List<String>, room: usize) -> bool ! String {
+        var pack = Ours { zip: try Zip.open(ours), theirs: Map<String, bool>(), known: Map<u64, bool>(), files: Map<String, String>(), room: room }
         for path in theirs { pack.theirs.insert(path.copy(), true) }
         for name in self.changed { pack.known.insert(name, true) }
         for name in self.same { pack.known.insert(name, false) }
         if self.blocks {
-            let all = try self.states(mut pack, looks.states.len(), carriers)
+            let all = try self.states(mut pack, looks.states, names)
             self.keep(pack)
             return all
         }
@@ -352,15 +352,26 @@ impl Search {
         return true
     }
 
-    fn states<F: Fn(usize) -> List<String>>(mut self, pack: mut Ours, runs: usize, carriers: F) -> bool ! String {
-        for i in self.at..runs {
+    // A real block that lends a state goes as its twin, and the newer one as the state that is free then. Both go by the
+    // file of the block that lends it: if only the real one kept its own, it would look like the newer.
+    fn states<F: Fn(i32, i32, i32) -> List<String>>(mut self, pack: mut Ours, runs: List<Run>, names: F) -> bool ! String {
+        for i in self.at..runs.len() {
             if i > self.at and pack.room == 0 {
                 self.at = i
                 return false
             }
             pack.room -= pack.room.min(NAMING)
-            for name in carriers(i) {
-                let path = "blockstates/{name}.json"
+            let run = runs[i]
+            var lent = names(run.first, run.count, 1)
+            // Refract's pack has a file for each block that lends something, and never one for a newer block.
+            var known = false
+            for name in lent { known = pack.file_of(name) != none or known }
+            if not known {
+                pack.room -= pack.room.min(NAMING)
+                lent = names(run.target, run.count, run.step)
+            }
+            for name in lent {
+                let path = pack.file_of(name) ?? "blockstates/{name}.json"
                 if try pack.shows(path, ["blockstates/", "models/block/"]) {
                     self.hidden.runs.push(i32.wrap(i))
                     break
@@ -388,6 +399,8 @@ struct Ours {
     theirs: Map<String, bool>
     /// By `short`.
     known: Map<u64, bool>
+    /// The file of each block that was asked for, or an empty name.
+    files: Map<String, String>
     /// How many bytes there is still room for.
     room: usize
 }
@@ -407,9 +420,20 @@ impl Ours {
         }
     }
 
+    // The file with the states of `block`, by its name in 26.4, if Refract's pack has it. Up to 1.12.2 two slabs on each
+    // other are a block of their own, and so is a stone with a silverfish in it.
+    fn file_of(mut self, block: String) -> String? {
+        if not self.files.contains(block) {
+            let there = [block.copy(), name_before(block) ?? String()].map(|name| "blockstates/{name}.json").filter(|path| self.zip.find(own_path(path)) != none)
+            self.files.insert(block.copy(), if there.is_empty() { String() } else { there[0].copy() })
+        }
+        let file = self.files[block].copy()
+        return if file.is_empty() { none } else { some(file) }
+    }
+
     // Whether something of the server's shows for what has its look in `path`. An older game can have another name
-    // for that file than 26.4: 1.8 has `mossy_brick_monster_egg` for `infested_mossy_stone_bricks`. Then nobody knows
-    // which it is, and any of the `kinds` that the server's pack changes can be it.
+    // for that file than 26.4: 1.20.2 has `grass` for `short_grass`. Then nobody knows which it is, and any of the
+    // `kinds` that the server's pack changes can be it.
     fn shows(mut self, path: String, kinds: List<str>) -> bool ! String {
         if self.zip.find(own_path(path)) != none {
             return try self.touched(path)
@@ -437,8 +461,9 @@ impl Ours {
         // Said first, so that a model that leads back to itself ends.
         self.known.insert(name, yes)
         if not yes {
+            let states = path.starts_with("blockstates/")
             for model in models(try self.read(at)) {
-                if try self.touched(model_file(model)) {
+                if try self.touched(if states { block_file(model) } else { model_file(model) }) {
                     yes = true
                     break
                 }
@@ -456,6 +481,29 @@ fn model_file(name: String) -> String {
     }
     let bare = if name.starts_with("minecraft:") { name["minecraft:".len()..] } else { name.copy() }
     return "models/{bare}.json"
+}
+
+// Up to 1.12.2 what says how a block's states look leaves out that its models are in the folder `block`.
+fn block_file(name: String) -> String {
+    if name.contains("/") {
+        return model_file(name)
+    }
+    return model_file(if let at = name.find(":") { "{name[..at + 1]}block/{name[at + 1..]}" } else { "block/{name}" })
+}
+
+// What 1.12.2 calls the file of a block of 26.4 that can lend it a state, where that isn't its name.
+fn name_before(block: String) -> String? {
+    if block.ends_with("_slab") {
+        return some("{block[..block.len() - "_slab".len()]}_double_slab")
+    }
+    if block == "mushroom_stem" {
+        return some("red_mushroom_block")
+    }
+    if not block.starts_with("infested_") {
+        return none
+    }
+    let stone = block["infested_".len()..].replace("stone_bricks", "brick")
+    return some("{if stone == "brick" { String("stone_brick") } else { stone }}_monster_egg")
 }
 
 fn own_path(path: String) -> String {
@@ -579,10 +627,10 @@ fn the_list_of_a_packs_files_is_read_from_its_end() ! String {
 }
 
 // The whole search, with so much room for each step, and the steps it took. What is known goes through bytes between them, as it does in a plugin.
-fn search(looks: Looks, ours: List<u8>, theirs: List<String>, carriers: List<List<String>>, bases: List<String>, room: usize) -> (Hidden, usize) ! String {
+fn search(looks: Looks, ours: List<u8>, theirs: List<String>, blocks: List<(i32, String)>, bases: List<String>, room: usize) -> (Hidden, usize) ! String {
     var s = Search {}
     for steps in 1usize..100000 {
-        if try s.go_on(looks, ours.copy(), theirs, |i: usize| carriers[i].copy(), bases, room) {
+        if try s.go_on(looks, ours.copy(), theirs, |first: i32, count: i32, step: i32| names_in(blocks, first, count, step), bases, room) {
             return (Hidden { items: s.hidden.items.copy(), runs: s.hidden.runs.copy() }, steps)
         }
         var w = Writer.new()
@@ -594,11 +642,21 @@ fn search(looks: Looks, ours: List<u8>, theirs: List<String>, carriers: List<Lis
     panic("it never ends")
 }
 
-fn looks_with(how: How, items: List<i32>, runs: usize) -> Looks {
+// The blocks that so many states are of, where `blocks` has the last state of each.
+fn names_in(blocks: List<(i32, String)>, first: i32, count: i32, step: i32) -> List<String> {
+    var out = List<String>()
+    for i in 0..count {
+        let there = blocks.filter(|b| b.0 >= first + i * step)
+        if not out.contains(there[0].1) { out.push(there[0].1.copy()) }
+    }
+    return out
+}
+
+fn looks_with(how: How, items: List<i32>) -> Looks {
     var made = looks_for(767)
     made.how = how
     made.items.retain(|i| items.contains(i.id))
-    made.states = made.states[..runs]
+    made.states = []
     return made
 }
 
@@ -630,10 +688,30 @@ fn what_stands_on_a_file_of_the_servers_stays_hidden() ! String {
         (String("assets/minecraft/blockstates/tnt.json"), state("block/resin")),
         (String("assets/minecraft/blockstates/kelp.json"), state("minecraft:block/moss")),
         (String("assets/minecraft/models/block/moss.json"), child("block/moss")),
+        // As up to 1.12.2: two slabs are a block of their own, and a model's folder isn't named.
+        (String("assets/minecraft/blockstates/oak_double_slab.json"), state("refract:slate")),
+        (String("assets/refract/models/block/slate.json"), child("block/deep")),
+        (String("assets/minecraft/models/block/deep.json"), child("block/cube")),
+        (String("assets/minecraft/blockstates/aim.json"), state("chalk")),
+        (String("assets/minecraft/models/block/chalk.json"), child("block/cube")),
     ])
-    let looks = looks_with(How.Number, [], 4)
-    let carriers: List<List<String>> = [[String("tnt")], [String("kelp")], [String("tnt"), String("kelp")], [String("target")]]
-    // The last carrier's file has another name in Refract's pack, so it can be any that a block has.
+    var looks = looks_with(How.Number, [])
+    let blocks: List<(i32, String)> = [(9, String("stone")), (19, String("tnt")), (29, String("kelp")), (39, String("target")), (49, String("oak_slab")), (59, String("newer"))]
+    let run = |first: i32, target: i32| Run { first: first, count: 1, target: target, step: 0 }
+    looks.states = [
+        // Real blocks that lend a state, most of them with a twin that lends none.
+        run(11, 10),
+        run(21, 0),
+        run(31, 0),
+        run(41, 0),
+        // And the newer ones on those.
+        run(50, 11),
+        run(51, 21),
+        Run { first: 52, count: 2, target: 11, step: 10 },
+        run(54, 31),
+        run(55, 41),
+    ]
+    // Refract's pack has the file of `target` by another name, so it can be any that a block has.
     let cases: List<(str, List<i32>, List<i32>)> = [
         ("models/item/diamond.json", [], []),
         ("models/item/paper.json", [10, 11, 21], []),
@@ -643,14 +721,17 @@ fn what_stands_on_a_file_of_the_servers_stays_hidden() ! String {
         // The number after its item is that of another, which stands on paper.
         ("models/item/rod.json", [9], []),
         ("models/item/handheld.json", [], []),
-        ("blockstates/tnt.json", [], [0, 2, 3]),
-        ("models/block/moss.json", [], [1, 2, 3]),
+        ("blockstates/tnt.json", [], [0, 2, 4, 6, 7]),
+        ("models/block/moss.json", [], [1, 2, 5, 6, 7]),
+        ("blockstates/oak_double_slab.json", [], [2, 3, 7, 8]),
+        ("models/block/deep.json", [], [2, 3, 7, 8]),
+        ("models/block/chalk.json", [], [2, 7]),
     ]
     for (theirs, items, runs) in cases {
-        let (found, steps) = try search(looks, ours, [String(theirs)], carriers, [], 1000000)
+        let (found, steps) = try search(looks, ours, [String(theirs)], blocks, [], 1000000)
         assert(found.items == items and found.runs == runs and steps == 2usize, "{theirs}: {found.items}, {found.runs}")
         // A little at a time it comes to the same.
-        let (again, more) = try search(looks, ours, [String(theirs)], carriers, [], 0)
+        let (again, more) = try search(looks, ours, [String(theirs)], blocks, [], 0)
         assert(again.items == items and again.runs == runs and more > 8usize, "{theirs}: {again.items}, {again.runs}, {more}")
     }
 }
@@ -712,4 +793,15 @@ fn a_model_of_the_servers_hides_what_is_told_apart_by_wear() ! String {
     }
     // A base whose model isn't in Refract's pack shows nothing of it.
     assert((try search(looks, ours, [String("models/item/diamond.json")], [], [String("bow")], 0)).0.items.len() == 3usize)
+}
+
+@test
+fn a_block_of_today_has_its_file_of_1_12() {
+    let names = [
+        ("oak_slab", "oak_double_slab"), ("stone_brick_slab", "stone_brick_double_slab"), ("mushroom_stem", "red_mushroom_block"), ("infested_stone", "stone_monster_egg"),
+        ("infested_cobblestone", "cobblestone_monster_egg"), ("infested_stone_bricks", "stone_brick_monster_egg"), ("infested_mossy_stone_bricks", "mossy_brick_monster_egg"),
+        ("infested_cracked_stone_bricks", "cracked_brick_monster_egg"), ("infested_chiseled_stone_bricks", "chiseled_brick_monster_egg"),
+    ]
+    for (now, before) in names { assert(name_before(String(now)) == some(String(before)), now) }
+    assert(name_before(String("farmland")) == none)
 }

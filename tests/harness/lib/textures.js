@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import minecraftData from 'minecraft-data'
 import { removeDir, startCalcite } from './backend.js'
 import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
@@ -19,47 +20,61 @@ import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
 import { packsIn, slowMojang } from './texture-fetch.js'
 import { gameVersionOf } from './versions.js'
-import { lackedWorn } from '../../../tools/textures/version.js'
-import { items as newest } from '../../../tools/textures/data.js'
-import { staysFor } from '../../../tools/textures/items.js'
-import { stateText } from '../../../tools/textures/shown.js'
+import { itemId } from '../../../tools/textures/data.js'
+import { below } from '../../../tools/textures/mappings.js'
+import { shownOn, stateText } from '../../../tools/textures/shown.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
 const LITTER = FACINGS.flatMap(facing => [1, 2, 3, 4].map(amount => `leaf_litter[facing=${facing},segment_amount=${amount}]`))
 
-// [server block, 1.8.9 with the pack as id:damage, what lies under it]. Null stands for the usual look.
-// What newer games get is read from the table.
+// [server block, what lies under it]. What a game with the pack gets is read from the table.
 const SCENE = [
-  ...LITTER.map((block, i) => [block, `${i < 14 ? 148 : 147}:${2 + i % 14}`]),
-  ['torchflower', '6:8'],
-  ['moss_block', '97:3'],
+  ...LITTER.map(block => [block]),
+  ['torchflower'],
+  ['moss_block'],
   // The real things keep a look of their own.
-  ['dead_bush', null, 'sand'],
-  ['heavy_weighted_pressure_plate[power=7]', '148:1'],
-  ['light_weighted_pressure_plate', '147:0'],
-  ['oak_sapling[stage=1]', '6:0'],
-  ['infested_mossy_stone_bricks', '98:1'],
-  ['note_block[note=1]', '25:0'],
-  ['stone', '1:0']
+  ['dead_bush', 'sand'],
+  ['heavy_weighted_pressure_plate[power=7]'],
+  ['light_weighted_pressure_plate'],
+  ['oak_sapling[stage=1]'],
+  ['infested_mossy_stone_bricks'],
+  ['note_block[note=1]'],
+  ['stone']
 ]
 
-// [item, its number in 26.4, 1.8.9 with the pack as id:damage, what it goes as up to 1.21.3 if that
-// isn't its usual stand-in]. The numbers are the engine's own (engine/textures/looks.calx).
+/**
+ * Real blocks that lend a state while they go as another block, one state of each, with a newer one that has it: [newer,
+ * real], as 26.4's IDs. When a server's own pack changes a file, both have to stay as they were or neither.
+ */
+function lentOn (protocol) {
+  const { looks, real } = shownOn(protocol)
+  const name = id => stateText(id).split('[')[0]
+  // The server takes the signal from what has none, and uproots a creaking heart without its logs.
+  const stays = id => !/powered=true|creaking_heart_state=(awake|dormant)/.test(stateText(id))
+  const as = new Map(looks.filter(([newer]) => stays(newer)).map(([newer, on]) => [on, newer]))
+  const all = new Map()
+  for (const [id, twin] of real) {
+    const pair = [as.get(id), id]
+    if (as.has(id) && name(id) !== name(twin) && !all.has(name(id)) && pair.every(p => stays(p) && !/waterlogged=true/.test(stateText(p)))) all.set(name(id), pair)
+  }
+  return [...all.values()]
+}
+
+// [item, its number in 26.4]. The numbers are the engine's own (engine/textures/looks.calx).
 export const ITEMS = [
-  ['leaf_litter', 343, '97:1'],
-  ['moss_block', 345, '97:3'],
-  ['torchflower', 326, null],
-  ['amethyst_shard', 1039, null],
-  ['infested_cobblestone', 459, '4:0'],
-  ['copper_nugget', 1482, null],
-  ['dead_bush', 256, '32:0'],
-  ['warden_spawn_egg', 1372, null, 'ghast_spawn_egg']
+  ['leaf_litter', 343],
+  ['moss_block', 345],
+  ['torchflower', 326],
+  ['amethyst_shard', 1039],
+  ['infested_cobblestone', 459],
+  ['copper_nugget', 1482],
+  ['dead_bush', 256],
+  ['warden_spawn_egg', 1372]
 ]
 
 // From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword.
 const byWear = protocol => protocol > 47 && protocol < 477
 const STACK = /^diamond_sword:[1-9]\d* unbreakable$/
-const hasLook = (item, protocol) => lackedWorn(protocol).some(i => i.name === item && !staysFor(i, newest))
 
 // [item, what it goes as with how much wear, what the server must still have]. The disc's number depends on what
 // else goes as a stone sword.
@@ -74,24 +89,29 @@ const WORN = [
   ['netherite_helmet[damage=406]', /^diamond_helmet:348$/, { damage: 406 }]
 ]
 
-// The usual look of an item, with what tells a client that has the pack which model to draw.
-export function dressedItem ([item, id, old, other], protocol, usual) {
-  if (byWear(protocol)) return hasLook(item, protocol) ? STACK : usual
-  if (protocol < 393) return old ?? usual
-  if (usual === item) return usual
-  const base = protocol < 769 && other ? other : usual
-  return protocol < 768 ? `${base} ${14000000 + id}` : `${base} minecraft:${item}`
+// The usual look of an item, with what tells a client that has the pack which model to draw. Up to 1.12.2 a few of the
+// stones with a silverfish in them lend theirs, and what goes as another item is read from the table, as with the blocks.
+export function dressedItem ([item, id], protocol, usual) {
+  const as = shownOn(protocol).items.get(item)
+  if (byWear(protocol) && as === 'diamond_sword') return STACK
+  if (protocol < 393) {
+    if (!as) return usual
+    const number = below(protocol, 'item')[itemId(as)]
+    const [type, damage] = [number >> 4, number & 15]
+    return protocol === 47 ? `${type}:${damage}` : `${minecraftData(gameVersionOf(protocol)).items[type].name}:${damage}`
+  }
+  if (byWear(protocol) || usual === item) return usual
+  return protocol < 768 ? `${as ?? usual} ${14000000 + id}` : `${as ?? usual} minecraft:${item}`
 }
 
 // What is wrong with `seen` for a client that has the pack, or null.
-function dressedProblem ([block, old], protocol, seen, usual) {
-  if (protocol < 393) {
-    // From 1.9 to 1.12.2 the pack has items only.
-    const want = protocol === 47 ? old ?? usual : usual
-    return seen === want ? null : `expected ${want}`
-  }
+function dressedProblem ([block], protocol, seen, usual) {
   const goesAs = looksOf(protocol).get(stateId(block))
   if (goesAs === undefined) return seen === usual ? null : `expected ${usual}`
+  if (protocol < 393) {
+    const id = below(protocol)[goesAs]
+    return seen === `${id >> 4}:${id & 15}` ? null : `expected ${id >> 4}:${id & 15}`
+  }
   const [, name, list] = /^([^[]+)(?:\[(.*)\])?$/.exec(seen ?? '') ?? []
   const props = Object.fromEntries((list ?? '').split(',').filter(Boolean).map(p => p.split('=')))
   return isState({ name, props }, goesAs) ? null : `expected ${stateText(goesAs)}`
@@ -150,6 +170,8 @@ const OWN = 'http://127.0.0.1:1/own.zip'
 const isOwn = url => url.endsWith('/own.zip')
 
 const place = i => ({ x: 2 + (i % 8) * 2, y: -60, z: 3 + Math.floor(i / 8) * 2 })
+// Behind the scene, the two of a pair of `lentOn` beside each other.
+const placeLent = (pair, i) => place(32 + 2 * pair + i)
 // Placed while the bots watch, so it comes as a block change and not in a chunk.
 const LATER = { x: 2, y: -60, z: -3 }
 
@@ -196,6 +218,7 @@ async function visit ({ server, port, protocol, answer, hides, username, trace, 
     if (report.offers !== (answer ? 1 : 0)) report.problems.push(`${report.offers} offers of Refract's, expected ${answer ? 'one' : 'none'}`)
     await sleep(500)
     report.blocks = Object.fromEntries(SCENE.map(([block], i) => [block, shown(client, place(i))]))
+    report.lent = lentOn(protocol).map((_, pair) => [0, 1].map(i => shown(client, placeLent(pair, i))))
     await server.order(`gamemode survival ${username}`)
     await server.order(`clear ${username}`)
     for (const [i, [item]] of ITEMS.entries()) await server.setSlot(36 + i, item, 3)
@@ -257,6 +280,18 @@ function expect (report, protocol, dressed, usual, plain = new Set()) {
     const why = dressed && !plain.has(block) ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
     if (why) report.problems.push(`${block} shows as ${seen}, ${why}`)
   }
+  // Without its look a newer block is what it usually is, and with it the real one mustn't show the same.
+  const lent = lentOn(protocol)
+  let kept = 0
+  for (const [pair, ids] of lent.entries()) {
+    const [newer, real] = ids.map(stateText)
+    const [one, other] = report.lent?.[pair] ?? []
+    const look = dressed && !dressedProblem([newer], protocol, one)
+    if (look) kept++
+    if (look ? one === other : one !== usual.lent[pair][0]) report.problems.push(`${newer} shows as ${one}, and ${real} as ${other}`)
+  }
+  // The server's own pack changes one file, and that is no reason to hide the rest.
+  if (dressed && kept < (plain.size ? lent.length / 2 : lent.length)) report.problems.push(`only ${kept} of ${lent.length} blocks have their look`)
   for (const row of ITEMS) {
     const [item] = row
     const want = dressed && !plain.has(item) ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
@@ -784,17 +819,18 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
       if (name !== 'off' && !await until(() => backend.proc.lines.some(l => /Newer textures are ready/.test(l)), READY_WITHIN)) throw new Error('the plugin made no packs')
       const viewOf = username => Object.assign(new ServerView(backend, username), { ask: command => shared.ask(command) })
       // The scene is there before anyone joins, so it reaches them in chunks.
-      await shared.order('forceload add 0 -16 31 15')
+      await shared.order('forceload add 0 -16 31 47')
       // Or a sapling grows into a tree while the bots look around.
       await shared.order('gamerule minecraft:random_tick_speed 0')
       // Players start up to 10 blocks from here, so nobody stands on a pressure plate of the scene.
       await shared.order('setworldspawn 8 -60 -14')
       await sleep(1000)
-      for (const [i, [block, , ground]] of SCENE.entries()) {
+      for (const [i, [block, ground]] of SCENE.entries()) {
         const p = place(i)
         if (ground) await shared.setBlock({ ...p, y: p.y - 1 }, ground)
         await shared.setBlock(p, block)
       }
+      for (const [pair, ids] of lentOn(protocol).entries()) for (const [i, id] of ids.entries()) await shared.setBlock(placeLent(pair, i), stateText(id))
       const visits = await run((answer, n) => visit({
         server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer, hides: options.hides,
         username: `Refract${answer ?? name}${n ?? ''}`, trace: path.join(logDir, `${name}-${answer ?? 'none'}.txt`), log
@@ -862,8 +898,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
   // for the next. Returns how many players that takes.
   async function withJoined () {
     const item = protocol >= 477 ? usual.items.copper_nugget : byWear(protocol) ? 'stone_sword' : 'diamond'
-    // The block that leaf litter goes as, where the game's files have today's names.
-    const block = (protocol >= 393 && goesAs(LITTER[0])) || 'stone'
+    const block = goesAs(LITTER[0]) ?? 'stone'
     const items = protocol >= 477 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
     const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
     const theirs = ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] })
