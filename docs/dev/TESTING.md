@@ -731,7 +731,7 @@ with the thirteen stages from `storage` on.
 | `drop` | One item and the whole stack with the drop key, the cursor's stack and one of it with a click outside the window, and a stack from outside the hotbar. The server loses exactly that many and the client sees them on the ground. |
 | `names` | Fifteen items that shared an ID before 1.13 are the right variant. Custom names, lore and damage arrive in the form that version reads, in the server's colors and styles. A stand-in's name has the color of the real item's rarity. The same item given twice is one stack. |
 | `place` | Six blocks are placed, stay for a second, and cost one item each. |
-| `fire` | Fire goes out on both sides, by the click that version makes: up to 1.15.2 on the top face of the block below, from 1.16 on the fire itself. |
+| `fire` | Fire and soul fire go out on both sides, by the click that version makes: up to 1.15.2 on the top face of the block below, from 1.16 on the fire itself. |
 | `teleport` | A walking player is teleported six times and stays there. The server refuses none of the moves the client sent before it heard of the teleport. |
 | `newer-texts` | Texts with what came after 1.20.4 in them arrive and leave the player in the game: hovers with a spear and a mace, buttons for a dialog and a plugin, a picture, a head and a key, in chat, in a title, on a sign, as a name and in a dialog. So do four deaths, by a bogged, a parched, a breeze and a creaking, after which the player respawns. |
 | `text` | An advancement and seven deaths, alone, by a mob and on the run from one, show no translation key the client's own language file lacks, and no key as plain text. |
@@ -1010,6 +1010,29 @@ decline, lose or ignore the pack, try the message on 1.8 (`lib/textures-asked.js
 does, the server is started again, and they come back, and join a server that has a pack of its own: there Refract's must come beneath it from
 1.20.3 on and not at all up to 1.20.2. The server's changes a stand-in and a block there, and only what
 stands on those may lose its look. The same again with a pack that can't be read, which must leave every stand-in. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+
+## On a processor without AVX2
+
+Calcite's Legacy build is for these, and Refract has to run on it ([why it does](BUILDING.md#build)). On Linux, qemu takes the place of such a processor. This starts the harness's
+servers as a Nehalem of 2008, which has neither AVX nor AVX2:
+
+```sh
+sudo apt-get install -y qemu-user
+cat > as-older.sh <<'END'
+#!/usr/bin/env bash
+echo 'crash-guard=false' >> calcite.properties
+if [ -d plugins ]; then printf '[plugins.refract]\ntick-budget-ms = 2000\nframe-budget-ms = 2000\n' > plugins/capabilities.toml; fi
+exec qemu-x86_64 -cpu Nehalem /path/to/legacy/calcite "$@"
+END
+chmod +x as-older.sh
+REFRACT_CALCITE="$PWD/as-older.sh" node tests/harness/bin/refract-e2e.js --task older --plugin build/plugin/refract.calcite --clients 1.8.9,1.12.2,1.16.5,1.21.4 --at-once 4 --timeout 180000
+```
+
+The Legacy build is `calcite-linux-x64-v2.tar.gz` of a Calcite release. The crash guard is off because it runs the server as a second process, which would be on the machine's own processor. The
+budgets are wide because everything takes longer in qemu. `textures.js --task fresh` works the same way, and then only says that `calcite.properties` changed, which the script does.
+
+*Verified end to end* on `nightly-2026-12-22` (run 51193835073): 1.8.9, 1.12.2, 1.16.5 and 1.21.4 each played a whole session, the packs were made, and 1.16.5 and 1.21.4 wore them. The same source at Calx's
+own level ended that server as it started. [A release](BUILDING.md#a-release) counts the AVX instructions in both libraries.
 
 ## World gallery
 
@@ -1296,6 +1319,11 @@ It needs Java 25 and, for the packets of a login, Calcite. The games are fetched
 ```sh
 gh workflow run reads.yml --ref <branch>
 ```
+
+With `--shown build/plugin/shown.calcite` (`bash tests/harness/plugins/build.sh shown`) the player who joins is then shown everything that test plugin has:
+holograms, figures, displays, sidebars, a team, lines in the player list, bars, blocks, a border, a dialog and a camera, as plugins
+show them through Calcite. The nightly run does so. That part also fails when a client is given an entity ID it already has for another entity
+(`lib/entity-ids.js`), as the new one takes the other's place.
 
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
 `lib/every-value.js` say no server does, such as a recipe that makes air.

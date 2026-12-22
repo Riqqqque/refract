@@ -56,7 +56,6 @@ jobs:
         with:
           builds: xlate
           xlate: ${{ runner.temp }}/xlate
-          only-xlate: true
       # It only sends the packets of a login. A commit that isn't main's has to be built, which takes five minutes.
       - uses: ./workflow/.github/actions/calcite
         with:
@@ -73,8 +72,10 @@ jobs:
           cache: npm
           cache-dependency-path: workflow/tests/harness/package-lock.json
       - run: npm ci --prefix workflow/tests/harness --no-audit --no-fund
+      - name: Build the test plugin that shows a player things
+        run: CALCITE="$GITHUB_WORKSPACE/calcite-bin/calcite" bash workflow/tests/harness/plugins/build.sh shown
       - name: Have each game read every value
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --jobs 4 --part ${{ matrix.part }}/2
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --jobs 4 --part ${{ matrix.part }}/2

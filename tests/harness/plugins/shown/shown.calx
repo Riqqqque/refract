@@ -1,0 +1,169 @@
+/// Another plugin on the server, for scenes and `every-value.js`: `/see <what>` shows the player who writes it something the
+/// server itself doesn't have, as plugins for lobbies, shops and quests do through Calcite's virtual objects. `/see less`
+/// changes what is shown, and `/see nothing` takes it all away. "What the games themselves read" in docs/dev/TESTING.md.
+import calcite.{AbiError, CALL_KIND_COMMAND, GlobalCtx, Player, RegionCtx, STATUS_OK, VirtualObject}
+import calcite.{VIRTUAL_KIND_BOSS_BAR, VIRTUAL_KIND_CAMERA, VIRTUAL_KIND_DIALOG, VIRTUAL_KIND_FAKE_BLOCK, VIRTUAL_KIND_FAKE_ENTITY, VIRTUAL_KIND_HOLOGRAM, VIRTUAL_KIND_SCOREBOARD, VIRTUAL_KIND_TAB_LIST, VIRTUAL_KIND_WORLD_BORDER}
+import calcite.kit.{CommandInput, Dialog, arg_spec, arg_text, command_spec, input_of, to_bytes}
+import std.nbt.{Tag}
+
+/// More objects than are made here before `/see nothing`.
+const MOST: u64 = 100
+
+fn text(s: str) -> Tag {
+    return Tag.String(String(s))
+}
+
+fn map(fields: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (key, value) in fields { m.insert(String(key), value.copy()) }
+    return Tag.Compound(m)
+}
+
+fn coloured(s: str, color: str) -> Tag {
+    return map([("text", text(s)), ("color", text(color))])
+}
+
+fn at(x: f64, y: f64, z: f64) -> Tag {
+    return Tag.List([Tag.Double(x), Tag.Double(y), Tag.Double(z)])
+}
+
+/// Someone at `x`, looking at the player.
+fn someone(kind: str, x: f64, more: List<(str, Tag)>) -> Tag {
+    var fields: List<(str, Tag)> = [("world", text("overworld")), ("type", text(kind)), ("pos", at(x, -60.0, 5.5)), ("rotation", Tag.List([Tag.Float(180.0), Tag.Float(0.0)]))]
+    fields.extend(more)
+    return map(fields)
+}
+
+fn named(name: str) -> Tag {
+    return map([("CustomName", coloured(name, "gold")), ("CustomNameVisible", Tag.Byte(1)), ("NoGravity", Tag.Byte(1))])
+}
+
+fn hologram(lines: List<Tag>, x: f64) -> Tag {
+    return map([("world", text("overworld")), ("pos", at(x, -58.5, 5.5)), ("lines", Tag.List(lines.copy()))])
+}
+
+/// What `/see <what>` shows: each a kind and its fields.
+fn things(what: String) -> List<(u32, Tag)> {
+    return match what {
+        "holograms" => [
+            (VIRTUAL_KIND_HOLOGRAM, hologram([coloured("Welcome", "gold"), text("to the farm"), text("Three"), text("Four")], -1.5)),
+            (VIRTUAL_KIND_HOLOGRAM, hologram([coloured("Shop", "green"), text("Open"), text("all day")], 2.5)),
+        ],
+        "people" => [
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("villager", -2.5, [("nbt", named("Trader"))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("mannequin", -1.0, [("nbt", named("Guide"))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("copper_golem", 0.5, [("nbt", named("Golem"))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("armor_stand", 2.0, [("nbt", named("Stand"))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("zombie", 3.5, [("pose", text("crouching")), ("invisible", Tag.Byte(0))])),
+        ],
+        "displays" => [
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("item_display", -2.0, [("nbt", map([("item", map([("id", text("minecraft:diamond_sword")), ("count", Tag.Int(1))]))]))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("block_display", 0.0, [("nbt", map([("block_state", map([("id", text("minecraft:gold_block"))]))]))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("text_display", 2.5, [("nbt", map([("text", text("One line")), ("billboard", text("center"))]))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("interaction", 3.5, [("nbt", map([("width", Tag.Float(1.0)), ("height", Tag.Float(2.0))]))])),
+            (VIRTUAL_KIND_FAKE_ENTITY, someone("falling_block", -3.5, [("data", Tag.Int(1)), ("nbt", map([("NoGravity", Tag.Byte(1))]))])),
+        ],
+        "sidebar" => [(VIRTUAL_KIND_SCOREBOARD, map([
+            ("title", coloured("The Farm", "gold")),
+            ("lines", Tag.List([text("Coins: 12"), text(""), text("Rank: Farmer"), text(""), coloured("A line that is longer than sixteen and than forty characters", "aqua")])),
+        ]))],
+        "scores" => [(VIRTUAL_KIND_SCOREBOARD, map([
+            ("title", text("Top farmers")),
+            ("entries", Tag.List([
+                map([("label", text("Anna")), ("score", Tag.Int(30))]),
+                map([("label", text("Ben")), ("score", Tag.Int(20)), ("number_format", map([("mode", text("fixed")), ("text", text("twenty"))]))]),
+                map([("label", text("Cleo")), ("score", Tag.Int(-1)), ("number_format", map([("mode", text("blank"))]))]),
+                map([("label", text("Dan")), ("score", Tag.Int(-2)), ("number_format", map([("mode", text("styled")), ("style", map([("bold", Tag.Byte(1))]))]))]),
+            ])),
+        ]))],
+        "team" => [
+            (VIRTUAL_KIND_SCOREBOARD, map([("mode", text("team")), ("title", text("Farmers")), ("prefix", coloured("[Farmer of the long fields] ", "green")), ("suffix", text(" *")), ("color", Tag.Int(10)), ("members", Tag.List([text("Refract"), text("Player")])), ("name_tag_visibility", text("hideForOtherTeams")), ("collision_rule", text("never"))])),
+            (VIRTUAL_KIND_SCOREBOARD, map([("mode", text("below_name")), ("title", text("coins")), ("scores", map([("Refract", Tag.Int(12))]))])),
+            (VIRTUAL_KIND_SCOREBOARD, map([("mode", text("list")), ("title", text("coins")), ("scores", map([("Refract", Tag.Int(12))]))])),
+        ],
+        "players" => [
+            (VIRTUAL_KIND_TAB_LIST, map([("mode", text("header_footer")), ("header", coloured("The Farm", "gold")), ("footer", text("2 of 100"))])),
+            (VIRTUAL_KIND_TAB_LIST, map([("label", coloured("Coins: 12", "yellow")), ("latency", Tag.Int(40)), ("order", Tag.Int(5))])),
+            (VIRTUAL_KIND_TAB_LIST, map([("label", text("Rank: Farmer")), ("order", Tag.Int(4))])),
+        ],
+        "bars" => [
+            (VIRTUAL_KIND_BOSS_BAR, map([("title", coloured("The Harvest", "yellow")), ("progress", Tag.Float(0.5)), ("color", Tag.Int(3)), ("overlay", Tag.Int(2)), ("flags", Tag.Int(0))])),
+            (VIRTUAL_KIND_BOSS_BAR, map([("title", text("Rain")), ("color", Tag.Int(1))])),
+        ],
+        "blocks" => [(VIRTUAL_KIND_FAKE_BLOCK, map([("world", text("overworld")), ("blocks", Tag.List([
+            map([("pos", Tag.IntArray([-1, -60, 5])), ("state", Tag.Int(1))]),
+            map([("pos", Tag.IntArray([0, -60, 5])), ("state", Tag.Int(9))]),
+            map([("pos", Tag.IntArray([1, -60, 5])), ("state", Tag.Int(10))]),
+        ]))]))],
+        "camera" => [(VIRTUAL_KIND_CAMERA, map([("world", text("overworld")), ("pos", at(0.5, -50.0, 0.5)), ("rotation", Tag.List([Tag.Float(0.0), Tag.Float(60.0)]))]))],
+        "border" => [(VIRTUAL_KIND_WORLD_BORDER, map([("center", Tag.List([Tag.Double(0.5), Tag.Double(0.5)])), ("size", Tag.Double(9.0)), ("warning_blocks", Tag.Int(2))]))],
+        _ => [],
+    }
+}
+
+
+/// The objects made last. A plugin has nowhere to keep them between two commands but what Calcite stores for it, and
+/// their handles count up.
+fn made(c: RegionCtx) -> List<VirtualObject> ! AbiError {
+    let last = try c.virtual_create(VIRTUAL_KIND_BOSS_BAR, to_bytes(map([("title", text(""))])))
+    var out = List<VirtualObject>()
+    for i in 0..MOST { out.push(VirtualObject { raw: last.raw - i }) }
+    return out
+}
+
+/// Makes every object there fewer lines and other words. Only what fits its kind is taken.
+fn less(c: RegionCtx) ! AbiError {
+    for it in try made(c) {
+        for fields in [map([("title", text("Less")), ("lines", Tag.List([text("Coins: 3"), text("Rank: Farmer")]))]), map([("lines", Tag.List([text("Closed"), text("now")]))])] {
+            if let err(_) = c.virtual_update(it, to_bytes(fields)) { continue }
+            break
+        }
+    }
+}
+
+fn see(c: RegionCtx, player: Player, what: String) ! AbiError {
+    if what == "less" {
+        try less(c)
+        return
+    }
+    if what == "nothing" {
+        for it in try made(c) {
+            if let err(_) = c.virtual_destroy(it) { continue }
+        }
+        return
+    }
+    if what == "question" {
+        var d = Dialog { title: "The shop", message: "What do you want?", buttons: ["Buy", "Sell", "Leave"] }
+        d.fields.insert("amount", "How many")
+        try c.virtual_show(try c.virtual_create(VIRTUAL_KIND_DIALOG, d.spec()), player)
+        return
+    }
+    for (kind, spec) in things(what) {
+        try c.virtual_show(try c.virtual_create(kind, to_bytes(spec)), player)
+    }
+}
+
+@export_c("calcite_v1_on_load")
+fn load(ctx: u64) -> i32 {
+    let what = arg_spec("what", String("word"), LinkedMap<String, Tag>(), false)
+    let spec = command_spec([String("see")], [what], 1, String(), "region")
+    match (GlobalCtx { token: ctx }).command_register(spec) {
+        ok(_) => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+@export_c("calcite_v1_on_call")
+fn call(ctx: u64, kind: u32, _target: u64, _len: u32) -> i32 {
+    if kind != CALL_KIND_COMMAND {
+        return STATUS_OK
+    }
+    let ok(bytes) = input_of(ctx) else return STATUS_OK
+    let ok(input) = CommandInput.read(bytes) else return STATUS_OK
+    let player = input.sender.player() else return STATUS_OK
+    let ok(given) = arg_text(input, "what") else return STATUS_OK
+    match see(RegionCtx { token: ctx }, player, given ?? String()) {
+        ok => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}

@@ -4,12 +4,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
 import { aims } from './aims.js'
+import { partsLeft } from './blocks.js'
 import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
 import { atRest, held, missed } from './facts.js'
 import { PAST, match, way } from './match.js'
 import { shownOn } from './shown.js'
-import { dots, locks, reach, shapeOf, still } from './states.js'
+import { dots, locks, partsOf, reach, shapeOf, still } from './states.js'
 import { strangers } from './verify.js'
 
 const CUBE = [[0, 0, 0, 16, 16, 16]]
@@ -288,6 +289,25 @@ test('a picture the file locks is turned before it is cut', () => {
     // The lock moves the picture on the pieces, not the pieces.
     assert.notEqual(of('pieces', { x, uvlock: true }), of('vein', { x, uvlock: true }))
   }
+})
+
+test('a block made of parts keeps them for every state that is not lent', () => {
+  const all = ['0', '1', '2'].flatMap(age => ['true', 'false'].map(up => ({ age, up })))
+  const lent = { props: { age: '1', up: 'false' }, all, free: ['age'] }
+  const own = [{ when: { up: 'true' }, apply: 'wall' }, { when: { OR: [{ up: 'true' }, { up: 'false' }] }, apply: 'side' }, { apply: 'glow' }]
+  const left = partsLeft(own, [lent])
+  for (const props of all) assert.deepEqual(partsOf({ multipart: left }, props), props.age === '1' && props.up === 'false' ? [] : partsOf({ multipart: own }, props))
+})
+
+test('fire on the ground lends its age to fire of another color, and to nothing else', () => {
+  const flat = is({ collision: [], outline: [], solid: false, hides: false, light: 15 })
+  const g = game({ fire: { class: 'FireBlock', sound: 'wool', states: { age: ['0', '1'], up: ['true', 'false'] }, is: () => flat } })
+  const { spare } = spareOf(g)
+  assert.deepEqual(spare.map(s => [s.id, s.to]), [[3, 1]])
+  const thin = { is: is({ collision: [], outline: [[0, 0, 0, 16, 1, 16]], solid: false, hides: false, light: 10 }), opaque: false, shape: { shape: 'cross', veil: 0 } }
+  const there = () => ({ block: 'fire', props: {}, is: flat, facts: facts({ class: 'FireBlock' }), wet: false })
+  const found = match([block('soul_fire', [look(thin)], { class: 'SoulFireBlock', sound: 'wool' }), block('petals', [look({ ...thin, name: 'petals' })], { class: 'FlowerBedBlock' })], [...spare, { ...spare[0], id: 9 }], there, 498)
+  assert.deepEqual(found.shown.map(s => s.block.name), ['soul_fire'])
 })
 
 test('a pack that changes a real block, or misses a look, is found', () => {

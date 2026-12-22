@@ -29,7 +29,8 @@ pub struct Cushion {
     pub seen: i32
 }
 
-/// The first of our own IDs. The server's count up from 1, and `s761_762` has its own from the lowest number on.
+/// The first of our own IDs. A server's count up from 1, and those of what only a plugin shows (Calcite's fake entities) from
+/// the lowest number up to the one before this. `s761_762` has its own from half of it on.
 pub const FIRST_ID: i32 = -1073741824
 
 /// A teleport the server asked for, resolved against where the client was: what a 26.3 client

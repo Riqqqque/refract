@@ -138,12 +138,55 @@ fn checked_by(item: i32) -> String {
     return to_hex(w.into_bytes())
 }
 
+/// Into how many tests the clients are dealt out below, as Calx runs a file's tests at the same time.
+const PARTS: usize = 8
+
 @test
-fn every_item_comes_back_from_every_client_as_itself() ! Error {
+fn every_item_comes_back_as_itself_from_the_first_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(0)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_second_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(1)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_third_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(2)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_fourth_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(3)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_fifth_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(4)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_sixth_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(5)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_seventh_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(6)
+}
+
+@test
+fn every_item_comes_back_as_itself_from_the_last_eighth_of_the_clients() ! Error {
+    try every_item_comes_back(7)
+}
+
+// Every eighth client from `part` on.
+fn every_item_comes_back(part: usize) ! Error {
     var atlas = Atlas.new(protocols(), packet_names, step_between)
     let count = load().table(779, 778, Registry.Item)!.map.len()
-    for client in protocols() {
-        if client == SERVER {
+    for (number, client) in protocols().enumerate() {
+        if client == SERVER or number % PARTS != part {
             continue
         }
         var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)

@@ -17,6 +17,9 @@
 /// A falling block would have the right size and state. But it can be hit and clicked, and would take what is
 /// meant for something behind it.
 ///
+/// A display can be what the client sees the world from: Calcite shows a plugin's camera as an empty one. Then its stand
+/// is where it is and looks where it does.
+///
 /// What rides a display that rides nothing itself is where that is, and things made of many displays are one
 /// that carries the others. So they aren't riders for the client, and each has its own place. On anything else
 /// a display has to ride for the client too, as that moves by itself: its text is one line then, and a block a
@@ -25,10 +28,10 @@ module steps.s761_762.displays
 
 import step.{Ctx}
 import steps.s761_762.areas.{INTERACTION, area, cleared}
-import steps.s761_762.display.{Form, Kind, MOST_DEEP, Shown, Vec3, quarters}
+import steps.s761_762.display.{Form, Kind, MOST_DEEP, NORTH, Shown, Vec3, quarters}
 import steps.s761_762.heads.{on_head}
 import steps.s761_762.lines.{lines}
-import steps.s761_762.stands.{FLAGS, GLOWING, TEXT_DISPLAY, contents, destroy, line, posture, put, ride, stand, teleported, wear}
+import steps.s761_762.stands.{FLAGS, GLOWING, TEXT_DISPLAY, contents, destroy, line, looks, posture, put, ride, stand, teleported, wear}
 import steps.s761_762.store.{Store}
 import types.json_text.{parsing_work}
 import types.v120
@@ -190,7 +193,7 @@ pub fn teleport(ctx: mut Ctx<Store>, entity: i32) ! Error {
 fn settle(ctx: mut Ctx<Store>, entity: i32, shown: own Shown, moved: bool, depth: i32 = 0) ! Error {
     var it = shown
     let at = it.top()
-    try show(mut ctx, entity, mut it, false)
+    if ctx.store.displays.camera == some(entity) { aim(mut ctx, entity, mut it) } else { try show(mut ctx, entity, mut it, false) }
     ctx.store.displays.known.insert(entity, it)
     if not moved or depth == MOST_DEEP { return }
     var on = List<i32>()
@@ -200,6 +203,27 @@ fn settle(ctx: mut Ctx<Store>, entity: i32, shown: own Shown, moved: bool, depth
         on_it.at = at
         try settle(mut ctx, rider, on_it, true, depth + 1)
     }
+}
+
+/// `camera`: from now on the client sees the world from `entity`, which may be a display.
+pub fn camera(ctx: mut Ctx<Store>, entity: i32) ! Error {
+    let before = ctx.store.displays.camera
+    ctx.store.displays.camera = if ctx.store.displays.has(entity) { some(entity) } else { none }
+    for id in [before, some(entity)] {
+        let its = id else continue
+        var shown = ctx.store.displays.known.remove(its) else continue
+        // It goes back to where it shows what it has.
+        if its != entity { looks(mut ctx, its, NORTH, 0) }
+        shown.stood = none
+        try settle(mut ctx, its, shown, false)
+    }
+}
+
+// Puts the stand of `shown` where that is, and turns it as that is turned.
+fn aim(ctx: mut Ctx<Store>, entity: i32, shown: mut Shown) {
+    if shown.vehicle == none { teleported(mut ctx, entity, shown.at, shown.yaw, shown.pitch) }
+    looks(mut ctx, entity, shown.yaw, shown.pitch)
+    shown.stood = none
 }
 
 /// `set_passengers` of `vehicle` with `riders`. Whether that is a display, and the client has been told already.
@@ -243,6 +267,7 @@ pub fn board(ctx: mut Ctx<Store>, vehicle: i32, riders: List<i32>) -> bool ! Err
 /// Forgets entity `entity`, which is removed; returns what goes with it if it is a display.
 pub fn remove(ctx: mut Ctx<Store>, entity: i32) -> List<i32> ! Error {
     let shown = ctx.store.displays.known.remove(entity)
+    if ctx.store.displays.camera == some(entity) { ctx.store.displays.camera = none }
     for rider in ctx.store.displays.carried.remove(entity) ?? List<i32>() {
         var off = ctx.store.displays.known.remove(rider) else continue
         off.vehicle = none
