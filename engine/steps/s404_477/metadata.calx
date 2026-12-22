@@ -24,6 +24,13 @@ fn coat(id: i32) -> i32 {
     return if id >= 0 and id < 11 { COATS[usize.wrap(id)] } else { 1 }
 }
 
+/// The fox, which 1.13 has as a wolf. One that sits or sleeps is a wolf that sits (`Fox.setFlag`, 1.14.4 jar;
+/// `EntityTameable.setSitting`, 1.13.2).
+const FOX: i32 = 27
+const FOX_FLAGS: u8 = 16
+const RESTS: u8 = 1 | 32
+const WOLF_FLAGS: u8 = 13
+
 // Registry IDs of the LivingEntity subclasses in 1.14.
 fn living(kind: i32) -> bool {
     return match kind {
@@ -128,6 +135,12 @@ pub fn entries(ctx: mut Ctx<Store>, id: i32, kind: i32, name: str, w: mut Writer
                 ctx.store.sleeping.remove(id)
                 wake = true
             }
+            continue
+        }
+        if kind == FOX and e.index == FOX_FLAGS and e.serializer == S_BYTE {
+            w.u8(WOLF_FLAGS)
+            w.varint(S_BYTE)
+            w.u8(if (try ctx.r.u8()) & RESTS != 0 { 1u8 } else { 0u8 })
             continue
         }
         // 1.13.2 has no poses at all, in whichever field.

@@ -144,6 +144,28 @@ export async function describe (id) {
   return JSON.parse(await fetchChecked(entry.url, entry.sha1))
 }
 
+/** One of the game's files by its SHA-1. */
+export const recording = (hash) => fetchChecked(`${ASSETS}/${hash.slice(0, 2)}/${hash}`, hash)
+
+/**
+ * The recordings of version `id`, from its list of files: `files`, the SHA-1 of each, and `sounds`, the names of those each
+ * sound plays. Names are as sounds.json has them, without folder and ending.
+ */
+export async function soundFiles (id) {
+  const { url, sha1 } = (await describe(id)).assetIndex
+  const { objects } = JSON.parse(await fetchChecked(url, sha1))
+  const { hash } = objects['minecraft/sounds.json']
+  const all = JSON.parse(await recording(hash))
+  const plain = (name) => name.replace(/^minecraft:/, '')
+  // A sound can stand for another one, which can do so too.
+  const played = (name, depth = 0) => (all[name]?.sounds ?? []).flatMap(s => {
+    if (s.type === 'event') return depth < 4 ? played(plain(s.name), depth + 1) : []
+    return [plain(s.name ?? s)]
+  })
+  const files = Object.entries(objects).filter(([k]) => /^minecraft\/sounds\/.*\.ogg$/.test(k)).map(([k, o]) => [k.slice('minecraft/sounds/'.length, -'.ogg'.length), o.hash])
+  return { files: new Map(files), sounds: new Map(Object.keys(all).map(name => [name, [...new Set(played(name))]])) }
+}
+
 /**
  * Puts what it takes to run a version's own classes in two folders, for `tools/texts/games.mjs`: `<id>.jar`, `<id>.json` and, before
  * 26.1, `<id>.txt` with its mappings, and the libraries side by side. What is there already stays.

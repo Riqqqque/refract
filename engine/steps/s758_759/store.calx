@@ -43,13 +43,21 @@ pub enum Kind {
     Goat
     /// An allay, frog, tadpole or warden, shown as the 1.18.2 type the mapping data gives
     /// (vex, rabbit, cod, iron golem): only the entries every mob has (below 16, up to
-    /// `Mob`'s flags) are kept, as the two types' own entries differ.
+    /// `Mob`'s flags) are kept, as the two types' own entries differ. A frog's colour is a rabbit's
+    /// (`RABBITS`).
     Stand_in
     /// A boat, with or without a chest. Its wood is an int entry (`BOAT_WOOD`).
     Boat
     /// A painting, waiting for its variant (`spawn_entity`, then the metadata) or on the wall.
     Painting(Painting)
 }
+
+/// A rabbit's colour (`Rabbit.DATA_TYPE_ID`, 1.18.2 jar), an int in the place of a frog's variant, and the ones for
+/// a temperate frog, which is orange, a warm one, which is pale, and a cold one, which is dark: gold, white and brown.
+pub const RABBIT_COLOUR: u8 = 17
+const RABBITS: [i32; 3] = [4, 1, 0]
+
+pub fn rabbit(frog: i32) -> i32 { return if frog >= 0 and frog < 3 { RABBITS[usize.wrap(frog)] } else { 0 } }
 
 /// A boat's wood (`Boat.DATA_ID_TYPE`, both jars). 1.19 added mangrove, 6. 1.18.2 gets jungle for it,
 /// as for the mangrove boat item (mapping report).

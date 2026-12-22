@@ -63,6 +63,16 @@ fn zeros(n: usize) -> String {
 }
 
 @test
+fn a_fox_that_rests_is_a_wolf_that_sits() {
+    var t = translator()
+    _ = translated(mut t, Bound.Clientbound, "spawn_entity_living", from_hex("01{zeros(16usize)}1b{zeros(33usize)}ff"))
+    // Its flags (16, a byte): sitting (1), asleep (32), crouching (4). A wolf's are entry 13.
+    for (fox, wolf) in [("01", "01"), ("20", "01"), ("04", "00"), ("00", "00")] {
+        check(mut t, "entity_metadata", "01 1000{fox} ff", "01 0d00{wolf} ff")
+    }
+}
+
+@test
 fn who_dies_and_comes_back_gets_a_new_world() {
     var t = translator()
     _ = translated(mut t, Bound.Clientbound, "login", from_hex("00000001 00 00000000 14 04666c6174 0a 00"))
