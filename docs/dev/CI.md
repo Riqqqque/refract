@@ -48,6 +48,9 @@ A pull request runs what its change can turn red and nothing else, and so does `
 jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches `ci.yml`, a script or an action that it uses, a `package.json` or a kind of file nobody has told
 `reach.js` about, and also when the answer can't be read. The other workflows, and what only they use, reach no check of `ci`: only a run of theirs says whether they work.
 
+**One at a time on `main`.** A run there always finishes. When several merges come meanwhile, only the newest waits and the others show as cancelled: it runs what has changed since all was green, theirs
+too. When it is red, its page names every file it looked at, and one of the commits since the last green run did it.
+
 **The versions.** A step only touches clients older than itself. So when only steps have changed, the sweeps and "Every item" look at the versions those steps reach. Are there more than 16 of
 them, one of each kind stands for the rest (`KINDS` in `lib/reach.js`) with the newest that is reached. **A fault that only shows on one of the others is then found by `main`, minutes after the merge**, and
 the run's page names the versions that were looked at. Every version is still looked at when anything else of the engine changes, such as `mappings.bin`, and by a sweep that has itself changed.

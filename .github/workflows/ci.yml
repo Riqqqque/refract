@@ -20,9 +20,10 @@ on:
   workflow_call:
   workflow_dispatch:
 
-# A new push to a pull request replaces the run in progress; runs on main always finish.
+# A new push to a pull request replaces the run in progress. On main a run that has begun always finishes, and of those that wait only
+# the newest stays: it runs what has changed since all was green, so it sees what the others would have.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -170,7 +171,7 @@ jobs:
         run: |
           bash plugin/get-sdk.sh
           cd plugin
-          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          calx build --plugin --plugin-interrupt --release --cpu x86-64-v2 refract_plugin.calx
 
       - name: Leave out what Calx hasn't used for longest
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'

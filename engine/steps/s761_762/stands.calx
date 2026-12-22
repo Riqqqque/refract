@@ -57,14 +57,29 @@ pub fn put(ctx: mut Ctx<Store>, entity: i32, uuid: Uuid, kind: i32, at: Vec3, da
     ctx.to_client("spawn_entity", w)
 }
 
-pub fn teleported(ctx: mut Ctx<Store>, entity: i32, at: Vec3) {
+pub fn teleported(ctx: mut Ctx<Store>, entity: i32, at: Vec3, yaw: u8 = NORTH, pitch: u8 = 0) {
     var w = Writer.new()
     w.varint(entity)
     position(mut w, at)
-    w.angle(NORTH)
-    w.angle(0)
+    w.angle(yaw)
+    w.angle(pitch)
     w.bool(false)
     ctx.to_client("entity_teleport", w)
+}
+
+/// A stand turns with its head, which is where who sees the world from it looks. 1.9 to 1.12.2 take no turn from a teleport to
+/// where the stand is already (`NetHandlerPlayClient.handleEntityTeleport`).
+pub fn looks(ctx: mut Ctx<Store>, entity: i32, yaw: u8, pitch: u8) {
+    var turn = Writer.new()
+    turn.varint(entity)
+    turn.angle(yaw)
+    turn.angle(pitch)
+    turn.bool(false)
+    ctx.to_client("entity_look", turn)
+    var w = Writer.new()
+    w.varint(entity)
+    w.angle(yaw)
+    ctx.to_client("entity_head_rotation", w)
 }
 
 pub fn destroy(ctx: mut Ctx<Store>, gone: List<i32>) {

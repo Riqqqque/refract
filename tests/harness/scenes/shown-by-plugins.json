@@ -1,0 +1,41 @@
+{
+  "beside": ["shown"],
+  "commands": [
+    "time set noon",
+    "gamerule advance_time false",
+    "gamerule spawn_mobs false",
+    "tp {player} 0.5 -60 0.5 0 0"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.6, 5.5]}, {"wait": 500},
+    {"say": "/see holograms"}, {"wait": 500},
+    {"say": "/see people"}, {"wait": 1000},
+    {"shot": "four lines from Welcome, three from Shop, and five who stand there"},
+    {"say": "/see less"}, {"wait": 1000},
+    {"shot": "Closed and now, twice, over the same five"},
+    {"say": "/see nothing"}, {"wait": 500},
+    {"say": "/see displays"}, {"wait": 1000},
+    {"shot": "stone, a sword, a gold block and One line"},
+    {"say": "/see nothing"}, {"wait": 500},
+    {"say": "/see blocks"}, {"wait": 300},
+    {"say": "/see border"}, {"wait": 300},
+    {"say": "/see bars"}, {"wait": 300},
+    {"say": "/see sidebar"}, {"wait": 1000},
+    {"shot": "three blocks before a border, two bars and The Farm with five lines"},
+    {"say": "/see team"}, {"wait": 300},
+    {"say": "/see scores"}, {"wait": 300},
+    {"say": "/see players"}, {"wait": 500},
+    {"press": "Tab"}, {"wait": 600},
+    {"shot": "the player list of The Farm, and Top farmers"},
+    {"release": "Tab"},
+    {"say": "/see camera"}, {"wait": 1500},
+    {"shot": "the ground and the three blocks from above"},
+    {"say": "/see nothing"}, {"wait": 1500},
+    {"shot": "the player's own eyes again, and nothing left"},
+    {"say": "/see holograms"}, {"wait": 500},
+    {"rejoin": 1}, {"wait": 2000},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.6, 5.5]}, {"wait": 800},
+    {"shot": "nothing there after joining again"},
+    {"expect": "entity @a"}
+  ]
+}
