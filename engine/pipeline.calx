@@ -1391,6 +1391,9 @@ impl Translator {
         }
         self.send_all(told.after, mut out)
         if let at = told.ask { out.digs.push(at) }
+        if let finish = told.finish {
+            if self.server_state(Bound.Serverbound) == State.Play { out.push(Bound.Serverbound, digs.dig, finish) }
+        }
     }
 
     // Tells the host when the server has to move what the player rides. Gives the body back.

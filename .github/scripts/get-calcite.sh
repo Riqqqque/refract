@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Gets a Calcite server for a Linux or Windows x64 runner: the public release $RELEASE, or else $COMMIT built from
-# source (Linux).
+# Gets a Calcite server for Linux or Windows x64: the public release $RELEASE, or else $COMMIT built from source.
 #
 #   get-calcite.sh key         prints the name it has in the cache
 #   get-calcite.sh get <dir>   puts the server and what lies beside it in <dir>
@@ -61,13 +60,12 @@ case "$mode" in
     mkdir -p "${2:?usage: get-calcite.sh get <dir>}"
     dir="$(cd "$2" && pwd)"
     if [ -z "$release" ]; then
-      [ "$os" = linux ] || { echo "get-calcite.sh: a commit is only built on Linux" >&2; exit 1; }
       git init -q "$work/src"
       git -C "$work/src" fetch -q --depth 1 https://github.com/ellipog/calcite.git "$commit"
       git -C "$work/src" checkout -q FETCH_HEAD
       # Beside the runner's own Calx, which finds its library in the home folder. So this one gets a home of its own.
       CALX_RELEASE="$calx" CALX_DEST="$work/home/.calx" bash "$here/install-calx.sh"
-      (cd "$work/src" && HOME="$work/home" CALX_CACHE="$work/cache" "$work/home/.calx/bin/calx" build --release src/calcite.calx -o "$dir/calcite")
+      (cd "$work/src" && HOME="$work/home" CALX_CACHE="$work/cache" "$work/home/.calx/bin/calx" build --release src/calcite.calx -o "$dir/calcite$([ "$os" = linux ] || echo .exe)")
       exit 0
     fi
     fetch "$asset"

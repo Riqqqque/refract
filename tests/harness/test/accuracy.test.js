@@ -9,6 +9,16 @@ function check (name, props, block, meta) {
   return stateProblem(47, { name, props }, blocks.states.get(block * 16 + meta), blocks.names)
 }
 
+test('two slabs on each other may be the whole block, and one stays a slab', () => {
+  // White wool is 35, the double stone slab 43 and the single one 44.
+  assert.equal(check('white_wool_slab', { type: 'double', waterlogged: 'false' }, 35, 0), undefined)
+  assert.equal(check('white_wool_slab', { type: 'double', waterlogged: 'false' }, 43, 0), undefined)
+  assert.equal(check('white_wool_slab', { type: 'bottom', waterlogged: 'false' }, 35, 0), 'changed shape')
+  assert.equal(check('white_wool_slab', { type: 'bottom', waterlogged: 'false' }, 43, 0) === undefined, false)
+  // A door or stairs is no whole block.
+  assert.equal(check('white_wool_slab', { type: 'double', waterlogged: 'false' }, 67, 0), 'changed shape')
+})
+
 test('numeric doors split the hinge and power from the facing and open bits', () => {
   const door = { half: 'upper', hinge: 'left', powered: 'true', facing: 'north', open: 'true' }
   assert.equal(check('oak_door', door, 64, 10), undefined)

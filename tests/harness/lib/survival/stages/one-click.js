@@ -1,0 +1,63 @@
+// Blocks an older game breaks at one click, such as a lantern shown as a torch, and the server doesn't. The player clicks once
+// and stands still. The block is gone when its time is up on the server, no later, and one that takes long is back in sight until
+// then, so that nobody walks into what they think is gone.
+import { at } from '../context.js'
+
+const HERE = at(2, 0, 0)
+/** The block, the tool, and how many ticks the server needs. A lightning rod by hand takes fifteen seconds, which nobody waits for. */
+const CASES = [
+  ['lantern', null, 105], ['lantern', 'iron_pickaxe', 18], ['amethyst_cluster', null, 45], ['lightning_rod', null, 300],
+  ['candle', null, 3], ['bamboo', null, 30], ['oak_wall_hanging_sign[facing=north]', null, 30]
+]
+const TICK = 50
+/** From so many ticks on the engine shows the block again (`LONG` in `engine/dig_speed.calx`). */
+const LONG = 30
+/** The most ticks this stage waits for. */
+const PATIENCE = 120
+/** How long the question to the host, the answer and a look at the server may take, in milliseconds. */
+const SLACK = 600
+
+export default {
+  name: 'one-click',
+  timeoutMs: 120000,
+  async run (ctx) {
+    const { server, client } = ctx
+    const slack = SLACK + 2 * (ctx.options.latency ?? 0)
+    const rows = []
+    for (const [block, tool, ticks] of CASES) {
+      if (tool) await ctx.give(36, tool)
+      await client.select(tool ? 0 : 8)
+      await ctx.put(HERE, block)
+      await ctx.idle(300)
+      const ms = client.digMs(HERE)
+      const due = ticks * TICK
+      // A game that has the block digs it itself, and the levels of haste that hurry it only come close to the server's speed.
+      const latest = due * (ms > 0 ? 1.2 : 1) + slack
+      const wait = ticks <= PATIENCE
+      const start = Date.now()
+      await client.dig(HERE, { ms })
+      let [back, gone, clear] = [null, null, null]
+      for (let asked = 0; Date.now() - start < (wait ? latest : slack) && !(gone && clear);) {
+        const shown = !client.block(HERE)?.air
+        if (shown) { back ??= Date.now() - start; clear = null } else clear ??= Date.now() - start
+        if (!gone && Date.now() - asked > 100) {
+          asked = Date.now()
+          if (await server.hasBlock(HERE, 'air')) gone = Date.now() - start
+        }
+        await ctx.idle(25)
+      }
+      const what = `${block} by ${tool ?? 'hand'}`
+      const evidence = () => ctx.packets(/block_dig|block_change|acknowledge/, start, 14)
+      rows.push(`${what} ${ms}/${due} ms: ${back == null ? 'not back' : `back ${back}`}, ${gone == null ? 'not through' : `through ${gone}`}`)
+      if (ms === 0 && ticks > LONG && (back ?? Infinity) > slack) ctx.problem(`${what}: takes the server ${due} ms, and the client ${back == null ? 'never shows it again' : `shows it again after ${back} ms`}`, evidence())
+      if (wait && gone == null) ctx.problem(`${what}: takes the server ${due} ms, and is still there after ${latest} ms`, evidence())
+      else if (wait && clear == null) ctx.problem(`${what}: broken on the server after ${gone} ms, but the client still shows it`, evidence())
+      else if (gone != null && gone < due * 0.7 - TICK) ctx.problem(`${what}: takes the server ${due} ms, and is gone after ${gone} ms`, evidence())
+      await server.setBlock(HERE, 'air')
+      await server.ask('kill @e[type=minecraft:item]')
+      await ctx.idle(300)
+    }
+    await ctx.compare()
+    return { rows, summary: rows.join(', ') }
+  }
+}

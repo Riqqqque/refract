@@ -125,6 +125,9 @@ light. What the code was read for besides is what the client does by itself:
 | **How it is drawn**: with holes, without, or see-through, fixed for each block | A look with holes goes on a carrier drawn without in *pieces*: its faces cut along the holes in the picture. That also helps on tripwire up to 1.16.5, where the see-through dots of one face hide the faces behind |
 | **Its color**: leaves, plants and a few more are colored by the biome | A look without that color loses the mark in the model that asks for it. One with it, on a carrier without, has its picture painted in the color of a forest |
 
+Two slabs on each other are drawn as the whole block of their material. Where that one has a carrier, they go on the same (`doubled` in `tools/textures/match.js`), which
+takes no state from anyone. One slab alone stays a stand-in, so such a slab isn't counted among the blocks that are shown.
+
 What a real block loses by lending states: a note block's particle keeps its color, but up to 1.18.2 nothing else says what its instrument is. Leaves, honey,
 signals and ages show nowhere.
 
@@ -150,13 +153,14 @@ that need one.
 
 These games have no spare states, only spare *lines*. The client's code says which line of a blockstates file draws a state, and leaves out what it
 finds doesn't show. So a pack can't give one state a look of its own, and all states of a line have to lend themselves together. `facts/OldLooks.java`
-asks each client for its lines and `old.js` finds the spare ones by the same measure as above: 102 on 1.8.9, 98 on 1.12.2. Only 23 to 28 of them are
+asks each client for its lines and `old.js` finds the spare ones by the same measure as above: 106 on 1.8.9, 102 on 1.12.2. Only 25 or 26 of them are
 full cubes:
 
 | Lines | The real block then goes as |
 |---|---|
 | Two slabs on each other: wood, cobblestone, brick, stone brick, nether brick, and purpur from 1.9 | The whole block, which looks the same |
 | Stone with a silverfish in it | The stone |
+| The oak slab from before 1.3, which only a command gives | The oak slab. It sounds like stone, and shows as one that sounds like wood |
 | Mushroom blocks with pores or stem on all sides, and the numbers that mean nothing | A mushroom block that looks the same |
 | Plates with a signal, farmland that is a little wet, saplings about to grow, crops between two pictures (1.8), the age of a chorus flower (1.9 and newer) | The same without |
 | Daylight detectors with a signal | One without. Only the straw bed lies as low |
@@ -492,6 +496,8 @@ What was looked at:
 | **The same on 1.13, 1.13.1 and 1.13.2** (run 51069300566) | Verified end to end, with 4,057, 4,041 and 4,041 states in the chunks |
 | **The same on 1.8.9, 1.9.4, 1.10.2, 1.11.2 and 1.12.2** (run 51076878183) | Verified end to end, with 573 states in the chunks on 1.8.9 and 578 on the others. Right after a teleport a dig is slow for up to a second on 1.12.2: that game says only once a second that it stands on the ground, and the server counts it as in the air until then. That is vanilla's own |
 | **The same on 1.21.3 to 26.3** (ten clients, on Calcite `40bfc3f8`) | Verified end to end, with 1,377 states in the chunks on 1.21.3, 1,146 on 1.21.4, 1,060 on 1.21.5, 1,012 on 1.21.6 and 1.21.8, 1,020 on 1.21.10 and 1.21.11, 1,016 on 26.1.2, 990 on 26.2 and 578 on 26.3. On 1.21.3 and 1.21.10 one step of making the packs was held up while the machine was busy, which the harness counts as a fault. All seven stages passed there too |
+| **Two slabs on each other**, and the oak slab only a command gives, in Mojang's own 1.8.9, 1.13.2, 1.16.5, 1.18.2 and 1.21.1 beside 26.4.1 (scene `double-slabs.json`, run 51187092574, all 28 blocks read on each) | From 1.13.2 on all as in 26.4.1, but for mud bricks up to 1.16.5, which are bricks, and on 1.13.2 a single blackstone slab, which is cobblestone: smooth sandstone, which is met more often, has the one look there is for it. On 1.8.9 each is its whole block, with its look where that has one: blackstone, tuff, sulfur and calcite |
+| **Playing with those packs**: bots on 1.8.9, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.19.3, 1.21.1 and 1.21.11 (run 51187092574, six stages) | Verified end to end, with 118 to 3,310 states of newer blocks in the chunks and 346 to 1,970 of real ones, none wrong. Of each kind of borrowed state one block was placed and dug |
 | **A chiseled bookshelf** in Mojang's own 1.14.4, 1.16.5 and 1.18.2 beside 26.4.1 (scene `chiseled-bookshelf.json`, run 51180011067, all 16 pictures of each read) | The same on all four: each of the six books alone, several and all of them, the four sides it can face, its back, and the item. A click on a spot puts a book in there or takes it out, one on an empty spot with an empty hand does nothing. It cracks while it is dug, comes loose with its books, and one the player puts down faces them |
 | **Playing with it**: bots on the same three (the same run, the first seven stages and `shelves`) | Verified end to end, with 4,398, 4,458 and 5,045 states in the chunks, none wrong. `shelves` puts a book in each of the six spots and takes it out again |
 | **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908, 51074564254, 51075546029, 51076878183 and 51081581816) | Every click landed on it and on nothing else: 32 blocks on 1.8.9, 24 on 1.9.4, 1.10.2, 1.11.2 and 1.12.2, 89 on 1.13, 86 on 1.13.2, 75 on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11 |

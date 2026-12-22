@@ -37,7 +37,7 @@ turn and doors open, so those states are left out. How long a block takes to dig
 | 1.13 | 1048 | 46 | 48 | 4 | 93 | 253 |
 | 1.11 to 1.12.2 | 952 | 47 | 48 | 4 | 104 | 347 |
 | 1.10 to 1.10.2 | 951 | 47 | 48 | 4 | 105 | 348 |
-| 1.9 to 1.9.4 | 946 | 47 | 48 | 4 | 106 | 350 |
+| 1.9 to 1.9.4 | 945 | 47 | 48 | 4 | 106 | 351 |
 | 1.8 to 1.8.9 | 911 | 46 | 57 | 6 | 134 | 394 |
 
 26.4 and 26.4.1 have all of them right. A block can have more than one mark.
@@ -48,7 +48,7 @@ A name with a `*` stands for every color, wood or stone of it, and the number be
 
 ### Breaks at one click
 
-The player's game takes the block away at the first click. It comes back until the server is through with it.
+The player's game takes the block away at the first click, and the server breaks it when its own time is up. One that takes more than a second and a half is in sight again until then.
 
 | Versions | Blocks |
 |---|---|
@@ -152,5 +152,5 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.8 to 1.13 | `dead_tube_coral`, `dead_brain_coral`, `dead_bubble_coral`, `dead_fire_coral`, `dead_horn_coral` |
 | 1.8 to 1.12.2 | `*_sapling` (8), `*_fence_gate` (13), `*_button` (13), `short_grass`, `fern`, `dead_bush`, `seagrass`, `tall_seagrass`, `piston_head`, `moving_piston`, `dandelion`, `poppy`, `blue_orchid`, `allium`, `azure_bluet`, `*_tulip` (4), `oxeye_daisy`, `brown_mushroom`, `red_mushroom`, `torch`, `wall_torch`, `lever`, `redstone_torch`, `redstone_wall_torch`, `stone_button`, `cactus`, `soul_torch`, `soul_wall_torch`, `copper_torch`, `copper_wall_torch`, `attached_pumpkin_stem`, `attached_melon_stem`, `pumpkin_stem`, `melon_stem`, `brewing_stand`, `end_portal_frame`, `anvil`, `chipped_anvil`, `damaged_anvil`, `hopper`, `chorus_plant`, `structure_void`, `kelp`, `kelp_plant`, `turtle_egg`, `tube_coral`, `brain_coral`, `bubble_coral`, `fire_coral`, `horn_coral`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan`, `tube_coral_fan`, `brain_coral_fan`, `bubble_coral_fan`, `fire_coral_fan`, `horn_coral_fan`, `dead_tube_coral_wall_fan`, `dead_brain_coral_wall_fan`, `dead_bubble_coral_wall_fan`, `dead_fire_coral_wall_fan`, `dead_horn_coral_wall_fan`, `tube_coral_wall_fan`, `brain_coral_wall_fan`, `bubble_coral_wall_fan`, `fire_coral_wall_fan`, `horn_coral_wall_fan`, `sea_pickle`, `conduit`, `polished_blackstone_button` |
 | 1.9 to 1.10.2 | `cocoa` |
-| 1.9 to 1.9.4 | `soul_soil`, `sculk`, `deepslate_copper_ore`, `poplar_log` |
+| 1.9 to 1.9.4 | `muddy_mangrove_roots`, `soul_soil`, `sculk`, `rooted_dirt`, `poplar_log` |
 | 1.8 to 1.8.9 | `wheat`, `ladder`, `iron_bars`, `copper_bars` (8), `glass_pane`, `lily_pad`, `nether_wart`, `tripwire_hook`, `tripwire`, `carrots`, `potatoes`, `*_stained_glass_pane` (16), `end_rod`, `beetroots`, `end_gateway`, `lightning_rod` (8) |

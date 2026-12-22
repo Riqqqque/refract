@@ -26,8 +26,6 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   [BLOCK_LOOKS](../BLOCK_LOOKS.md).
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **Two slabs on each other are another material** where the game lacks the slabs, although it has the whole block or the pack shows it: two orange wool slabs are acacia planks on every version up to 26.2, and two
-  slabs of deepslate bricks are stone bricks up to 1.16.5. *Read from the tables.* Begun on the branch `textures/double-slabs`: they go where their whole block goes. Start: `whole_of` in `tools/datagen/mapbuild.calx` there.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
@@ -75,8 +73,10 @@ packets. What is left:
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
-    torch. The player sees it go, come back, and go for good when the server is through. No speed helps against a hardness of 0,
-    only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
+    torch. One click is enough, where 26.4.1 wants the button held, and the server is through on its own time. *Measured* with bots (`one-click`).
+    Until then a block that takes it more than 1.5 seconds is in sight again, and flickers for a player who holds the button. To want the
+    button held, the engine would have to tell one click from a held button, which clicks again every six ticks once the block is back.
+    No speed helps against a hardness of 0, only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
     pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
     trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.

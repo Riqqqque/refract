@@ -245,7 +245,7 @@ Told by the tool that digs it best. The game hears from Refract how fast the ser
 | `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
-| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | The game breaks it with one click. It comes back until the server is through. |
+| `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | One click is enough to break it. It is gone when the server is through. |
 | `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
 | `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Dug at the server's speed. |
 | `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
@@ -306,7 +306,7 @@ Told by the tool that digs it best. The game hears from Refract how fast the ser
 | `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | The game breaks it with one click. It comes back until the server is through. |
+| `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | One click is enough to break it. It is gone when the server is through. |
 | `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Snow has no such shape then, and this is the whitest. |
 | `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Dug at the server's speed. |

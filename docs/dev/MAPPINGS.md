@@ -90,6 +90,11 @@ In order, a source ID maps:
 5. to the registry's last resort (`@default-empty` for a block without a collision box, then
    `@default`).
 
+Two slabs on each other are a whole block to look at and to dig. When their slab finds nothing better than step 4, they
+go where the whole block of the same material goes instead (`whole_of` in `tools/datagen/mapbuild.calx`): two slabs of
+orange wool are orange wool, which every game has, though one alone is an acacia slab. The reports in `docs/steps/mappings`
+list them as `orange_wool_slab[type=double]`.
+
 The generator prefers exact state matches. For numeric blocks, preserving the
 half and attachment face takes priority. It ignores the derived power field
 on trapdoors and the horizontal direction of floor and ceiling buttons. An

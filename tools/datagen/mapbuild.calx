@@ -14,6 +14,9 @@
 /// A block state then picks, among the destination block's states, the one with the same
 /// properties, or else the nearest. Numeric halves and attachment faces take priority
 /// over derived fields. Other ties use matching properties, defaults and the lowest ID.
+///
+/// Two slabs on each other are a whole block to look at and to dig. Where the other side has no slab of the
+/// material, they go where the whole block of it goes, which is often there: wool is far older than its slabs.
 import regdata.{BLOCK_STATE, ENTITY_TYPE, ITEM, SOUND, Space, parse_state, state_key}
 import maprules.{Fallback, Pattern, Rules, parse_rules}
 
@@ -369,6 +372,22 @@ pub fn preferred(rules: Rules, step: String) -> List<i32> {
     return out
 }
 
+/// The block that two slabs `name` on each other look like, if `sp` has it: `brick_slab` is of `bricks`, `oak_slab` of
+/// `oak_planks`, `quartz_slab` of `quartz_block` and `tuff_slab` of `tuff`.
+pub fn whole_of(name: String, sp: Space) -> String? {
+    if not name.ends_with("_slab") {
+        return none
+    }
+    let of = name[..name.len() - 5]
+    for end in ["s", "_planks", "_block", ""] {
+        let whole = "{of}{end}"
+        if sp.index.contains(whole) {
+            return some(whole)
+        }
+    }
+    return none
+}
+
 /// Maps every ID of `src` into `dst`. `down` says the step is translated from `hi` to `lo`.
 pub fn build(src: Space, dst: Space, reg: usize, step: String, down: bool, rules: Rules) -> Built {
     var b = Built.new()
@@ -383,7 +402,7 @@ pub fn build(src: Space, dst: Space, reg: usize, step: String, down: bool, rules
             b.same += 1
             continue
         }
-        let name = src.names[s].copy()
+        var name = src.names[s].copy()
         if name.is_empty() {
             b.table.push(0)
             b.holes += 1
@@ -393,13 +412,24 @@ pub fn build(src: Space, dst: Space, reg: usize, step: String, down: bool, rules
             let solid = src.solid.get(name) ?? true
             cache.insert(name.copy(), resolve(name, solid, reg, step, down, rules, dst))
         }
-        let r = cache[name].copy()
+        var r = cache[name].copy()
+        var props = src.props[s].copy()
+        if states and r.how >= How.Fallback and prop_of(props, "type") == some(String("double")) {
+            if let whole = whole_of(name, src) {
+                let w = usize.wrap(src.default.get(whole) ?? src.index[whole][0])
+                props = src.props[w].copy()
+                r = resolve(whole, src.solid.get(whole) ?? true, reg, step, down, rules, dst)
+                r.text = if r.how == How.Same { "its whole block" } else { "as its whole block: {r.text}" }
+                r.how = How.Fallback
+                name = "{name}[type=double]"
+            }
+        }
         var id: i32 = dst.default.get(r.name) ?? 0
         if states {
-            let exact = keys.get(state_key(r.name, src.props[s]))
-            id = exact ?? nearest(src.props[s], r.name, dst, rules, prefer)
+            let exact = keys.get(state_key(r.name, props))
+            id = exact ?? nearest(props, r.name, dst, rules, prefer)
             if exact == none {
-                let sk = keys_of(src.props[s])
+                let sk = keys_of(props)
                 let dk = keys_of(dst.props[usize.wrap(id)])
                 if sk != dk {
                     var only_src: List<String> = []
@@ -588,4 +618,26 @@ fn a_registry_s_own_rules_go_before_inherited_ones() {
         let found = resolve(String(name), true, reg, "s000_001", true, rules, dst)
         assert(found.name == to, "{name} is {found.name}")
     }
+}
+
+fn typed(v: str) -> List<(String, String)> {
+    return [(String("type"), String(v))]
+}
+
+@test
+fn two_slabs_on_each_other_go_where_their_whole_block_goes() {
+    var src = space_of(["stone", "brick_slab", "brick_slab", "bricks", "mud_slab", "mud_slab", "mud"])
+    src.props = [[], typed("bottom"), typed("double"), [], typed("bottom"), typed("double"), []]
+    src.index.insert(String("brick_slab"), [1, 2])
+    src.index.insert(String("mud_slab"), [4, 5])
+    var dst = space_of(["stone", "bricks", "dirt", "stone_slab", "stone_slab"])
+    dst.props = [[], [], [], typed("bottom"), typed("double")]
+    dst.index.insert(String("stone_slab"), [3, 4])
+    dst.target = [true, true, true, true, true]
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "shape block *_slab -> stone_slab\nfallback block mud -> dirt\nfallback block @default -> stone\n")!
+    let b = build(src, dst, BLOCK_STATE, "s000_001", true, rules)
+    // One slab stays a slab. Two are bricks where the game has those, and what mud is where it hasn't.
+    assert(b.table == [0, 3, 1, 1, 3, 2, 2], "{b.table}")
+    assert(whole_of("oak_stairs", src) == none and whole_of("oak_slab", src) == none)
 }

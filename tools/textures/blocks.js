@@ -35,7 +35,7 @@ export function chooseBlocks ({ newest, client, list, old, protocol, down, up, o
     else if (!b.why && b.looks.some(l => !reads(newest.jar, l, protocol))) b.why = 'unread'
   }
   const found = match(missing, usable, now, protocol)
-  return { ...found, spare: usable, states, missing, pairs: pairsOf(found.shown, down, up) }
+  return { ...found, spare: usable, states, missing, pairs: pairsOf([...found.shown, { looks: found.doubles }], down, up) }
 }
 
 // Whether a look is what the client draws of the stand-in anyway: a cauldron of water where water has no

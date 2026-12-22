@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { threadId } from 'node:worker_threads'
 
 const folder = process.env.REFRACT_READS
-const root = path.join(import.meta.dirname, '..', '..', '..')
+const root = process.env.REFRACT_READS_ROOT ?? path.join(import.meta.dirname, '..', '..', '..')
 const inRepository = (file) => {
   const at = path.relative(root, path.resolve(file)).replaceAll('\\', '/')
   return at.startsWith('..') || path.isAbsolute(at) || /(^|\/)(node_modules|\.cache|\.git)\//.test(at) ? null : at

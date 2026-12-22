@@ -21,6 +21,10 @@ const AT: Position = Position { x: 9, y: 70, z: 5 }
 const HEART: i32 = 5452
 const STONE: i32 = 1
 
+/// A lantern and an amethyst cluster, which older clients break at one click as a torch or a flower.
+const LANTERN: i32 = 25026
+const CLUSTER: i32 = 27611
+
 /// A copper chest, which a pickaxe digs, and a chest to clients before 1.21.9, which an axe digs.
 const CHEST: i32 = 35002
 
@@ -53,6 +57,9 @@ struct Player {
     got: i32 = 0
     /// What the engine has asked the host.
     asked: i32 = 0
+    /// The finishes the server got, and the blocks the client was shown.
+    finished: i32 = 0
+    shown: i32 = 0
 }
 
 impl Player {
@@ -87,6 +94,16 @@ impl Player {
         for packet in out.to_client {
             try self.hear(packet.id, out.body(packet))
         }
+        for packet in out.to_server {
+            if packet.id != id_of(SERVER, Bound.Serverbound, "block_dig") { continue }
+            var r = Reader.new(out.body(packet).copy())
+            if try r.varint() == 3 {
+                assert(try r.i64() == AT.pack_xzy() and try r.u8() == 1u8)
+                _ = try r.varint()
+                assert(r.left() == 0usize)
+                self.finished += 1
+            }
+        }
     }
 
     // The client reads what concerns its digging.
@@ -120,6 +137,8 @@ impl Player {
             _ = try r.varint()
             _ = try r.f64()
             self.modifiers = try r.varint()
+        } else if name == "block_change" {
+            self.shown += 1
         } else {
             assert(name != "custom_payload", "the host's answer went to the client")
         }
@@ -481,4 +500,30 @@ fn the_blocks_1_10_has_are_dug_at_its_own_speed() ! Error {
             assert(p.plain(), "{client} is told another speed for {state}")
         }
     }
+}
+
+@test
+fn the_server_is_told_at_once_to_finish_what_breaks_at_one_click() ! Error {
+    for client in protocols() {
+        if not helped(client) { continue }
+        // Up to 1.13.2 a lantern is a torch. A pickaxe of iron takes the server 18 ticks, and a hand 105 or more.
+        let torch = client < 477
+        for (state, item, one_click, long) in [(LANTERN, "minecraft:iron_pickaxe", torch, false), (LANTERN, "minecraft:air", torch, true), (CLUSTER, "minecraft:air", client < 755, true), (STONE, "minecraft:air", false, false)] {
+            var p = try Player.join(client)
+            try p.dig(0)
+            try p.answer(state, item)
+            assert(p.finished == (if one_click { 1 } else { 0 }), "{client}: {p.finished} finishes of {state} with {item}")
+            assert(p.shown == (if one_click and long { 1 } else { 0 }), "{client}: {state} is shown {p.shown} times")
+        }
+    }
+}
+
+@test
+fn a_client_that_has_said_it_is_done_is_only_shown_the_block() ! Error {
+    var p = try Player.join(404)
+    try p.dig(0)
+    try p.dig(2)
+    let before = p.finished
+    try p.answer(LANTERN, "minecraft:air")
+    assert(before == 1 and p.finished == before and p.shown == 1)
 }

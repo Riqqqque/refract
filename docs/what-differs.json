@@ -17,7 +17,7 @@
   {"up_to": "1.19.2", "what": "a worn piglin head looks like a skeleton skull", "how": "measured"},
   {"up_to": "1.18.2", "what": "the game doesn't show a goat horn being blown", "how": "read in code"},
   {"up_to": "1.16.5", "what": "players see 256 of the world's 384 blocks of height", "how": "measured", "readme": true},
-  {"up_to": "1.16.5", "what": "candles, amethyst and other small blocks break at one click and come back until the server is through", "how": "measured", "while": "touch candle", "readme": true},
+  {"up_to": "1.16.5", "what": "one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through", "how": "measured", "while": "touch candle", "readme": true},
   {"up_to": "1.16.5", "what": "with Refract 0.2.0 who walks into one of those small blocks is put back", "how": "measured"},
   {"up_to": "1.16.5", "what": "a spyglass doesn't zoom, and using a bundle doesn't empty it", "how": "read in code"},
   {"up_to": "1.16.5", "from": "1.14", "what": "with Refract 0.2.0 a click goes through spore blossoms", "how": "measured"},

@@ -60,7 +60,7 @@ const withoutTexts = (text) => text.replace(/#"\r?\n[^]*?\n[ \t]*"#/g, '""')
 const named = (text) => new Set([...withoutComments(text).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
 
 // One client of each kind, by the way they are spoken to, and how many versions are as quick as that.
-const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
+export const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
 const QUICK = 16
 /** Those of `protocols`, oldest first, that stand for the rest: one of each kind, and the newest, which is nearest to the change. */
 export const oneOfEach = (protocols) => protocols.filter((p, i) => KINDS.includes(p) || i === protocols.length - 1)
@@ -133,7 +133,7 @@ function closure (from, users, skip = () => false) {
  * Every file the answer of `check` hangs on, itself included: what it uses, and what that uses.
  * With the same contents in all of them it says the same.
  */
-export function needs (check, users) {
+export function needs (check, users, { translator = true } = {}) {
   let used = turned.get(users)
   if (!used) {
     used = {}
@@ -148,7 +148,7 @@ export function needs (check, users) {
   if (inCi(check)) return from(check, () => false)
   // As in `closure`: of a Calx file that a Node program reads, only the text counts. But xlate is run.
   const seen = from(check, inCi)
-  if (seen.has(XLATE)) for (const file of from(XLATE, () => false)) seen.add(file)
+  if (translator && seen.has(XLATE)) for (const file of from(XLATE, () => false)) seen.add(file)
   return seen
 }
 const turned = new WeakMap()

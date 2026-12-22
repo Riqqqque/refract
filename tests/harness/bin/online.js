@@ -21,6 +21,7 @@ With --any-chat it does the same on a server that doesn't ask for it.
   --secure-chat        with signed chat
   --any-chat           with enforce-secure-profile=false
   --task <name>        name for the ports (default online)
+  --slot <n>           port slot, instead of --task
   --log-dir <dir>      what the check said (default build/online)
   --out <file>         where the summary goes (default standard output)`
 
@@ -32,6 +33,7 @@ run(async () => {
     'secure-chat': { type: 'boolean', default: false },
     'any-chat': { type: 'boolean', default: false },
     task: { type: 'string', default: 'online' },
+    slot: { type: 'string' },
     'log-dir': { type: 'string', default: path.join(repoRoot(), 'build', 'online') },
     out: { type: 'string' }
   })
@@ -45,7 +47,7 @@ run(async () => {
   const { said, status } = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(repoRoot(), 'upstream', 'check-online.mjs'),
       '--legacy-online', ...(mode ? [`--${mode}`] : []), '--legacy-clients', protocols.join(','),
-      '--calcite', values.calcite, '--bundle', path.resolve(values.plugin), '--task', values.task], { stdio: ['ignore', 'pipe', 'pipe'] })
+      '--calcite', values.calcite, '--bundle', path.resolve(values.plugin), '--task', values.slot ?? values.task], { stdio: ['ignore', 'pipe', 'pipe'] })
     let said = ''
     for (const stream of [child.stdout, child.stderr]) stream.on('data', bytes => { said += bytes })
     child.on('error', reject)

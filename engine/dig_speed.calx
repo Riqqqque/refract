@@ -14,8 +14,12 @@
 ///
 /// Only the server knows the block and the tool, so each dig asks the host for them (`Output.digs`),
 /// and the host answers with a packet of the plugin's own, which stops here (`answer`). All this is at
-/// the server's end of the chain and in the server's format, and the steps translate the rest. A block
-/// the client breaks with one click can't be helped: nothing gets there in time.
+/// the server's end of the chain and in the server's format, and the steps translate the rest.
+///
+/// No speed helps with a block the client breaks at one click, such as a lantern shown as a torch: nothing gets there in time. The
+/// client never says that it is done with one, so the server is told at once (`clicked`), and digs on by itself until its time has
+/// passed (`ServerPlayerGameMode.tick`, 26.4.1 jar). A block it needs long for is shown again meanwhile. The player sees that it is
+/// still there, and one who holds the button hits it again and again until the server is through.
 ///
 /// A client with Refract's pack has other blocks in place of some stand-ins (`textures.looks`), and digs
 /// those as fast as it does them. `Digger.dressed` says whether this one has it.
@@ -70,6 +74,9 @@ const STILL: i32 = 5
 
 /// How long the effects are given for, in ticks. The slowest dig takes 25 minutes less.
 const DURATION: i32 = 32767
+
+/// A block the client has broken is shown again if the server takes longer than so many ticks for it.
+const LONG: f64 = 30.0
 
 /// So many digs may start without an answer to an earlier question before the host is asked again: it
 /// skips a plugin's message when it is short of time.
@@ -149,8 +156,11 @@ pub struct Digger {
     shown: (i32, i32) = (-1, -1)
     /// The block being dug, packed as on the wire.
     at: i64? = none
-    /// The block the host was asked for, and how many digs have started since.
+    /// The body of the packet that began it.
+    begun: List<u8> = []
+    /// The block the host was asked for, the packet that began that dig, and how many digs have started since.
     asked: i64? = none
+    hit: List<u8> = []
     since: i32 = 0
     /// The server's state of the block being dug, or -1 if the client needs no help with it or the host
     /// hasn't answered yet, and what the player holds.
@@ -175,6 +185,8 @@ pub struct Watched {
     pub after: List<Sent> = []
     /// A block to ask the host for.
     pub ask: Position? = none
+    /// The body of a finish to send to the server.
+    pub finish: List<u8>? = none
 }
 
 /// The digs a client of protocol `client` needs help with on a server of protocol `server`, whose play
@@ -317,6 +329,7 @@ impl DigSpeeds {
         let at = try r.i64()
         let state = try r.varint()
         let held = tool(try r.string(MAX_STRING))
+        if d.asked == some(at) { self.clicked(mut d, at, state, held, mut out) }
         d.asked = none
         let digging = d.at else return
         // The player may have changed the tool as well since the question.
@@ -325,7 +338,29 @@ impl DigSpeeds {
             return
         }
         d.held = held
-        out.after = self.becomes(mut d, state)
+        out.after.extend(self.becomes(mut d, state))
+    }
+
+    // The player has hit the block at `at`, and it is `state`. If the client has broken it with that and the server hasn't, the
+    // server is told to finish.
+    fn clicked(self, d: mut Digger, at: i64, state: i32, held: Tool, out: mut Watched) {
+        let pair = self.pair(mut d, state) else return
+        let alike = hurry(d.level(), d.slowed())
+        let server = pair.server.progress(held, d.efficiency) * alike * d.speed
+        let client = pair.client.progress(held, d.efficiency) * alike * (if self.attribute { d.speed } else { 1.0 })
+        if client < 1.0 or server >= 1.0 { return }
+        if server > 0.0 and d.at == some(at) and not d.hit.is_empty() {
+            // The same packet, but for its first byte.
+            var body: List<u8> = [u8.wrap(STOP)]
+            body.extend(d.hit[1usize..d.hit.len()])
+            out.finish = some(body)
+        }
+        if server * LONG < 1.0 {
+            var w = Writer.new()
+            w.i64(at)
+            w.varint(state)
+            out.after.push(Sent { id: self.block, body: w.into_bytes() })
+        }
     }
 
     /// Looks at a dig that goes to the server, a `block_dig` with this body. Returns what to send the
@@ -337,6 +372,11 @@ impl DigSpeeds {
         if action == START {
             out.after = self.finish(mut d)
             d.at = some(at)
+            var w = Writer.new()
+            w.varint(action)
+            w.i64(at)
+            r.copy_rest_to(mut w)
+            d.begun = w.into_bytes()
             if d.asked == none or d.since >= PATIENCE {
                 out.ask = some(d.ask(at))
             } else {
@@ -483,6 +523,7 @@ impl DigSpeeds {
 impl Digger {
     fn ask(mut self, at: i64) -> Position {
         self.asked = some(at)
+        self.hit = self.begun.copy()
         self.since = 0
         return Position.unpack_xzy(at)
     }

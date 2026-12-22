@@ -66,6 +66,13 @@ test('a block with something inside goes as the plain one, also when that one is
   assert.deepEqual(spare.map(s => [s.id, s.to]).sort((a, b) => a[0] - b[0]), [[0, 1], [2, 1], [3, 1], [4, 5]])
 })
 
+test('the oak slab only a command gives lends its states though it sounds like stone', () => {
+  const slab = { class: 'SlabBlock', states: { type: ['top', 'bottom', 'double'] }, look: p => `oak_${p.type}` }
+  const spare = other => spareOf(game({ oak_slab: { ...slab, sound: 'wood' }, [other]: slab })).spare.map(s => [s.id, s.to])
+  assert.deepEqual(spare('petrified_oak_slab'), [[3, 0], [4, 1], [5, 2]])
+  assert.deepEqual(spare('waxed_oak_slab'), [])
+})
+
 test('blocks get a look in their order, all of it or none', () => {
   const { spare } = spareOf(game({ target: TARGET }))
   const three = ['a', 'b', 'c'].map(name => look({ name }))
@@ -89,6 +96,19 @@ test('what is drawn alike shares a state', () => {
   const { shown, free } = match([block('copper', [look({ name: 'x' })]), block('waxed_copper', [look({ name: 'x' })])], spare, () => now, 754)
   assert.equal(shown[0].looks[0].carrier, shown[1].looks[0].carrier)
   assert.equal(free.length, 2)
+})
+
+test('two slabs on each other go where their whole block goes, and one stays what it was', () => {
+  const { spare } = spareOf(game({ target: TARGET }))
+  const slab = (name, own) => block(`${name}_slab`, ['bottom', 'double'].map(type => {
+    const whole = type === 'double'
+    return look({ name: whole ? name : `${name} ${type}`, props: { type }, opaque: whole, shape: { shape: whole ? 'cube' : 'boxes', veil: 0 }, is: whole ? is() : is({ outline: [[0, 0, 0, 16, 8, 16]] }) })
+  }), { class: 'SlabBlock', ...own })
+  const found = match([slab('slate'), block('slate', [look({ name: 'slate' })]), slab('chalk')], spare, () => now, 754)
+  assert.deepEqual(found.shown.map(s => s.block.name), ['slate'])
+  assert.deepEqual(found.left.map(l => l.block.name), ['slate_slab', 'chalk_slab'])
+  assert.deepEqual(found.doubles.map(d => [d.look.drawn, d.look.props.type, d.carrier]), [['slate', 'double', found.shown[0].looks[0].carrier]])
+  assert.equal(found.free.length, 2)
 })
 
 test('no carrier is worse than the stand-in where the player would feel it', () => {
