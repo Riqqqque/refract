@@ -49,11 +49,13 @@ const SCENE = [
 function lentOn (protocol) {
   const { looks, real } = shownOn(protocol)
   const name = id => stateText(id).split('[')[0]
-  const as = new Map(looks.map(([newer, on]) => [on, newer]))
+  // The server takes the signal from what has none, and uproots a creaking heart without its logs.
+  const stays = id => !/powered=true|creaking_heart_state=(awake|dormant)/.test(stateText(id))
+  const as = new Map(looks.filter(([newer]) => stays(newer)).map(([newer, on]) => [on, newer]))
   const all = new Map()
   for (const [id, twin] of real) {
     const pair = [as.get(id), id]
-    if (as.has(id) && name(id) !== name(twin) && !all.has(name(id)) && !pair.some(p => /waterlogged=true/.test(stateText(p)))) all.set(name(id), pair)
+    if (as.has(id) && name(id) !== name(twin) && !all.has(name(id)) && pair.every(p => stays(p) && !/waterlogged=true/.test(stateText(p)))) all.set(name(id), pair)
   }
   return [...all.values()]
 }

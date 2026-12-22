@@ -11,6 +11,7 @@ import { packetTable, parsePacket, serializePacket } from './protocol.js'
 import { casesFor } from './semantic-cases.js'
 import { runInGame, TO_CLIENT } from './semantic-prelude.js'
 import { spawnPacket, sweepMetadata } from './semantic-metadata.js'
+import { eachClient } from './workers.js'
 import { entityFields, entityTypes, oldBox, registry } from './semantics.js'
 import { draws, ELSEWHERE, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
 
@@ -112,13 +113,6 @@ export async function clientRows (xlate, protocol) {
 }
 
 /** All clients older than the newest version, as a Map from protocol to its rows. */
-export async function entityTable (xlate, { clients = PROTOCOLS.slice(0, -1), jobs = 4 } = {}) {
-  const out = new Map(clients.map(c => [c, null]))
-  const queue = [...clients]
-  await Promise.all(Array.from({ length: jobs }, async () => {
-    for (let c; (c = queue.shift());) out.set(c, await clientRows(xlate, c))
-  }))
-  return out
-}
+export const entityTable = (xlate, clients = PROTOCOLS.slice(0, -1)) => eachClient(import.meta.url, 'clientRows', xlate, clients)
 
 export { entityTypes }

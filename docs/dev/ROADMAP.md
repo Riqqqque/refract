@@ -80,6 +80,9 @@ packets. What is left:
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
     pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
     trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.
+  - One the client breaks at a touch, on 1.19 and newer, comes back and is broken again until the server is through. With the texture pack that is a crafter, a
+    copper grate, a trial spawner or a vault up to 1.20.4, hit with a very good axe, which isn't meant for them: two seconds or more in a cloud of splinters. *Seen* in Mojang's 1.19.2 and
+    1.20.1. The client puts it back by itself there, so from the second try on it could dig at the server's speed. Start: `follow` and `factor` in `engine/dig_speed.calx`.
   - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
     Mojang's clients.
   - What a tool may harvest is not looked at, only what it digs: a wooden pickaxe on copper is as slow as the stand-in lets it be.

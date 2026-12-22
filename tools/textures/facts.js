@@ -5,8 +5,11 @@ import path from 'node:path'
 
 const KEYS = ['collision', 'outline', 'light', 'dims', 'solid', 'hard', 'moved', 'replaced', 'hides']
 
-/** The blocks of `version` by name, each with `at(n)`: what its `n`th state is. */
-export function factsOf (folder, version, jar) {
+/**
+ * The blocks of `version` by name, each with `at(n)`: what its `n`th state is. `server` is the same of the server's version
+ * where its tags tell the client which tools dig a block, from 1.17 on.
+ */
+export function factsOf (folder, version, jar, server) {
   const { blocks, shapes } = JSON.parse(fs.readFileSync(path.join(folder, `${version}.json`), 'utf8'))
   const tools = toolsOf(jar)
   return new Map(Object.entries(blocks).map(([name, b]) => {
@@ -15,7 +18,7 @@ export function factsOf (folder, version, jar) {
       return Object.freeze({ ...one, collision: shapes[one.collision], outline: shapes[one.outline], key: values.join() })
     })
     const each = b.states.flatMap(([count], i) => Array(count).fill(kinds[i]))
-    return [name, { ...b, name, dug: b.dug?.split(' ') ?? tools.get(name) ?? [], count: each.length, at: n => each[n] }]
+    return [name, { ...b, name, dug: server?.get(name)?.dug ?? b.dug?.split(' ') ?? tools.get(name) ?? [], count: each.length, at: n => each[n] }]
   }))
 }
 

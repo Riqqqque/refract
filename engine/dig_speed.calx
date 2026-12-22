@@ -727,31 +727,59 @@ fn all_of_them(client: i32, dressed: bool) -> List<u8> {
 }
 
 @test
-fn a_block_looked_up_by_itself_is_what_the_whole_table_says() {
+fn a_block_looked_up_by_itself_on_1_8_is_what_the_whole_table_says() { looks_up_what_the_table_says(47) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_9_4_is_what_the_whole_table_says() { looks_up_what_the_table_says(110) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_12_2_is_what_the_whole_table_says() { looks_up_what_the_table_says(340) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_13_2_is_what_the_whole_table_says() { looks_up_what_the_table_says(404) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_14_4_is_what_the_whole_table_says() { looks_up_what_the_table_says(498) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_16_5_is_what_the_whole_table_says() { looks_up_what_the_table_says(754) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_20_1_is_what_the_whole_table_says() { looks_up_what_the_table_says(763) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_21_1_is_what_the_whole_table_says() { looks_up_what_the_table_says(767) }
+
+@test
+fn a_block_looked_up_by_itself_on_1_21_11_is_what_the_whole_table_says() { looks_up_what_the_table_says(774) }
+
+@test
+fn a_block_looked_up_by_itself_on_26_3_is_what_the_whole_table_says() { looks_up_what_the_table_says(777) }
+
+// A block looked up by itself is what the whole table says.
+fn looks_up_what_the_table_says(client: i32) {
     let maps = load()
     let server = numbers_of(NEWEST)
-    for client in [47, 110, 340, 404, 498, 754, 763, 767, 774, 777] {
-        let d = dig_speeds(client, NEWEST, [], []) ?? panic("{client} needs help")
-        // Those a pack or `sent_as` changes, and some of all the others.
-        var states = List<i32>()
-        for run in looks_for(client).states { states.extend([run.first, run.first + run.count - 1]) }
-        for (from, _) in sent_as(client) { states.push(from) }
-        for k in 0..400 { states.push(k * 91) }
-        for dressed in [false, true] {
-            let all = all_of_them(client, dressed)
-            for state in states {
-                if usize.wrap(state) >= all.len() { continue }
-                let ours = server[usize.wrap(state)]
-                let theirs = all[usize.wrap(state)]
-                let got = d.look_up(maps, dressed, state)
-                if ours == theirs {
-                    assert(got == none, "{client} state {state}")
-                } else {
-                    let pair = got ?? panic("{client} state {state} is alike")
-                    let (a, b) = (profile(ours), profile(theirs))
-                    assert(pair.server.hardness == a.hardness and pair.server.tools == a.tools, "{client} state {state}")
-                    assert(pair.client.hardness == b.hardness and pair.client.tools == b.tools, "{client} state {state}")
-                }
+    let d = dig_speeds(client, NEWEST, [], []) ?? panic("{client} needs help")
+    // Those a pack or `sent_as` changes, and some of all the others.
+    var states = List<i32>()
+    for run in looks_for(client).states { states.extend([run.first, run.first + run.count - 1]) }
+    for (from, _) in sent_as(client) { states.push(from) }
+    for k in 0..400 { states.push(k * 91) }
+    for dressed in [false, true] {
+        let all = all_of_them(client, dressed)
+        for state in states {
+            if usize.wrap(state) >= all.len() { continue }
+            let ours = server[usize.wrap(state)]
+            let theirs = all[usize.wrap(state)]
+            let got = d.look_up(maps, dressed, state)
+            if ours == theirs {
+                assert(got == none, "{client} state {state}")
+            } else {
+                let pair = got ?? panic("{client} state {state} is alike")
+                let (a, b) = (profile(ours), profile(theirs))
+                assert(pair.server.hardness == a.hardness and pair.server.tools == a.tools, "{client} state {state}")
+                assert(pair.client.hardness == b.hardness and pair.client.tools == b.tools, "{client} state {state}")
             }
         }
     }

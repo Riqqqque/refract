@@ -2,12 +2,15 @@
 // so the blocks are made up: the rules are the same.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { aims } from './aims.js'
 import { partsLeft } from './blocks.js'
 import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
-import { atRest, held, missed } from './facts.js'
+import { atRest, factsOf, held, missed } from './facts.js'
 import { fewer, least } from './fewer.js'
 import { PAST, match, way } from './match.js'
 import { shownOn } from './shown.js'
@@ -133,6 +136,18 @@ test('a carpet may go on what the client has nothing of, and a slab may not', ()
   assert.deepEqual([why(1, 477), why(8, 477), why(1, 404)], [undefined, 'shape', 'shape'])
 })
 
+test('from 1.17 on the tools that dig a block are those the server names', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-facts-'))
+  const one = { states: [[1, [0, 0, 0, 0, true, 1, false, false, false]]] }
+  fs.writeFileSync(path.join(folder, 'old.json'), JSON.stringify({ shapes: [[]], blocks: { chorus_flower: { ...one, dug: 'sword' }, grass: { ...one, dug: 'hoe' } } }))
+  const jar = { files: new Map() }
+  const server = new Map([['chorus_flower', { dug: ['axe'] }]])
+  const dug = facts => [...facts].map(([name, f]) => [name, ...f.dug])
+  assert.deepEqual(dug(factsOf(folder, 'old', jar)), [['chorus_flower', 'sword'], ['grass', 'hoe']])
+  assert.deepEqual(dug(factsOf(folder, 'old', jar, server)), [['chorus_flower', 'axe'], ['grass', 'hoe']])
+  fs.rmSync(folder, { recursive: true })
+})
+
 test('what is drawn alike shares a state', () => {
   const { spare } = spareOf(game({ target: TARGET }))
   const { shown, free } = match([block('copper', [look({ name: 'x' })]), block('waxed_copper', [look({ name: 'x' })])], spare, () => now, 754)
@@ -167,6 +182,14 @@ test('no carrier is worse than the stand-in where the player would feel it', () 
   assert.equal(why({ is: () => is({ hard: 0 }) }, { is: is({ hard: 3 }) }, {}, 754), undefined)
   assert.equal(why({ is: () => is({ hard: 0 }) }, { is: is({ hard: 3 }) }, {}, 767), 'quick')
   assert.equal(why({ is: () => is({ hard: 0 }) }, { is: is({ hard: 0.5 }) }, {}, 767), undefined)
+})
+
+test('a button only goes where a click finds it', () => {
+  const half = { is: () => is({ outline: [[0, 0, 0, 16, 8, 16]], collision: [], solid: false }) }
+  const wanted = { is: is({ outline: [[5, 6, 0, 11, 10, 2]], collision: [], solid: false }), opaque: false }
+  const why = type => match([block('new', [look(wanted)], { class: type })], spareOf(game({ target: { ...TARGET, ...half } })).spare, () => now, 754).left[0]?.why
+  assert.equal(why('ButtonBlock'), 'shape')
+  assert.equal(why('Block'), undefined)
 })
 
 // Outlines of the games' own blocks, in sixteenths.
