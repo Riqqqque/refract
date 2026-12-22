@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { startCalcite } from '../lib/backend.js'
 import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
-import { machineLoad, watchProcess } from '../lib/evening/measure.js'
+import { machineLoad, sampleProcess, watchProcess } from '../lib/evening/measure.js'
 import { summarize, told } from '../lib/evening/summary.js'
 import { countInstructions, weighAll } from '../lib/evening/weigh.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
@@ -35,6 +35,7 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --record            keep what the server sent the first 26.4.1 player, for tools/xlate
   --weigh             and send it through the translator for each older version (bin/weigh.js)
   --count <a,b,..>    and count its instructions, function by function, for these versions. Needs valgrind
+  --perf <seconds>    look with Linux's perf at what the server spends its time on, from a minute into the evening
   --xlate <exe>       that translator, default $REFRACT_XLATE or build/xlate
   --plugin <path>     default build/plugin/refract.calcite
   --no-plugin         a server without Refract, for 26.4.1 players only
@@ -86,7 +87,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -144,6 +145,7 @@ run(async () => {
     mark('playing')
     await server.ask('profile start --local')
     const end = Date.now() + Number(values.minutes) * 60000
+    const looked = values.perf ? sleep(60000).then(() => sampleProcess(backend.proc.child.pid, Number(values.perf), dir)).catch(e => [`perf: ${e.message}`]) : null
     while (Date.now() < end) {
       await sleep(Math.min(30000, Math.max(0, end - Date.now())))
       if (!backend.proc.alive()) throw new Error('the server ended')
@@ -152,6 +154,7 @@ run(async () => {
       if (s) log(`${Math.round((Date.now() - report.marks.playing) / 1000)} s: ${s.private.toFixed(0)} MiB, machine ${(s.load * 100).toFixed(0)} %, ${s.free} MiB free`)
       if (os.freemem() < 2 * 1024 ** 3) { report.stopped = 'less than 2 GB of memory free on this machine'; break }
     }
+    if (looked) report.perf = await looked
     await server.ask('profile stop --local')
     mark('leaving')
     for (const w of workers) w.send({ over: true })
@@ -181,6 +184,7 @@ run(async () => {
   }
   writeJson(values.out || path.join(dir, 'report.json'), report)
   for (const l of told(report.summary)) log(l)
+  for (const l of report.perf ?? []) log(l)
   log(`in ${dir}`)
   return 0
 })

@@ -1,9 +1,29 @@
 // What a server process takes: its memory and processor time, and what its own `/profile plugins` says of Refract.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
+import path from 'node:path'
 
 const MB = 1048576
+
+// On Linux Calcite runs the server as a process of the one that was started, so with those.
+const family = id => [id, ...fs.readFileSync(`/proc/${id}/task/${id}/children`, 'utf8').split(' ').filter(Boolean).flatMap(family)]
+
+/**
+ * Looks a thousand times a second at what a process is doing, for `seconds`, with Linux's `perf`. Leaves `perf.txt` in `dir`: the
+ * share of each function, thread by thread. Gives the lines of the largest shares.
+ */
+export async function sampleProcess (pid, seconds, dir) {
+  const data = path.join(dir, 'perf.data')
+  const child = spawn('sudo', ['perf', 'record', '-q', '-e', 'cpu-clock', '-F', '997', '-p', family(pid).join(','), '-o', data, '--', 'sleep', String(seconds)], { stdio: ['ignore', 'ignore', 'inherit'] })
+  await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve) })
+  const report = by => execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', by, '--percent-limit', '0.2'], { encoding: 'utf8', maxBuffer: 64 * MB, stdio: ['ignore', 'pipe', 'ignore'] })
+  const [parts, functions] = [report('comm,dso'), report('comm,dso,symbol')]
+  fs.writeFileSync(path.join(dir, 'perf.txt'), `${parts}\n${functions}`)
+  execFileSync('sudo', ['rm', '-f', data])
+  const rows = (text, n) => text.split('\n').filter(l => /^\s+[\d.]+%/.test(l)).slice(0, n).map(l => l.trimEnd())
+  return [...rows(parts, 12), '', ...rows(functions, 70)]
+}
 
 /** Reads a process every `every` seconds: `{ at, private, resident, cpu }`, in MiB and seconds of processor time. */
 export function watchProcess (pid, every, got) {
@@ -18,8 +38,6 @@ export function watchProcess (pid, every, got) {
     })
     return () => child.kill()
   }
-  // On Linux Calcite runs the server as a process of the one that was started, so with those.
-  const family = id => [id, ...fs.readFileSync(`/proc/${id}/task/${id}/children`, 'utf8').split(' ').filter(Boolean).flatMap(family)]
   const field = (text, name) => Number(new RegExp(`${name}:\\s+(\\d+)`).exec(text)?.[1] ?? 0) / 1024
   const read = () => {
     const sum = { at: Date.now(), private: 0, resident: 0, cpu: 0 }

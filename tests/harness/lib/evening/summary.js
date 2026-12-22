@@ -64,7 +64,7 @@ export function summarize (report) {
     memory: { empty, quarters, most: round(Math.max(...playing.map(s => s.private)), 0), left: memory(during(marks.left + (marks.end - marks.left) / 2, marks.end)), perPlayer: round((quarters[3] - empty) / players) },
     cores: round(cpu, 2),
     machine: round(100 * middle(playing.map(s => s.load)), 0),
-    refract: refract.length ? { perTick: round(middle(refract.map(r => r.perTick)), 2), perPlayerTick: round(middle(refract.map(r => r.perTick)) / players, 3), calls: refract.at(-1).calls, perCall: round(refract.at(-1).perCall, 4), longest: round(refract.at(-1).longest), overBudget: refract.at(-1).overBudget, faults: refract.at(-1).faults } : null,
+    refract: refract.length ? { calls: refract.at(-1).calls, perCall: round(refract.at(-1).perCall, 4), longest: round(refract.at(-1).longest), overBudget: refract.at(-1).overBudget, faults: refract.at(-1).faults } : null,
     tick: mspt.length ? { avg: round(middle(mspt.map(m => m.avg)), 2), p95: round(middle(mspt.map(m => m.p95))), max: round(Math.max(...mspt.map(m => m.max))) } : null,
     ticks: readTicks(report.ticks),
     joins: report.people.reduce((n, p) => n + p.joins, 0),
@@ -88,12 +88,12 @@ export function told (s) {
   const lines = [
     `${s.players} players: ${m.empty} MiB with nobody, ${m.quarters.join(', ')} MiB over the four quarters, ${m.most} at most, ${m.left} after they left; ${m.perPlayer} MiB a player`,
     `the server took ${s.cores} cores, the machine was ${s.machine} % busy; ticks ${s.tick?.avg} ms on average, ${s.tick?.p95} at the 95th, ${s.tick?.max} at most`,
-    s.refract ? `Refract: ${s.refract.perTick} ms a tick (${s.refract.perPlayerTick} a player), ${s.refract.calls} calls of ${s.refract.perCall} ms, the longest ${s.refract.longest} ms, ${s.refract.overBudget} over budget, ${s.refract.faults} faults` : 'Refract: not there',
+    s.refract ? `Refract: ${s.refract.calls} calls of ${s.refract.perCall} ms, the longest ${s.refract.longest} ms, ${s.refract.overBudget} over budget, ${s.refract.faults} faults` : 'Refract: not there',
     `${s.joins} joins of ${s.joinMs} ms, the longest ${s.longestJoin}, ${s.walked} blocks over new land; ${Object.entries(s.done).map(([what, n]) => `${what} ${n}`).join(', ')}`
   ]
   if (s.ticks) {
     const line = t => `${t.mean} ms on average, ${t.middle} in the middle, ${t.p95} at the 95th of 100, ${t.p99} at the 99th, ${t.most} at most`
-    lines.splice(2, 0, `${s.ticks.ticks} ticks as they played, ${s.ticks.late} over 50 ms: ${line(s.ticks.whole)}`, `Refract in them: ${line(s.ticks.refract)}`)
+    lines.splice(2, 0, `${s.ticks.ticks} ticks as they played, ${s.ticks.late} over 50 ms: ${line(s.ticks.whole)}`, `Refract in them: ${line(s.ticks.refract)}; ${round(s.ticks.refract.mean / s.players, 3)} a player`)
   }
   for (const [what, why] of Object.entries(s.failed)) for (const [w, n] of tally(why).slice(0, 6)) lines.push(`  ${what} failed ${n}x: ${w}`)
   for (const [w, n] of tally(s.lost).slice(0, 10)) lines.push(`  lost ${n}x: ${w}`)

@@ -401,6 +401,8 @@ jobs:
 
       - if: contains(matrix.run, '--count')
         run: sudo apt-get update -qq && sudo apt-get install -qq -y valgrind > /dev/null
+      - if: contains(matrix.run, '--perf')
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y linux-tools-common "linux-tools-$(uname -r)" > /dev/null && perf --version
 
       - name: Run
         env:
