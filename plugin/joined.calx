@@ -1,4 +1,4 @@
-/// Lets this server make one resource pack out of its own and Refract's for each version up to 1.20.2 that a player comes
+/// Lets this server make one resource pack out of its own, or that of another plugin, and Refract's for each version up to 1.20.2 that a player comes
 /// with (`refract.textures.joining`), since those games hold only one of a server's. Here is what that needs of the server: files, the web, and
 /// a word that lasts from one call to the next. `theirs` says when.
 module joined
@@ -10,7 +10,7 @@ import refract.settings.{Settings}
 import refract.steps.s777_778.packs.{setting_for}
 import refract.textures.joined.{Joined, Own}
 import refract.textures.joining
-import refract.textures.joining.{Answer, Ask, FOLDER, Host, KNOWN, STEP, sha1_of}
+import refract.textures.joining.{Answer, Ask, FOLDER, Host, KNOWN, STEP, known_before}
 import refract.textures.looks.{pack_for}
 
 /// The callback number of `watch`, and how many ticks lie between two looks.
@@ -98,11 +98,10 @@ fn most(g: GlobalCtx) -> usize {
     return usize.wrap(settings_of(g).number("newer_textures_joined_mb").max(0)) * 1000000
 }
 
-/// Has a pack made for clients of `protocol` out of the server's own at `url`.
+/// Has a pack made for clients of `protocol` out of the one at `url`.
 pub fn want(g: GlobalCtx, url: String, protocol: i32, theirs: Own) {
-    let pack = pack_for(protocol) else return
     var s = Server { g: g }
-    joining.want(mut s, url, protocol, theirs, sha1_of(last_time(g), pack.protocols[0], theirs.list), most(g))
+    joining.want(mut s, url, protocol, theirs, last_time(g), most(g))
 }
 
 /// Takes the result of one of the operations and goes on from there. False if `target` isn't one of these callbacks.
@@ -127,28 +126,19 @@ pub fn watch(g: GlobalCtx) {
     joining.look(mut s)
 }
 
-/// Reads what the server's address and its players' versions were last time, for `known`.
+/// Reads which packs were joined last time, and for which versions, for `known`.
 pub fn recall(g: GlobalCtx, callback: u32) ! AbiError {
     if most(g) > 0 { _ = try file(g, FileOp.Read, String(KNOWN), [], callback) }
 }
 
-/// The address and the versions in what `recall` read.
-pub fn known(g: GlobalCtx, r: IoResult) -> (String, List<i32>)? {
+/// The addresses and the versions in what `recall` read.
+pub fn known(g: GlobalCtx, r: IoResult) -> List<(String, List<i32>)> {
     if not r.ok {
-        return none
+        return []
     }
-    let text = String.from_utf8(r.data.copy()) else return none
-    if not keep_as(g, String(LAST_TIME), r.data) { return none }
-    return versions(text)
-}
-
-fn versions(text: String) -> (String, List<i32>)? {
-    let lines = text.split("\n")
-    var protocols = List<i32>()
-    for line in lines[1..] {
-        if let n = i32.parse(line.split(" ")[0]) { protocols.push(n) }
-    }
-    return some((lines[0].copy(), protocols))
+    let text = String.from_utf8(r.data.copy()) else return []
+    if not keep_as(g, String(LAST_TIME), r.data) { return [] }
+    return known_before(text)
 }
 
 fn last_time(g: GlobalCtx) -> String {
@@ -183,14 +173,6 @@ pub fn for_client(net: NetCtx, connection: Connection, protocol: i32, settings: 
         }
     }
     return out
-}
-
-@test
-fn what_was_known_last_time_reads_back() {
-    let text = String("http://a/b.zip\n340 00ff 1234\n764 00ff 5678\n")
-    let (url, protocols) = versions(text)!
-    assert(url == "http://a/b.zip" and protocols == [340, 764])
-    assert(sha1_of(text, 764, "00ff") == "5678" and sha1_of(text, 764, "0011").is_empty() and sha1_of(String(), 764, "00ff").is_empty())
 }
 
 @test

@@ -1,14 +1,14 @@
-/// Looks which files the server's own resource pack has, when Refract's lies beneath it
+/// Looks which files the server's own resource pack has, and that of another plugin, when Refract's lies beneath it
 /// (`refract.textures.theirs`): on 1.20.3 to 1.21.1 a newer item keeps its usual stand-in where the
-/// server's pack changes a file it needs.
+/// other pack changes a file it needs.
 ///
 /// A connection's calls can't wait for a download, so the address goes to the plugin's global part as a
 /// message. What that does is `refract.textures.looking`, and here is what it needs of the server: files, the web, a word that lasts from one call to
 /// the next, and a way back to the connections that wait, by a `custom_payload` that comes through the
 /// connection's translator as a packet of the server's.
 ///
-/// Only the address in the server's `resource-pack` is ever looked at. The game gets that one before it is
-/// in the world, and a pack of a plugin's afterwards (`refract.steps.s777_778.packs`).
+/// Only addresses the server itself sends its players to are ever looked at: the one in `resource-pack`, and what its plugins offer
+/// (`refract.steps.s777_778.packs`).
 module theirs
 
 import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, Connection, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx, PROTOCOL_STATE_PLAY, REGISTRY_ITEM, RegistryEntry, Task}
@@ -160,7 +160,7 @@ pub fn asked(g: GlobalCtx) ! AbiError {
     looking.wanted(mut s, url, protocol, some(connection), try g.server_tick())
 }
 
-/// Once Refract's packs are there: looks into the pack the server had last time, for the versions its players came
+/// Once Refract's packs are there: looks into the packs its players got last time, for the versions they came
 /// with, so that a joined one is there before the first of them.
 pub fn prepare(g: GlobalCtx) ! AbiError {
     try joined.recall(g, LAST_TIME)
@@ -175,8 +175,8 @@ pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
     let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
     var s = Server { g: g }
     if number == LAST_TIME {
-        if let (url, protocols) = joined.known(g, r) {
-            let now = try g.server_tick()
+        let now = try g.server_tick()
+        for (url, protocols) in joined.known(g, r) {
             for protocol in protocols { looking.wanted(mut s, url, protocol, none, now) }
         }
         return true
