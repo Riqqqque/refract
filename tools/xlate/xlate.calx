@@ -302,6 +302,9 @@ fn started(args: Args, state: State, join: bool) -> Translator? {
     return some(t)
 }
 
+// Room for what `weigh` has read and not yet sent through the engine.
+const INPUT: usize = 262144
+
 // Translates standard input inside `heap` and writes what the heap comes to. Gives how many handlers failed, or none
 // if the input can't be read.
 fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64? {
@@ -309,7 +312,9 @@ fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64?
     var times = Times { wanted: true, spent: [] }
     var out = Output.new()
     println("{heap.used()} {memory().0} 0 0 {heap.peak()}")
+    // In a block of one size all along, so that reading the input leaves nothing behind in what is measured.
     var input = List<u8>()
+    input.reserve(INPUT)
     var failed: i64 = 0
     loop {
         let got = read(mut input, 65536usize)
@@ -333,7 +338,10 @@ fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64?
             }
             println("{heap.used()} {memory().0} {nanos / 1000} {turns} {heap.peak()}")
         }
-        input = input[at..input.len()]
+        var rest = List<u8>()
+        rest.reserve(INPUT)
+        rest.extend(input[at..input.len()])
+        input = rest
         if got == 0usize { return some(failed) }
     }
 }
