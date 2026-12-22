@@ -134,9 +134,9 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   const tint = look.shape.tinted ? mine.tint : null
   if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
   // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
-  // does is no excuse, because that one looks like what it is.
+  // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
   const past = missed(atRest(real), atRest(is))
-  if (past > PAST) return 'shape'
+  if (past > PAST && its.type !== 'FireBlock') return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
@@ -187,7 +187,7 @@ function about (name, facts) {
   if (!abouts.has(facts)) {
     abouts.set(facts, {
       draws: /Leaves/.test(facts.class) ? 1 : DRAWS[facts.layer],
-      type: facts.class.replace(/^WeatheringCopper/, ''),
+      type: facts.class.replace(/^(WeatheringCopper|Soul(?=Fire))/, ''),
       tint: tintOf(name, facts),
       climbs: /Ladder|Vine|Scaffolding/.test(facts.class),
       clicked: ['use', 'useWithoutItem', 'useItemOn'].some(k => k in facts.does),

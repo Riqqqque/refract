@@ -48,6 +48,8 @@ export const FREE = {
   CaveVinesBlock: { free: ['age'], turns: true },
   KelpBlock: { free: ['age'], turns: true },
   CactusBlock: { free: ['age'] },
+  // Fire of another color only: it crackles and smokes, gives light and burns. One that climbs a wall keeps its sides.
+  FireBlock: { free: ['age'], kept: p => Object.values(p).includes('true'), turns: true, only: true },
   FarmBlock: { free: ['moisture'], kept: p => p.moisture === '7' },
   FarmlandBlock: { free: ['moisture'], kept: p => p.moisture === '7' },
   DaylightDetectorBlock: { free: ['power'], clicks: true },
