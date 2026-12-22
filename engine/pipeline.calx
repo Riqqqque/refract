@@ -677,7 +677,7 @@ pub struct Output {
     /// `Settings.pack_coming` always answers, and soon.
     pub awaits: bool
     /// Whether a handler wants the client to get what it has once more, now that it is shown it otherwise (`Ctx.resend`): send it the
-    /// chunks in its view and the items in its windows as packets of the server's. A host that can't says so in `Settings.resends`.
+    /// chunks in its view and the items in its windows as packets of the server's.
     pub resend: bool
     /// Whether the server takes only signed chat, which this client can't write (`Ctx.chat_refused`).
     pub chat_refused: bool

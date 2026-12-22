@@ -70,8 +70,6 @@ pub struct Settings {
     pub pack_url: String = ""
     /// Whether it may still get one: the host has none for it now and answers `Ctx.await_pack`.
     pub pack_coming: bool = false
-    /// Whether the host can send the client what it has once more (`Ctx.resend`).
-    pub resends: bool = false
     /// Not the operator's either: the packs the host has for this client that are made of the server's own and
     /// Refract's (`textures.joined`).
     pub joined: List<Joined> = []

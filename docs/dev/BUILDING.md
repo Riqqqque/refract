@@ -4,8 +4,8 @@ For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), for its tests [TES
 sets it is in [the guide](../../plugin/README.md).
 
 The SDK and the test server come from [Calcite at 326e10a2](https://github.com/ellipog/calcite/commit/326e10a2f9eb14104a5392b84776d567d4201525),
-pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.16. The plugin asks for 1.14 in `plugin.toml`, so the first public build that can load it is
-still `nightly-2026-12-22`. An older Calcite can't. It uses one thing that is newer, `connection_resend` of 1.16, and only where the server has it (`textures.find`).
+pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.16, and the plugin asks for it in `plugin.toml` since it uses `connection_resend`, so the first public build that can load it is
+`nightly-2026-12-23`. An older Calcite can't.
 
 ## Build
 

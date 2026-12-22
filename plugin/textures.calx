@@ -31,9 +31,6 @@ const PATIENCE: i64 = 200
 const WAITING: str = "textures waiting"
 const LET_IN: i64 = -1
 
-/// The first version of Calcite's plugin API with `connection_resend`, which sends a client its chunks and items once more.
-const RESENDS: u32 = (1 << 16) | 16
-
 /// The callback number of `watch`, and how many ticks lie between two looks.
 pub const WATCH: u32 = 0x55000000
 const LOOK_EVERY: u32 = 20
@@ -309,9 +306,9 @@ fn name_of(pack: Pack) -> String {
     return "{pack.protocols[0]}"
 }
 
-/// Has Calcite send the client what it has once more. One before 1.16 of the plugin API can't.
+/// Has Calcite send the client what it has once more.
 pub fn resend(net: NetCtx, connection: Connection) {
-    // Nor before the client is in the world, and then everything is still to come.
+    // It can't before the client is in the world, and then everything is still to come.
     if let err(_) = net.connection_resend(connection) { return }
 }
 
@@ -319,7 +316,6 @@ pub fn resend(net: NetCtx, connection: Connection) {
 /// if there is none yet.
 pub fn find(net: NetCtx, connection: Connection, protocol: i32, settings: mut Settings) {
     let pack = pack_for(protocol) else return
-    if let ok(version) = net.abi_version() { settings.resends = version >= RESENDS }
     let e = match net.resource_pack_url(connection, name_of(pack)) {
         ok(url) => {
             settings.pack_url = url

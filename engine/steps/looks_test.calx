@@ -52,7 +52,7 @@ struct Rig {
 }
 
 impl Rig {
-    fn new(client: i32, text: str, url: str = URL, resends: bool = false) -> Rig {
+    fn new(client: i32, text: str, url: str = URL) -> Rig {
         var atlas = Atlas.new(protocols(), packet_names, step_between)
         var t = match Translator.new(mut atlas, client, SERVER, Mode.Strict) {
             ok(made) => made,
@@ -62,7 +62,6 @@ impl Rig {
         settings.pack_url = String(url)
         settings.pack_coming = url == COMING
         if url == COMING { settings.pack_url = String() }
-        settings.resends = resends
         t.configure(settings)
         t.set_state(State.Play)
         return Rig { t: t, client: client, out: Output.new() }
@@ -366,13 +365,12 @@ fn a_client_that_comes_while_its_pack_is_made_waits_for_it() ! Error {
         assert((try r.string(MAX_STRING)) == URL and rig.t.holding())
         assert(rig.answer(LOADED) == ["block_change"] and not rig.t.holding())
         assert((try rig.shown()) != plain[usize.wrap(LITTER)])
-        // One that takes too long holds nobody up, and isn't offered later on by a host that can't send the chunks again.
+        // One that takes too long holds nobody up.
         rig = Rig.new(client, ON, url: COMING)
         rig.login()
         _ = rig.server("chunk_batch_start", Writer.new())
         _ = rig.block(LITTER)
         assert(rig.ready("") == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)] and not rig.t.holding())
-        assert(rig.ready(URL).is_empty())
         // Nor if the server sends a pack of its own meanwhile.
         rig = Rig.new(client, ON, url: COMING)
         rig.login()
@@ -457,7 +455,7 @@ fn rig_told(text: str = "") -> Rig {
 
 // A client that was let into the world before its pack was there.
 fn rig_late(client: i32) -> Rig {
-    var rig = Rig.new(client, ON, url: COMING, resends: true)
+    var rig = Rig.new(client, ON, url: COMING)
     rig.login()
     _ = rig.server("chunk_batch_start", Writer.new())
     _ = rig.block(LITTER)
@@ -495,7 +493,7 @@ fn a_pack_that_takes_long_is_offered_in_the_world() ! Error {
     }
     // Who is only told of it, on 1.8, hears of it then. A yes from another day still counts.
     for (said, names) in [("", "chat chat chat"), ("yes", "resource_pack_send"), ("no", "")] {
-        var told = Rig.new(47, "", url: COMING, resends: true)
+        var told = Rig.new(47, "", url: COMING)
         told.login()
         _ = told.server("chunk_batch_start", Writer.new())
         _ = told.ready("")

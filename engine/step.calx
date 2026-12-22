@@ -225,7 +225,7 @@ impl<S> Ctx<S> {
 
     /// Has the host send the client the chunks and the items it has once more, for one that is shown them otherwise
     /// from now on. They come through every step as they did the first time. Nothing happens while `hold` still keeps all of
-    /// them back, or where the host can't do it (`resends`).
+    /// them back.
     pub fn resend(mut self) {
         self.effects.push(Effect.Resend)
     }
@@ -307,14 +307,6 @@ impl<S> Ctx<S> {
     pub fn pack_coming(self) -> bool {
         if let s = self.settings {
             return s.value.pack_coming
-        }
-        return false
-    }
-
-    /// Whether the host can do what `resend` asks for.
-    pub fn resends(self) -> bool {
-        if let s = self.settings {
-            return s.value.resends
         }
         return false
     }

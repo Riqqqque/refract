@@ -43,7 +43,6 @@
 /// let in, and offered the pack in the world when it is there.
 ///
 /// A client that takes a pack in the world has chunks and items with the look from before. The host sends them once more (`Ctx.resend`).
-/// One that can't leaves them as they are until they come again by themselves, so a pack that comes late isn't offered there.
 module steps.s777_778.packs
 
 import nbt.tag.{Form, write}
@@ -172,7 +171,7 @@ fn arrived(ctx: mut Ctx<Store>) ! Error {
         return
     }
     if url.is_empty() {
-        ctx.store.look.late = not late and ctx.resends()
+        ctx.store.look.late = not late
         finish(mut ctx, false)
         return
     }
@@ -289,8 +288,7 @@ impl Handler<Store> for Click {
                 ctx.dressed(true)
                 ctx.resend()
             }
-            let again = ctx.resends()
-            tell(mut ctx, invite.done(again))
+            tell(mut ctx, invite.done())
         } else if word == invite.ON {
             if phase == Phase.On {
                 tell(mut ctx, invite.already())
@@ -488,8 +486,7 @@ fn settle(ctx: mut Ctx<Store>, action: i32) {
     ctx.remember(String(if action == DECLINED { NO } else { YES }))
     if action == LOADED {
         if ctx.store.look.clicked {
-            let again = ctx.resends()
-            tell(mut ctx, invite.done(again))
+            tell(mut ctx, invite.done())
         }
     } else if action != DECLINED {
         tell(mut ctx, invite.failed())

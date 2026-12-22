@@ -32,8 +32,6 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
 - **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
   front is the proxy's.
-- **On a Calcite before plugin API 1.16, blocks already in sight keep their old look** after a yes in 1.8's chat, and who joins while the packs are made, on a server that takes more than ten
-  seconds for them, gets theirs only at the next join. *Measured* with bots. A newer Calcite mends both ([Calcite #1517](https://github.com/ellipog/calcite/pull/1517)).
 - **Who joins a server with a pack of its own while the packs are made** gets Refract's at the next join on 1.20.3 and newer. *Read in code.* Start: `arrived` in `engine/steps/s777_778/packs.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).

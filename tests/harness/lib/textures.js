@@ -589,9 +589,9 @@ export async function runFirstStart ({ when, protocols, task, plugin, calcite, l
  * Players of `protocols` who join a server while it makes its packs for the first time, all at once. `soon`: the packs
  * take a few seconds, and everyone gets theirs before the world. `late`: they take half a minute, so everyone is let in
  * after ten seconds with the usual stand-ins, and stays. They are offered the pack in the world, and with it the block and the item
- * they have change. With `once`, for a Calcite that can't send those again, they get it at the next join. `never`: they can't be made, so nobody waits.
+ * they have change. `never`: they can't be made, so nobody waits.
  */
-export async function runEarly ({ protocols, task, plugin, calcite, logDir, log, once }) {
+export async function runEarly ({ protocols, task, plugin, calcite, logDir, log }) {
   const { backend: port, spare } = portsFor(task)
   fs.mkdirSync(logDir, { recursive: true })
   const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
@@ -602,7 +602,7 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log,
     try {
       backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, capabilities: HALF, copyLogTo: path.join(logDir, `${when}.log`) })
       const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
-      const stays = when === 'late' && !once ? ready : undefined
+      const stays = when === 'late' ? ready : undefined
       const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true, stays })))
       if (ready()) report.problems.push(`${when}: the packs were there before the players`)
       if (when === 'never' && !await until(() => backend.proc.lines.some(l => /No newer textures for/.test(l)), READY_WITHIN)) throw new Error('the plugin did not give up')
@@ -613,11 +613,6 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log,
         if (!(r.times?.spawn < (when === 'never' ? 6000 : 16000))) r.problems.push(`in the world after ${r.times?.spawn} ms`)
       }
       report.runs.push(...runs)
-      if (when === 'late' && once) {
-        if (ready()) report.problems.push('late: the packs were there before the players had looked around')
-        if (!await until(ready, READY_WITHIN)) throw new Error('the plugin made no packs')
-        report.runs.push(...(await all('next', packs)).map(r => ({ ...r, answer: `late, the next join, ${r.answer}` })))
-      }
     } catch (e) {
       report.problems.push(`${when}: ${e.stack}`)
     } finally {
@@ -629,7 +624,7 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log,
     if (over) report.problems.push(`${when}: ${over}`)
     report.slowestMs = { ...report.slowestMs, [when]: backend?.profile?.slowestMs }
   }
-  report.ok = report.problems.length === 0 && report.runs.length === (once ? 4 : 3) * protocols.length && report.runs.every(r => r.problems.length === 0)
+  report.ok = report.problems.length === 0 && report.runs.length === 3 * protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
 

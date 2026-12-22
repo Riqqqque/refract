@@ -32,7 +32,6 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
   --tight <a,b>      also join one that gave the plugin a tenth of the usual time while the packs were made
                      (default "none")
   --early <a,b>      also join one while it makes its packs, all at once (default "none")
-  --once             with --early: this Calcite can't send a player the chunks again
   --fetch <a,b>      only these fetches, or "none" (default all)
   --no-asked         leave out the message on 1.8
   --plugin <path>    default build/plugin/refract.calcite
@@ -52,7 +51,7 @@ run(async () => {
     empty: { type: 'string', default: 'none' },
     busy: { type: 'string', default: 'none' },
     tight: { type: 'string', default: 'none' },
-    early: { type: 'string', default: 'none' }, once: { type: 'boolean' },
+    early: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
     'no-asked': { type: 'boolean' },
     plugin: { type: 'string' },
@@ -102,7 +101,7 @@ run(async () => {
     for (const r of first.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}`)
   }
   if (values.early !== 'none') {
-    const early = await runEarly({ protocols: values.early.split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'early'), log, once: values.once })
+    const early = await runEarly({ protocols: values.early.split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'early'), log })
     firstStarts.push(early)
     log(`players who come while the packs are made: ${early.ok ? 'PASS' : 'FAIL'} ${early.problems.join(' | ')}`)
     for (const r of early.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, in the world after ${r.times?.spawn} ms${r.times?.pack ? `, and the pack after ${r.times.pack}` : ''}`)
