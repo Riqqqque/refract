@@ -19,11 +19,11 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   Minecraft's own models and textures.
 - **On 1.9 to 1.13.2 most items that aren't blocks have theirs**: 262 of 896 on 1.13.2, 306 to 325 of about 1,050 on the older ones, such as
   copper tools, spears, bundles, ingots, templates, sherds and spawn eggs. Most of the rest are blocks, which a player has to be able to put down.
-- **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 248 of the 713 blocks it lacks as they are, 1.14.4 240 of 635, 1.16.5
-  207 of 548, 1.18.2 160 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145 and 26.3 15 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
+- **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 250 of the 713 blocks it lacks as they are, 1.14.4 248 of 635, 1.16.5
+  213 of 548, 1.18.2 164 of 413, 1.20.1 115 of 308, 1.21.1 72 of 251, 1.21.11 44 of 145 and 26.3 16 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason.
-- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 56 of the 948 blocks it lacks and 1.12.2 51 of 863, those that
+- **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 59 of the 948 blocks it lacks and 1.12.2 52 of 863, those that
   players meet most in the wild: deepslate and its ores, blackstone, basalt, mud, sculk, nylium.
 - **1.8 has a setting of its own, off.** 1.8.7 to 1.8.9 crash when a player says yes to a server's pack and
   their game folder has no `server-resource-packs`. That is a fault in Mojang's code. So each player on 1.8 chooses, in the chat.
@@ -130,7 +130,8 @@ Two slabs on each other are drawn as the whole block of their material. Where th
 takes no state from anyone. One slab alone stays a stand-in, so such a slab isn't counted among the blocks that are shown.
 
 What a real block loses by lending states: a note block's particle keeps its color, but up to 1.18.2 nothing else says what its instrument is. Leaves, honey,
-signals and ages show nowhere.
+signals and ages show nowhere. Carrots, potatoes and nether wart look the same at two to three ages in a row, so all but one of those can be lent. The outline of a young crop is a little lower or higher
+than the picture then, as the game has it at the age it is sent as.
 
 **Fire carries only fire.** A fire counts up to its end without showing it, so fire on the ground has 15 states to spare up to 26.3. Soul fire has one of them on 1.13 to 1.15.2, and is blue there. It gives fire's light,
 15 and not 10, as its stand-in always did. Nothing else goes there, because the game has it crackle, smoke and glow.
@@ -152,6 +153,15 @@ stripped pale oak log. On the others nothing is left for it to do.
 The order is a rule too (`wanted.js`): first what the ground is made of, then what stands on it or lies in it, both by the newest game's own files for making worlds,
 then what is crafted, then the rest. Within each, the more of those files name a block for each state it takes, the earlier it comes: a crystal that needs twelve states waits for twelve plants
 that need one.
+
+From 1.14 on there are three rules more:
+
+- **A block moves over for another.** When there is nothing left that a block can go on, the tool looks whether one that already has a carrier would do as well, or nearly, on another kind,
+  and moves it there (`squeezed` in `match.js`). It never takes a look away from a block that came earlier.
+- **Moss, lichen and veins may show on fewer sides** (`fewer.js`). A glow lichen has 64 looks, one for each set of sides it is on. Where there is no room for all, it goes with two sides or one, and what is
+  left over in the end is given back to those that began with fewer. The side that shows is always one it is on, and BLOCK_LOOKS says for each version which blocks this is about.
+- **A block no higher than a carpet may go on something without a body.** The player's game then has them stand a pixel lower than the server does, and the engine tells the server the height it expects
+  (`engine/gen/obstacles.calx`).
 
 ### 1.8 to 1.12.2
 
