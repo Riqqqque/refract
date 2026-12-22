@@ -70,8 +70,7 @@ fn layer(w: mut Writer, data: List<u8>?, sky: bool) {
             return
         }
     }
-    let fill = if sky and data == none { -1i64 } else { 0i64 }
-    for _ in 0..256 { w.i64(fill) }
+    if sky and data == none { w.raw([255; 2048]) } else { w.raw([0; 2048]) }
 }
 
 /// Remove heightmaps and non-air counts, and interleave light after each section.
