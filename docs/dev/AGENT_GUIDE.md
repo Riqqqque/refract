@@ -110,13 +110,11 @@ Every task ends in one pull request against `main` on GitHub.
 5. Open the pull request with a body that says what it adds, how it was verified (in the words
    above) and what is left.
    `node tests/harness/bin/wait.js` tells you when `ci` is done, or why it is red.
-6. Merge it yourself with a squash merge and delete the branch, once your checks pass, the `ci`
-   workflow on the pull request is green on Linux and Windows, and it has no conflicts. A red
-   `ci` run is yours to fix, not to merge past. If `main` moved under you, rebase and run the
-   checks again. Do not force-push `main`. Do not merge a pull request that is not yours.
-   Wait for the checks yourself (`gh pr checks <number> --watch`) and merge after they pass.
-   Do not use `gh pr merge --auto`: this repository has no required checks, so auto-merge
-   merges at once, before `ci` has run.
+6. When your own checks pass, `gh pr merge <number> --auto --squash`. GitHub merges it when `ci`
+   is green on Linux and Windows and deletes the branch ([the rule](CI.md#the-rule-for-main)).
+   Don't wait for it. A red `ci` run is yours to fix, and so is a conflict, for which `ci` doesn't
+   start. Look at `ci` on `main` after the merge: when that is red, mend it first. Do not
+   force-push `main`. Do not merge a pull request that is not yours.
 7. If the merge is blocked and you cannot fix it, leave the pull request open and say why.
 
 Your final message ends with one line:

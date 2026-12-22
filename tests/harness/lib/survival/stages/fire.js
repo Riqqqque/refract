@@ -10,15 +10,18 @@ export default {
     const { server, client } = ctx
     const base = at(2, 0, 0)
     const fire = at(2, 1, 0)
-    await ctx.put(base, 'netherrack') // on netherrack fire never burns out
-    await ctx.put(fire, 'fire')
-    if (!await server.hasBlock(fire, 'fire')) throw new Error('the server put the fire out by itself')
-    const start = Date.now()
     const own = hitsFire(ctx.protocol)
-    if (own) await client.dig(fire, { ms: 0 })
-    else await client.punch(base, 1)
-    if (!await ctx.until(() => server.hasBlock(fire, 'air'), 1500)) ctx.problem('the fire still burns on the server', ctx.packets(/block_dig|block_change|acknowledge/, start))
-    if (!await server.hasBlock(base, 'netherrack')) ctx.problem('the punch broke the block under the fire')
+    // On netherrack and on soul sand a fire never burns out.
+    for (const [ground, block] of [['netherrack', 'fire'], ['soul_sand', 'soul_fire']]) {
+      await ctx.put(base, ground)
+      await ctx.put(fire, block)
+      if (!await server.hasBlock(fire, block)) throw new Error(`the server put the ${block} out by itself`)
+      const start = Date.now()
+      if (own) await client.dig(fire, { ms: 0 })
+      else await client.punch(base, 1)
+      if (!await ctx.until(() => server.hasBlock(fire, 'air'), 1500)) ctx.problem(`the ${block} still burns on the server`, ctx.packets(/block_dig|block_change|acknowledge/, start))
+      if (!await server.hasBlock(base, ground)) ctx.problem(`the punch broke the block under the ${block}`)
+    }
     return { hit: own ? 'the fire block' : 'the top face of the block under the fire' }
   }
 }

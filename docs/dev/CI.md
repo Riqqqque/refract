@@ -68,6 +68,27 @@ Which of `ci` runs for a change in one file, for example:
 
 A tie that `reach.js` doesn't know would leave out a check that matters. So every run notes which files the sweeps and Node tests open, and is red when one of them isn't known.
 
+### The rule for `main`
+
+Nothing gets into `main` before `ci` is green for it, since 22 December. The repository has one rule for that, the ruleset "main needs ci": one branch, one required check, and nobody is exempt.
+A push straight to `main` is refused for the owner too, so a small change of one's own also goes by a pull request. Who may merge is as before, no review is asked for, and a branch needn't be up to date with `main` first.
+
+So this can be said as soon as the pull request is open, and GitHub merges it when `ci` is green, or leaves it open when it is red:
+
+```sh
+gh pr merge <number> --auto --squash
+```
+
+- **A red one stays.** The next push runs `ci` again, and GitHub merges when that is green. `gh pr merge <number> --disable-auto` takes it back.
+- **One with a conflict stays too**, and `ci` doesn't start for it. Merge `main` into the branch.
+- **Two that are green alone can be red together**, as neither has seen the other. `ci` on `main` finds that, and whoever merged last mends it at once.
+
+**To turn it off**, the owner opens the repository on GitHub, then Settings, Rules, Rulesets, "main needs ci", sets Enforcement status to Disabled and saves. Active turns it on again. Or from a machine where the owner is logged in:
+
+```sh
+gh api -X PUT repos/TrygveDev/refract/rulesets/30271547 -f enforcement=disabled      # active turns it on again
+```
+
 ## The round before a release
 
 One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command):

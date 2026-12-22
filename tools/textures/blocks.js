@@ -4,7 +4,7 @@ import { stateOf } from './data.js'
 import { bare, lastOf, resolve, text, tint } from './files.js'
 import { match, prepare } from './match.js'
 import { FLAT, joined, oldCarriers, partsOfLine, upright } from './old.js'
-import { drawer, drawings, holed, locks } from './states.js'
+import { applies, drawer, drawings, holed, locks } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
 
@@ -121,8 +121,24 @@ function stateFile (files, name, said) {
   }
   if (!multipart.length) return { variants }
   const file = files.client.json(`blockstates/${name}.json`)
-  if (!file.variants) throw new Error(`${name} is made of parts already`)
+  if (!file.variants) return { ...(Object.keys(variants).length && { variants }), multipart: [...partsLeft(file.multipart, states.map(([c]) => c)), ...multipart] }
   return { variants: { ...others(file.variants, states.map(([c]) => c)), ...variants }, multipart }
+}
+
+/** The client's own `parts` of a block that is made of them already, as fire is, for all states but those in `taken`. */
+export function partsLeft (parts, taken) {
+  const busy = new Set(taken.map(c => keyOf(c.props)))
+  const [{ all, free: [key] }] = taken
+  const its = new Set(taken.map(c => c.props[key]))
+  const rest = [...new Set(all.map(p => p[key]))].filter(v => !its.has(v)).join('|')
+  // A condition that says yes to a taken one says it for the other values of what doesn't show, and for each state left.
+  const legs = leg => !taken.some(c => applies(c.props, leg))
+    ? [leg]
+    : [{ ...leg, [key]: rest }, ...all.filter(p => its.has(p[key]) && !busy.has(keyOf(p)) && applies(p, leg))]
+  return parts.map(({ when = {}, apply }) => {
+    const all = (when.OR ?? [when]).flatMap(legs)
+    return { when: all.length > 1 ? { OR: all } : all[0], apply }
+  })
 }
 
 // Up to 1.12.2 a blockstates file leaves out that its models are in the folder `block`.

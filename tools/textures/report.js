@@ -71,6 +71,7 @@ const OF = {
   CaveVinesBlock: 'The age of cave vines',
   SugarCaneBlock: 'The age of sugar cane',
   CactusBlock: 'The age of a cactus',
+  FireBlock: 'The age of a fire on the ground, for soul fire',
   FarmBlock: 'How wet farmland is, but for the wettest',
   FarmlandBlock: 'How wet farmland is, but for the wettest',
   CarrotBlock: 'The age of carrots, where two look the same',

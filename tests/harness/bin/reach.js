@@ -32,7 +32,8 @@ if (values.verify) {
   const missed = new Set()
   let ties = 0
   const known = new Map()
-  for (const name of fs.readdirSync(values.verify)) {
+  const written = fs.existsSync(values.verify) ? fs.readdirSync(values.verify) : []
+  for (const name of written) {
     const [check, ...opened] = fs.readFileSync(path.join(values.verify, name), 'utf8').split('\n').filter(Boolean)
     if (ASKS_ALL.has(check)) continue
     for (const file of opened.filter(f => f in sources && f !== check)) {
@@ -46,7 +47,8 @@ if (values.verify) {
   }
   for (const line of missed) console.error(`::error::${line}, and reach.js doesn't know. Name the file in the program, or its folder in READS of lib/reach.js`)
   console.log(`${ties} files opened by checks, ${missed.size} that reach.js would have missed`)
-  if (!ties) { console.error('::error::nothing was written down, so nothing was compared'); process.exit(1) }
+  // A check always opens itself at least. One test alone may open nothing more, and then there is nothing to compare.
+  if (!written.length) { console.error('::error::nothing was written down, so nothing was compared'); process.exit(1) }
   process.exit(missed.size ? 1 : 0)
 }
 

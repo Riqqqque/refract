@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { SWEEPS, graph, reach, readSources, releases } from '../lib/reach.js'
@@ -129,6 +130,20 @@ test('it reads the repository as it is', () => {
   assert.match(run('engine/steps/s107_108/entry.calx', '--print', 'versions'), /^1\.8\.9,1\.9$/)
   const { all, tests, sweeps } = JSON.parse(run('engine/steps/s107_108/entry.calx'))
   assert.deepEqual([all, tests.includes('engine/steps/looks_test.calx'), tests.length < 100, sweeps], [false, true, true, SWEEPS])
+})
+
+test('what the checks opened is compared, and a check that opened only itself is no fault', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reads-'))
+  const verify = () => spawnSync(process.execPath, [path.join(import.meta.dirname, '../bin/reach.js'), '--verify', folder], { encoding: 'utf8' })
+  const write = (name, ...lines) => fs.writeFileSync(path.join(folder, name), [...lines, ''].join('\n'))
+  try {
+    assert.match(verify().stderr, /nothing was written down/)
+    write('1.txt', 'tests/harness/test/versions.test.js', 'tests/harness/test/versions.test.js')
+    assert.equal(verify().status, 0)
+    write('2.txt', 'tests/harness/test/versions.test.js', 'docs/dev/CI.md')
+    const { status, stderr } = verify()
+    assert.deepEqual([status, /versions\.test\.js opens docs\/dev\/CI\.md/.test(stderr)], [1, true])
+  } finally { fs.rmSync(folder, { recursive: true, force: true }) }
 })
 
 // That it knows every check of `ci` is tested where those are listed: .github/scripts/ci-plan.test.mjs.

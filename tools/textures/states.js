@@ -6,7 +6,8 @@ import { PAINTED } from './tint.js'
 const pairsOf = key => key ? key.split(',').map(p => p.split('=')) : []
 const holds = (props, when) => Object.entries(when).every(([key, wanted]) => String(wanted).split('|').includes(props[key]))
 
-function applies (props, when) {
+/** Whether a part with the condition `when` draws the state with `props`. */
+export function applies (props, when) {
   if (!when) return true
   if (when.OR) return when.OR.some(w => applies(props, w))
   if (when.AND) return when.AND.every(w => applies(props, w))
