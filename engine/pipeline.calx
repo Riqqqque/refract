@@ -74,6 +74,7 @@ import hold.{Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
+import moods.{Moods, Moody, moods}
 import mounts.{Mounts, Ride, mounts}
 import own_hands.{Doings, OwnHands, own_hands, used}
 import picks.{PICKED, Picker, Picks, Told, picks}
@@ -293,6 +294,8 @@ struct Routes {
     looked_at: List<bool>
     // The mounts the client can't move, if there are any.
     mounts: Mounts?
+    // The hearts and the smoke of mobs the client has a stand-in for, or none if its game shows them all (`moods`).
+    moods: Moods?
     // The mobs that have to wait for their chunk, or none if the client takes them before it.
     early: Early?
     unhandled: List<Unhandled>
@@ -736,6 +739,15 @@ impl Atlas {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
+        let moody = moods(client, server, nodes[top].value.names[play])
+        if let m = moody {
+            for id in m.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            for id in m.moving() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+        }
         let (set_up, setting_up) = (table_index(State.Configuration, Bound.Clientbound), table_index(State.Configuration, Bound.Serverbound))
         let packed = pack_packets(client, nodes[0].value.names[play], nodes[0].value.names[back], nodes[0].value.names[set_up], nodes[0].value.names[setting_up], nodes[top].value.names[play], nodes[top].value.names[set_up])
         if packed != none {
@@ -772,9 +784,10 @@ impl Atlas {
             if let p = poured { looks = looks or p.watches(id) }
             if let s = looked { looks = looks or s.watches(id) }
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
+            if let m = moody { looks = looks or m.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, early: first_chunks, in_stages: in_stages, dear: dear, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, moods: moody, early: first_chunks, in_stages: in_stages, dear: dear, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1070,6 +1083,8 @@ pub struct Translator {
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
     ear: Ear = Ear {}
+    // The mobs followed for `moods`.
+    moody: Moody
     doings: Doings = Doings {}
     // What the client shows, for `steady`.
     shown: Shown
@@ -1099,7 +1114,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), alike: Alike.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), alike: Alike.new(), arrivals: Arrivals.new(), moody: Moody.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -1581,8 +1596,8 @@ impl Translator {
     fn enter(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
-            // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`).
-            if not self.arrivals.waits() and not self.ear.waits() and not self.doings.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
+            // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`) or is followed (`moods`).
+            if not self.arrivals.waits() and not self.ear.waits() and not self.feels(id) and not self.doings.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
                 self.deliver(entry, way, id, body, 0, mut out)
                 return
             }
@@ -1601,8 +1616,10 @@ impl Translator {
             let sent = self.note_stacks(entry, id, watched)
             let same = self.follow_ride(id, sent, mut out)
             let (seen, view) = self.follow_eye(id, same)
-            self.deliver_watched(entry, id, seen, mut out)
+            let (felt, mood) = self.follow_mood(id, seen)
+            self.deliver_watched(entry, id, felt, mut out)
             if let v = view { self.send_all([v], mut out) }
+            if let v = mood { self.send_all([v], mut out) }
         } else {
             let first = out.to_server.len()
             self.deliver(entry, way, id, body, 0, mut out)
@@ -1612,6 +1629,7 @@ impl Translator {
                 // A server that leaves Play sends everything anew when it is back.
                 self.whole = none
                 self.arrivals.clear()
+                self.moody.clear()
                 self.ear = Ear {}
                 self.doings.clear()
             }
@@ -1907,6 +1925,26 @@ impl Translator {
             out.steers = found ?? out.steers
         }
         return r.into_bytes()
+    }
+
+    // Whether `follow_mood` has to see the server's packet `id`.
+    fn feels(self, id: i32) -> bool {
+        let m = self.routes.value.moods else return false
+        return m.watches(self.moody, id)
+    }
+
+    // Looks at the server's packet `id` for `moods`. Gives it back, with what the client gets behind it.
+    fn follow_mood(mut self, id: i32, body: own List<u8>) -> (List<u8>, Sent?) {
+        let routes = self.routes.copy()
+        let m = routes.value.moods else return (body, none)
+        if not m.watches(self.moody, id) { return (body, none) }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let mood = match m.follow(mut self.moody, id, mut r) {
+            ok(v) => v,
+            err(_) => none,
+        }
+        return (r.into_bytes(), mood)
     }
 
     // Looks at the server's packet `id` for `spyglass`. Gives it back, with what the client gets behind it.
