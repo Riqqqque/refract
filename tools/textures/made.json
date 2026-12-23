@@ -1,5 +1,5 @@
 {
-  "inputs": "532ce0ed1c69f93a",
+  "inputs": "52d9b70b34e7239c",
   "version": "26.4.1",
   "fetched": {"parts":11,"bytes":2087198,"files":3112,"used":506024},
   "pieces": [30621,84196,104146,28248,81406,53914,41736,44608,83818,81802,50718,71920,81782,50708,85140,84733,81593,81483,74473,85749,84612,75795,85635,79906],
@@ -75,7 +75,7 @@
     "tools/textures/wanted.js": "2b77a75cbf1379cc",
     "tools/textures/worn.js": "cf0dce031d71d0fd",
     "tools/textures/pack.calx": "06acd49ce4a9fee0",
-    "engine/textures/recipe.calx": "53f7a33637e7df04",
+    "engine/textures/recipe.calx": "0491342453bf4758",
     "engine/textures/cutout.calx": "40f87c491c9018c1",
     "engine/textures/picture.calx": "76062c084c01c677",
     "engine/textures/zip.calx": "a3d59a7b5306b5f1",
