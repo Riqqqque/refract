@@ -8,6 +8,7 @@ import { repoRoot } from './paths.js'
 import { RELEASES, PROTOCOLS } from './versions.js'
 import { blocks, items, states } from '../../../tools/textures/data.js'
 import { above, below } from '../../../tools/textures/mappings.js'
+import { FLAT, toldOf } from '../../../tools/textures/old.js'
 
 const read = name => fs.readFileSync(path.join(repoRoot(), name), 'utf8')
 const releases = [...RELEASES.values()].flat()
@@ -54,10 +55,10 @@ const total = (name, pattern) => {
   return Number(found[1].replaceAll(',', ''))
 }
 
-/** How many blocks of the newest version have no state of their own on `protocol`. */
+/** The blocks of the newest version that have no state of their own on `protocol`. */
 function blocksMissing (protocol) {
   const [down, up] = [below(protocol), above(protocol)]
-  return [...blocks.values()].filter(b => ![...states(b)].some(([id]) => up[down[id]] === id)).length
+  return [...blocks.values()].filter(b => ![...states(b)].some(([id]) => up[down[id]] === id))
 }
 
 /** How many of the windows WINDOWS.md names the client opens as another one, and of how many. */
@@ -107,11 +108,14 @@ export function howMuch (acts) {
     if (PACK(id) && !pack) throw new Error(`No pack for protocol ${id}`)
     const counted = (table, all) => own ? { count: all, of: all } : table.has(id) ? { count: table.get(id), of: all } : null
     const lent = pack?.blocks
-    const lacks = own ? 0 : blocksMissing(id)
+    const missing = own ? [] : blocksMissing(id)
+    const lacks = missing.length
+    // Such as a banner, which has its color without the pack too.
+    const right = lent ? lent.shown + lent.coats + (lent.left.same ?? 0) : id < FLAT ? missing.filter(b => toldOf(b.name, id)).length : 0
     if (lent && lent.missing !== lacks) throw new Error(`Protocol ${id} lacks ${lacks} blocks, and ${lent.missing} by the pack`)
     const lacked = own ? 0 : lacksItems.get(id)
     const row = {
-      blocks: { count: blocks.size - lacks + (lent ? lent.shown + lent.coats + (lent.left.same ?? 0) : 0), of: blocks.size },
+      blocks: { count: blocks.size - lacks + right, of: blocks.size },
       items: { count: kinds - lacked + (pack?.items ?? 0), of: kinds },
       mobs: counted(itself, sums.mobs),
       sounds: counted(recordings, sums.sounds),

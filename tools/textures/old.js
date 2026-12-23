@@ -44,6 +44,21 @@ export function joined (jar, parts) {
   }))
 }
 
+// What these games draw by the data that lies beside a block, which has its color, its kind or what is in it (`augment` in engine/steps/s340_393/chunk.calx),
+// by the names since, with the first protocol that does.
+const TOLD = [
+  [/^\w+_banner$/, 47],
+  [/^(skeleton|wither_skeleton|zombie|player|creeper)_(wall_)?(skull|head)$/, 47],
+  [/^dragon_(wall_)?head$/, 107],
+  [/^(?!straw_)\w+_bed$/, 335],
+  [/^potted_(azure_bluet|(red|orange|white|pink)_tulip|oxeye_daisy)$/, 47],
+  // Up to 1.13.2 that is what a stone slab looks like.
+  [/^smooth_stone_slab$/, 47]
+]
+
+/** Whether `protocol` draws block `name`, which it doesn't have, as itself although it has no state of its own for it. */
+export const toldOf = (name, protocol) => TOLD.some(([names, from]) => protocol >= from && names.test(name))
+
 /**
  * With so few cubes to lend, a block of stone that differs only in which way it lies has one look, as it lies when it
  * is made: basalt on its side shows as basalt that stands. Not so a trunk, whose rings would show on the wrong side.
@@ -77,7 +92,7 @@ export function partsBeside (jar, { line, placed }, id) {
   const [file, variant] = line.split('#')
   const is = Object.fromEntries(variant.split(',').map(p => p.split('=')))
   // A wall's side is low or tall by now.
-  for (const key of Object.keys(is)) if (SHAPING.includes(key) && key in props) is[key] = { none: 'false', low: 'true', tall: 'true' }[props[key]] ?? props[key]
+  for (const key of Object.keys(is)) if ((SHAPING.includes(key) || /_door$/.test(file)) && key in props) is[key] = { none: 'false', low: 'true', tall: 'true' }[props[key]] ?? props[key]
   return partsOf(jar.json(`blockstates/${file}.json`), is).map(p => [p].flat().map(whole)).map(p => p.length > 1 ? p : p[0])
 }
 
@@ -101,7 +116,7 @@ export function drawnHere (block) {
   return { ...block, looks: looks.filter(look => look.states.length) }
 }
 
-// The properties that these games work out from the blocks beside one.
+// The properties that these games work out from the blocks beside one. A door has all of its own from its two halves together.
 const SHAPING = ['shape', 'north', 'east', 'south', 'west', 'up', 'in_wall', 'hinge']
 
 /**

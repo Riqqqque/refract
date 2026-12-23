@@ -4,7 +4,7 @@ import { stateOf } from './data.js'
 import { fewer, least } from './fewer.js'
 import { bare, lastOf, resolve, text, tint } from './files.js'
 import { OWN, match, prepare } from './match.js'
-import { FLAT, joined, oldCarriers, partsOfLine, upright } from './old.js'
+import { FLAT, joined, oldCarriers, partsOfLine, toldOf, upright } from './old.js'
 import { applies, drawer, drawings, holed, locks } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
@@ -32,7 +32,7 @@ export function chooseBlocks ({ newest, client, list, old, protocol, down, up, o
   const missing = old ? inOrder(lacks.map(upright), often, true) : inOrder(lacks, often, false, protocol >= OWN ? needs : undefined)
   const right = alreadyRight(newest.jar, client.jar, now, up)
   for (const b of missing) {
-    if (b.looks.every(l => right(b, l))) b.why = 'same'
+    if (toldOf(b.name, protocol) || b.looks.every(l => right(b, l))) b.why = 'same'
     else if (!b.why && b.looks.some(l => !reads(newest.jar, l, protocol))) b.why = 'unread'
   }
   const found = match(missing, usable, now, protocol)
