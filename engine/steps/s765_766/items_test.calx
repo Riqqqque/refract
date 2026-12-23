@@ -4,6 +4,7 @@ module steps.s765_766.items_test
 import nbt.tag.{Form, read, write}
 import std.nbt.{Tag, parse_snbt}
 import steps.s765_766.items.{slot_down}
+import steps.s765_766.registries.{decode_registry}
 import steps.s765_766.store.{Store, new_store}
 import steps.s765_766.up.{slot_up}
 import wire.{Reader, Writer, to_hex}
@@ -179,6 +180,40 @@ fn a_head_with_only_a_skin_has_an_id_on_the_way() {
     let old = down(s, new.copy())
     assert(tag_of(old.copy()) == "\{SkullOwner:\{Id:[I;-1878962024,1020415920,-694796419,685866866],Properties:\{textures:[\{Value:\"abc\"\}]\}\}\}", tag_of(old.copy()))
     assert(to_hex(up(s, old)) == to_hex(new))
+}
+
+// A registry of the server's with these entries, each with the template of its name.
+fn trims(s: mut Store, registry: str, names: List<str>) {
+    var w = Writer.new()
+    w.varint(i32.wrap(names.len()))
+    for name in names {
+        w.string("minecraft:{name}", 32767)
+        w.bool(true)
+        var entry = LinkedMap<String, Tag>()
+        entry.insert(String("template_item"), Tag.String("minecraft:{name}_armor_trim_smithing_template"))
+        w.append(nbt(Tag.Compound(entry)))
+    }
+    var r = Reader.new(w.into_bytes())
+    s.registries.insert(String(registry), decode_registry(String(registry), mut r)!)
+}
+
+// 1.19.4 and 1.20.1 log an error for a trim they aren't told of, for each piece of armor in every frame.
+@test
+fn a_trim_the_game_is_not_told_of_is_put_aside_and_comes_back() {
+    // What each client finds under `Trim` of coast, silence and bolt.
+    for (client, seen) in [(765, [true, true, false]), (763, [true, true, false]), (762, [true, false, false])] {
+        var s = seen_by(client)
+        trims(mut s, "minecraft:trim_pattern", ["coast", "silence", "bolt"])
+        trims(mut s, "minecraft:trim_material", ["iron"])
+        for (i, pattern) in ["coast", "silence", "bolt"].enumerate() {
+            // An iron chestplate with the component `trim`, which is in the tooltip.
+            let plate = stack(863, [(35, varints([1, i32.wrap(i) + 1, 1]))])
+            let old = down(s, plate.copy())
+            let key = if seen[i] { "Trim" } else { "\"refract:trim\"" }
+            assert(tag_of(old.copy()).contains("{key}:\{material:\"minecraft:iron\",pattern:\"minecraft:{pattern}\"\}"), "{client} {pattern}: {tag_of(old.copy())}")
+            assert(up(s, old) == plate, "{client} {pattern}")
+        }
+    }
 }
 
 @test

@@ -33,7 +33,7 @@ fn down(t: mut Translator, client: i32, name: str, w: own Writer) -> List<String
     _ = t.clientbound(id, w.into_bytes(), mut out)
     assert(out.problems.is_empty(), "{client}: {out.problems[0].message}")
     var got = List<String>()
-    for p in out.to_client { got.push(packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy()) }
+    for p in out.to_client { got.push(String(packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)])) }
     return got
 }
 

@@ -119,7 +119,7 @@ pub struct Hands {
     others: Map<i32, bool>
 }
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
@@ -128,7 +128,7 @@ pub const FOLLOWED: [str; 5] = ["use_entity", "window_click", "held_item_slot", 
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are
 /// `clientbound` and `serverbound`. None if it has every item, or the server is one that this doesn't read.
-pub fn mob_clicks(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> MobClicks? {
+pub fn mob_clicks(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> MobClicks? {
     if client >= EVERY_ITEM_FROM or client >= server or server != NEWEST { return none }
     let maps = load()
     let down = maps.chain(server, client) else return none

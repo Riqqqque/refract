@@ -349,7 +349,7 @@ jobs:
         run: |
           read -ra files <<< "$FILES"
           # Without that, a file whose test fails before it has closed its server never ends.
-          node --test --test-force-exit "${files[@]}"
+          node --import ./tests/harness/lib/ends.js --test "${files[@]}"
 
       - name: Check the compatibility chart and publish the protocol table
         if: ${{ !cancelled() && needs.reach.outputs.docs == 'true' }}

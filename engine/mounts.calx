@@ -39,7 +39,7 @@ pub struct Ride {
 
 /// What to follow for a client of protocol `client`, on a server whose clientbound play packets are
 /// `packets`. None if that client can move every mount.
-pub fn mounts(client: i32, packets: List<String>) -> Mounts? {
+pub fn mounts(client: i32, packets: List<str>) -> Mounts? {
     let always = client < MOVES_FROM
     if not always and not MOBS.any(|m| client < m.2 and STEERED.contains(m.0)) {
         return none
@@ -102,8 +102,8 @@ fn place_of(name: str) -> i32 {
     panic("no mob is called {name}")
 }
 
-fn both() -> List<String> {
-    return [String("login"), String("set_passengers")]
+fn both() -> List<str> {
+    return ["login", "set_passengers"]
 }
 
 // The body of a `set_passengers`.

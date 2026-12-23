@@ -132,7 +132,7 @@ pub struct Shown {
     left: bool = false
 }
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
@@ -143,7 +143,7 @@ pub const STEADIED: [str; 6] = ["window_click", "close_window", "transaction", "
 /// What a client of protocol `client` needs on a server of protocol `server`. `clientbound` and `serverbound`
 /// are the play packets of the client, `up` those the server gets. None if the client says what it shows, or
 /// the server doesn't need to be told.
-pub fn steady(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>, up: List<String>) -> Steady? {
+pub fn steady(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>, up: List<str>) -> Steady? {
     if client > SILENT or server <= SILENT { return none }
     return some(Steady {
         client: client,

@@ -75,11 +75,12 @@ export function limitedLog (file, most = MOST) {
 
 /**
  * Starts a process with its output captured line by line to `logFile` (and to `onLine`). One that writes more than `most` bytes is ended,
- * and the last of `lines` says so.
+ * and so is one that
+ * says nothing for `silent` milliseconds. The last of `lines` says so then.
  * Returns `{ child, exited, lines, kill(), stop(graceMs, gentle) }`. `exited` resolves to
  * `{ code, signal }` once the log is complete.
  */
-export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd, most = MOST } = {}) {
+export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd, most = MOST, silent = 0 } = {}) {
   hook()
   const log = logFile ? fs.createWriteStream(logFile, { flags: 'a' }) : null
   const child = spawn(cmd, args, {
@@ -93,17 +94,23 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
   const lines = []
   const write = (text) => { if (log && !log.writableEnded) log.write(text) }
   let left = most
+  let why = null
+  let timer = null
+  /** Ends it, and says why where its last words are looked for. */
+  const giveUp = (reason) => { why ??= `[harness] ${label} ${reason} and was ended`; clearTimeout(timer); killTree(child) }
+  const listen = () => {
+    clearTimeout(timer)
+    if (silent && !why) timer = setTimeout(giveUp, silent, `said nothing for ${Math.round(silent / 1000)} s`)
+  }
+  listen()
   const feed = (stream, tag) => {
     let buf = ''
     stream.setEncoding('utf8')
     stream.on('data', (d) => {
       if (left < 0) return
       left -= Buffer.byteLength(d)
-      if (left < 0) {
-        buf = `[harness] ${label} wrote more than ${most} bytes and was ended`
-        killTree(child)
-        return
-      }
+      if (left < 0) return giveUp(`wrote more than ${most} bytes`)
+      listen()
       buf += d
       let i
       while ((i = buf.indexOf('\n')) >= 0) {
@@ -127,6 +134,7 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
   const exited = new Promise((resolve) => {
     child.once('error', (e) => {
       live.delete(child)
+      clearTimeout(timer)
       if (log) log.write(`[harness] ${label} failed to start: ${e.message}\n`)
       resolve({ code: null, signal: null, error: e.message })
     })
@@ -139,6 +147,8 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
         if (done) return
         done = true
         clearTimeout(limit)
+        clearTimeout(timer)
+        if (why) { lines.push(why); write(`${why}\n`) }
         const result = { code, signal }
         if (log) log.end(`[harness] ${label} exited with ${code ?? signal}\n`, () => resolve(result))
         else resolve(result)

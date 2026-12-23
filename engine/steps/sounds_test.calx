@@ -64,7 +64,7 @@ impl Rig {
     fn got(self) -> List<(String, List<u8>)> {
         assert(self.out.problems.is_empty(), "{self.client}: {self.out.problems}")
         let names = packet_names(self.client, State.Play, Bound.Clientbound)
-        return self.out.to_client.map(|p| (names[usize.wrap(p.id)].copy(), self.out.body(p)))
+        return self.out.to_client.map(|p| (String(names[usize.wrap(p.id)]), self.out.body(p)))
     }
 
     // Lets the client into the world, and gives back the address and the SHA-1 of each pack it is offered.

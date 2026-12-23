@@ -61,18 +61,18 @@ struct Places {
 pub const OFFERS: [str; 2] = ["add_resource_pack", "remove_resource_pack"]
 pub const ANSWER: str = "resource_pack_receive"
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
-fn places(sent: List<String>, said: List<String>) -> Places {
+fn places(sent: List<str>, said: List<str>) -> Places {
     let one = place(sent, "resource_pack_send")
     return Places { offer: if one >= 0 { one } else { place(sent, "add_resource_pack") }, removal: place(sent, "remove_resource_pack"), answer: place(said, ANSWER) }
 }
 
 /// For a client on `client`, with the names of what it is sent and says in the game and in configuration, and of what the
 /// server sends in both. None if it doesn't keep its packs.
-pub fn pack_packets(client: i32, sent: List<String>, said: List<String>, set_up: List<String>, setting_up: List<String>, server: List<String>, server_sets_up: List<String>) -> PackPackets? {
+pub fn pack_packets(client: i32, sent: List<str>, said: List<str>, set_up: List<str>, setting_up: List<str>, server: List<str>, server_sets_up: List<str>) -> PackPackets? {
     if client == FORGETS { return none }
     return some(PackPackets { client: client, game: places(sent, said), configuration: places(set_up, setting_up), server: (place(server, OFFERS[0]), place(server_sets_up, OFFERS[0])) })
 }

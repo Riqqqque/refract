@@ -103,13 +103,13 @@ pub struct Told {
     pub client: List<Sent> = []
 }
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are
 /// `clientbound` and `serverbound`. None if it doesn't pick by itself.
-pub fn picks(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Picks? {
+pub fn picks(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Picks? {
     if client >= ASKS_FROM or server != NEWEST { return none }
     let maps = load()
     let down = maps.chain(server, client) else return none
@@ -158,6 +158,15 @@ fn says(state: i32) -> i32 {
 
 /// The item that a middle click on the server's block `state` gives, or 0 for none.
 pub fn given(state: i32) -> i32 { return says(state) >> 1 }
+
+/// Whether `item` is one that a block gives, and so one that places it.
+pub fn is_block(item: i32) -> bool {
+    if item <= 0 { return false }
+    for run in PICKS {
+        if i32.wrap(run & 0xFFFF) >> 1 == item { return true }
+    }
+    return false
+}
 
 /// Whether nobody can aim past the server's block `state`.
 pub fn fills(state: i32) -> bool { return says(state) & 1 == 1 }

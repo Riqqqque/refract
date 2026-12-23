@@ -136,12 +136,12 @@ fn louder(client: i32) -> List<Loud> {
 
 /// None if the server is older than 1.19.3, whose packets are others, or if the client is 1.8's:
 /// that one's step has every name.
-pub fn sound_names(client: i32, server: i32, names: List<String>) -> Names? {
+pub fn sound_names(client: i32, server: i32, names: List<str>) -> Names? {
     if server < 761 or client >= server { return none }
     return some(Names { client, server, play: number("sound_effect", names), play_entity: number("entity_sound_effect", names), stop: number("stop_sound", names), loud: if server == NEWEST { louder(client) } else { [] } })
 }
 
-fn number(name: str, names: List<String>) -> i32 {
+fn number(name: str, names: List<str>) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
@@ -255,7 +255,7 @@ fn a_step_s_names_are_in_order() {
 fn a_sound_with_no_number_for_the_client_goes_by_name() ! Error {
     let (_, number_of, newest, filed) = BY_NAME[BY_NAME.position(|row| row.0 == 765) ?? panic("1.20.4 has some")]
     // The packets of a server, by number: `sound_effect`, `entity_sound_effect`, `stop_sound`.
-    let list: List<String> = [String("sound_effect"), String("entity_sound_effect"), String("stop_sound")]
+    let list: List<str> = ["sound_effect", "entity_sound_effect", "stop_sound"]
     for (client, id, by_name) in [(765, 0, true), (765, 1, true), (736, 1, false), (774, 0, false)] {
         let names = sound_names(client, NEWEST, list.copy()) ?? panic("the server is newer")
         var body = Writer.new()
@@ -278,7 +278,7 @@ fn a_sound_with_no_number_for_the_client_goes_by_name() ! Error {
 @test
 fn a_click_is_as_loud_as_the_newest_game_s() ! Error {
     // block.stone_button.click_on by its number, from the player before (0.3 of its loudness, and lower).
-    let names = sound_names(340, NEWEST, [String("sound_effect"), String("entity_sound_effect"), String("stop_sound")]) else { panic("no names") }
+    let names = sound_names(340, NEWEST, ["sound_effect", "entity_sound_effect", "stop_sound"]) else { panic("no names") }
     let click = try sound_at(names, 1102, "", 1.0, 1.0)
     assert(click.0 > 0.29 and click.0 < 0.31 and click.1 > 0.59 and click.1 < 0.61, "{click.0} {click.1}")
     // The same by its name, and one that every list has alike.

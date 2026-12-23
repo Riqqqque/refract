@@ -72,7 +72,7 @@ impl Rig {
     fn names(self) -> List<String> {
         var out = List<String>()
         for p in self.out.to_client {
-            out.push(packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy())
+            out.push(String(packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)]))
         }
         return out
     }
@@ -95,7 +95,7 @@ impl Rig {
         }
         // A client before 1.20.2 has no such state.
         let names = packet_names(self.client, if self.client < 764 { State.Play } else { State.Configuration }, Bound.Clientbound)
-        return self.out.to_client.map(|p| names[usize.wrap(p.id)].copy())
+        return self.out.to_client.map(|p| String(names[usize.wrap(p.id)]))
     }
 
     // The client's answer about a pack. Nothing about it may reach the server.
@@ -1830,7 +1830,7 @@ fn a_spear_still_stabs_with_its_look() ! Error {
             _ = try there_and_back(mut rig, item)
             _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "arm_animation"), from_hex("00"), mut rig.out)
             var sent = List<String>()
-            for p in rig.out.to_server { sent.push(packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(p.id)].copy()) }
+            for p in rig.out.to_server { sent.push(String(packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(p.id)])) }
             assert(sent.contains(String("block_dig")) == stabs, "{client}: {item} sends {sent}")
         }
     }

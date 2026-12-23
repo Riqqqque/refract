@@ -4,6 +4,7 @@ module halves_test
 import gen.packets.{packet_names}
 import gen.picks.{TALL}
 import gen.versions.{protocols}
+import halves.{BEGAN, PLACED}
 import pipeline.{Atlas, Mode, Output, Translator}
 import state.{Bound, State}
 import steps.all.{step_between}
@@ -14,7 +15,13 @@ const SERVER: i32 = 779
 /// The first protocol that takes back by itself what the server didn't do to a block.
 const TAKES_BACK_FROM: i32 = 759
 
+/// The first protocol that keeps how a fence is joined to what is beside it.
+const KEEPS_ARMS_FROM: i32 = 393
+
 const STONE: i32 = 1
+
+/// A stick, which no block gives.
+const NO_BLOCK: i32 = 1083
 
 /// Sides of a block.
 const UP: i32 = 1
@@ -95,6 +102,33 @@ impl Player {
         w.varint(sequence)
         return self.server("acknowledge_player_digging", w).halves.map(|p| (p.x - at.x, p.y - at.y, p.z - at.z))
     }
+
+    // The same, for what the host is to look at: what the player did, the item, and where the second block is from the first.
+    fn tried(mut self, sequence: i32) -> List<(i32, i32, i32, i32, i32)> {
+        var w = Writer.new()
+        w.varint(sequence)
+        return self.server("acknowledge_player_digging", w).tried.map(|t| (t.did, t.item, t.next.x - t.at.x, t.next.y - t.at.y, t.next.z - t.at.z))
+    }
+
+    // The player begins to dig the block (0), gives up (1) or is through with it (2). Returns the number the server gets.
+    fn digs(mut self, action: i32) -> i32 ! Error {
+        var w = Writer.new()
+        if self.client < 107 { w.u8(u8.wrap(action)) } else { w.varint(action) }
+        w.position(Position { x: 5, y: 70, z: -9 }, self.client)
+        w.u8(1)
+        var out = Output.new()
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "block_dig"), w.into_bytes(), mut out)
+        for p in out.problems { panic("{self.client}, {p.step}: {p.message}") }
+        for p in out.to_server {
+            if p.id != id_of(SERVER, Bound.Serverbound, "block_dig") { continue }
+            var r = Reader.new(out.body(p))
+            _ = try r.varint()
+            _ = try r.i64()
+            _ = try r.varint()
+            return try r.varint()
+        }
+        panic("{self.client}: nothing was dug")
+    }
 }
 
 @test
@@ -131,5 +165,30 @@ fn a_refused_half_is_asked_for_on_every_version_that_needs_it() ! Error {
             let (_, other) = try p.places(1, UP)
             assert(p.through(at, other) == [(0, 2, 0)], "{client}")
         }
+    }
+}
+
+@test
+fn the_host_looks_at_what_was_placed_where_the_game_keeps_how_blocks_are_joined_and_at_digs() ! Error {
+    for client in protocols() {
+        if client >= TAKES_BACK_FROM { continue }
+        var p = try Player.new(client)
+        p.give(0, STONE)
+        let (_, sequence) = try p.places(0, SOUTH)
+        let keeps = client >= KEEPS_ARMS_FROM
+        assert(p.tried(sequence) == if keeps { [(PLACED, STONE, 0, 0, 1)] } else { [] }, "{client}")
+        assert(p.tried(sequence).is_empty(), "{client}")
+        // A door is looked at for both reasons, and an item no block gives for none.
+        p.give(0, TALL[0])
+        let (_, door) = try p.places(0, SOUTH)
+        assert(p.tried(door).len() == if keeps { 1usize } else { 0usize }, "{client}")
+        p.give(0, NO_BLOCK)
+        let (_, other) = try p.places(0, SOUTH)
+        assert(p.tried(other).is_empty(), "{client}")
+        // Only the start of a dig is one in creative.
+        let began = try p.digs(0)
+        assert(p.tried(began) == [(BEGAN, 0, 0, 0, 0)], "{client}")
+        let through = try p.digs(2)
+        assert(p.tried(through).is_empty(), "{client}")
     }
 }

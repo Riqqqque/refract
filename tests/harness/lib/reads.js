@@ -26,7 +26,8 @@ if (folder && check) {
   const note = (file) => {
     if (file instanceof URL || /^file:/.test(String(file))) file = fileURLToPath(file)
     const at = typeof file === 'string' && inRepository(file)
-    if (at) seen.add(at)
+    // That one belongs to how a file of tests is run, as this one does, and no test hangs on it.
+    if (at && at !== 'tests/harness/lib/ends.js') seen.add(at)
   }
   registerHooks({ load (url, context, next) { if (url.startsWith('file:')) note(url); return next(url, context) } })
   for (const [owner, names] of [[fs, ['readFileSync', 'readFile', 'createReadStream', 'openSync', 'open', 'copyFileSync']], [fs.promises, ['readFile', 'open', 'copyFile']]]) {

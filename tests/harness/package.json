@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --import ./lib/ends.js --test test/*.test.js",
     "selftest": "node bin/selftest.js --task harness-selftest",
     "validate": "node bin/validate.js",
     "fixtures": "node bin/fixtures.js",

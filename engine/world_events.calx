@@ -106,7 +106,7 @@ pub struct WorldEvents {
 }
 
 /// None if the client knows every event of the server, or if the server isn't the newest.
-pub fn world_events(client: i32, server: i32, names: List<String>) -> WorldEvents? {
+pub fn world_events(client: i32, server: i32, names: List<str>) -> WorldEvents? {
     if server != NEWEST or client >= LAST { return none }
     return some(WorldEvents { client, event: place(names, "world_event"), sound: place(names, "sound_effect"), particles: place(names, "world_particles") })
 }
@@ -115,7 +115,7 @@ pub fn world_events(client: i32, server: i32, names: List<String>) -> WorldEvent
 const LAST: i32 = 778
 
 /// The number of the packet `name` among the server's, or -1.
-pub fn place(names: List<String>, name: str) -> i32 {
+pub fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
@@ -281,7 +281,7 @@ pub fn cloud_body(kind: List<u8>, far: bool, at: (f64, f64, f64), apart: (f32, f
 
 @test
 fn a_game_gets_what_it_lacks() ! Error {
-    let names: List<String> = [String("sound_effect"), String("world_event"), String("world_particles")]
+    let names: List<str> = ["sound_effect", "world_event", "world_particles"]
     var chance = Chance {}
     let at = Position { x: 1, y: 64, z: -3 }
     for (client, event, data, packets) in [
@@ -313,7 +313,7 @@ fn old_block(since: i32) -> i32 {
 
 @test
 fn a_block_breaks_with_its_own_sound_for_who_has_the_pack() ! Error {
-    let names: List<String> = [String("sound_effect"), String("world_event"), String("world_particles")]
+    let names: List<str> = ["sound_effect", "world_event", "world_particles"]
     let at = Position { x: 1, y: 64, z: -3 }
     var chance = Chance {}
     // Stone, whose sound every game has, and deepslate gold ore, which 1.17 brought.
@@ -338,7 +338,7 @@ fn a_block_breaks_with_its_own_sound_for_who_has_the_pack() ! Error {
 
 @test
 fn a_sound_is_as_loud_and_high_as_the_game_has_it() ! Error {
-    let names: List<String> = [String("sound_effect"), String("world_event"), String("world_particles")]
+    let names: List<str> = ["sound_effect", "world_event", "world_particles"]
     let events = world_events(340, NEWEST, names) ?? panic("it lacks some")
     var chance = Chance {}
     var (low, high) = (9.0f32, 0.0f32)

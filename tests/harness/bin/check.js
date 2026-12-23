@@ -109,7 +109,7 @@ for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { comm
 const opened = path.join(root, 'build', 'check', 'opened')
 fs.rmSync(opened, { recursive: true, force: true })
 const noted = (file) => ({ REFRACT_READS: path.join(opened, path.basename(file)), NODE_OPTIONS: [env?.NODE_OPTIONS, `--import=${pathToFileURL(path.join(root, 'tests/harness/lib/reads.js'))}`].filter(Boolean).join(' ') })
-for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, { ...node('--test', file), env: { ...env, ...noted(file) }, wavers: true, opened: noted(file).REFRACT_READS }, file)
+for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, { ...node('--import', './tests/harness/lib/ends.js', '--test', file), env: { ...env, ...noted(file) }, wavers: true, opened: noted(file).REFRACT_READS }, file)
 if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/compatibility.js', '--check'), 'tests/harness/bin/compatibility.js')
 
 // Of many versions one of each kind, by the rule `ci` has for a change of steps alone. Others have machines for the rest, and here ten threads share one.
@@ -155,6 +155,8 @@ async function room () {
   going++
   begun.push(Date.now())
 }
+/** Nothing is silent for so long and ends all the same: the longest compile and the longest sweep take some minutes on a full machine. */
+const SILENT = 10 * 60 * 1000
 /** Runs one program. It ends when this one does, however that comes, or as soon as `enough` says so of a line. */
 async function run ({ command, args, xlate: needsXlate, env: own = env }, { instead, its = instead ? env : own, enough = () => false } = {}) {
   const given = [...(instead ?? args)]
@@ -164,7 +166,7 @@ async function run ({ command, args, xlate: needsXlate, env: own = env }, { inst
   if (stopped()) { going--; return { ok: false, text: '' } }
   const started = Date.now()
   let ending = false
-  const one = startProcess(command, given, { cwd: root, env: its, onLine: (line) => { if (!ending && enough(line)) { ending = true; one.kill() } } })
+  const one = startProcess(command, given, { cwd: root, env: its, label: 'it', silent: SILENT, onLine: (line) => { if (!ending && enough(line)) { ending = true; one.kill() } } })
   running.add(one)
   const { code } = await one.exited
   running.delete(one)

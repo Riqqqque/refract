@@ -259,26 +259,26 @@ A real step imports `gen.packets.{packet_names}` for the packet names. The examp
 its own, since its protocols don't exist:
 
 ```calx
-fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
+fn names(protocol: i32, state: State, bound: Bound) -> List<str> {
     if protocol != 1001 and protocol != 1002 {
         return []
     }
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if state != State.Play {
         return []
     }
     if bound == Bound.Serverbound {
         if protocol == 1001 {
-            return "keep_alive chat".split(" ")
+            return ["keep_alive", "chat"]
         }
-        return "keep_alive chat pong".split(" ")
+        return ["keep_alive", "chat", "pong"]
     }
     if protocol == 1001 {
-        return "keep_alive chat set_health spawn_mob".split(" ")
+        return ["keep_alive", "chat", "set_health", "spawn_mob"]
     }
-    return "keep_alive system_chat set_health spawn_entity entity_data ping debug_marker".split(" ")
+    return ["keep_alive", "system_chat", "set_health", "spawn_entity", "entity_data", "ping", "debug_marker"]
 }
 ```
 

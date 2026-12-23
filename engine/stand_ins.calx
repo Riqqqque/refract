@@ -87,7 +87,7 @@ pub struct StandIns {
 
 /// The names a client of protocol `client` needs on a server of protocol `server`, whose clientbound
 /// play packets are `packets`. None if there are none.
-pub fn stand_ins(client: i32, server: i32, packets: List<String>) -> StandIns? {
+pub fn stand_ins(client: i32, server: i32, packets: List<str>) -> StandIns? {
     if client >= server or server < FROM {
         return none
     }
