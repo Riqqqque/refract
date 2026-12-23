@@ -85,6 +85,7 @@ import textures.sounds.{Newer, newer_for}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
+import world_events.{Chance, WorldEvents, world_events}
 
 /// What a translator does about packets its chain doesn't handle.
 pub enum Mode {
@@ -259,6 +260,8 @@ struct Routes {
     checksums: Checksums?
     // The packets that carry a sound by its name.
     sounds: SoundNames?
+    // What the client's game doesn't know of what happens in the world, or none if it knows it all.
+    events: WorldEvents?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
@@ -630,6 +633,10 @@ impl Atlas {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
+        let events = world_events(client, server, nodes[top].value.names[play])
+        if let e = events {
+            if e.event >= 0 { fast[play][usize.wrap(e.event)] = -1 }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -682,6 +689,7 @@ impl Atlas {
             let id = i32.wrap(n)
             var looks = in_stages.contains(id)
             if let s = sounds { looks = looks or s.watched().contains(id) }
+            if let e = events { looks = looks or id == e.event }
             if let c = clicks { looks = looks or c.watched().contains(id) }
             if let p = stacks { looks = looks or p.carries(id) }
             if let m = ridden { looks = looks or m.watches(id) }
@@ -691,7 +699,7 @@ impl Atlas {
             if let p = poured { looks = looks or p.watches(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, steady: steadied, checksums: summed, sounds: sounds, events: events, mounts: ridden, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -965,6 +973,8 @@ pub struct Translator {
     digger: Digger = Digger {}
     // The newer sounds the client has from Refract's pack, for `sounds`.
     newer: Newer? = none
+    // What the sounds of `events` are drawn from.
+    chance: Chance = Chance {}
     // What the player holds, for `clicks`, `picks` and `pours`.
     hands: Hands
     // What the player picks, for `picks`.
@@ -1375,6 +1385,10 @@ impl Translator {
                 self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
                 return
             }
+            if let instead = self.tell_event(id, body) {
+                for p in instead { self.enter(way, p.id, p.body.copy(), mut out) }
+                return
+            }
             let named = self.name_sound(id, body) else return
             let watched = self.watch_hands(id, named)
             let sent = self.note_stacks(entry, id, watched)
@@ -1390,6 +1404,14 @@ impl Translator {
                 self.whole = none
             }
         }
+    }
+
+    // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know.
+    fn tell_event(mut self, id: i32, body: List<u8>) -> List<Sent>? {
+        let routes = self.routes.copy()
+        let events = routes.value.events else return none
+        if id != events.event { return none }
+        return events.instead(body, mut self.chance)
     }
 
     // The server's packet `id` with the client's own name for the sound it names, if it names one. None if the

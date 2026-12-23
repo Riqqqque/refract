@@ -74,6 +74,20 @@ export function settingsText ({ plugin, pluginConfig, fresh, sounds }, there = f
 }
 
 /**
+ * Which lines of `asked`, the text of a config.toml, the server whose log is `lines` has not read as they are. Refract says at the start what
+ * it read. One from before it did so gets no fault, and neither does a list of names, which can be written in many ways.
+ */
+export function unread (asked, lines) {
+  const said = lines.map(l => l.match(/\[refract\] Settings: (.*)$/)).find(Boolean)
+  if (!said) return []
+  const read = new Set(said[1].split(', '))
+  return asked.split('\n').map(l => l.trim()).filter(line => {
+    const [, key, value] = line.match(/^(\w+) = (true|false|-?\d+|".+")$/) ?? []
+    return key && !read.has(value.startsWith('"') ? `${key} is set` : `${key} = ${value}`)
+  })
+}
+
+/**
  * Starts Calcite. Options:
  * - `port` (required): where it listens, on 127.0.0.1;
  * - `calcite`: the executable (default `$REF/calcite-server/calcite/calcite[.exe]`, or
@@ -218,6 +232,8 @@ export async function startCalcite (opts) {
     await waitForLine(proc, /Done \([\d.]+s\)!/, opts.readyTimeoutMs ?? 120000, 'Calcite\'s "Done" line')
     await waitForPort(opts.port, { timeoutMs: 10000, isAlive: proc.alive })
     ready = true
+    const lost = unread(text ?? '', proc.lines)
+    if (lost.length) throw new Error(`Refract hasn't read these settings: ${lost.join(', ')}`)
   } catch (e) {
     const tail = proc.lines.slice(-20).join('\n')
     await handle.stop()

@@ -37,7 +37,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | 1.21.9 to 1.21.11 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
 | 1.21.2 to 1.21.8 | ✅ | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
-| 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
 | 1.17 to 1.18.2 | ✅ | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 95 % | The same |
 | 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
@@ -120,9 +120,9 @@ A player downloads the sounds once, together with the textures (up to 1.5 MB), a
 |---|---:|
 | 1.9 to 1.18.2 | 5 MB |
 | 1.19 to 1.20.2 | 4 to 5 MB |
-| 1.20.3 to 1.21.4 | 3 to 3.5 MB |
+| 1.20.3 to 1.21.4 | 3 to 4 MB |
 | 1.21.5 to 26.1.2 | 1 to 2.5 MB |
-| 26.2 and 26.3 | less than 0.5 MB |
+| 26.2 and 26.3 | up to 0.5 MB |
 
 The server hands them out itself, and fetches as much from Mojang once for each version that comes by. They stay in `plugins/refract/files/textures/sounds`, a file of
 0.3 to 6.5 MB for each version that has been there, some 130 MB if it was every one. While it runs, Calcite keeps a copy of each beside them. An update of Refract that changes them makes them again.

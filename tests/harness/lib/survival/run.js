@@ -44,7 +44,7 @@ async function soon (check, ms) {
  * summary of every connection. `latency` puts a relay with that round trip before the server, and
  * `clicks: { gap, tries }` sets the fast-clicks stage. With `packs` the player has said yes to the
  * resource pack Refract offers, and the stages start once it is loaded. `beside` are other plugins
- * on the server.
+ * on the server. A stage can name `dataPacks` of ours (lib/data-pack.js) it needs there.
  */
 export async function runSurvival ({ client: version, stages, plugin, calcite, task, logDir, log = () => {}, trace = false, latency = 0, clicks, packs = false, beside = [], budget }) {
   const protocol = toProtocol(version)
@@ -58,7 +58,7 @@ export async function runSurvival ({ client: version, stages, plugin, calcite, t
   let joins = 0
   try {
     backend = await startCalcite({
-      port: portsFor(task).backend, calcite, plugin, beside, gamemode: 'survival',
+      port: portsFor(task).backend, calcite, plugin, beside, gamemode: 'survival', dataPacks: [...new Set(stages.flatMap(s => s.dataPacks ?? []))],
       // Without an op the area protects nothing. Stage `protected` makes one for a while.
       properties: { difficulty: 'easy', 'spawn-protection': 16 }, copyLogTo: logFile,
       ...budget && { capabilities: `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}frame-budget-ms = ${budget}\n` },

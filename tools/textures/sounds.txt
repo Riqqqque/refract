@@ -10,17 +10,19 @@
 
 # The game plays these by itself and no server sends them (read in 26.4.1's own classes). An older game never does.
 0 0 *.idle *.crackle *.fire_crackle *.smoke block.*.ambient block.*.ambient_water block.*.ambient_ominous block.*.ambient.short
-0 0 block.bubble_column.* block.pointed_dripstone.* block.sulfur_spike.land block.icicle.land block.beehive.drip block.potent_sulfur.noxious_gas
+0 0 block.bubble_column.* block.pointed_dripstone.drip_lava block.pointed_dripstone.drip_water block.beehive.drip block.potent_sulfur.noxious_gas
 0 0 entity.bee.loop entity.bee.loop_aggressive entity.breeze.whirl entity.happy_ghast.riding entity.nautilus.riding entity.zombie_nautilus.riding
 0 0 entity.minecart.inside.underwater entity.phantom.flap entity.sniffer.searching entity.sniffer.digging entity.warden.heartbeat
-0 0 item.book.page_turn ui.* music* ambient.* weather.*
-# It plays these when the server says that something happened, and Refract doesn't turn those words into sounds.
-0 0 block.composter.fill block.composter.fill_success block.crafter.* block.end_portal_frame.fill block.end_portal.spawn block.grindstone.use block.smithing_table.use
-0 0 block.sculk.charge block.sculk_shrieker.shriek block.trial_spawner.spawn_mob block.trial_spawner.spawn_item block.trial_spawner.detect_player
-0 0 block.trial_spawner.ominous_activate block.trial_spawner.eject_item block.vault.activate block.vault.deactivate entity.*.converted_to_*
-0 0 entity.evoker_fangs.attack entity.illusioner.mirror_move entity.phantom.bite entity.armadillo.peek item.totem.use item.bone_meal.use
+0 0 ui.* music* ambient.* weather.*
+# It plays these when the server says that a mob did something, and Refract doesn't turn those words into sounds.
+0 0 entity.evoker_fangs.attack entity.illusioner.mirror_move entity.armadillo.peek item.totem.use
 # One's own blows on a block are played by the game too. Mostly they are the recordings of its steps.
 0 0 block.*.hit
+
+# They tell a player something, and nothing an older game has says it. They are long, so one recording of each will do.
+60 0.1 block.sculk_shrieker.shriek
+30 0.1 block.trial_spawner.spawn_mob block.trial_spawner.spawn_item block.trial_spawner.detect_player block.trial_spawner.eject_item
+30 0.1 block.trial_spawner.ominous_activate block.vault.activate block.vault.deactivate item.bone_meal.use entity.*.converted_to_*
 
 # Blocks. Others and mobs walk on them all the time.
 10 0.6 block.*.step

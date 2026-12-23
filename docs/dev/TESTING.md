@@ -798,6 +798,7 @@ with the thirteen stages from `storage` on.
 | `riders` | A chicken on a pig and a cow in a boat sit where they should as they come into view, and again when they have been away. |
 | `vitals` | Health, max health, extra hearts, food, experience, air, armor points and speed are the same on both sides when the player is hurt, fed, given levels, dressed or put under water. |
 | `worlds` | Through a Nether portal, an End portal, the credits and a death. After each the client has the place, the bars, the attributes, the effects, the game mode and the items the server has, stands on loaded ground, and the server follows it again. |
+| `own-worlds` | On a server of its own, with two data packs of ours (`lib/data-pack.js`). One has something newer than every older game in each place where an entry can name something, and the player gets in all the same. The other has four worlds: one like the Overworld, one 1,024 blocks high from y -256, one with a roof and without light, and one with the End's sky. In each the player stands where the server has them, on grass, digs a block, places one and walks, and the server follows without a word. |
 | `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. A title and a team's prefix keep their colours, and a title that is the name of a block says so in words up to 1.12.2. Removing them works too. |
 | `sidebar` | Scores with a name of their own, two of them the same, one of sixty letters and one with a fixed text for its number: the sidebar says so on every version (up to 1.12.2 the longest is cut). Twenty new names for a line change its team and nothing else, and no line is ever missing. The player's own team and the player list stay as they are, and nothing is left when the objective goes. |
 | `boss-bar` | Two boss bars with title, fullness, colour and notches, a new title, hidden, shown again and removed. On 1.8 the title and a percentage stand above the hotbar and are still there after five seconds. |
@@ -934,6 +935,7 @@ npm run survival -- --task <name> --beside ../../build/plugin/shop.calcite --cli
    0 held. It may leave any mess.
 3. `ctx.problem(text)` records a fault and goes on, so one run shows all of them. Throw only when the
    rest of the stage makes no sense. `ctx.advise(text)` records without failing.
+   A stage that names `dataPacks` finds those on its server. Put it in `ALONE` in `lib/survival/parts.js` as well, so that no other stage plays there.
 4. `ctx.server` ([server.js](../../tests/harness/lib/survival/server.js)) reads and changes the server
    through its console and never looks at the client. `ctx.client` is what the client has, in server
    coordinates. Both drivers have the same methods, so add a new one to both.
@@ -1309,6 +1311,11 @@ node tests/harness/bin/sounds.js build/xlate --check    # what CI runs
 [docs/SOUNDS.md](../SOUNDS.md) is the result. The check fails when the page is out of date, when a client hears something else, or
 nothing, for a sound whose recordings it has, when it is told a sound it doesn't know, and when it hears the click of a button for
 anything else. It fails too when a client with the pack isn't told to play a sound the pack has by its name there. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
+
+For much of what happens in the world the server only names an event, and the game does the rest. `engine/world_events.calx` tells an older game what it
+doesn't know. Each such event goes to every client too, and the check fails unless it hears the same as for the sound by itself, and gets the particles or the older event that belong to it.
+`tests/harness/lib/world-events.js` has the first version of every event, read in the games' own code, and why some are left out. `tests/harness/scenes/world-events.json` with `pack=sounds`
+plays six of them in Mojang's own game.
 
 This is a schema check. Nobody has listened to every stand-in.
 

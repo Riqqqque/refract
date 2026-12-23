@@ -119,12 +119,13 @@ test('the page about blocks has the counts of the packs', () => {
   assert.ok(packs.length)
   assert.deepEqual(packs.map(p => p.version), CLIENTS.filter(c => c.blocks).map(c => c.version))
   for (const [i, { version, blocks: b }] of packs.entries()) {
-    const [name, missing, shown, ...rest] = rows[i]
+    const [name, missing, shown, displays, ...rest] = rows[i]
     assert.ok(name.endsWith(version), `${name} is ${version}`)
     assert.deepEqual([Number(missing), shown, rest.at(-1)], [b.missing, `**${b.shown}**`, `${b.used} of ${b.spare}`])
     const left = Object.values(b.left).reduce((n, m) => n + m, 0)
     assert.equal(rest.slice(0, -1).reduce((n, c) => n + Number(c), 0), left)
-    assert.equal(b.shown + left, b.missing)
+    assert.equal(displays, b.coats ? `**${b.coats}**` : '')
+    assert.equal(b.shown + b.coats + left, b.missing)
   }
 })
 
@@ -156,6 +157,16 @@ test('worn armor has the layers the game knows, in the file it reads', () => {
     assert.equal(own.equipment('copper', 'humanoid'), 'refract:copper')
     assert.equal([...own.files.keys()][0], `assets/refract/${folder}/copper.json`)
   }
+})
+
+test('copper armor is a trim where a stack can\'t say what is worn', () => {
+  const jar = { has: () => true, list: () => [], json: () => ({}) }
+  const files = new Files(jar, jar, 767)
+  files.trims('copper')
+  const pictures = ['worn_copper', 'worn_leggings_copper']
+  assert.deepEqual([...files.files.keys()], [...pictures.map(p => `assets/refract/textures/trims/models/armor/${p}.png`), 'assets/minecraft/atlases/armor_trims.json'])
+  assert.deepEqual(files.files.get('assets/minecraft/atlases/armor_trims.json').json.sources.map(s => s.resource), pictures.map(p => `refract:trims/models/armor/${p}`))
+  assert.throws(() => files.trims('bronze'), /no trim for bronze/)
 })
 
 test('what a pack lacks is found', () => {

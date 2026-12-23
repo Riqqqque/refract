@@ -13,6 +13,9 @@ import { wornModel } from './worn.js'
 export const NAMED = 768
 export const DEFINED = 769
 
+/** The first protocol whose game draws trims on armor: 1.20. */
+const TRIMS = 763
+
 /** An item's `custom_model_data` is this plus its ID. */
 export const NUMBERS = 14000000
 
@@ -57,12 +60,17 @@ function inColor (files, name, model, value) {
 
 /**
  * How item `name` looks when worn, for a stack that says so itself: `[slot, equipment asset]`, or nothing. The asset gets
- * its place in the pack.
+ * its place in the pack. From 1.20 to 1.21.1 copper armor is iron armor with a trim (engine/textures/trims.calx), and a horse's has none.
  */
 function worn (files, name) {
   const [, asset, part] = /^(\w+?)_(boots|leggings|chestplate|helmet|horse_armor)$/.exec(name) ?? []
-  if (!part || files.protocol < NAMED) return
+  if (!part || files.protocol < TRIMS) return
   const [slot, layer] = PARTS[part]
+  if (files.protocol < NAMED) {
+    if (part === 'horse_armor') return
+    files.trims(asset)
+    return [slot, `minecraft:${asset}`]
+  }
   const id = files.equipment(asset, layer)
   return id && [slot, id]
 }

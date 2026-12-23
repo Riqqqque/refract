@@ -27,7 +27,7 @@ export function faults (pack, client, protocol) {
     const bytes = pack.readPath(path)
     if (path.endsWith('.png')) {
       const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
-      if (width !== height && !path.includes('/entity/') && !has(`${path}.mcmeta`)) out.push(`${path} is ${width} by ${height}, and doesn't move`)
+      if (width !== height && !path.includes('/entity/') && !path.includes('/trims/') && !has(`${path}.mcmeta`)) out.push(`${path} is ${width} by ${height}, and doesn't move`)
       // Before 1.13 Java's own reader opens it: gray without a palette comes out too bright, and what tRNS clears black.
       const gray = bytes[25] === 0 || bytes[25] === 4
       if (protocol < 393 && (gray || (bytes[25] === 2 && bytes.includes('tRNS')))) out.push(`${path} is kept in a way the game misreads`)
@@ -66,6 +66,12 @@ export function faults (pack, client, protocol) {
         const { angle, axis } = e.rotation ?? { angle: 0, axis: 'x' }
         if (protocol < ANY_ANGLE && (!axis || angle % 22.5 !== 0 || Math.abs(angle) > 45)) out.push(`${path}: an element is turned by ${angle}`)
         for (const f of Object.values(e.faces)) if (!f.texture) out.push(`${path}: a face has no texture`)
+      }
+    } else if (path.includes('/atlases/')) {
+      if (!client.files.has(path)) out.push(`${path} is a list this game doesn't have`)
+      for (const { type, resource } of json.sources) {
+        if (type === 'single') need(path, resource, 'textures', '.png')
+        else out.push(`${path} has a source of the kind ${type}`)
       }
     } else if (path.includes('/items/')) {
       walk(json, (key, value) => { if (key === 'model' || key === 'base') model(path, value) })

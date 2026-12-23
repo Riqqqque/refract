@@ -9,6 +9,31 @@ export const MOST = 5
 /** What each is called. No name is the beginning of another, as the logs are searched for them. */
 export const NAMES = ['RealAnna', 'RealBert', 'RealCora', 'RealDave', 'RealElla']
 const COLORS = ['red', 'blue', 'yellow', 'lime', 'white']
+// What Minecraft calls the same colors in a team, a text and the place of a team's own sidebar.
+const TEXT_COLORS = ['red', 'blue', 'yellow', 'green', 'white']
+
+/**
+ * What a server with teams and scores sends about `names`: each in a team with a color and a word before and after the name, a
+ * number under each name, hearts beside it in the player list, and a sidebar that only the first one's team sees.
+ */
+export const scoresOf = names => [
+  ...names.flatMap((name, i) => [
+    `team add side_${i}`,
+    `team modify side_${i} color ${TEXT_COLORS[i]}`,
+    `team modify side_${i} prefix {text:"[${i + 1}] ",color:"gold"}`,
+    `team modify side_${i} suffix {text:" *",color:"aqua"}`,
+    `team join side_${i} ${name}`
+  ]),
+  'scoreboard objectives add kills dummy {text:"kills",color:"light_purple"}',
+  'scoreboard objectives add lives dummy "lives"',
+  'scoreboard objectives modify lives rendertype hearts',
+  'scoreboard objectives add own dummy {text:"Only side 1",color:"red"}',
+  ...names.flatMap((name, i) => [`scoreboard players set ${name} kills ${10 + i}`, `scoreboard players set ${name} lives ${20 - 3 * i}`]),
+  'scoreboard players set coins own 5',
+  'scoreboard objectives setdisplay below_name kills',
+  'scoreboard objectives setdisplay list lives',
+  `scoreboard objectives setdisplay sidebar.team.${TEXT_COLORS[0]} own`
+]
 
 /** Where `size` players wait for each other. Nobody waits for one who has left. */
 export function meeting (size) {
@@ -104,6 +129,14 @@ export function together ({ names, meet, rounds = 3 }) {
     }
 
     await play('first')
+    await meet.all()
+    // From here on: whoever joins again gets all of it with the join.
+    await t.check('teams and scores', async () => {
+      if (!nr) for (const command of scoresOf(names)) t.command(command)
+      await t.stand(ring(4), [0.5, 1, 0.5])
+      await t.sleep(2500)
+      t.shot('the others with their teams and scores')
+    })
     for (let round = 1; round <= rounds; round++) {
       await meet.all()
       await t.check(`round ${round}: leave`, () => t.leave())

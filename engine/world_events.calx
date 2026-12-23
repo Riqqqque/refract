@@ -1,0 +1,254 @@
+/// What an older game hears and shows of a world event it doesn't know.
+///
+/// For much of what happens in the world the server only sends a number and a place (`level_event`), and the game does the rest: the
+/// sound, the smoke, the green sparks. A game that is older than a number does nothing with it. So lava hardened without a hiss on
+/// 1.13.2, and bone meal gave no sparks on 1.16.5.
+///
+/// Such an event becomes an ordinary sound, an ordinary cloud of particles or an older event here, at the server's end of the
+/// chain, and goes on like any other: the steps look for the older game's nearest, and a client with Refract's pack has the sound
+/// itself. What each event does is read in `LevelEventHandler` of the 26.4.1 jar, and which games know it in their own (`levelEvent`,
+/// from 1.8 to 26.4).
+///
+/// Not here, because an older game or the server has a sound for it already: 1053 and 1054, a splash potion, which the games up to
+/// 26.2 play with its cloud, and 3008, a brushed block, which up to 1.19.3 breaks (`steps.s761_762`).
+module world_events
+
+import dig_speed.{Sent}
+import mappings.mobs.{NEWEST}
+import wire.{Position, Reader, Writer}
+
+/// `SoundSource`.
+const BLOCKS: i32 = 4
+const HOSTILE: i32 = 5
+
+/// A sound: the event, the first protocol that plays it by itself, the sound's number in 26.4.1 and its name, whose sound it is, how
+/// loud and how high it is, by how much that changes, and whether it goes both up and down.
+const HEARD: [(i32, i32, i32, str, i32, f32, f32, f32, bool); 32] = [
+    (1038, 335, 439, "block.end_portal.spawn", HOSTILE, 1.0, 1.0, 0.0, false),
+    (1039, 393, 881, "entity.phantom.bite", HOSTILE, 0.3, 0.9, 0.1, false),
+    (1040, 393, 1319, "entity.zombie.converted_to_drowned", HOSTILE, 2.0, 1.0, 0.2, true),
+    (1041, 393, 626, "entity.husk.converted_to_zombie", HOSTILE, 2.0, 1.0, 0.2, true),
+    (1042, 477, 547, "block.grindstone.use", BLOCKS, 1.0, 0.9, 0.1, false),
+    (1043, 477, 134, "item.book.page_turn", BLOCKS, 1.0, 0.9, 0.1, false),
+    (1044, 735, 1064, "block.smithing_table.use", BLOCKS, 1.0, 0.9, 0.1, false),
+    (1045, 755, 386, "block.pointed_dripstone.land", BLOCKS, 2.0, 0.9, 0.1, false),
+    (1046, 755, 389, "block.pointed_dripstone.drip_lava_into_cauldron", BLOCKS, 2.0, 0.9, 0.1, false),
+    (1047, 755, 390, "block.pointed_dripstone.drip_water_into_cauldron", BLOCKS, 2.0, 0.9, 0.1, false),
+    (1048, 755, 1026, "entity.skeleton.converted_to_stray", HOSTILE, 2.0, 1.0, 0.2, true),
+    (1049, 765, 323, "block.crafter.craft", BLOCKS, 1.0, 1.0, 0.0, false),
+    (1050, 765, 324, "block.crafter.fail", BLOCKS, 1.0, 1.0, 0.0, false),
+    (1052, 776, 1108, "block.sulfur_spike.land", BLOCKS, 2.0, 0.9, 0.1, false),
+    (1055, 778, 1410, "block.icicle.land", BLOCKS, 2.0, 0.9, 0.1, false),
+    (1056, 778, 1414, "entity.zombie.converted_to_frostbite", HOSTILE, 2.0, 0.9, 0.1, false),
+    (1057, 778, 1415, "entity.frostbite.converted_to_zombie", HOSTILE, 2.0, 0.9, 0.1, false),
+    (1058, 778, 395, "entity.drowned.converted_to_zombie", HOSTILE, 2.0, 1.0, 0.2, true),
+    (1500, 477, 275, "block.composter.fill", BLOCKS, 1.0, 1.0, 0.0, false),
+    (1501, 477, 656, "block.lava.extinguish", BLOCKS, 0.5, 2.6, 0.8, true),
+    (1502, 477, 978, "block.redstone_torch.burnout", BLOCKS, 0.5, 2.6, 0.8, true),
+    (1503, 477, 438, "block.end_portal_frame.fill", BLOCKS, 1.0, 1.0, 0.0, false),
+    (1505, 755, 133, "item.bone_meal.use", BLOCKS, 1.0, 1.0, 0.0, false),
+    (3007, 759, 993, "block.sculk_shrieker.shriek", BLOCKS, 2.0, 0.6, 0.4, false),
+    (3012, 765, 562, "block.trial_spawner.spawn_mob", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3013, 765, 566, "block.trial_spawner.detect_player", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3014, 765, 572, "block.trial_spawner.eject_item", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3015, 766, 1154, "block.vault.activate", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3016, 766, 1157, "block.vault.deactivate", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3018, 766, 1934, "block.cobweb.place", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3019, 766, 566, "block.trial_spawner.detect_player", BLOCKS, 1.0, 1.0, 0.2, true),
+    (3021, 766, 564, "block.trial_spawner.spawn_item", BLOCKS, 1.0, 1.0, 0.2, true),
+]
+
+/// A sound that depends on what the event says: the event, the first protocol that plays it, and the sound.
+const OMINOUS: (i32, i32, i32, str) = (3020, 766, 567, "block.trial_spawner.ominous_activate")
+const SCULK: (i32, i32, i32, str) = (3006, 759, 989, "block.sculk.charge")
+const COMPOSTER: i32 = 1500
+/// An item that made the compost higher, `block.composter.fill_success`.
+const HIGHER: i32 = 276
+
+/// An older event that shows the same: the event, the first protocol that knows it, and the older one. Bone meal's sparks, those of a
+/// plant a bee makes grow and those of turtle eggs were one until 1.17 and 1.20.5. The white smoke of a crafter is a dispenser's.
+const OLDER: [(i32, i32, i32); 4] = [
+    (1505, 755, 2005),
+    (2010, 765, 2000),
+    (2011, 766, 2005),
+    (2012, 766, 2005),
+]
+
+/// Particles: the event, the first protocol that shows them, the particle's number in 26.4.1 and its name, how many there are, how high
+/// above the foot of the block, how far they lie apart to the sides and in height, and how fast they are.
+const SHOWN: [(i32, i32, i32, str, i32, f64, f32, f32, f32); 6] = [
+    (1500, 477, 55, "composter", 10, 0.9, 0.2, 0.1, 0.02),
+    (1501, 477, 65, "large_smoke", 8, 1.2, 0.3, 0.0, 0.0),
+    (1502, 477, 72, "smoke", 5, 0.5, 0.17, 0.17, 0.0),
+    (1503, 477, 72, "smoke", 16, 0.8125, 0.11, 0.0, 0.0),
+    (2008, 477, 30, "explosion", 1, 0.5, 0.0, 0.0, 0.0),
+    (2009, 573, 11, "cloud", 8, 1.2, 0.3, 0.0, 0.0),
+]
+
+/// What a client needs that lacks some of them.
+pub struct WorldEvents {
+    client: i32
+    /// The server's `world_event`.
+    pub event: i32
+    sound: i32
+    particles: i32
+}
+
+/// None if the client knows every event of the server, or if the server isn't the newest.
+pub fn world_events(client: i32, server: i32, names: List<String>) -> WorldEvents? {
+    if server != NEWEST or client >= LAST { return none }
+    return some(WorldEvents { client, event: place(names, "world_event"), sound: place(names, "sound_effect"), particles: place(names, "world_particles") })
+}
+
+/// The first protocol (26.4) that knows them all.
+const LAST: i32 = 778
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+/// What a sound's height, and which of its recordings is played, are drawn from. The game draws them itself.
+pub struct Chance {
+    state: u32 = 0x5EED
+}
+
+impl Chance {
+    fn next(mut self) -> u32 {
+        self.state = u32.wrap(u64(self.state) * 1664525 + 1013904223)
+        // The low bits of such a row come round soon.
+        return self.state >> 8
+    }
+
+    // From 0 to 1.
+    fn roll(mut self) -> f32 {
+        return f32.nearest(self.next()) / 16777216.0
+    }
+
+    // How high a sound is that varies `by` so much: up from `pitch`, or to both sides of it and mostly near it.
+    fn around(mut self, pitch: f32, by: f32, both: bool) -> f32 {
+        let down = if both { self.roll() } else { 0.0f32 }
+        return pitch + (self.roll() - down) * by
+    }
+}
+
+impl WorldEvents {
+    /// The packets the client gets for the body of a `world_event`, in the server's format, or none if it knows the event. A body
+    /// that can't be read is left to the step that reads it.
+    pub fn instead(self, body: List<u8>, chance: mut Chance) -> List<Sent>? {
+        if body.len() != 17 { return none }
+        var r = Reader.new(body.copy())
+        let ok(event) = r.i32() else return none
+        let ok(at) = r.position(NEWEST) else return none
+        let ok(data) = r.i32() else return none
+        var out = List<Sent>()
+        for (it, since, older) in OLDER {
+            if it == event and self.client < since { out.push(Sent { id: self.event, body: event_body(older, at, data) }) }
+        }
+        for (it, since, particle, _, count, up, wide, high, speed) in SHOWN {
+            if it == event and self.client < since { out.push(Sent { id: self.particles, body: particle_body(particle, at, count, up, wide, high, speed) }) }
+        }
+        for (it, since, number, _, source, volume, pitch, by, both) in HEARD {
+            if it != event or self.client >= since { continue }
+            let sound = if event == COMPOSTER and data > 0 { HIGHER } else { number }
+            let height = chance.around(pitch, by, both)
+            out.push(self.heard(sound, source, at, volume, height, mut chance))
+        }
+        if event == OMINOUS.0 and self.client < OMINOUS.1 {
+            let height = chance.around(1.0, 0.2, true)
+            out.push(self.heard(OMINOUS.2, BLOCKS, at, if data == 0 { 0.3 } else { 1.0 }, height, mut chance))
+        }
+        if event == SCULK.0 and self.client < SCULK.1 { return some(self.sculk(at, data >> 6, mut chance)) }
+        return if out.is_empty() { none } else { some(out) }
+    }
+
+    // Sculk that spreads: a charge on its way is heard now and then, and always where it ends.
+    fn sculk(self, at: Position, charge: i32, chance: mut Chance) -> List<Sent> {
+        if charge <= 0 { return [self.heard(SCULK.2, BLOCKS, at, 1.0, 1.0, mut chance)] }
+        let much = f32.nearest(charge)
+        if chance.roll() >= 0.3 + much * 0.1 { return [] }
+        let volume = 0.15 + 0.02 * much * much * chance.roll()
+        let height = chance.around(0.4, 0.3 * much, false)
+        return [self.heard(SCULK.2, BLOCKS, at, volume, height, mut chance)]
+    }
+
+    // `sound_effect` in the middle of a block. Its place is in eighths.
+    fn heard(self, sound: i32, source: i32, at: Position, volume: f32, pitch: f32, chance: mut Chance) -> Sent {
+        var w = Writer.new()
+        w.varint(sound + 1)
+        w.varint(source)
+        for along in [at.x, at.y, at.z] { w.i32(along * 8 + 4) }
+        w.f32(volume)
+        w.f32(pitch)
+        w.i64(i64(chance.next()))
+        return Sent { id: self.sound, body: w.into_bytes() }
+    }
+}
+
+fn event_body(event: i32, at: Position, data: i32) -> List<u8> {
+    var w = Writer.new()
+    w.i32(event)
+    w.position(at, NEWEST)
+    w.i32(data)
+    // Not for the whole world.
+    w.bool(false)
+    return w.into_bytes()
+}
+
+fn particle_body(particle: i32, at: Position, count: i32, up: f64, wide: f32, high: f32, speed: f32) -> List<u8> {
+    var w = Writer.new()
+    w.varint(particle)
+    // For all who have particles on, and no further than others.
+    w.bool(false)
+    w.bool(false)
+    w.f64(f64(at.x) + 0.5)
+    w.f64(f64(at.y) + up)
+    w.f64(f64(at.z) + 0.5)
+    for apart in [wide, high, wide] { w.f32(apart) }
+    for _ in 0..3 { w.f32(speed) }
+    w.varint(count)
+    w.varint(0)
+    return w.into_bytes()
+}
+
+@test
+fn a_game_gets_what_it_lacks() ! Error {
+    let names: List<String> = [String("sound_effect"), String("world_event"), String("world_particles")]
+    var chance = Chance {}
+    let at = Position { x: 1, y: 64, z: -3 }
+    for (client, event, data, packets) in [
+        // Lava that hardens, and bone meal.
+        (340, 1501, 0, "20"), (477, 1501, 0, ""), (754, 1505, 15, "10"), (755, 1505, 15, ""),
+        // The dragon's own block.
+        (404, 2008, 0, "2"), (47, 2001, 1, ""),
+        // A shrieker, and sculk that ends.
+        (758, 3007, 0, "0"), (759, 3007, 0, ""), (758, 3006, 0, "0"),
+        // The end portal, which 1.12 was the first to hear.
+        (316, 1038, 0, "0"), (777, 1055, 0, "0"), (777, 1053, 0, ""),
+    ] {
+        let events = world_events(client, NEWEST, names) ?? panic("it lacks some")
+        let out = events.instead(event_body(event, at, data), mut chance)
+        var got = String()
+        if let list = out { for one in list { got.push_str("{one.id}") } }
+        assert(got == packets, "{client} {event}: {got}")
+    }
+    assert(world_events(778, NEWEST, names) == none and world_events(340, 776, names) == none)
+}
+
+@test
+fn a_sound_is_as_loud_and_high_as_the_game_has_it() ! Error {
+    let names: List<String> = [String("sound_effect"), String("world_event"), String("world_particles")]
+    let events = world_events(340, NEWEST, names) ?? panic("it lacks some")
+    var chance = Chance {}
+    var (low, high) = (9.0f32, 0.0f32)
+    for _ in 0..200 {
+        let out = events.instead(event_body(1501, Position { x: 1, y: 64, z: -3 }, 0), mut chance) ?? panic("1.12.2 lacks it")
+        var r = Reader.new(out[1].body.copy())
+        assert((try r.varint()) == 657 and (try r.varint()) == BLOCKS)
+        assert((try r.i32()) == 12 and (try r.i32()) == 516 and (try r.i32()) == -20)
+        assert((try r.f32()) == 0.5)
+        let pitch = try r.f32()
+        low = low.min(pitch)
+        high = high.max(pitch)
+    }
+    assert(low >= 1.8 and low < 2.0 and high <= 3.4 and high > 3.2, "{low} to {high}")
+}

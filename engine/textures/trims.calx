@@ -1,0 +1,75 @@
+/// Worn copper armor on 1.20 to 1.21.1, in an armor trim that covers all of it.
+///
+/// What armor looks like on somebody goes with the item there, and copper armor goes as iron armor. A trim is the one thing on a stack that is drawn
+/// over that. Its picture comes from a resource pack, and both sets of armor have the same shape, so with the picture of copper armor for a trim
+/// nothing is left of the iron. The stack says all of the trim itself: no registry has it, and it is in no tooltip.
+///
+/// A piece with a trim of its own can show only one of the two, and that is its own.
+module textures.trims
+
+import nbt.tag.{Form, write}
+import std.nbt.{Tag}
+import wire.{MAX_STRING, Writer}
+
+/// The first protocol whose client draws trims: 1.20.
+pub const TRIMS_FROM: i32 = 763
+
+/// What an `equippable` of copper armor names, which only a client with Refract's pack is sent.
+pub const COPPER: str = "minecraft:copper"
+
+/// The file that lists the pictures of trims, below `assets/minecraft`. A game merges those of all its packs.
+pub const ATLAS: str = "atlases/armor_trims.json"
+
+// Together the names of its pictures: `refract:trims/models/armor/worn_copper` and `worn_leggings_copper` (tools/textures/files.js).
+const PATTERN: str = "refract:worn"
+const MATERIAL: str = "copper"
+
+// What the player would read in a tooltip, and the item it would be made with, which has to be one: stone.
+const TITLE: str = "Copper"
+const ITEM: i32 = 1
+const ITEM_NAME: str = "minecraft:stone"
+
+/// The body of the component `trim` for 1.21.1 (`ArmorTrim`, 1.21.1 jar).
+pub fn copper_trim() -> Writer {
+    var w = Writer.new()
+    // The material: its name, item, number for the item's model, no other names for some armor, and what it is called.
+    w.varint(0)
+    w.string(String(MATERIAL), MAX_STRING)
+    w.varint(ITEM)
+    // Below that of any material, so that the item in the inventory shows none.
+    w.f32(0.0)
+    w.varint(0)
+    write(mut w, Form.Nameless, some(Tag.String(String(TITLE))))
+    // The pattern: its name, item, what it is called, and that the armor doesn't show through.
+    w.varint(0)
+    w.string(String(PATTERN), MAX_STRING)
+    w.varint(ITEM)
+    write(mut w, Form.Nameless, some(Tag.String(String(TITLE))))
+    w.bool(false)
+    // Not in the tooltip.
+    w.bool(false)
+    return w
+}
+
+/// Whether a trim's pattern with this name is that one.
+pub fn is_copper(pattern: String) -> bool {
+    return pattern == PATTERN
+}
+
+/// The same as 1.20.4's `Trim` and those of the versions before it.
+pub fn copper_tag() -> Tag {
+    var material = LinkedMap<String, Tag>()
+    material.insert(String("asset_name"), Tag.String(String(MATERIAL)))
+    material.insert(String("ingredient"), Tag.String(String(ITEM_NAME)))
+    material.insert(String("item_model_index"), Tag.Float(0.0))
+    material.insert(String("description"), Tag.String(String(TITLE)))
+    var pattern = LinkedMap<String, Tag>()
+    pattern.insert(String("asset_id"), Tag.String(String(PATTERN)))
+    pattern.insert(String("template_item"), Tag.String(String(ITEM_NAME)))
+    pattern.insert(String("description"), Tag.String(String(TITLE)))
+    pattern.insert(String("decal"), Tag.Byte(0))
+    var trim = LinkedMap<String, Tag>()
+    trim.insert(String("material"), Tag.Compound(material))
+    trim.insert(String("pattern"), Tag.Compound(pattern))
+    return Tag.Compound(trim)
+}

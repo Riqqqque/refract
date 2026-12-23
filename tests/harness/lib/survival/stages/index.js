@@ -34,6 +34,7 @@ import sneak from './sneak.js'
 import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
+import ownWorlds from './own-worlds.js'
 import guesses from './guesses.js'
 import crossing from './crossing.js'
 import scoreboard from './scoreboard.js'
@@ -114,6 +115,7 @@ export const STAGES = [
   effects,
   vitals,
   worlds,
+  ownWorlds,
   fight,
   blows,
   shield,
