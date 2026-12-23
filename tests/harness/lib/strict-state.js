@@ -1,8 +1,8 @@
 // What a client's own game takes for granted about a packet once it has read it.
 //
 // A packet can be read without a fault and still be about something the client was never told of: a boss bar it doesn't have, a place a
-// window lacks, a value of another kind than that entity keeps there. The game throws then. From 1.20.5 on that costs the player the
-// connection ("Packet handling error"), and before that the rest of the packet. No bot notices. The rules are those of the client of 26.1.2 (`ClientPacketListener`,
+// window lacks, a value of another kind than that entity keeps there. The game throws then. From 1.21.2 on that costs the player the
+// connection ("Network Protocol Error"), and before that the rest of the packet. No bot notices. The rules are those of the client of 26.1.2 (`ClientPacketListener`,
 // `Scoreboard`, `BossHealthOverlay`, `SynchedEntityData`, `AbstractContainerMenu`, `ClientWaypointManager`), and `semantics` has the data
 // of each entity by version.
 import { readVarInt } from './framing.js'

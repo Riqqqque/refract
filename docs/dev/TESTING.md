@@ -1268,17 +1268,6 @@ Clients up to 1.15.2 make up an attribute their game doesn't have for that mob, 
 how many hearts a horse has. `lib/strict-attributes.js` knows which mob has which, and every bot fails with "an attribute the game
 makes up".
 
-A packet can be read without a fault and still be about something the client doesn't have. Until December 2026 a brewing stand told clients of 26.2 and
-older of a third and a fourth number, where their window has two: the game took them out of a list, failed, and from 1.20.5 on closed the connection.
-The bots took any number. `lib/strict-state.js` remembers what a client was told, by the rules of Mojang's own, and every bot fails with "something the
-game fails on" when
-
-- a window gets a stack or a number for a place it lacks,
-- an entity gets a value of another kind than it keeps there, or one past its last,
-- something that isn't alive swings, picks something up or has attributes,
-- a boss bar or a waypoint changes that isn't there,
-- an objective is made twice, or a player leaves a team without being on it.
-
 ```sh
 node tests/harness/bin/texts.js build/xlate                      # every client, half a minute
 node tests/harness/bin/texts.js build/xlate 1.20.6 1.21.10
@@ -1338,6 +1327,22 @@ These sweeps run on Linux in CI, and so do the next two.
 The gallery additionally checks the expected ghast model, spikes and pillars,
 all dynamic biome names and selected substitutions in fixed biome registries.
 These tests do not compare pixels or collision boxes.
+
+#### What a game takes for granted
+
+A packet can be read without a fault and still be about something the client doesn't have. Until December 2026 a brewing stand told clients of 26.2 and
+older of a third and a fourth number, where their window has two: the game took them out of a list and failed. The bots took any number.
+What a failure costs depends on the game. From 1.21.2 on it closes the connection. Up to 1.21.1 the packet is lost and the player stays: 1.20.5 to 1.21.1 would leave only if the
+server's login asked for it (`strictErrorHandling`), and Refract says no. Read in the code of each game from 1.14 on, and *seen* on 26.2 and 1.21.1.
+
+`lib/strict-state.js` remembers what a client was told, by the rules of Mojang's own, and every bot fails with "something the
+game fails on" when
+
+- a window gets a stack or a number for a place it lacks,
+- an entity gets a value of another kind than it keeps there, or one past its last,
+- something that isn't alive swings, picks something up or has attributes,
+- a boss bar or a waypoint changes that isn't there,
+- an objective is made twice, or a player leaves a team without being on it.
 
 ## Every item
 
@@ -1400,8 +1405,8 @@ node tests/harness/bin/entities.js build/xlate --json build/entities.json
 
 [docs/ENTITIES.md](../ENTITIES.md) is the result: what each entity is shown as, whether the stand-in has its size, whether it gets
 the real name, and which looks and behaviour are lost. The check fails when the page no longer fits what the engine does, and
-when a client would get data at an index or of a type its own entity doesn't have. A wrong type throws it out, and from
-1.20.5 on so does an index too many. The few such cases that are right are in `KNOWN` in `lib/entity-looks.js`, each with its reason.
+when a client would get data at an index or of a type its own entity doesn't have. The game fails on both, and from 1.21.2 on
+that ends the connection ([why](#what-a-game-takes-for-granted)). The few such cases that are right are in `KNOWN` in `lib/entity-looks.js`, each with its reason.
 
 `lib/entity-looks.js` also says what each field shows a player. A new version's field in neither of its lists stops the
 script until it gets a place. A change that is meant to change a stand-in runs the script and commits the page.
