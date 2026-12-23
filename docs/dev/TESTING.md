@@ -605,17 +605,25 @@ A bridge on the server's own machine, such as [Bedrock Bridge](https://calcitemc
 This checks that they and players on older versions share a world:
 
 ```sh
-bash tests/harness/plugins/build.sh bridge
-node tests/harness/bin/bedrock-play.js --task <name>                 # half a minute
-node tests/harness/bin/bedrock-play.js --task <name> --secure-chat   # signed chat, as a server asks for by default
+CALCITE=<exe> bash tests/harness/plugins/build.sh bridge   # once, and after a change to that plugin
+node tests/harness/bin/bots.js bedrock-play.js                 # half a minute, with Refract built from this worktree
+node tests/harness/bin/bots.js bedrock-play.js --secure-chat   # signed chat, as a server asks for by default
 ```
 
-The server is in online mode with strict trust on. The test plugin `bridge` claims Calcite's `local:identity`, as a real bridge does, and a login service of ours stands in for Mojang's.
+**Nothing runs it by itself**, neither `ci` nor the nightly, and `--github` can't, because the machines for bots there don't build test plugins. Whoever changes the login, the chat, who is offered a
+pack, or how a player on the server's own version is left alone runs both by hand before the merge. So does whoever prepares a release.
+
+The server is in online mode with strict trust on, and like every server of the harness it listens on 127.0.0.1 alone. The test plugin `bridge` claims Calcite's `local:identity`, as a real bridge does, and a login
+service of ours stands in for Mojang's. That plugin checks nobody, so it is for this test only: it lets in the names that `bedrock-play.js` writes into its `config.toml`, and without them nobody. It is never part of `refract.calcite`.
+
 A Bedrock player joins, then the older ones at once, then a second Bedrock player. Everyone has to see and hear the others, and the older ones see where a Bedrock player walks. The first
-one leaves, is gone for everybody, and comes back with the same UUID. No Bedrock player may be offered a resource pack. A name with a period that the bridge doesn't know is refused, on
+one leaves, is gone for everybody, and comes back with the same UUID. The older ones are offered Refract's resource pack, and no Bedrock player may be. A name with a period that the bridge doesn't know is refused, on
 26.4.1 and through Refract on 26.4. With `--secure-chat` 1.19.2 and older are told why nobody hears them.
 
 `--clients` chooses the older versions, up to 26.1. **No Bedrock client and no Geyser take part**: the Bedrock players are bots that speak what a bridge speaks to the server.
+
+On 23 December 2026, on Windows with Calcite 326e10a2: 101 checks passed with the five versions it takes by itself and 85 with signed chat, and with fifteen others from 1.9.4 to 26.1 it was 432 and 334. It turned red when Refract was
+built to lose steps or a bridge's chat, when everybody was offered a pack, and when a Bedrock player came back with another UUID.
 
 ## Through a restart
 
