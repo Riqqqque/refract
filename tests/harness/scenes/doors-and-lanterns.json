@@ -1,0 +1,333 @@
+{
+  "commands": [
+    "time set noon",
+    "gamemode creative {player}",
+    "fill 0 -60 14 34 -55 14 stone",
+    "setblock 2 -60 11 cherry_door[facing=south,half=lower,open=false]",
+    "setblock 2 -59 11 cherry_door[facing=south,half=upper,open=false]",
+    "setblock 2 -57 13 cherry_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 2 -60 8 cherry_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 4 -60 11 bamboo_door[facing=south,half=lower,open=false]",
+    "setblock 4 -59 11 bamboo_door[facing=south,half=upper,open=false]",
+    "setblock 4 -57 13 bamboo_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 4 -60 8 bamboo_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 6 -60 11 crimson_door[facing=south,half=lower,open=true]",
+    "setblock 6 -59 11 crimson_door[facing=south,half=upper,open=true]",
+    "setblock 6 -57 13 crimson_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 6 -60 8 crimson_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 8 -60 11 warped_door[facing=south,half=lower,open=false]",
+    "setblock 8 -59 11 warped_door[facing=south,half=upper,open=false]",
+    "setblock 8 -57 13 warped_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 8 -60 8 warped_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 10 -60 11 mangrove_door[facing=south,half=lower,open=false]",
+    "setblock 10 -59 11 mangrove_door[facing=south,half=upper,open=false]",
+    "setblock 10 -57 13 mangrove_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 10 -60 8 mangrove_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 12 -60 11 pale_oak_door[facing=south,half=lower,open=true]",
+    "setblock 12 -59 11 pale_oak_door[facing=south,half=upper,open=true]",
+    "setblock 12 -57 13 pale_oak_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 12 -60 8 pale_oak_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 14 -60 11 poplar_door[facing=south,half=lower,open=false]",
+    "setblock 14 -59 11 poplar_door[facing=south,half=upper,open=false]",
+    "setblock 14 -57 13 poplar_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 14 -60 8 poplar_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 16 -60 11 copper_door[facing=south,half=lower,open=false]",
+    "setblock 16 -59 11 copper_door[facing=south,half=upper,open=false]",
+    "setblock 16 -57 13 copper_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 16 -60 8 copper_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 18 -60 11 exposed_copper_door[facing=south,half=lower,open=true]",
+    "setblock 18 -59 11 exposed_copper_door[facing=south,half=upper,open=true]",
+    "setblock 18 -57 13 exposed_copper_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 18 -60 8 exposed_copper_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 20 -60 11 weathered_copper_door[facing=south,half=lower,open=false]",
+    "setblock 20 -59 11 weathered_copper_door[facing=south,half=upper,open=false]",
+    "setblock 20 -57 13 weathered_copper_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 20 -60 8 weathered_copper_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 22 -60 11 oxidized_copper_door[facing=south,half=lower,open=false]",
+    "setblock 22 -59 11 oxidized_copper_door[facing=south,half=upper,open=false]",
+    "setblock 22 -57 13 oxidized_copper_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 22 -60 8 oxidized_copper_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 24 -60 11 jungle_door[facing=south,half=lower,open=true]",
+    "setblock 24 -59 11 jungle_door[facing=south,half=upper,open=true]",
+    "setblock 24 -57 13 jungle_trapdoor[facing=north,half=bottom,open=true]",
+    "setblock 24 -60 8 jungle_trapdoor[facing=north,half=bottom,open=false]",
+    "setblock 2 -60 5 lantern[hanging=false]",
+    "setblock 3 -57 5 stone",
+    "setblock 3 -58 5 lantern[hanging=true]",
+    "setblock 5 -60 5 soul_lantern[hanging=false]",
+    "setblock 6 -57 5 stone",
+    "setblock 6 -58 5 soul_lantern[hanging=true]",
+    "setblock 8 -60 5 copper_lantern[hanging=false]",
+    "setblock 9 -57 5 stone",
+    "setblock 9 -58 5 copper_lantern[hanging=true]",
+    "setblock 11 -60 5 oxidized_copper_lantern[hanging=false]",
+    "setblock 12 -57 5 stone",
+    "setblock 12 -58 5 oxidized_copper_lantern[hanging=true]",
+    "setblock 14 -60 5 lightning_rod[facing=up]",
+    "setblock 16 -60 5 oxidized_lightning_rod[facing=up]",
+    "setblock 18 -60 5 trial_spawner",
+    "setblock 20 -60 5 vault[facing=north]",
+    "setblock 22 -60 5 composter[level=4]",
+    "setblock 24 -60 5 copper_grate",
+    "setblock 26 -60 5 tinted_glass",
+    "setblock 28 -60 5 mud_bricks",
+    "setblock 30 -60 5 mud_brick_slab",
+    "setblock 32 -60 5 flowering_azalea_leaves[persistent=true]",
+    "setblock 34 -60 5 red_poplar_leaves[persistent=true]",
+    "setblock 2 -61 2 podzol",
+    "setblock 2 -60 2 torchflower",
+    "setblock 4 -61 2 podzol",
+    "setblock 4 -60 2 closed_eyeblossom",
+    "setblock 6 -61 2 podzol",
+    "setblock 6 -60 2 open_eyeblossom",
+    "setblock 8 -61 2 podzol",
+    "setblock 8 -60 2 firefly_bush",
+    "setblock 10 -61 2 podzol",
+    "setblock 10 -60 2 golden_dandelion",
+    "setblock 12 -61 2 podzol",
+    "setblock 12 -60 2 red_shrub",
+    "setblock 14 -61 2 podzol",
+    "setblock 14 -60 2 tall_dry_grass",
+    "setblock 16 -61 2 podzol",
+    "setblock 16 -60 2 sweet_berry_bush[age=3]",
+    "setblock 18 -61 2 podzol",
+    "setblock 18 -60 2 cave_vines[berries=true]",
+    "setblock 2 -56 13 cherry_button[face=wall,facing=north]",
+    "setblock 4 -56 13 bamboo_button[face=wall,facing=north]",
+    "setblock 6 -56 13 crimson_button[face=wall,facing=north]",
+    "setblock 8 -56 13 warped_button[face=wall,facing=north]",
+    "setblock 10 -56 13 mangrove_button[face=wall,facing=north]",
+    "setblock 12 -56 13 pale_oak_button[face=wall,facing=north]",
+    "setblock 14 -56 13 poplar_button[face=wall,facing=north]",
+    "setblock 16 -56 13 dark_oak_button[face=wall,facing=north]",
+    "setblock 18 -56 13 polished_blackstone_button[face=wall,facing=north]",
+    "setblock 30 -52 2 barrier"
+  ],
+  "steps": [
+    {
+      "key": "F1"
+    },
+    {
+      "stand": [
+        7.5,
+        0,
+        6.5
+      ],
+      "look": [
+        7.5,
+        1.5,
+        13
+      ]
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "shot": "doors of wood"
+    },
+    {
+      "stand": [
+        19.5,
+        0,
+        6.5
+      ],
+      "look": [
+        19.5,
+        1.5,
+        13
+      ]
+    },
+    {
+      "wait": 1800
+    },
+    {
+      "shot": "doors of copper"
+    },
+    {
+      "stand": [
+        5,
+        0,
+        9.8
+      ],
+      "look": [
+        5,
+        2.7,
+        13
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "trapdoors and buttons near"
+    },
+    {
+      "stand": [
+        7,
+        0,
+        2.8
+      ],
+      "look": [
+        7,
+        0.9,
+        6
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "lanterns"
+    },
+    {
+      "stand": [
+        19,
+        0,
+        1.8
+      ],
+      "look": [
+        19,
+        0.4,
+        5.5
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "rods, spawners and grates"
+    },
+    {
+      "stand": [
+        29,
+        0,
+        1.8
+      ],
+      "look": [
+        29,
+        0.4,
+        5.5
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "glass, mud and leaves"
+    },
+    {
+      "stand": [
+        6,
+        0,
+        -0.5
+      ],
+      "look": [
+        6,
+        0.3,
+        2.5
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "plants"
+    },
+    {
+      "stand": [
+        14,
+        0,
+        -0.5
+      ],
+      "look": [
+        14,
+        0.3,
+        2.5
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "more plants"
+    },
+    {
+      "command": "time set midnight"
+    },
+    {
+      "stand": [
+        7,
+        0,
+        2.8
+      ],
+      "look": [
+        7,
+        0.9,
+        6
+      ]
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "shot": "lanterns by night"
+    },
+    {
+      "stand": [
+        7.5,
+        0,
+        6.5
+      ],
+      "look": [
+        7.5,
+        1.5,
+        13
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "doors by night"
+    },
+    {
+      "command": "time set noon"
+    },
+    {
+      "stand": [
+        4.5,
+        0,
+        8.5
+      ],
+      "look": [
+        4.5,
+        1,
+        11
+      ]
+    },
+    {
+      "key": "F1"
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "shot": "aims at a door"
+    },
+    {
+      "left": 80
+    },
+    {
+      "wait": 1000
+    },
+    {
+      "expect": "block 4 -60 11 minecraft:air"
+    },
+    {
+      "expect": "block 4 -59 11 minecraft:air"
+    },
+    {
+      "shot": "door gone"
+    }
+  ]
+}

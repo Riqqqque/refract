@@ -2000,6 +2000,9 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in_8() ! Err
     try displays_over_stand_ins(7)
 }
 
+// A flower pot up to 1.12.2.
+const POT: i32 = 140 << 4
+
 // Every eighth version, so that they are checked side by side.
 fn displays_over_stand_ins(from: usize) ! Error {
     var turn = 0usize
@@ -2033,7 +2036,9 @@ fn displays_over_stand_ins(from: usize) ! Error {
                 for run in looks.states {
                     if found >= run.first and found < run.first + run.count { under = run.target + (found - run.first) * run.step }
                 }
-                assert((try r.varint()) == plain[usize.wrap(under)], "{client}: {found} isn't its stand-in")
+                // Up to 1.12.2 the data beside a pot says what is in it, and not its number.
+                let (sent, meant) = (try r.varint(), plain[usize.wrap(under)])
+                assert(sent == meant or (client < 393 and sent == POT and meant >> 4 == POT >> 4), "{client}: {found} isn't its stand-in")
                 let spawned = got.filter(|p| p.0.starts_with("spawn_entity")).len()
                 assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
                 let (item, models) = looks.coats.of(found)!
