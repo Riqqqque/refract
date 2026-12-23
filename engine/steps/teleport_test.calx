@@ -15,7 +15,7 @@ import wire.{Reader, Writer}
 
 const SERVER: i32 = 779
 
-fn names(protocol: i32, bound: Bound) -> List<String> {
+fn names(protocol: i32, bound: Bound) -> List<str> {
     return packet_names(protocol, State.Play, bound)
 }
 
@@ -51,7 +51,7 @@ fn up(t: mut Translator, client: i32, name: str, body: List<u8>, heard: mut Hear
     let theirs = names(SERVER, Bound.Serverbound)
     match t.serverbound(id_of(client, Bound.Serverbound, name), body, mut out) {
         Routed.Forward(id) => {
-            heard.names.push(theirs[usize.wrap(id)].copy())
+            heard.names.push(String(theirs[usize.wrap(id)]))
             heard.bodies.push(body.copy())
         },
         Routed.Translated => {
@@ -59,7 +59,7 @@ fn up(t: mut Translator, client: i32, name: str, body: List<u8>, heard: mut Hear
                 panic("client {client}, {name}: {p.message}")
             }
             for p in out.to_server {
-                heard.names.push(theirs[usize.wrap(p.id)].copy())
+                heard.names.push(String(theirs[usize.wrap(p.id)]))
                 heard.bodies.push(out.body(p).copy())
             }
         },
