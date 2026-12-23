@@ -43,6 +43,13 @@ export function whatDiffers (list = JSON.parse(fs.readFileSync(path.join(repoRoo
   return facts
 }
 
+/** The text of docs/what-differs.json, one fact to a line, with the newest versions first and otherwise as it was. */
+export function newestFirst (text) {
+  const facts = text.split('\n').filter(l => /^\s*\{/.test(l)).map(l => l.replace(/,\s*$/, ''))
+  const place = (line) => at(JSON.parse(line).up_to)
+  return `[\n${facts.sort((a, b) => place(b) - place(a)).join(',\n')}\n]\n`
+}
+
 const range = names => names.length === 1 || names[0] === names.at(-1) ? names[0] : `${names[0]} to ${names.at(-1)}`
 const sentence = text => text && text[0].toUpperCase() + text.slice(1)
 
@@ -117,6 +124,12 @@ export function withTable (text, table) {
   const [start, end] = MARKS.map(m => text.indexOf(m))
   if (start < 0 || end < start) throw new Error('A README no longer has the two marks around the table of versions')
   return `${text.slice(0, start + MARKS[0].length)}\n\n${table}\n\n${text.slice(end)}`
+}
+
+/** `text` with the short table that `other` has. */
+export function withTableOf (text, other) {
+  const [start, end] = MARKS.map(m => other.indexOf(m))
+  return start < 0 || end < start ? text : withTable(text, other.slice(start + MARKS[0].length, end).trim())
 }
 
 export function page (results, numbers, facts) {

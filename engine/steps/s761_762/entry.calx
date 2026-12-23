@@ -11,7 +11,7 @@ module steps.s761_762.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s761_762.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Camera, Chunk, ContainerContent, ContainerSetData, ContainerSetSlot, Cooldown, DamageEvent, EntityEffect, EntityLook, EntityMetadata, EntityMoveLook, EntitySoundEffect, EntityTeleport, LevelEvent, LevelParticles, MerchantOffers, Moved, MultiBlockChange, OpenWindow, Passengers, Position, RelEntityMove, RemoveEntities, Respawn, ServerData, SetEquipment, SoundEffect, SpawnEntity, Statistics, UpdateRecipes}
+import steps.s761_762.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Camera, Chunk, ContainerContent, ContainerSetSlot, Cooldown, DamageEvent, EntityEffect, EntityLook, EntityMetadata, EntityMoveLook, EntitySoundEffect, EntityTeleport, LevelEvent, LevelParticles, MerchantOffers, Moved, MultiBlockChange, OpenWindow, Passengers, Position, RelEntityMove, RemoveEntities, Respawn, ServerData, SetEquipment, SoundEffect, SpawnEntity, Statistics, UpdateRecipes}
 import steps.s761_762.commands.{Commands}
 import steps.s761_762.registries.{Login, UpdateTags}
 import steps.s761_762.serverbound.{ContainerClick, Held, Move, SetCreativeModeSlot, UseEntity, UseItem}
@@ -73,7 +73,6 @@ pub fn step() -> Step {
     t.custom<SoundEffect>(down, play, cb, "sound_effect")
     t.custom<EntitySoundEffect>(down, play, cb, "entity_sound_effect")
     t.rewrite<OpenWindow>(down, play, cb, "open_window")
-    t.custom<ContainerSetData>(down, play, cb, "craft_progress_bar")
     t.rewrite<ContainerContent>(down, play, cb, "window_items")
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
