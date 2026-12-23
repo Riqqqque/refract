@@ -18,6 +18,8 @@ const BESIDE = [[0, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0,
 const EYES = 1.62
 /** A coat is moved a little toward the player. */
 const NEAR = 0.01
+/** How many blocks stand beside each other, one apart, so that none is too far to have displays. The rest stand above them. */
+const WIDE = 13
 const name = id => stateText(id).replace(/\[.*$/, '')
 
 const PACKETS = /^(spawn_entity(_living)?|entity_destroy|entity_metadata|entity_equipment|rel_entity_move)$/
@@ -78,7 +80,7 @@ export default {
       const dry = one.states.map((models, i) => ({ id: one.first + i, models })).filter(s => !/waterlogged=true/.test(stateText(s.id)))
       return dry.reduce((a, b) => b.models.length > a.models.length ? b : a)
     })
-    const placed = kinds.map((kind, i) => ({ ...kind, pos: at(2 * i - kinds.length + 1, 1, 5) }))
+    const placed = kinds.map((kind, i) => ({ ...kind, pos: at(2 * (i % WIDE) - WIDE + 1, 1 + 2 * Math.floor(i / WIDE), 5) }))
     // `eye` as [x, y, z]: what is shown from a side has to be there for who can see that side, and may be for who nearly can.
     const wanted = ({ models, pos: { x, y, z } }, [ex, ey, ez]) => models.map(m => ({
       model: m >> 3,
@@ -164,7 +166,7 @@ export default {
       return { kinds: kinds.map(k => name(k.id)), summary: `${kinds.map(k => `${name(k.id)} ${k.models.length}`).join(', ')}; ${count} displays beneath a floor of ${name(slab.first)}` }
     } finally {
       heard.stop()
-      await server.order(`fill ${spot(at(-12, 0, 5))} ${spot(at(14, 3, 5))} minecraft:air`)
+      await server.order(`fill ${spot(at(1 - WIDE, 0, 5))} ${spot(at(WIDE - 1, 2 * Math.ceil(kinds.length / WIDE), 5))} minecraft:air`)
       await server.setBlock(at(0, 5, 9), 'air')
       await stand(0, 0)
     }
