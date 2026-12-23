@@ -231,6 +231,14 @@ list of handlers that are not `same` or `rename`. If that list is empty the pack
 with the new ID and its body untouched. Entries are built per `(C, S)` pair and shared between
 connections.
 
+A packet that does meet handlers jumps from one to the next (`Legs`), and all the pipeline asks about it at a node lies in one row
+there (`Stop`). A handler sends by name, and `Node.places` says where a name is. An entity's movement comes hundreds of times a second for
+each player, and with many of them on a server every table it reads beyond those has left the processor's cache.
+
+What looks at a server's packet before the steps do (stand-ins' names, notes on stacks, what the player digs with, picks, mounts, sounds)
+has its IDs in `Routes.looked_at`. A packet that isn't there goes straight to the steps, so something new that looks has to be added
+there too.
+
 The host API is small:
 
 ```calx
@@ -343,6 +351,12 @@ the blocks in the player's line of sight (`Output.picks`), up to the first that 
 that very item, both sides get the real block's. If that is in the hotbar already, it is taken in hand, as 26.4.1 does. The creative window sends the
 same packet when a player takes the stand-in itself out of it, so what was changed is changed back if the window closes before the player has turned, hit or built.
 What each block gives is in `engine/gen/picks.calx` ([tools/blocks](../../tools/blocks/README.md)).
+
+A sixth is a bucket, and what else aims for itself: a bottle, a boat and a lily pad. The game uses them before the server has a say, and up to 1.20.4
+within 5 blocks, where the server's reach is 4.5. When the server doesn't do the same it only says the number of the use, at which a client from 1.19 on takes
+back what it did to a block. So once that number comes, `engine/pours.calx` gives the client the stack in its hand again if the server still has it there, and
+asks the host to tell the client the first free slot, where the game puts what it fills of several, and up to 1.18.2 the blocks along the look the use was sent with
+(`Output.looks`).
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

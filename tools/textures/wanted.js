@@ -78,9 +78,9 @@ function wordsOf (path) {
  * what is built from recipes, and the rest. Among those of one place, the more files name a block for
  * each state it takes, the earlier it comes: a cluster of crystals that takes twelve states waits for
  * twelve plants that take one. `scarce`, for a game with room for few: what grows and lies in the wild goes before what
- * is only in buildings, which are far between.
+ * is only in buildings, which are far between. `needs` says how many states a block takes.
  */
-export function inOrder (list, often, scarce = false) {
+export function inOrder (list, often, scarce = false, needs = b => b.looks.length) {
   const at = new Map(list.map((b, i) => [b.name, i]))
   if (scarce) {
     const rank = b => { const { place, wild, files } = often.get(b.name); return [place === 1 && !wild ? 1.5 : place, -(place === 1 && wild ? wild : files) / b.looks.length] }
@@ -88,7 +88,7 @@ export function inOrder (list, often, scarce = false) {
   }
   return [...list].sort((a, b) => {
     const [x, y] = [often.get(a.name), often.get(b.name)]
-    return x.place - y.place || (y.files + 1) / b.looks.length - (x.files + 1) / a.looks.length || at.get(a.name) - at.get(b.name)
+    return x.place - y.place || (y.files + 1) / needs(b) - (x.files + 1) / needs(a) || at.get(a.name) - at.get(b.name)
   })
 }
 

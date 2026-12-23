@@ -10,7 +10,8 @@ import { aims } from './aims.js'
 import { partsLeft } from './blocks.js'
 import { carriers } from './carriers.js'
 import { CLIENTS } from './clients.js'
-import { atRest, factsOf, held, missed } from './facts.js'
+import { atRest, besideMiddle, factsOf, held, missed } from './facts.js'
+import { fewer, least } from './fewer.js'
 import { PAST, match, way } from './match.js'
 import { shownOn } from './shown.js'
 import { dots, locks, partsOf, reach, shapeOf, still } from './states.js'
@@ -93,6 +94,46 @@ test('a carrier that is far too slow to dig goes to what nothing else can show',
   const found = match(['one', 'two', 'three'].map(name => block(name, [look({ name })])), spare, () => now, 754)
   assert.deepEqual(found.shown.map(s => [s.block.name, s.looks[0].carrier.block]), [['one', 'target'], ['two', 'dropper']])
   assert.deepEqual(found.left.map(l => [l.block.name, l.why]), [['three', 'room']])
+})
+
+test('a block moves to another carrier to make room, but not to one much worse', () => {
+  // One state of each that breaks as fast, and what is lit fits only on a target.
+  const dropper = own => ({ class: 'DropperBlock', states: { triggered: ['false', 'true'] }, look: () => 'dropper', ...own })
+  const { spare } = spareOf(game({ target: { ...TARGET, states: { power: ['0', '1'] }, layer: 'cutout' }, dropper: dropper({ sound: 'wood' }) }))
+  const clear = look({ name: 'grate', opaque: false, shape: { shape: 'clear cube', veil: 1, still: false, covers: {} }, is: is({ solid: false }) })
+  const there = () => ({ ...now, is: is({ solid: false }) })
+  const open = spare.map(s => s.block === 'target' ? { ...s, is: is({ solid: false }) } : s)
+  const on = (sound, protocol) => match([block('mud', [look({ name: 'mud', is: is({ solid: false }) })], { sound }), block('grate', [clear])], open, there, protocol).shown.map(s => [s.block.name, s.looks[0].carrier.block])
+  assert.deepEqual(on('stone', 754), [['mud', 'dropper'], ['grate', 'target']])
+  // Before 1.14 what goes where is a matter of its own.
+  assert.deepEqual(on('stone', 404), [['mud', 'target']])
+})
+
+test('what lies on any side shows fewer of them where there is no room for all', () => {
+  const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
+  const looks = Array.from({ length: 64 }, (_, n) => Object.fromEntries(SIDES.map((s, i) => [s, String(!!(n >> i & 1))]))).map((props, i) => look({ name: SIDES.filter(s => props[s] === 'true').join() || 'none', props, states: [i] }))
+  const vein = block('vein', looks, { class: 'SculkVeinBlock' })
+  assert.deepEqual([least(vein), fewer(vein).length, fewer(block('stone', [look()])).length], [7, 2, 0])
+  const [two, one] = fewer(vein).map(b => Object.fromEntries(b.looks.map((l, i) => [looks[i].drawn, l.drawn])))
+  assert.deepEqual([two['down,up,north'], two['up,east'], one['down,up,north'], one['up,east'], one.up, one.none], ['down,north', 'up,east', 'down', 'east', 'up', 'none'])
+  const free = n => spareOf(game({ target: { ...TARGET, states: { power: Array.from({ length: n + 1 }, (_, i) => String(i)) } } })).spare
+  const drawn = (n, after = []) => { const { shown, left } = match([vein, ...after], free(n), () => now, 754); return [new Set(shown.find(s => s.block === vein)?.looks.map(l => l.look.drawn)).size, shown.find(s => s.block === vein)?.fewer, left.length] }
+  assert.deepEqual([64, 63, 22, 21, 7, 6].map(n => drawn(n)), [[64, false, 0], [22, true, 0], [22, true, 0], [7, true, 0], [7, true, 0], [0, undefined, 1]])
+  // A block that comes later goes before the sides nobody needs.
+  assert.deepEqual(drawn(64, [block('late', [look({ name: 'late' })])]), [22, true, 0])
+})
+
+test('crops lend the ages that look like another, though they are aimed at a little higher', () => {
+  const crop = { class: 'CarrotBlock', layer: 'cutout', states: { age: ['0', '1', '2'] }, look: p => `carrots_${p.age === '2' ? 1 : 0}`, is: p => is({ collision: [], solid: false, hard: 0, outline: [[0, 0, 0, 16, 2 + Number(p.age), 16]] }) }
+  const g = game({ carrots: crop, wheat: { ...crop, class: 'CropBlock' } })
+  assert.deepEqual(spareOf(g).spare.map(s => [s.id, s.to, s.turns]), [[1, 0, true]])
+})
+
+test('a carpet may go on what the client has nothing of, and a slab may not', () => {
+  const flat = high => is({ collision: [[0, 0, 0, 16, high, 16]], outline: [[0, 0, 0, 16, high, 16]], solid: false, hard: 0.1 })
+  const wire = { ...TARGET, layer: 'cutout', is: () => is({ collision: [], solid: false, hard: 0, outline: [[0, 0, 0, 16, 1, 16]] }) }
+  const why = (high, protocol) => match([block('new', [look({ is: flat(high), opaque: false, shape: { shape: 'boxes', veil: 0, covers: {} } })])], spareOf(game({ wire })).spare, () => ({ ...now, is: flat(high) }), protocol).left[0]?.why
+  assert.deepEqual([why(1, 477), why(8, 477), why(1, 404)], [undefined, 'shape', 'shape'])
 })
 
 test('from 1.17 on the tools that dig a block are those the server names', () => {
@@ -196,6 +237,18 @@ test('no block goes where a click on it hits what is behind', () => {
   // Also where the stand-in is further off.
   const both = on({ propagule: plant(OUTLINES.hanging), tripwire: plant(OUTLINES.wire, { sound: 'wool' }) })
   assert.deepEqual(both.shown.map(s => s.looks[0].carrier.block), ['tripwire'])
+})
+
+test('the middle of a high look has to be on its carrier as well', () => {
+  // Moss that climbs the wall in the south, on a crop half as high and on one that fills its place.
+  const climbing = [[0, 0, 15, 16, 16, 16]]
+  const crop = high => [[0, 0, 0, 16, high, 16]]
+  assert.ok(missed(climbing, crop(7)) < PAST && besideMiddle(climbing, crop(7)) > 0.45, `${missed(climbing, crop(7))} ${besideMiddle(climbing, crop(7))}`)
+  assert.equal(besideMiddle(climbing, crop(16)), 0)
+  assert.equal(besideMiddle(climbing, climbing), 0)
+  // With a low piece on the wall beside it, the point is still the middle of the high one.
+  const low = [[0, 0, 0, 1, 10, 16], ...climbing]
+  assert.ok(besideMiddle(low, crop(7)) > 0.45, `${besideMiddle(low, crop(7))}`)
 })
 
 test('where to click is the middle of the largest part, and which side it lies against', () => {
