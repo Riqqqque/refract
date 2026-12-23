@@ -551,6 +551,7 @@ server: Velocity lets the server ask again. It then hands the player's answer to
 
 ```sh
 node tests/harness/bin/bots.js restart.js --github                     # every version at once, two restarts
+node tests/harness/bin/bots.js restart.js --velocity --github          # the same behind a Velocity, from 1.13 on
 node bin/restart.js --task <name> --times 0                            # on Windows: the check alone, without a restart
 ```
 

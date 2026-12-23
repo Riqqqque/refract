@@ -12,8 +12,11 @@ import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { ServerView } from '../lib/survival/server.js'
 import { READY_WITHIN, takePacks, until } from '../lib/textures.js'
+import { startVelocity } from '../lib/velocity.js'
 import { gameVersionOf, PROTOCOLS, toProtocol } from '../lib/versions.js'
 
+// The oldest version Velocity's signed forwarding lets in.
+const FIRST_BEHIND_VELOCITY = 393
 // The server's own version, whose player the new process takes over as it stands.
 const OWN = 779
 // Up to 1.20.1 a game keeps its tab list as it joins again.
@@ -30,6 +33,7 @@ and the whole tab list, walk, be heard and see a block change. Calcite restarts 
 
   --clients <a,b,...>  client versions, default every one
   --times <n>          how often the server restarts, default 2. With 0 it runs on Windows too, to try the check itself
+  --velocity           put a Velocity in offline mode in front, with the versions from 1.13 on. It needs Java 25
   --at-once <n>        how many join at the same time, default 6
   --plugin <path>      default build/plugin/refract.calcite
   --calcite <exe>      default $REF/calcite-server/calcite/calcite
@@ -42,6 +46,7 @@ run(async () => {
     slot: { type: 'string' },
     clients: { type: 'string' },
     times: { type: 'string', default: '2' },
+    velocity: { type: 'boolean', default: false },
     'at-once': { type: 'string', default: '6' },
     plugin: { type: 'string', default: path.join(repoRoot(), 'build', 'plugin', 'refract.calcite') },
     calcite: { type: 'string' },
@@ -50,19 +55,24 @@ run(async () => {
   })
   const log = m => process.stderr.write(`[restart] ${m}\n`)
   if (process.platform === 'win32' && Number(values.times)) throw new Error('Calcite restarts in place on Linux and macOS only: bots.js restart.js --github runs it there')
-  const port = portsFor(taskFrom(values)).backend
+  const ports = portsFor(taskFrom(values)).all
+  const port = values.velocity ? ports[1] : ports[0]
   const logDir = values['log-dir']
   fs.mkdirSync(logDir, { recursive: true })
-  const clients = [...new Set([...(values.clients?.split(',').map(s => toProtocol(s.trim())) ?? PROTOCOLS), OWN])]
+  const clients = [...new Set([...(values.clients?.split(',').map(s => toProtocol(s.trim())) ?? PROTOCOLS.filter(p => !values.velocity || p >= FIRST_BEHIND_VELOCITY)), OWN])]
+  const secret = values.velocity ? randomBytes(16).toString('hex') : null
   const report = { ok: false, logDir, problems: [], took: [], runs: [] }
   const server = await startCalcite({
-    port,
+    port: ports[0],
+    forwardingSecret: secret,
     calcite: values.calcite,
     plugin: values.plugin,
     gamemode: 'survival',
     copyLogTo: path.join(logDir, 'server.log'),
-    properties: { 'max-players': 100 }
+    properties: { 'max-players': 100 },
+    calciteProperties: secret ? { 'plugin-resource-pack-url': `http://127.0.0.1:${ports[0]}/` } : {}
   })
+  const proxy = secret && await startVelocity({ port, backendPort: ports[0], secret, copyLogTo: path.join(logDir, 'velocity.log') }).catch(async e => { await server.stop(); throw e })
   const lines = () => server.proc.lines
   const count = line => lines().filter(l => line.test(l)).length
   const names = clients.map(p => `R${p}`)
@@ -195,6 +205,7 @@ run(async () => {
     report.problems.push(e.message)
   } finally {
     for (const p of players) await p.bot.client.quit().catch(() => {})
+    await proxy?.stop()
     await server.stop()
   }
   for (const { r } of players) {
