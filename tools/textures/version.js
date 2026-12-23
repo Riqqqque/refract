@@ -98,9 +98,14 @@ export async function make (entry, world, minecraftData) {
     const file = `blockstates/${state.block}.json`
     return client.has(file) ? partsOf(client.json(file), state.props) : null
   }
+  // What the newest game draws the sign with that such a state goes as, if it goes as one.
+  const sign = id => {
+    const [name, props] = stateOf(up[below(protocol)[id]])
+    return /_sign$/.test(name) ? partsOf(newest.json(`blockstates/${name}.json`), props) : null
+  }
   const wearing = protocol < NUMBERED
   if (flat && chosen) chosen.left = chosen.left.map(one => ({ ...one, block: drawnHere(one.block) }))
-  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: drawn, whole: wearing }).coats : []
+  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left.filter(one => one.why !== 'same'), under: drawn, sign, whole: wearing }).coats : []
   let laid = coats.length && !wearing ? dressCoats(files, coats) : null
   let looks = []
   let lacks = 0

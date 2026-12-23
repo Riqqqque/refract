@@ -97,20 +97,33 @@ function seen (jar, parts, drawn = jar) {
   return { form: all.get(key), pictures: list.flatMap(p => p.pictures) }
 }
 
+// How an element is turned in a model that is turned `by`, with its model and by itself, as `turn_of` in engine/textures/turned.calx has it: more than 45 degrees are
+// a quarter and some back, and less than a hair is none.
+function turnOf ({ rotation: r }, by) {
+  let angle = r?.angle ?? 0
+  let turn = by
+  if (Math.abs(angle) > 45 && !by.x && r.axis === 'y' && r.origin[0] === 8 && r.origin[2] === 8) {
+    turn = { ...by, y: (by.y + (angle < 0 ? 90 : 270)) % 360 }
+    angle += angle < 0 ? 90 : -90
+  }
+  return [turn, Math.abs(angle) < 0.01 ? undefined : { ...r, angle }]
+}
+
 function formOf (list) {
   const spots = []
   const boxes = []
   let before = 0
-  for (const { elements, textures, turn, uvlock, names, files } of list) {
+  for (const { elements, textures, turn: by, uvlock, names, files } of list) {
     for (const e of elements) {
-      let whole = !e.rotation?.angle
-      const lean = numbered(leans, JSON.stringify(leaning(e.rotation?.angle ? e.rotation : undefined, turn) ?? 0))
+      const [turn, askew] = turnOf(e, by)
+      let whole = !askew
+      const lean = numbered(leans, JSON.stringify(leaning(askew, turn) ?? 0))
       for (const [side, face] of Object.entries(e.faces)) {
         const which = names.indexOf(lastOf(textures, face.texture.slice(1)))
         const { width, height, at } = files[which]
         const uv = face.uv ?? UV[side](e)
         const size = width / 16
-        const { on, back } = uvlock ? lock(side, turn) : { on: p => p, back: p => p }
+        const { on, back } = uvlock ? lock(side, by) : { on: p => p, back: p => p }
         const ends = [on([uv[0], uv[1]]), on([uv[2], uv[3]])]
         const [u, v] = [0, 1].map(i => [Math.min, Math.max].map(end => Math.round(end(ends[0][i], ends[1][i]) * size * 1e6) / 1e6))
         const to = SIDES.indexOf(facing(side, turn))
@@ -135,15 +148,20 @@ function formOf (list) {
   return { id, spots, boxes }
 }
 
-/** Whether `coat` leaves nothing to be seen of `under`, which lies in the same place. Both are forms. */
+// How much of a stand-in may show in the holes of its coat, of all its dots: a door's windows have some of the old one's wood in them, and leaves have leaves.
+const THROUGH = 1 / 3
+
+/** Whether `coat` hides `under`, which lies in the same place, but for a little in its holes. Both are forms. */
 const covered = new Map()
 function covers (coat, under) {
   const key = `${coat.id} ${under.id}`
-  if (!covered.has(key)) covered.set(key, hides(coat, under))
-  return covered.get(key)
+  if (!covered.has(key)) covered.set(key, bared(coat, under))
+  const { holes, beyond } = covered.get(key)
+  return !beyond && holes <= THROUGH
 }
 
-function hides (coat, under) {
+// Which part of the dots of `under` shows through `coat`, and which beside it.
+export function bared (coat, under) {
   const near = new Map()
   for (const { at, side, lean } of coat.spots) {
     const key = `${side} ${lean} ${at.map(Math.floor)}`
@@ -151,40 +169,56 @@ function hides (coat, under) {
     near.get(key).push(at)
   }
   const beside = [-1, 0, 1]
-  return under.spots.every(({ at, side, lean }) => {
+  const bare = under.spots.filter(({ at, side, lean }) => !hidden(at, side, lean))
+  // A dot may stick out by one: a torch is as much higher than the lantern over it.
+  const [low, high] = [Math.min, Math.max].map((end, i) => [0, 1, 2].map(axis => coat.spots.reduce((n, { at }) => end(n, at[axis]), i ? -Infinity : Infinity) + (i ? 1 : -1) * 1.1))
+  const beyond = bare.filter(({ at }) => at.some((n, i) => n < low[i] || n > high[i])).length
+  return { holes: (bare.length - beyond) / under.spots.length, beyond: beyond / under.spots.length }
+
+  function hidden (at, side, lean) {
     if (coat.boxes.some(([from, to]) => at.every((n, i) => n > from[i] - HAIR && n < to[i] + HAIR))) return true
     const [x, y, z] = at.map(Math.floor)
     return beside.some(i => beside.some(j => beside.some(k => near.get(`${side} ${lean} ${[x + i, y + j, z + k]}`)?.some(p => p.every((n, a) => Math.abs(n - at[a]) < NEAR)))))
-  })
+  }
 }
 
 // Whether the client can read the elements of a model, as blocks.js has it for looks: turned around one axis.
 const plain = (jar, parts) => parts.every(p => (resolve(jar, first(p).model).elements ?? []).every(({ rotation: r }) => !r || r.axis))
 
+// How many states some looks are for.
+const many = looks => looks.reduce((n, { states }) => n + states.length, 0)
+
 /**
- * Which of the blocks `left` a coat can show, as [{ block, bare }], and why the others can't. `under` gives what the client draws for a
- * state of the newest game, as `partsOf` does, or null. `bare` are the looks that go without one: two slabs on each other, which are a whole block. With
- * `whole` those get one too. That is for games that have hardly a state to lend, so that most whole blocks are left.
+ * Which of the blocks `left` a coat can show, as [{ block, bare, some }], and why the others can't. `under` gives what the client draws for a
+ * state of the newest game, as `partsOf` does, or null. `sign` gives for one that goes as a sign what the newest game draws that sign with, or null: an older
+ * one draws it by code, in the same shape. `bare` are the looks that go without one: two slabs on each other, which are a whole block, and up to half of the states
+ * where the stand-in lies another way than the block, as a button on the ground does up to 1.12.2 (`some`). With `whole` a whole block gets one too. That is
+ * for games that have hardly a state to lend, so that most whole blocks are left.
  */
-export function coated ({ newest, client, left, under: now, whole = false }) {
+export function coated ({ newest, client, left, under: now, sign = () => null, whole = false }) {
+  const drawn = ([parts, sign]) => sign ? seen(newest, sign) : parts && seen(client, parts)
   const out = []
   const not = []
   for (const { block } of left) {
     const bare = []
-    let why = null
+    const shows = []
+    // Flames have other holes from one moment to the next.
+    let why = /fire$/.test(block.name) ? 'shows' : null
     for (const look of block.looks) {
+      if (why) break
       if (!look.parts.length) continue
       if (!whole && (look.shape.shape === 'cube' || look.shape.shape === 'clear cube')) { bare.push(look); continue }
-      if (look.shape.tinted) { why = 'color'; break }
-      if (!plain(newest, look.parts)) { why = 'unread'; break }
+      if (look.shape.tinted) { why = 'color'; continue }
+      if (!plain(newest, look.parts)) { why = 'unread'; continue }
       const coat = seen(newest, look.parts)
-      const below = [...new Set(look.states.map(id => JSON.stringify(now(id))))].map(s => JSON.parse(s)).map(parts => parts && seen(client, parts))
-      if (!coat || below.some(b => !b?.form.spots.length)) { why = 'code'; break }
-      if (!below.every(b => covers(coat.form, b.form))) { why = 'shows'; break }
+      const below = [...new Set(look.states.map(id => JSON.stringify([now(id), sign(id)])))].map(s => drawn(JSON.parse(s)))
+      if (!coat || below.some(b => !b?.form.spots.length)) { why = 'code'; continue }
+      if (!below.every(b => covers(coat.form, b.form))) { bare.push(look); shows.push(look) }
     }
+    if (!why && many(shows) > many(block.looks) / 2) why = 'shows'
     if (!why && bare.length === block.looks.length) why = 'cube'
     if (why) not.push({ block, why })
-    else out.push({ block, bare })
+    else out.push({ block, bare, some: shows.length > 0 })
   }
   return { coats: out, not }
 }
@@ -244,17 +278,14 @@ function dress (files, part) {
     files.put(`assets/refract/models/${name}.json`, text({ parent: `refract:${shape}`, textures: { all: picture } }))
     out.push([`refract:${name}`, SIDES.indexOf(side) + 1])
   }
-  const without = SIDES.reduce((all, side, i) => all | (own[side] ? 1 << i : 0), 0)
-  const { spots } = seen(newest, [part]).form
-  if (spots.length > 256 * out.length) out.push(rest(files, part, without, files.protocol < NUMBERED ? besideOf(spots.filter(s => !own[SIDES[s.side]] || !onEdge(s))) : 0))
+  const left = seen(newest, [part]).form.spots.filter(s => !own[SIDES[s.side]] || !onEdge(s))
+  if (!left.length) return out
+  // Before 1.14 whole blocks have coats, and it's dark in those. So the books in a chiseled bookshelf are shown from the place beside it, as a whole side is, and so
+  // are the two sides of mud bricks that have their picture mirrored.
+  if (files.protocol < NUMBERED && left.every(onEdge)) {
+    for (const side of SIDES.keys()) if (left.some(s => s.side === side)) out.push(rest(files, part, 63 & ~(1 << side), side + 1))
+  } else out.push(rest(files, part, SIDES.reduce((all, side, i) => all | (own[side] ? 1 << i : 0), 0), 0))
   return out
-}
-
-// The side that all of `spots` lie on, as a number, or 0. Before 1.14 whole blocks have coats, and it's dark in those. So each of the books in a chiseled
-// bookshelf is shown from the place beside it, as a whole side is.
-function besideOf (spots) {
-  const [{ side }] = spots
-  return spots.every(s => s.side === side && onEdge(s)) ? side + 1 : 0
 }
 
 // Whether a dot lies on the side of the block that it faces.
