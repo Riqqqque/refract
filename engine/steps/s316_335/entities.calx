@@ -9,6 +9,10 @@ import steps.s316_335.store.{Entity, Store, entity, make}
 import steps.s340_393.chunk.{effect_state}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
+/// A dropped item and a thrown potion, as object types below zero.
+const DROPPED: i32 = -2
+const POTION: i32 = -73
+
 /// Effects, object data and entity metadata pack the variant above bit 11.
 /// The block state table instead uses the bottom nibble.
 pub fn combined(s: Store, value: i32) -> i32 ! Error {
@@ -210,9 +214,19 @@ fn metadata(s: Store, e: mut Entity, spawn: bool, r: mut Reader, w: mut Writer) 
             }
         }
         if let dst = index(hi, kind, key) {
+            let value = r.mark()
             w.u8(dst)
             w.u8(ty)
             try field_value(s, e, key, ty, mut r, mut w)
+            // 1.9 to 1.9.4 count the item of a thrown potion as a second one of a dropped item (`EntityPotion` names
+            // `EntityItem` as it registers it). So the kind the game has seen first has it at 5, and the other at 6. It
+            // passes over a place it lacks, and so gets both.
+            if hi == 210 and key == 6 and ty == 5 and (kind == DROPPED or kind == POTION) {
+                r.seek(value)
+                w.u8(key)
+                w.u8(ty)
+                try field_value(s, e, key, ty, mut r, mut w)
+            }
         } else {
             var discard = Writer.new()
             try field_value(s, e, key, ty, mut r, mut discard)
@@ -318,7 +332,11 @@ fn each_version_filters_and_reindexes_its_own_fields() ! Error {
         (335, 316, 97, "0c0000ff", "0c0000ff"),
         (335, 316, 100, "0d0026ff", "0d0026ff"),
         (210, 110, 102, "0506010c06010d0601ff", "0b0601ff"),
-        (210, 110, -3, "0901250a01010b0100ff", "080125ff")
+        (210, 110, -3, "0901250a01010b0100ff", "080125ff"),
+        (210, 110, -73, "0506000605000101000000ff", "05050001010000000605000101000000ff"),
+        (210, 110, -2, "0605000101000000ff", "05050001010000000605000101000000ff"),
+        (210, 110, -76, "0605000101000000ff", "0505000101000000ff"),
+        (315, 210, -73, "0605000101000000ff", "0605000101000000ff")
     ] {
         let s = make(hi, lo)
         var e = entity(kind)
