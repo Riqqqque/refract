@@ -103,6 +103,15 @@ impl Coats {
         return if at < self.patterns[self.blocks[low - 1].pattern].len() { some((low - 1, at)) } else { none }
     }
 
+    /// Without those whose numbers a client can't get at. `hidden` has them as `textures.theirs` counts: from `MODEL_BASE`.
+    pub fn without(self, hidden: List<i32>) -> Coats {
+        if hidden.is_empty() or self.is_empty() { return self.copy() }
+        let past = hidden.filter(|n| n >= COAT_BASE - MODEL_BASE)
+        // An item's numbers are all in one file, so those of a block are there or are not.
+        let left = self.blocks.filter(|b| not past.contains(COAT_BASE - MODEL_BASE + b.model))
+        return Coats { items: self.items.copy(), patterns: self.patterns.copy(), blocks: left }
+    }
+
     /// The states that have some, as the first and the count of each block.
     pub fn runs(self) -> List<(i32, i32)> { return self.blocks.map(|b| (b.first, i32.wrap(self.patterns[b.pattern].len()))) }
 }

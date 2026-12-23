@@ -25,10 +25,12 @@
 /// rather than add to the shared file at the same lines.
 module steps.s777_778.chunk
 
+import steps.s777_778.laid.{Coated}
 import steps.s777_778.maps.{is_fire}
 import steps.s777_778.obstacles.{Found, shape_of}
 import types.chunk.{bits_for}
 import types.fires.{Burning}
+import textures.looks.{Coats}
 import types.ids.{Ids}
 import wire.{Reader, Writer, from_hex, to_hex}
 
@@ -40,28 +42,34 @@ const BIOME_INDIRECT_MAX_778: u8 = 8
 
 /// Copies the sections in `r` (the chunk data, from its first byte to its last) from 26.4 to
 /// 26.3, mapping block states. Gives the sections that have fire, numbered from the bottom one,
-/// which is 0, and those with obstacles to a client of protocol `client` (`obstacles`).
-pub fn sections(ids: Ids, client: i32, r: mut Reader, w: mut Writer) -> (List<Burning>, List<Found>) ! Error {
+/// which is 0, those with obstacles to a client of protocol `client` (`obstacles`), and those with blocks that have one of
+/// `coats` (`laid`).
+pub fn sections(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer) -> (List<Burning>, List<Found>, List<Coated>) ! Error {
     if ids.from != 778 or ids.to != 777 {
         fail "chunk sections from protocol {ids.from} to {ids.to} are not handled by step s777_778"
     }
     var fires = List<Burning>()
     var obstacles = List<Found>()
+    var laid = List<Coated>()
     var section = 0
     while r.left() > 0usize {
         // Non-air and fluid counts.
         try r.copy_to(mut w, 4usize)
         var found = Found.new(section)
-        if let burning = try states(ids, client, mut r, mut w, section, mut found) {
+        var coated = Coated.new(section)
+        if let burning = try states(ids, client, coats, mut r, mut w, section, mut found, mut coated) {
             fires.push(burning)
         }
         if not found.is_empty() {
             obstacles.push(found)
         }
+        if not coated.is_empty() {
+            laid.push(coated)
+        }
         try biomes(mut r, mut w)
         section += 1
     }
-    return (fires, obstacles)
+    return (fires, obstacles, laid)
 }
 
 fn longs(entries: usize, bits: u8) -> usize {
@@ -69,8 +77,9 @@ fn longs(entries: usize, bits: u8) -> usize {
     return (entries + per - 1usize) / per
 }
 
-// One container of block states, and the fire in it, if there is any. It is section `section`. Its obstacles go in `obstacles`.
-fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obstacles: mut Found) -> Burning? ! Error {
+// One container of block states, and the fire in it, if there is any. It is section `section`. Its obstacles go in `obstacles`, and
+// its blocks with one of `coats` in `coated`.
+fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, section: i32, obstacles: mut Found, coated: mut Coated) -> Burning? ! Error {
     let bits = try r.u8()
     w.u8(bits)
     if bits == 0 {
@@ -80,6 +89,12 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
         if shape >= 0 {
             for i in 0usize..BLOCKS {
                 obstacles.add(i, shape)
+            }
+        }
+        let models = coats.count(id)
+        if models > 0 {
+            for i in 0usize..BLOCKS {
+                coated.add(i, id, models)
             }
         }
         if not is_fire(id) {
@@ -96,7 +111,9 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
         w.varint(i32.wrap(n))
         var burns = List<bool>()
         var shapes = List<i32>()
-        var (any, solid) = (false, false)
+        // The states that have a coat, and how many models.
+        var worn = List<(i32, i32)>()
+        var (any, solid, covered) = (false, false, false)
         for _ in 0usize..n {
             let id = try r.varint()
             w.varint(try ids.state(id))
@@ -105,13 +122,16 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
             let shape = shape_of(client, id)
             shapes.push(shape)
             solid = solid or shape >= 0
+            let models = coats.count(id)
+            worn.push((id, models))
+            covered = covered or models > 0
         }
         let start = r.mark()
         try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
-        if not any and not solid {
+        if not any and not solid and not covered {
             return none
         }
-        // Both are rare enough to read the section's blocks a second time.
+        // All three are rare enough to read the section's blocks a second time.
         let end = r.mark()
         r.seek(start)
         var found = Burning.new(section)
@@ -132,6 +152,9 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
             if shapes[entry] >= 0 {
                 obstacles.add(i, shapes[entry])
             }
+            if worn[entry].1 > 0 {
+                coated.add(i, worn[entry].0, worn[entry].1)
+            }
         }
         r.seek(end)
         return if any { some(found) } else { none }
@@ -146,6 +169,7 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
     // Of the state before: most blocks are as the one beside them.
     var before = -1
     var shape = -1
+    var models = 0
     for _ in 0usize..longs(BLOCKS, bits) {
         let packed = try r.i64()
         var out = 0i64
@@ -160,9 +184,13 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
             if id != before {
                 before = id
                 shape = shape_of(client, id)
+                models = coats.count(id)
             }
             if shape >= 0 {
                 obstacles.add(BLOCKS - left - 1usize, shape)
+            }
+            if models > 0 {
+                coated.add(BLOCKS - left - 1usize, id, models)
             }
             if is_fire(id) {
                 var found = burning.take() ?? Burning.new(section)
@@ -300,7 +328,7 @@ fn run(hex: String) -> String ! Error {
     let ids = Ids.between(778, 777)!
     var r = Reader.new(from_hex(hex.replace(" ", "")))
     var w = Writer.new()
-    assert((try sections(ids, 777, mut r, mut w)).0.is_empty())
+    assert((try sections(ids, 777, Coats.none_at_all(), mut r, mut w)).0.is_empty())
     return to_hex(w.into_bytes())
 }
 
@@ -328,7 +356,7 @@ fn an_indirect_palette_is_mapped_and_its_longs_kept() ! Error {
     hi.varint(5)
     var r = Reader.new(hi.into_bytes())
     var w = Writer.new()
-    assert((try sections(ids, 777, mut r, mut w)).0.is_empty())
+    assert((try sections(ids, 777, Coats.none_at_all(), mut r, mut w)).0.is_empty())
     var lo = Writer.new()
     lo.i16(10)
     lo.i16(3)
@@ -360,7 +388,7 @@ fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
     hi.varint(0)
     var r = Reader.new(hi.into_bytes())
     var w = Writer.new()
-    assert((try sections(ids, 777, mut r, mut w)).0.is_empty())
+    assert((try sections(ids, 777, Coats.none_at_all(), mut r, mut w)).0.is_empty())
     let out = w.into_bytes()
     var back = Reader.new(out)
     _ = try back.i16()
@@ -375,7 +403,7 @@ fn going_up_is_refused() {
     let ids = Ids.between(777, 778)!
     var r = Reader.new(from_hex("00"))
     var w = Writer.new()
-    match sections(ids, 777, mut r, mut w) {
+    match sections(ids, 777, Coats.none_at_all(), mut r, mut w) {
         ok(_) => panic("going up was accepted"),
         err(e) => assert("{e}".contains("not handled"), "{e}"),
     }
