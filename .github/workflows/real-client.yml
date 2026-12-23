@@ -425,7 +425,10 @@ jobs:
         if: always()
         with:
           name: bots-${{ matrix.number }}
-          path: ${{ runner.temp }}/bots
+          # Never what a server sent (evening.js --weigh): it has the game's world and registries in it.
+          path: |
+            ${{ runner.temp }}/bots
+            !${{ runner.temp }}/bots/**/*.bin
           retention-days: 14
 
   table:

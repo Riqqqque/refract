@@ -98,6 +98,7 @@ run(async () => {
   const protocols = values.clients.split(',').map(v => toProtocol(v.trim()))
   if (values['no-plugin'] && protocols.some(p => p !== 779)) throw new Error('Without Refract only 26.4.1 can join: --clients 26.4.1')
   if (values.weigh && !protocols.includes(779)) throw new Error('--weigh needs a 26.4.1 player to record')
+  if (values.record && process.env.GITHUB_ACTIONS && !values.weigh) throw new Error('A recording is never uploaded, so --record is of no use on GitHub: --weigh uses it there')
   const recorded = values.record || values.weigh
   const log = m => console.log(`[evening] ${m}`)
   const lines = []
@@ -183,6 +184,8 @@ run(async () => {
     report.weights = await weighAll({ ...what, clients: OLDER.map(toProtocol), crowd: Number(values.crowd) })
     if (values.perf && Number(values.crowd)) report.sampled = sampleCrowd({ ...what, clients: OLDER.map(toProtocol), crowd: Number(values.crowd) })
     if (values.count) report.counts = countInstructions({ ...what, clients: values.count.split(',').map(v => toProtocol(v.trim())) })
+    // What the server sent has its world in it, and on GitHub this folder is uploaded for everybody.
+    if (!values.record || process.env.GITHUB_ACTIONS) for (const f of fs.readdirSync(dir)) if (f.endsWith('.bin')) fs.rmSync(path.join(dir, f))
   }
   writeJson(values.out || path.join(dir, 'report.json'), report)
   for (const l of told(report.summary)) log(l)
