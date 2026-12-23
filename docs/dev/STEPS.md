@@ -537,6 +537,7 @@ depend on the era:
 | Count | `r.count(max)` | `w.count(n)` | Checked against `max` and against the bytes left. |
 | The rest | `r.rest()`, `r.rest_at_most(max)` | `w.raw(bytes)` | |
 | Copy without decoding | `r.copy_to(mut w, n)`, `r.copy_rest_to(mut w)` | | For the part of a body that didn't change. |
+| A part with its length in front | `let after = try r.narrow(n)`, reads, `r.widen(after)` | `let part = w.measure(n)`, writes, `w.measured(part)` | In place. `n` for the writer is a guess at the length. |
 | NBT | `tag.read(mut r, form)` | `tag.write(mut w, form, tag)` | `nbt.tag`. `form_of(protocol)` gives the form. |
 | NBT, without decoding | `tag.copy(mut r, mut w, from, to)`, `tag.skip(mut r, form)` | | Converts between named and nameless roots as bytes. |
 
@@ -552,6 +553,8 @@ none of this matters. For a chunk, an entity's movement or anything else that co
 
 - Read and write many values at once: `r.varints(n)`, `r.i32s(n)`, `w.varints(values)`, `w.i32s(values)`, and `r.map_states(mut w, n, map)` for
   a palette, which copies and maps in one loop.
+- Read and write a chunk's sections where they are (`narrow`, `measure`), not in a reader and a writer of their own: that copied 30 KB twice more at each of
+  twenty steps.
 - Copy bytes with `r.copy_to` and `w.raw`, never one by one. `List.push`, `extend` and an index are built in and cost no turn.
 - Do several in one turn where the format allows it, as 1.8's blocks do, four a turn (`steps/s047_107/chunks.calx`).
 - Keep what a step stores small to move. Its `Store` is moved for each packet a handler sees, so a large table goes in a list or a
