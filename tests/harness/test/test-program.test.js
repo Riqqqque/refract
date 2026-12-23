@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { repoRoot } from '../lib/paths.js'
+import { opened, passedIn, testProgram } from '../lib/test-program.js'
+
+const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tests-'))
+
+test('a test becomes a function others may call, on the line it was on', () => {
+  const text = 'module a.b\n\n@test\nfn one() {\n    assert(true)\n}\n\n@test\nfn two() ! Error {\n}\n\n@test\r\nfn three() { one() }\n'
+  const { open, tests } = opened(text)
+  assert.equal(open, 'module a.b\n\n\npub fn one() {\n    assert(true)\n}\n\n\npub fn two() ! Error {\n}\n\n\r\npub fn three() { one() }\n')
+  assert.deepEqual(tests, [{ name: 'one', fails: false }, { name: 'two', fails: true }, { name: 'three', fails: false }])
+  // One that would be left out unseen is an error.
+  assert.throws(() => opened('@test\npub fn one() {\n}\n'), /a way/)
+})
+
+test('the copy of the engine has every test, and follows the sources', () => {
+  const [root, into] = [folder(), folder()]
+  const at = (file) => path.join(root, 'engine', file)
+  const write = (file, text) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text) }
+  try {
+    write('wire.calx', 'module wire\n\n@test\nfn reads() ! Error {\n}\n\n@test\nfn writes() {\n}\n')
+    write('steps/looks_test.calx', 'module steps.looks_test\n\n@test\nfn shows() {\n}\n\n@test\nfn hides() {\n}\n')
+    write('plain.calx', 'module plain\n')
+    write('gen/looks.bin', 'x')
+    const { program, names } = testProgram(root, into)
+    const text = fs.readFileSync(program, 'utf8')
+    assert.equal(text, `module all_the_tests
+
+import steps.looks_test.{shows as t0_0, hides as t0_1}
+import wire.{reads as t1_0, writes as t1_1}
+
+@test
+fn f0_of_steps_looks_test_0() ! Error {
+    t0_0()
+}
+
+@test
+fn f0_of_steps_looks_test_1() ! Error {
+    t0_1()
+}
+
+@test
+fn f1_of_wire_0() ! Error {
+    try t1_0()
+    t1_1()
+}
+`)
+    assert.equal(fs.readFileSync(path.join(into, 'engine/gen/looks.bin'), 'utf8'), 'x')
+    // What is the same isn't written again, or Calx would look at it again, and what is gone goes.
+    const when = fs.statSync(program).mtimeMs
+    fs.rmSync(at('plain.calx'))
+    testProgram(root, into)
+    assert.equal(fs.statSync(program).mtimeMs, when)
+    assert.equal(fs.existsSync(path.join(into, 'engine/plain.calx')), false)
+
+    const said = (...lines) => passedIn(lines.join('\n'), names)
+    assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'ok    f0_of_steps_looks_test_1', 'FAIL  f1_of_wire_0: exit code 1'), ['engine/steps/looks_test.calx'])
+    // A file has passed when all of it has.
+    assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'ok    f1_of_wire_0'), ['engine/wire.calx'])
+    assert.deepEqual(said("engine/wire.calx:3: error: something's wrong"), [])
+  } finally { for (const dir of [root, into]) fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('every test of the engine is in it', () => {
+  const engine = path.join(repoRoot(), 'engine')
+  let count = 0
+  for (const file of fs.readdirSync(engine, { recursive: true })) {
+    if (!file.endsWith('.calx')) continue
+    const text = fs.readFileSync(path.join(engine, file), 'utf8')
+    assert.equal(opened(text).tests.length, text.split('\n').filter(line => line.startsWith('@test')).length, file)
+    count += opened(text).tests.length
+  }
+  assert.ok(count > 1000, `${count} tests`)
+})
