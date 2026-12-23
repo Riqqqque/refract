@@ -1,0 +1,135 @@
+/// A door the server refuses, on a game that doesn't take back what it did, through the real steps (`halves`).
+module halves_test
+
+import gen.packets.{packet_names}
+import gen.picks.{TALL}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Position, Reader, Writer}
+
+const SERVER: i32 = 779
+
+/// The first protocol that takes back by itself what the server didn't do to a block.
+const TAKES_BACK_FROM: i32 = 759
+
+const STONE: i32 = 1
+
+/// Sides of a block.
+const UP: i32 = 1
+const SOUTH: i32 = 3
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+struct Player {
+    client: i32
+    t: Translator
+}
+
+impl Player {
+    fn new(client: i32) -> Player ! Error {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        return Player { client: client, t: t }
+    }
+
+    fn server(mut self, packet: str, body: own Writer) -> Output {
+        var out = Output.new()
+        _ = self.t.clientbound(id_of(SERVER, Bound.Clientbound, packet), body.into_bytes(), mut out)
+        for p in out.problems { panic("{self.client}, {p.step}: {p.message}") }
+        return out
+    }
+
+    // The server puts some of `item` in slot `slot` of the player's own inventory: the hotbar first, and 40 is the off hand.
+    fn give(mut self, slot: i32, item: i32) {
+        var w = Writer.new()
+        for v in [slot, 1, item, 0, 0] { w.varint(v) }
+        _ = self.server("set_player_inventory", w)
+    }
+
+    // The player clicks the side `face` of a block with what is in hand `hand`. Returns the block as the server gets it, and the number.
+    fn places(mut self, hand: i32, face: i32) -> (Position, i32) ! Error {
+        let at = Position { x: 5, y: 70, z: -9 }
+        var w = Writer.new()
+        if self.client >= 477 { w.varint(hand) }
+        w.position(at, self.client)
+        if self.client < 107 {
+            w.u8(u8.wrap(face))
+            w.i16(-1)
+        } else {
+            w.varint(face)
+            if self.client < 477 { w.varint(hand) }
+        }
+        for _ in 0..3 {
+            if self.client < 315 { w.u8(8) } else { w.f32(0.5f32) }
+        }
+        if self.client >= 477 { w.bool(false) }
+        if self.client >= 768 { w.bool(false) }
+        if self.client >= 759 { w.varint(7) }
+        var out = Output.new()
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "block_place"), w.into_bytes(), mut out)
+        for p in out.problems { panic("{self.client}, {p.step}: {p.message}") }
+        for p in out.to_server {
+            if p.id != id_of(SERVER, Bound.Serverbound, "block_place") { continue }
+            var r = Reader.new(out.body(p))
+            assert((try r.varint()) == hand, "{self.client}")
+            let there = Position.unpack_xzy(try r.i64())
+            assert((try r.varint()) == face, "{self.client}")
+            for _ in 0..3 { _ = try r.f32() }
+            for _ in 0..2 { _ = try r.bool() }
+            return (there, try r.varint())
+        }
+        panic("{self.client}: nothing was placed")
+    }
+
+    // The server is through with everything up to `sequence`. Returns which blocks the client is to be told, from `at`.
+    fn through(mut self, at: Position, sequence: i32) -> List<(i32, i32, i32)> {
+        var w = Writer.new()
+        w.varint(sequence)
+        return self.server("acknowledge_player_digging", w).halves.map(|p| (p.x - at.x, p.y - at.y, p.z - at.z))
+    }
+}
+
+@test
+fn a_refused_half_is_asked_for_on_every_version_that_needs_it() ! Error {
+    for client in protocols() {
+        if client > 767 { continue }
+        var p = try Player.new(client)
+        p.give(0, TALL[0])
+        let (at, first) = try p.places(0, UP)
+        if client >= TAKES_BACK_FROM {
+            assert(p.through(at, first).is_empty(), "{client}")
+            continue
+        }
+        assert(p.through(at, first - 1).is_empty(), "{client}")
+        // The door stands in the place beside the side that was clicked. Grass that was clicked gives way, and then its half is in a place
+        // the server tells by itself.
+        assert(p.through(at, first) == [(0, 2, 0)], "{client}")
+        assert(p.through(at, first).is_empty(), "{client}")
+        for item in TALL {
+            p.give(0, item)
+            let (_, sequence) = try p.places(0, SOUTH)
+            assert(p.through(at, sequence) == [(0, 1, 0), (0, 1, 1)], "{client}: {item}")
+        }
+        // Two before the server has answered, and then nothing that has another half.
+        p.give(0, TALL[0])
+        _ = try p.places(0, UP)
+        let (_, second) = try p.places(0, SOUTH)
+        assert(p.through(at, second) == [(0, 2, 0), (0, 1, 0), (0, 1, 1)], "{client}")
+        p.give(0, STONE)
+        let (_, stone) = try p.places(0, UP)
+        assert(p.through(at, stone).is_empty(), "{client}")
+        if client >= 107 {
+            p.give(40, TALL[0])
+            let (_, other) = try p.places(1, UP)
+            assert(p.through(at, other) == [(0, 2, 0)], "{client}")
+        }
+    }
+}

@@ -7,7 +7,7 @@ import session.{Seen}
 import step.{Ctx, Handler, Quick, Through}
 import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, open, sections}
-import steps.s777_778.coats.{lay}
+import steps.s777_778.coats.{lay, plays}
 import steps.s777_778.hand.{in_own, item_of}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.looks.{send_alike}
@@ -55,13 +55,14 @@ pub fn round_trips(id: i32, there: i32, back: i32) -> bool {
 // `CommonPlayerSpawnInfo`: 26.4 dropped `hashed_seed` after the dimension name and `is_debug`
 // after the previous game mode (jar; minecraft-data `SpawnInfo`). 26.3 gets 0 and false: the
 // seed only feeds biome colour blending, and the server's isn't known (inferred).
-// Gives the dimension type.
-fn spawn_info(r: mut Reader, w: mut Writer) -> i32 ! Error {
+// Gives the dimension type and the game mode.
+fn spawn_info(r: mut Reader, w: mut Writer) -> (i32, i32) ! Error {
     let dimension = try r.varint()
     w.varint(dimension)
     w.string(try r.string(MAX_STRING), MAX_STRING)
     w.i64(0)
-    w.varint(try r.varint())
+    let mode = try r.varint()
+    w.varint(mode)
     w.varint(try r.varint())
     w.bool(false)
     try r.copy_to(mut w, 1usize)
@@ -73,8 +74,11 @@ fn spawn_info(r: mut Reader, w: mut Writer) -> i32 ! Error {
     }
     w.varint(try r.varint())
     w.varint(try r.varint())
-    return dimension
+    return (dimension, mode)
 }
+
+/// What `game_state_change` is about: the game mode (`ClientboundGameEventPacket.CHANGE_GAME_MODE`, 26.4.1 jar).
+const EVENT_GAME_MODE: u8 = 3
 
 /// `login`: the spawn info, and the player's entity ID kept.
 pub struct Login {}
@@ -96,7 +100,9 @@ impl Handler<Store> for Login {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 3usize)
-        ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
+        let (dimension, mode) = try spawn_info(mut ctx.r, mut ctx.w)
+        ctx.store.enter(dimension)
+        plays(mut ctx, mode)
         // The steps forget what entities there were.
         ctx.forget_alike()
         // Online mode, enforces secure chat.
@@ -111,10 +117,27 @@ pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
+        let (dimension, mode) = try spawn_info(mut ctx.r, mut ctx.w)
+        ctx.store.enter(dimension)
+        plays(mut ctx, mode)
         // The steps forget what entities there were.
         ctx.forget_alike()
         try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `game_state_change` (vanilla `game_event`), unchanged: the player's game mode, among other things.
+pub struct GameEvent {}
+
+impl Handler<Store> for GameEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let what = try ctx.r.u8()
+        let mode = try ctx.r.f32()
+        ctx.pass()
+        if what == EVENT_GAME_MODE {
+            plays(mut ctx, i32.saturate(f64(mode)))
+            try lay(mut ctx)
+        }
     }
 }
 

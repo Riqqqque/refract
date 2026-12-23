@@ -157,13 +157,13 @@ test('an item drawn a frame before the game knows what it is is let through, and
   assert.deepEqual(withoutLateItems([said(1), said(2), said(3)], '1.9.4'), { kept: [said(1), said(2), said(3)], late: 3 })
 })
 
-test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {
+test('a visit with nothing wrong but a line of the sound engine says on how many versions that was seen without Refract', () => {
   const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
   const judge = (lines, version) => {
     const { kept, heard } = withoutSoundEngine(lines, [13 * 3600 + 59 * 60 + 50], version)
     return inWords(errors(troubles(kept)), heard, version)
   }
-  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, 1.19.3, not on this one)', onlySound: true })
+  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 19 other versions, not on this one)', onlySound: true })
   assert.deepEqual(judge([line], '1.16.5'), { error: null, onlySound: false })
   assert.deepEqual(judge([], '1.21.4'), { error: null, onlySound: false })
   // Not with another error, and not when it came at another time as well.
@@ -249,49 +249,54 @@ test('slots are where the interface draws them', () => {
   assert.deepEqual(fromMiddle(display, [-73, -40]), [640 - 146, 360 - 80])
 })
 
-test('the gate holds the client until it opens, then passes bytes both ways', async () => {
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+/** Waits until `ready` says so, and on a machine that stands still for a moment no less than it takes. */
+const until = async (ready) => { for (const end = Date.now() + 20000; !ready() && Date.now() < end;) await sleep(5) }
+
+test('the gate holds the client until it opens, then passes bytes both ways', async (t) => {
   const echo = net.createServer(s => s.on('data', d => s.write(Buffer.concat([Buffer.from('>'), d]))))
   await new Promise(resolve => echo.listen(0, '127.0.0.1', resolve))
   let open
   const gate = await startGate({ port: 0, to: echo.address().port, latencyMs: 20, open: () => new Promise(resolve => { open = resolve }) })
+  t.after(() => { echo.close(); return gate.stop() })
   const client = net.connect({ port: gate.port, host: '127.0.0.1' })
   let heard = ''
   client.on('data', d => { heard += d })
   client.write('knock')
-  await new Promise(resolve => setTimeout(resolve, 150))
+  await until(() => open)
+  await sleep(150)
   assert.equal(heard, '')
   open()
-  await new Promise(resolve => setTimeout(resolve, 300))
+  await until(() => heard.length >= '>knock'.length)
   assert.equal(heard, '>knock')
   // Such as the game fetching a pack. Nobody opens for this one, and it must not wait.
   const second = net.connect({ port: gate.port, host: '127.0.0.1' })
   const answer = new Promise(resolve => second.once('data', d => resolve(String(d))))
   second.write('again')
   assert.equal(await answer, '>again')
-  await gate.stop()
-  echo.close()
 })
 
-test('a game that is stopped at the gate is never let in, and the one started after it is', async () => {
+test('a game that is stopped at the gate is never let in, and the one started after it is', async (t) => {
   let heard = ''
   const server = net.createServer(socket => socket.on('data', d => { heard += d }))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   let open
   const gate = await startGate({ port: 0, to: server.address().port, open: () => new Promise(resolve => { open = resolve }) })
+  t.after(() => { server.close(); return gate.stop() })
   const knock = async (says) => {
     const client = net.connect({ port: gate.port, host: '127.0.0.1' })
     client.on('error', () => {})
     client.write(says)
-    await new Promise(resolve => setTimeout(resolve, 100))
+    await until(() => open)
+    await sleep(100)
   }
   await knock('first')
   gate.hangUp()
   await knock('second')
   open()
-  await new Promise(resolve => setTimeout(resolve, 200))
+  await until(() => heard.includes('second'))
+  await sleep(100)
   assert.equal(heard, 'second')
-  await gate.stop()
-  server.close()
 })
 
 test('every version says when it has loaded what it draws with', () => {
@@ -303,38 +308,37 @@ test('every version says when it has loaded what it draws with', () => {
   assert.doesNotMatch('Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas', LOADED)
 })
 
-test('a gate that loses packs passes on all a client said before it opened', async () => {
+test('a gate that loses packs passes on all a client said before it opened', async (t) => {
   let heard = ''
   const server = net.createServer(socket => socket.on('data', d => { heard += d }))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   let open
   const gate = await startGate({ port: 0, to: server.address().port, open: () => new Promise(resolve => { open = resolve }), losePacks: true })
+  t.after(() => { server.close(); return gate.stop() })
   const client = net.connect({ port: gate.port, host: '127.0.0.1' })
   for (const said of ['handshake ', 'login ']) {
     client.write(said)
-    await new Promise(resolve => setTimeout(resolve, 60))
+    await sleep(60)
   }
+  await until(() => open)
   open()
-  await new Promise(resolve => setTimeout(resolve, 100))
+  await until(() => heard.includes('login '))
   client.write('more')
-  await new Promise(resolve => setTimeout(resolve, 100))
+  await until(() => heard.includes('more'))
   assert.equal(heard, 'handshake login more')
   assert.equal((await fetch(`http://127.0.0.1:${gate.port}/${'0a'.repeat(20)}.zip`)).status, 404)
   assert.equal(heard, 'handshake login more')
-  await gate.stop()
-  server.close()
 })
 
-test('the gate lists the packs a client asks for', async () => {
+test('the gate lists the packs a client asks for', async (t) => {
   const server = net.createServer(socket => socket.once('data', () => socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')))
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const gate = await startGate({ port: 0, to: server.address().port })
+  t.after(() => { server.close(); return gate.stop() })
   const name = `${'0a'.repeat(20)}.zip`
   assert.equal((await fetch(`http://127.0.0.1:${gate.port}/${name}`)).status, 404)
   assert.equal((await fetch(`http://127.0.0.1:${gate.port}/other.zip`)).status, 404)
   assert.deepEqual(gate.packs, [name])
-  await gate.stop()
-  server.close()
 })
 
 test('a gallery has every look of a pack once, and each block has a place of its own', () => {
