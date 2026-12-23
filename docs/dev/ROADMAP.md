@@ -20,16 +20,18 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 242 of 635,
-  1.16.5 208 of 548, 1.18.2 161 of 413, 1.20.1 114 of 308, 1.21.1 71 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
+- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
+  1.16.5 213 of 548, 1.18.2 164 of 413, 1.20.1 115 of 308, 1.21.1 72 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
   1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
   ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
   [BLOCK_LOOKS](../BLOCK_LOOKS.md).
-- **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
-  block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
+- **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
+  stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
+  right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
+  the eyes are lower than the plugin takes them to be.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
-- **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
+- **A pack of the server's own over 25 MB**, or over what the owner has set, 50 at most, goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.

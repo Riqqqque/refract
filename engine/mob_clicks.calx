@@ -92,9 +92,7 @@ pub struct MobClicks {
 }
 
 struct Stack {
-    count: i32
-    /// The stack without the count in front.
-    rest: List<u8>
+    held: Parts
     /// Whether the client has another item for it.
     other: bool
 }
@@ -236,23 +234,7 @@ impl MobClicks {
         h.slots[at] = none
         if held.size() > MAX_STACK { return }
         let other = self.stands_in(mut h, held.item)
-        var w = Writer.new()
-        held.write(mut w, false)
-        var r = Reader.new(w.into_bytes())
-        // Just written.
-        let ok(count) = r.varint() else return
-        h.slots[at] = some(Stack { count: count, rest: r.rest(), other: other })
-    }
-
-    // The slot gets `count` of `item`, with nothing special about them.
-    fn plain(self, h: mut Hands, window: i32, slot: i32, item: i32, count: i32) {
-        let at = h.place(window, slot) else return
-        var w = Writer.new()
-        w.varint(item)
-        w.varint(0)
-        w.varint(0)
-        let other = self.stands_in(mut h, item)
-        h.slots[at] = some(Stack { count: count, rest: w.into_bytes(), other: other })
+        h.slots[at] = some(Stack { held: held.whole(), other: other })
     }
 
     // Whether the client has another item for the server's `item`: one it has comes back as itself. Each item is looked
@@ -280,7 +262,7 @@ impl MobClicks {
             if action == DROP_ALL { h.slots[h.selected] = none }
             if action == DROP_ONE {
                 if let had = h.slots[h.selected].take() {
-                    if had.count > 1 { h.slots[h.selected] = some(Stack { count: had.count - 1, rest: had.rest, other: had.other }) }
+                    if had.held.count > 1 { h.slots[h.selected] = some(Stack { held: Parts { count: had.held.count - 1, item: had.held.item, added: had.held.added, removed: had.held.removed }, other: had.other }) }
                 }
             }
         } else if id == self.creative {
@@ -306,7 +288,7 @@ impl MobClicks {
                     }
                     let removed = try r.count(MAX_LIST)
                     for _ in 0usize..removed { _ = try r.varint() }
-                    if added == 0 and removed == 0 { self.plain(mut h, window, slot, item, count) }
+                    if added == 0 and removed == 0 { self.fill(mut h, window, slot, Parts { count: count, item: item, added: [], removed: [] }) }
                 }
             }
         }
@@ -319,8 +301,7 @@ impl MobClicks {
         if not held.other and not instead { return [] }
         var w = Writer.new()
         w.varint(if slot == HANDS - 1usize { OFFHAND } else { i32.wrap(slot) })
-        w.varint(held.count)
-        w.raw(held.rest)
+        held.held.write(mut w, false)
         var out: List<Sent> = [Sent { id: self.inventory, body: w.into_bytes() }]
         let clicked = h.mobs.find(entity) else return out
         var looks = Writer.new()
@@ -364,6 +345,26 @@ impl Hands {
     pub fn empty(mut self, window: i32, slot: i32) {
         let at = self.place(window, slot) else return
         self.slots[at] = none
+    }
+
+    /// The slot of the hotbar in the hand.
+    pub fn hand(self) -> i32 { return i32.wrap(self.selected) }
+
+    /// The stack in slot `slot` of the hotbar, or none if nothing is known to be there.
+    pub fn stack(self, slot: i32) -> Parts? {
+        let had = self.slots[usize.wrap(slot)] else return none
+        return some(had.held.whole())
+    }
+
+    /// The first slot of the hotbar but `but` with a stack of the server's `item` that has nothing special about it.
+    pub fn holding(self, item: i32, but: i32) -> i32? {
+        for at in 0..9 {
+            if at == but { continue }
+            if let had = self.slots[usize.wrap(at)] {
+                if had.held.item == item and had.held.plain() { return some(at) }
+            }
+        }
+        return none
     }
 
     // Where in `slots` slot `slot` of window `window` is.

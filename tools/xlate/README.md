@@ -5,7 +5,7 @@ describes its place; this file is the reference.
 
 ```
 xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-      [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--sounds] [--strict]
+      [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory [--beside <protocols>]] [--settings <toml>] [--sounds] [--strict]
 ```
 
 | Option | Meaning |
@@ -17,6 +17,7 @@ xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
 | `--reverse-out` | A file for the packets the engine sends the other way. Left out, they are discarded. |
 | `--times` | A file for what the engine took for each input packet, one line per packet: the processor time in microseconds, and the loop turns and calls, which only a build with `calx build --fuel` counts. Calcite ends a connection whose packet takes more than 20,000 µs or 20 million turns. |
 | `--memory` | Runs the engine in a heap like the one Calcite gives each older player, and writes what the heap holds instead of the translated packets: one line at the start and one per input packet, the bytes in use, the bytes taken from the system and, for a packet, the processor time in microseconds, the loop turns and the most the heap has held at once. A heap gives nothing back until its player leaves, so the second number is what the player costs. |
+| `--beside <protocols>` | With `--memory`: players of these versions, `47,340,340` for three, get each packet too, after the one that is measured. Then little of what that one needs is still in the processor's cache, as on a server with many players. The bytes are then those of all of them together |
 | `--login` | `compressed` or `plain`: set the translator up in the calls of a login, as the plugin does, on a server that compresses what it sends or doesn't. The `--times` file then begins with one line for each of those calls: the compression, if there is any, the success, and the first call after the login. |
 | `--settings` | The plugin's settings, written as in its `config.toml`: `--settings "true_heights = true"`. Left out, the defaults. |
 | `--sounds` | The client has taken the pack with the newer sounds, so it is told to play them by the names they have there. |

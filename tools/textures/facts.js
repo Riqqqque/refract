@@ -157,3 +157,26 @@ export function missed (real, shown) {
   }
   return past.get(shown)
 }
+
+const straight = new Map()
+const size = b => (b[3] - b[0] || 1) * (b[4] - b[1] || 1) * (b[5] - b[2] || 1)
+/** The middle of the largest of some boxes, which is where a player points who clicks a block of that shape. */
+export const middleOf = boxes => {
+  const box = boxes.reduce((a, b) => size(b) > size(a) ? b : a)
+  return [0, 1, 2].map(i => (box[i] + box[i + 3]) / 2)
+}
+
+/** The same for one who points right at the middle of `real`, as most do, from all the sides that are open. */
+export function besideMiddle (real, shown) {
+  if (real === shown || !real.length) return 0
+  if (!straight.has(real)) {
+    const shut = held(real)
+    const middle = middleOf(real)
+    straight.set(real, EYES.map(eye => [eye, middle.map((n, i) => n - eye[i])]).filter(([eye, way]) => {
+      const by = enters(SPACE, eye, way)?.[1]
+      return by === undefined || !shut.includes(by * 2 + (way[by] < 0 ? 1 : 0))
+    }))
+  }
+  const lines = straight.get(real)
+  return lines.length && lines.filter(([eye, way]) => !shown.some(b => enters(b, eye, way))).length / lines.length
+}

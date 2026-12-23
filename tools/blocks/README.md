@@ -12,6 +12,7 @@ node tools/blocks/table.mjs build/xlate <folder> --only 'lower for the client' -
 node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or with --check whether they are up to date
 node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/BLOCKS.md is counted
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
+node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
 ```
 
 The folder has to lie outside the repository. The first two need Java 25 and fetch from Mojang. The table takes ten seconds.
@@ -41,3 +42,8 @@ on each, but for the six infested stones, which the engine sends as plain stone 
 engine compares the server's block with the one the client is shown while it runs, so a new stand-in needs no new
 table. Run it again for a new version of the game. The table still counts "too early" and "too slow" by what the client does by
 itself, without the help.
+
+## What a middle click gives
+
+`picks.mjs` writes which item each block of 26.4 gives when it is picked, and whether it fills its place for who aims at it, for `engine/picks.calx`. Nearly every block gives the
+item of its own name. The others were read in the game's code (`getCloneItemStack` in 26.4.1), and the file names them. Look there for blocks of a new version whose item has another name.

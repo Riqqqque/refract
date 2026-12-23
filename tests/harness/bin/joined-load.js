@@ -22,7 +22,7 @@ Then many players fetch it at once, while one plays and another joins. It prints
 server's memory, its ticks (50 ms is too slow), how long the console waited for an answer and how long a join took.
 
   --client <v>       default 1.20.1
-  --sizes <a,b>      megabytes of the server's own pack, default 1,5,10,15
+  --sizes <a,b>      megabytes of the server's own pack, default 1,10,25,50
   --at-once <n>      how many fetch it, up to 16 from one address, default 48
   --plugin <path>    default build/plugin/refract.calcite
   --calcite <exe>    default $REF/calcite-server/calcite/calcite[.exe]
@@ -54,7 +54,7 @@ const download = (url, n) => new Promise((resolve, reject) => {
 run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, client: { type: 'string', default: '1.20.1' },
-    sizes: { type: 'string', default: '1,5,10,15' }, 'at-once': { type: 'string', default: '48' },
+    sizes: { type: 'string', default: '1,10,25,50' }, 'at-once': { type: 'string', default: '48' },
     plugin: { type: 'string' }, calcite: { type: 'string' }, out: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const ports = portsFor(taskFrom(values))
@@ -67,7 +67,7 @@ run(async () => {
     const files = await serveOwn(ports.spare[0], ownPack(values.client, { megabytes: size }))
     const server = await startCalcite({
       port: ports.backend, plugin, calcite: values.calcite, properties: files.properties, copyLogTo: path.join(folder, `${size}.log`),
-      pluginConfig: 'newer_textures_joined_mb = 15\nnewer_textures_1_8 = true\n'
+      pluginConfig: 'newer_textures_joined_mb = 50\nnewer_textures_1_8 = true\n'
     })
     const row = { size }
     const join = name => visit({ port: ports.backend, protocol, name })

@@ -168,6 +168,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
       display.focus(id)
     },
     leftClick: (ms = 80, last) => press(1, ms, last),
+    middleClick: (ms = 80, last) => press(2, ms, last),
     rightClick: (ms = 80, last) => press(3, ms, last),
     async say (text) {
       display.key('t')

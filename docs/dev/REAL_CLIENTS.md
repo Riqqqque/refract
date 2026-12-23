@@ -171,6 +171,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | `own` | With `pack` set to `own`: `{"items": ["saddle"], "blocks": ["tnt"]}` has the server's pack change these as well. They look like its pink diamond. With `"sounds": ["block.deepslate.step"]` the pack brings the newest game's recording of each as a sound of its own, `own:block.deepslate.step`. |
 | `operator` | `true` for a player who is an operator from before they join. |
 | `subtitles` | `true` to have the client write the sounds it plays in the corner, as its own setting does (1.9 and newer). That is how to see on a picture what a player hears. `sounds` below reads it from the game's own log. |
+| `max_fps` | How many pictures a second the game may draw, which is 30 unless you say otherwise. `260` lifts the limit, to read on the debug screen what something costs it. |
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
 | `gallery` | Versions, such as `["1.16.5", "1.21.1"]`: every block the pack for that version shows, 63 a picture, and then the real blocks that lent them a state. A game that is in the list shows its own pack's only, and any other shows them all, so with 26.4.1 beside them in `versions` you see what they should look like. `bin/compare-gallery.js` compares the two. |
 | `clicks` | Versions, as for `gallery`: every block the pack shows that isn't a whole one, up to four places of it on each kind of block it goes as. The player points at the middle of what the newest game has there and clicks once in creative mode, which breaks whatever the game takes that to be. Only that block may be gone after it, and none of the stone around it: a block falls too when the stone it hangs on is dug. The check names each block a click went past. With 26.4.1 beside them in `versions` you see that the test itself points right. |
@@ -189,8 +190,8 @@ where that is `0 -60 0`. The world is flat unless the scene says otherwise, and 
 |---|---|
 | `{"command": "summon cow 3 -60 3"}` | Types a server command. |
 | `{"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]}` | Puts the player there, looking at that point. |
-| `{"left": 3000}`, `{"right": 80}` | Holds a mouse button for so many milliseconds. `"held": "shift"` holds a key meanwhile. With `"shot": "name"` there is a picture just before the button is let go. |
-| `{"press": "left"}`, `{"release": "left"}` | Holds the left or right mouse button, or a key, while the next steps run, and lets go of it. |
+| `{"left": 3000}`, `{"right": 80}`, `{"middle": 80}` | Holds a mouse button for so many milliseconds. `"held": "shift"` holds a key meanwhile. With `"shot": "name"` there is a picture just before the button is let go. |
+| `{"press": "left"}`, `{"release": "left"}` | Holds the left, middle or right mouse button, or a key, while the next steps run, and lets go of it. |
 | `{"key": "e"}`, `{"hold": "w", "ms": 800}` | Presses or holds a key, by its X name (`Escape`, `F5`, `space`). |
 | `{"click": "chest", "slot": {"chest": 0}}` | Clicks a slot of the open window: `chest` or `inventory`, and `chest`, `main` or `hotbar` with a number from 0. `"rows"` is how many rows the chest has, if not 3; a hopper is one of 1 row whose first slot is number 2. `"held"` holds a key here too, and `"button": 3` is the right one. `"times": 2` is a double click. |
 | `{"quick": "chest", "slots": [{"chest": 0}, {"chest": 9}], "gap": 150, "shot": "sorting"}` | Left clicks one slot after another, `gap` ms apart, without waiting for the server. With `shot` it takes a picture before each next click. |

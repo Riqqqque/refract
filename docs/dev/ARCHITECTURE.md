@@ -231,6 +231,14 @@ list of handlers that are not `same` or `rename`. If that list is empty the pack
 with the new ID and its body untouched. Entries are built per `(C, S)` pair and shared between
 connections.
 
+A packet that does meet handlers jumps from one to the next (`Legs`), and all the pipeline asks about it at a node lies in one row
+there (`Stop`). A handler sends by name, and `Node.places` says where a name is. An entity's movement comes hundreds of times a second for
+each player, and with many of them on a server every table it reads beyond those has left the processor's cache.
+
+What looks at a server's packet before the steps do (stand-ins' names, notes on stacks, what the player digs with, picks, mounts, sounds)
+has its IDs in `Routes.looked_at`. A packet that isn't there goes straight to the steps, so something new that looks has to be added
+there too.
+
 The host API is small:
 
 ```calx
@@ -336,6 +344,13 @@ mark that names the item behind a stand-in is one of them, and no step can read 
 the checksum the client will make of them, and puts what they say in the place of the checksum in a click. The steps then take the marks off as they do up to 1.21.4.
 What is in a bundle also goes up as a checksum, because the client works out by its own rules what a click puts in. The server mostly can't match it, and sends the bundle again. So the last step
 leaves it out where a click only moves the bundle (`engine/steps/s777_778/bundles.calx`).
+
+A fifth is a middle click in creative. Up to 1.21.3 the client picks by itself, from the block it is shown, and only says which item is in the hotbar now, so a
+newer block gave its stand-in, or the block that lends it its place in Refract's pack. When one plain item comes to the hotbar, `engine/picks.calx` asks the host for
+the blocks in the player's line of sight (`Output.picks`), up to the first that nobody can aim past. If one of them goes to this client as something that gives
+that very item, both sides get the real block's. If that is in the hotbar already, it is taken in hand, as 26.4.1 does. The creative window sends the
+same packet when a player takes the stand-in itself out of it, so what was changed is changed back if the window closes before the player has turned, hit or built.
+What each block gives is in `engine/gen/picks.calx` ([tools/blocks](../../tools/blocks/README.md)).
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

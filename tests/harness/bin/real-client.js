@@ -15,7 +15,7 @@ import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
 import { asksWhatIsHeard, earsFor, recordingsOf, soundLines } from '../lib/real-client/heard.js'
-import { errors, inWords, newTroubles, rawKeys, troubles, withoutLateItems, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
+import { connects, errors, inWords, newTroubles, rawKeys, troubles, withoutLateItems, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, SOUNDS_MADE, THINKS_MS, answerPack, expected, itemsOf, newerSounds, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { onlineChat, startAccount, takesAccount, takesChatKey } from '../lib/real-client/account.js'
@@ -85,8 +85,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   let played = 0
   let player = null
   const recorded = recordedLooks()[version]
-  // Where in the client's log its player was out of the game, between leaving and joining again.
-  const gone = []
+  // Where in the client's log its player went out of the game.
+  const leaves = []
   const want = pack ? expected(version, pack.answer, { untouched }) : null
   try {
     stage('the server and its packs')
@@ -243,14 +243,13 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     const seesList = async () => {
       // The game takes the server's pack off first, and says when it has read its own things again. The loading screen goes
       // away slowly then and takes no clicks. Several games on one machine take longer to get there.
-      const [began, most, from] = [Date.now(), turn ? 9000 : 5000, gone.at(-1)[0]]
+      const [began, most, from] = [Date.now(), turn ? 9000 : 5000, leaves.at(-1)]
       const reloads = () => client.lines.findIndex((l, i) => i >= from && /Reloading ResourceManager/.test(l))
       if (!turn && await within(1500, () => reloads() >= 0)) await client.waitFor(LOADED, most, reloads()).catch(() => {})
       if (turn) await sleep(most)
       else await player.sees([2, 2], colour => !loading(colour), Math.max(0, most - (Date.now() - began)))
       await sleep(300)
       player.shot('the server list')
-      gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
     }
     // In by the first server of the list, which is on the screen. `ready` is waited for before the click that joins.
@@ -258,14 +257,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       // Out of the game its pack goes, and on a slow machine the list is still under the loading screen, which takes no
       // clicks. A player clicks again. The game says "Connecting to" as soon as it has taken one. A double click on the
       // server would do too, but a game that draws slowly may not take it as one.
-      const connects = () => client.lines.slice(since.client).some(l => /Connecting to /.test(l))
+      const taken = () => client.lines.slice(since.client).some(connects)
       const half = size.height / GUI_SCALE / 2
-      for (let n = 0; n < 6 && !connects(); n++) {
+      for (let n = 0; n < 6 && !taken(); n++) {
         if (n) log('the game took no click on the server, so once more')
         await player.clickAt(fromMiddle(display, [0, 54 - half]))
         if (!n) await ready?.()
         await player.clickAt(fromMiddle(display, [-104, half - 42]))
-        for (let waited = 0; waited < 4000 && !connects(); waited += 100) await sleep(100)
+        for (let waited = 0; waited < 4000 && !taken(); waited += 100) await sleep(100)
       }
       await server.waitFor(joined, 60000, since.server)
       heard?.()
@@ -287,7 +286,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       }
       player.shot('the game\'s menu')
       since = { client: client.lines.length, server: Infinity }
-      gone.push([client.lines.length, Infinity])
+      leaves.push(client.lines.length)
       await player.clickAt(fromMiddle(display, middle))
       player.worldChanged()
       await server.waitFor(new RegExp(`${name} lost connection: Disconnected`), 10000, from)
@@ -321,7 +320,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     // In again after the game has given up: whether that works, or the player is thrown out once more.
     player.returnAndSee = async () => {
       if (!usesList) writeList()
-      gone.push([client.lines.length, Infinity])
+      leaves.push(client.lines.length)
       display.key('Tab')
       await sleep(300)
       display.key('Return')
@@ -379,7 +378,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   }
   if (untouched) {
     const changes = player?.worldChanges ?? []
-    const { kept: told, late } = withoutLateItems(withoutUnread((client?.lines ?? []).slice(0, played), gone), version)
+    const { kept: told, late } = withoutLateItems(withoutUnread((client?.lines ?? []).slice(0, played), leaves), version)
     const { kept, heard } = withoutSoundEngine(told, changes, version)
     const { error, onlySound } = inWords(errors(troubles(kept)), heard, version)
     report.soundEngine = { heard, changes: changes.length, only: onlySound }
@@ -501,6 +500,7 @@ run(async () => {
     if (scene.operator) operator = NAME
     for (const id of scene.beside ?? []) beside.push(path.join(path.dirname(path.resolve(values.plugin)), `${id}.calcite`))
     if (scene.subtitles) options.showSubtitles = true
+    if (scene.max_fps) options.maxFps = scene.max_fps
     if (asksWhatIsHeard(scene)) listens = true
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)

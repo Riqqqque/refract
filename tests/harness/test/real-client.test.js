@@ -186,10 +186,13 @@ test('a packet left over when the player is gone is no error, and one in the gam
     '\tat java.util.concurrent.FutureTask.report(FutureTask.java:122) ~[?:1.8.0_202]',
     'Caused by: java.lang.NullPointerException', '\tat bcy.a(SourceFile:444) ~[1.8.9.jar:?]', '\t... 3 more']
   const other = '[12:01:03] [Client thread/ERROR]: Something else'
-  const lines = [...task(1), ...task(2), ...task(3), other, '[12:01:09] [Client thread/INFO]: Connecting to 127.0.0.1, 31001']
-  // The player left after the first.
-  const left = withoutUnread(lines, [[6, 19]])
-  assert.deepEqual(errors(troubles(left)).map(t => [t.text, t.count]), [['Error executing task', 1], ['Something else', 1]])
+  const again = '[12:01:05] [Client thread/INFO]: Connecting to 127.0.0.1, 31001'
+  const lines = [...task(1), ...task(2), ...task(3), other, again, ...task(6)]
+  const said = lines => errors(troubles(lines)).map(t => [t.text, t.count])
+  // The player left after the first and joined again before the last.
+  assert.deepEqual(said(withoutUnread(lines, [6])), [['Error executing task', 2], ['Something else', 1]])
+  // One that doesn't join again is gone to the end.
+  assert.deepEqual(said(withoutUnread(lines, [6, 20])), [['Error executing task', 1], ['Something else', 1]])
   assert.deepEqual(withoutUnread(lines, []), lines)
 })
 

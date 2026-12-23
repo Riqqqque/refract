@@ -23,7 +23,7 @@ function told (p) {
     files: [...files],
     chosen: c && {
       missing: c.missing.map(b => b.name),
-      shown: c.shown.map(s => ({ ...name({ block: s.block }), aimed: s.looks.some(l => !l.carrier.only) })),
+      shown: c.shown.map(s => ({ ...name({ block: s.block }), fewer: s.fewer, aimed: s.looks.some(l => !l.carrier.only) })),
       left: c.left.map(name),
       spare: c.spare.map(s => ({ by: s.by })),
       free: c.free.map(s => ({ by: s.by }))
