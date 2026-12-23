@@ -4,6 +4,7 @@
 /// (`BlockItem.place`). From 1.9 on every game has. 1.8 waits for the server (`ItemBlock.onItemUse`: its `World.playSoundEffect` does
 /// nothing in a client), and so heard every block of others and none of its own. The same goes for the click of a button or a
 /// comparator, for a hoe and for a shovel that makes a path, and up to 1.12.2 for an axe that takes the bark off, which those games don't know.
+/// No more does a game before 1.17 know of copper that is scraped or waxed, or one before 1.15 of a hive that a bottle is filled at.
 ///
 /// The server never says who did what, but it answers each use of an item on a block: with the block and the one beside it as they are now
 /// (`ServerGamePacketListenerImpl.handleUseItemOn`), and at the end of the tick once more with what has changed, before it says that it is
@@ -20,8 +21,11 @@ import picks.{given}
 import wire.{Position, Reader, Writer}
 import world_events.{BLOCKS, Chance, place, sound_body}
 
-/// The first protocol (1.13) that takes the bark off a log by itself, and the first (1.9) that does all the rest.
+/// The first protocol (1.13) that takes the bark off a log by itself, those that know a hive (1.15) and copper (1.17), and the first (1.9) that
+/// does all the rest.
 const STRIPS_FROM: i32 = 393
+const HIVES_FROM: i32 = 573
+const COPPER_FROM: i32 = 755
 const PLAYS_FROM: i32 = 107
 
 /// A game uses an item every four ticks at most, and the server answers every tick.
@@ -52,6 +56,25 @@ const TURNED: [(i32, i32, i32, i32, str, f32, f32, i32); 13] = [
 /// A comparator that subtracts sounds a little higher (`ComparatorBlock.useWithoutItem`): the third and the fourth of each four states.
 const COMPARATOR: i32 = 273
 const SUBTRACTS: f32 = 0.55
+
+/// Copper that has something done to it: the first states of a kind without wax and with it, and how many there are of each. The first quarter is new
+/// copper, and the last is oxidized. Doors, trapdoors and statues are left out: a click does something else to them too, and nobody can tell which.
+const COPPER: [(i32, i32, i32); 12] = [
+    (10137, 10265, 128), (10399, 10423, 24), (25031, 25047, 16), (33216, 33220, 4), (33226, 33230, 4), (33234, 33238, 4), (33242, 33562, 320),
+    (33882, 33906, 24), (34954, 34962, 8), (34970, 34986, 16), (35002, 35098, 96), (35450, 35546, 96),
+]
+const SCRAPED: i32 = 69
+const UNWAXED: i32 = 70
+const WAXED: i32 = 587
+/// The first and the last state of a bee nest and a beehive, every sixth of which has no honey.
+const HIVES: (i32, i32) = (25954, 26001)
+const HONEY_LEVELS: i32 = 6
+const FILLED: i32 = 138
+
+/// The items these take, by their numbers in 26.4.1. Without them in the hand the block has changed for another reason: a stair turns a corner.
+const AXES: [i32; 7] = [1051, 1056, 1061, 1066, 1071, 1076, 1081]
+const HONEYCOMB: i32 = 1556
+const GLASS_BOTTLE: i32 = 1294
 
 /// What a (client, server) pair needs.
 pub struct OwnHands {
@@ -92,7 +115,7 @@ impl Doings {
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and `serverbound`. None if
 /// its game plays all of it.
 pub fn own_hands(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> OwnHands? {
-    if client >= STRIPS_FROM or server != NEWEST { return none }
+    if client >= COPPER_FROM or server != NEWEST { return none }
     return some(OwnHands {
         client, use: place(serverbound, "block_place"), block: place(clientbound, "block_change"), blocks: place(clientbound, "multi_block_change"),
         done: place(clientbound, "acknowledge_player_digging"), sound: place(clientbound, "sound_effect"),
@@ -193,8 +216,26 @@ impl OwnHands {
             let subtracts = number == COMPARATOR and (state - first) % 4 >= 2
             return some((number + 1, volume, if subtracts { SUBTRACTS } else { pitch }))
         }
+        if let number = worked(item, state) ?? worked(other, state) {
+            if self.client < (if number == FILLED { HIVES_FROM } else { COPPER_FROM }) { return some((number + 1, 1.0, 1.0)) }
+        }
         return none
     }
+}
+
+// The sound of `item` that has made a block of copper or a hive into `state`. Copper that has lost its wax is as old as before, and one that was
+// scraped is younger. Both can end as the same block, so only what is oxidized is sure to have had wax. The two sound much alike.
+fn worked(item: i32, state: i32) -> i32? {
+    if item == GLASS_BOTTLE {
+        return if state >= HIVES.0 and state <= HIVES.1 and (state - HIVES.0) % HONEY_LEVELS == 0 { some(FILLED) } else { none }
+    }
+    let axe = AXES.contains(item)
+    if not axe and item != HONEYCOMB { return none }
+    for (plain, waxed, many) in COPPER {
+        if not axe and state >= waxed and state < waxed + many { return some(WAXED) }
+        if axe and state >= plain and state < plain + many { return some(if state - plain >= many / 4 * 3 { UNWAXED } else { SCRAPED }) }
+    }
+    return none
 }
 
 // The run `state` is in.
@@ -214,7 +255,7 @@ const PLANKS: i32 = 15
 fn what_a_hand_did_is_heard_once() ! Error {
     let names: List<String> = [String("block_change"), String("multi_block_change"), String("acknowledge_player_digging"), String("sound_effect")]
     let up: List<String> = [String("block_place")]
-    assert(own_hands(393, NEWEST, names, up) == none and own_hands(47, 776, names, up) == none)
+    assert(own_hands(755, NEWEST, names, up) == none and own_hands(47, 776, names, up) == none)
     var chance = Chance {}
     let at = Position { x: 20, y: -61, z: -5 }
     let on = Position { x: 20, y: -60, z: -5 }
@@ -253,6 +294,16 @@ fn what_a_hand_did_is_heard_once() ! Error {
         (340, plank, [change(at, 1), change(on, PLANKS), change(on, PLANKS)], 0, "a block since 1.9"),
         (340, -1, [change(at, 6875), change(on, 0), change(at, 6875)], 0, "a hoe since 1.9"),
         (340, -1, [change(at, 198), change(on, 0), change(at, 198)], 69, "an axe up to 1.12.2"),
+        (393, -1, [change(at, 198), change(on, 0), change(at, 198)], 0, "an axe on a log since 1.13"),
+        (754, 1071, [change(at, 33217), change(on, 0), change(at, 33217)], 70, "an axe on copper that ends as exposed"),
+        (754, 1071, [change(at, 33219), change(on, 0), change(at, 33219)], 71, "an axe on waxed copper that is oxidized"),
+        (754, 1071, [change(at, 33220), change(on, 0), change(at, 33220)], 0, "waxed copper that an axe hasn't changed"),
+        (754, 1556, [change(at, 33220), change(on, 0), change(at, 33220)], 588, "wax on copper"),
+        (47, 1556, [change(at, 33929), change(on, 0), change(at, 33929)], 588, "wax on a slab on 1.8"),
+        (754, given(33242), [change(at, 33243), change(on, 0), change(at, 33243)], 0, "a stair of copper that turns a corner"),
+        (498, 1294, [change(at, 25978), change(on, 0), change(at, 25978)], 139, "a bottle at a hive up to 1.14.4"),
+        (498, 1294, [change(at, 25979), change(on, 0), change(at, 25979)], 0, "a hive that still has honey"),
+        (573, 1294, [change(at, 25978), change(on, 0), change(at, 25978)], 0, "a bottle at a hive since 1.15"),
     ]
     for (client, item, packets, sound, what) in cases {
         let old = own_hands(client, NEWEST, names, up)!

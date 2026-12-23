@@ -14,7 +14,7 @@ const POP = { by: 107, names: { 47: ['random.pop'] } }
 const RING = { by: 107, names: { 47: ['random.orb'] } }
 const WATCHED = /thunder|impact|explode|break$/
 const PICKED = /random\.(pop|orb)$|pickup$/
-const HANDS = /^dig\.|^step\.|^random\.click|equip|burp|(place|click_on|click|till|flatten|strip|hit|shear|ignite|steel\.use)$/
+const HANDS = /^dig\.|^step\.|^random\.click|equip|burp|random\.splash$|(place|click_on|click|till|flatten|strip|hit|shear|ignite|steel\.use|bottle\.fill|drop_contents)$/
 /** What the hands do: what is in them, the block they use, and what 1.8, 1.9 to 1.12.2 and later ones from a protocol on are told of it. The game plays the rest itself. */
 const DEEDS = [
   { what: 'a block put down', item: 'birch_planks', on: null, turns: 'birch_planks', 47: 'dig.wood' },
@@ -29,6 +29,10 @@ const DEEDS = [
   // These today's server tells everybody, and the games in between have played them already.
   { what: 'flint and steel on a campfire', item: 'flint_and_steel', on: 'campfire[lit=false]', turns: 'campfire', 47: 'fire.ignite', 778: 'item.flintandsteel.use' },
   { what: 'shears on a hive', item: 'shears', on: 'beehive[honey_level=5]', 773: 'block.beehive.shear' },
+  // A hive that a bottle is filled at is silent up to 1.14.4, which know none.
+  { what: 'a bottle at a hive', item: 'glass_bottle', on: 'beehive[honey_level=5]', turns: 'beehive', 47: 'random.splash', 107: 'item.bottle.fill', 393: 'item.bottle.fill', 573: null },
+  // Up to 1.17 bundles are silent, from 1.18 to 1.21.1 the game empties them by itself.
+  { what: 'a bundle emptied', item: 'bundle[bundle_contents=[{id:"stone",count:5}]]', by: 'useItem', 768: 'item.bundle.drop_contents' },
   { what: 'a helmet put on', item: 'iron_helmet', by: 'useItem', 47: null, 762: 'item.armor.equip_iron' },
   // And this one only the newest game plays by itself.
   { what: 'a meal', item: 'golden_apple', by: 'eat', 47: 'random.burp', 107: 'entity.player.burp', 393: 'entity.player.burp', 778: null }

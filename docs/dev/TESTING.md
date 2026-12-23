@@ -1437,10 +1437,10 @@ lets lightning strike, silent and not, and gives a cow every status there is for
 one nothing (`tests/harness/lib/unheard.js`). The stage `own-sounds` does the same with a server, and `tests/harness/scenes/lightning.json` and `picked-up.json` in Mojang's own game.
 
 It also leaves a player's own hands to their game, which 1.8 leaves to the server: a block put down, a button, a comparator, a hoe, a shovel. `engine/own_hands.calx` sees in the server's answer to a use what the
-hand did. That takes a server that answers, so the check only looks whether every state of those blocks is in the engine's table, and the stage `own-sounds` does the rest. `tests/harness/scenes/own-hands.json`
+hand did. That takes a server that answers, so the check only looks whether every state of those blocks is in the engine's table, and whether that knows every kind of copper that takes wax, and the stage `own-sounds` does the rest. `tests/harness/scenes/own-hands.json`
 is for Mojang's own 1.8.9; of its steps only the axe on a log is for 1.12.2, whose game plays the others by itself.
 
-A few sounds have changed sides the other way: today's server tells everybody of flint and steel, shears on a hive, armor that is put on and a saddle on a pig, which older games play by themselves, so their player heard each twice. And since
+A few sounds have changed sides the other way: today's server tells everybody of flint and steel, shears on a hive, a bundle that is emptied, armor that is put on and a saddle on a pig, which older games play by themselves, so their player heard each twice. And since
 26.4 the player's own game burps after a meal, which up to 26.3 waits for the server. `engine/played.calx` keeps back the one and adds the other. The check here only compares its numbers with the newest game's lists of sounds, items and food;
 the stage `own-sounds` and `tests/harness/scenes/own-items.json` do the rest. Where `"times": 1` stands in a scene, Mojang's own game must play that sound once and not twice.
 1.9.4 fails there at the helmet: its own game plays that twice, and played it three times before.

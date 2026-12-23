@@ -42,7 +42,7 @@ export function numbers (text = fs.readFileSync(path.join(repoRoot(), 'engine', 
 const PLAYED = {
   LIGHT: ['sound', 'item.flintandsteel.use'], TNT: ['sound', 'entity.tnt.primed'], SHEAR: ['sound', 'block.beehive.shear'], FIRST_ARMOR: ['sound', 'item.armor.equip_chain'], LAST_ARMOR: ['sound', 'item.armor.equip_turtle'],
   SADDLED: ['sound', 'entity.pig.saddle'], THORNS: ['sound', 'enchant.thorns.hit'], WAXED: ['sound', 'item.honeycomb.wax_on'], BURP: ['sound', 'entity.player.burp'], FLINT_AND_STEEL: ['item', 'flint_and_steel'], SHEARS: ['item', 'shears'],
-  SADDLE: ['item', 'saddle'], ELYTRA: ['item', 'elytra'], TURTLE_HELMET: ['item', 'turtle_helmet'], FIRST_PIECE: ['item', 'leather_helmet'], LAST_PIECE: ['item', 'netherite_boots']
+  SADDLE: ['item', 'saddle'], ELYTRA: ['item', 'elytra'], EMPTIED: ['sound', 'item.bundle.drop_contents'], FIRST_BUNDLE: ['item', 'bundle'], LAST_BUNDLE: ['item', 'black_bundle'], TURTLE_HELMET: ['item', 'turtle_helmet'], FIRST_PIECE: ['item', 'leather_helmet'], LAST_PIECE: ['item', 'netherite_boots']
 }
 const PIECES = ['helmet', 'chestplate', 'leggings', 'boots']
 
@@ -78,9 +78,46 @@ export function turned (text = fs.readFileSync(path.join(repoRoot(), 'engine', '
   return out
 }
 
+/** What `own_hands.calx` calls what by its number. */
+const WORKED = {
+  SCRAPED: ['sound', 'item.axe.scrape'], UNWAXED: ['sound', 'item.axe.wax_off'], WAXED: ['sound', 'item.honeycomb.wax_on'], FILLED: ['sound', 'item.bottle.fill'], HONEYCOMB: ['item', 'honeycomb'], GLASS_BOTTLE: ['item', 'glass_bottle']
+}
+/** Copper that a click does something else to as well. */
+const CLICKED = /_(?:door|trapdoor|statue)$/
+const AGES = ['', 'exposed_', 'weathered_', 'oxidized_']
+
+/** What is wrong with what `own_hands.calx` knows of copper, hives and axes: a list of texts. */
+export function worked (text = fs.readFileSync(path.join(repoRoot(), 'engine', 'own_hands.calx'), 'utf8')) {
+  const list = JSON.parse(fs.readFileSync(path.join(loadVersion(NEWEST).dataDir, 'blocks.json'), 'utf8'))
+  const blocks = new Map(list.map(b => [b.name, b]))
+  const rows = [.../COPPER: [^=]*= \[([\s\S]*?)\n\]/.exec(text)[1].matchAll(/\((\d+), (\d+), (\d+)\)/g)].map(([, ...row]) => row.map(Number).join())
+  // Every kind that can be waxed, by its new block without wax.
+  const kinds = list.filter(b => b.name.startsWith('waxed_') && !/^waxed_(?:exposed|weathered|oxidized)_/.test(b.name) && !CLICKED.test(b.name)).map(b => b.name.slice(6))
+  const out = []
+  const known = new Set()
+  for (const kind of kinds) {
+    // Only the plain block drops its last word when it is older.
+    const run = wax => AGES.map(age => blocks.get(`${wax}${age}${age && kind === 'copper_block' ? 'copper' : kind}`))
+    const [plain, waxed] = [run(''), run('waxed_')]
+    const many = 4 * (plain[0].maxStateId - plain[0].minStateId + 1)
+    const row = [plain[0].minStateId, waxed[0].minStateId, many].join()
+    known.add(row)
+    for (const [first, aged] of [[plain[0].minStateId, plain], [waxed[0].minStateId, waxed]]) {
+      if (aged.some((b, i) => b.minStateId !== first + i * many / 4)) out.push(`${kind}: its ages don't follow each other`)
+    }
+    if (!rows.includes(row)) out.push(`${kind} is left out of COPPER: (${row})`)
+  }
+  for (const row of rows) if (!known.has(row)) out.push(`COPPER has (${row}), which is no copper`)
+  const [first, last] = /HIVES: [^=]*= \((\d+), (\d+)\)/.exec(text).slice(1).map(Number)
+  if (blocks.get('bee_nest').minStateId !== first || blocks.get('beehive').maxStateId !== last || blocks.get('beehive').minStateId !== blocks.get('bee_nest').maxStateId + 1) out.push(`HIVES isn't ${blocks.get('bee_nest').minStateId} to ${blocks.get('beehive').maxStateId}`)
+  const axes = load('item').get(NEWEST).list.flatMap((name, id) => name.endsWith('_axe') ? [id] : []).join(', ')
+  if (/AXES: [^=]*= \[([^\]]*)\]/.exec(text)[1] !== axes) out.push(`the axes are ${axes}`)
+  return [...numbers(text, WORKED), ...out]
+}
+
 /** What is wrong for every client: a list of texts. */
 export const unheardFaults = async (xlate, protocols = PROTOCOLS.slice(0, -1)) =>
-  [...numbers(), ...shared(), ...turned(), ...[...(await eachClient(import.meta.url, 'clientUnheard', xlate, protocols)).values()].flat()]
+  [...numbers(), ...shared(), ...turned(), ...worked(), ...[...(await eachClient(import.meta.url, 'clientUnheard', xlate, protocols)).values()].flat()]
 
 export async function clientUnheard (xlate, protocol) {
   const ids = packetTable(loadVersion(NEWEST), 'play', 'toClient').byName

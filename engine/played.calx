@@ -7,7 +7,8 @@
 /// - flint and steel, up to 26.3 (`FlintAndSteelItem.useOn`), though not on TNT, where no game did before 26.4,
 /// - shears on a hive, from 1.15 to 1.21.8 (`BeehiveBlock.useItemOn`),
 /// - armor and elytra that are put on with the use button, up to 1.19.3 (`LivingEntity.playEquipSound`),
-/// - a saddle on a pig, up to 1.15.2 (`SaddleItem.interactLivingEntity`).
+/// - a saddle on a pig, up to 1.15.2 (`SaddleItem.interactLivingEntity`),
+/// - a bundle that is emptied, from 1.18 to 1.21.1 (`BundleItem.use`).
 ///
 /// Two more came twice for everybody, since the game also plays them for something else the server says: thorns, up to 1.19.3 with the wound
 /// (`LivingEntity.handleEntityEvent`, 33), and wax on copper or a sign, from 1.17 to 26.2 with the drops (`LevelRenderer.levelEvent`, 3003).
@@ -37,6 +38,9 @@ const DRESSES_UNTIL: i32 = 762
 const SADDLES_UNTIL: i32 = 735
 /// The first with a hive (1.15).
 const SHEARS_FROM: i32 = 573
+/// Those that play a bundle being emptied, from 1.18 to 1.21.1. In 1.17 bundles are silent.
+const EMPTIES_FROM: i32 = 757
+const EMPTIES_UNTIL: i32 = 768
 /// Thorns are heard with the wound up to 1.19.3, and wax with its drops from 1.17 to 26.2.
 const THORNS_UNTIL: i32 = 762
 const WAXES_FROM: i32 = 755
@@ -52,6 +56,7 @@ const SADDLED: i32 = 886
 const THORNS: i32 = 1114
 const WAXED: i32 = 587
 const BURP: i32 = 935
+const EMPTIED: i32 = 178
 
 /// The items, by their numbers in 26.4.1. Of the armor there is a helmet, a chestplate, leggings and boots of each kind in turn.
 const FLINT_AND_STEEL: i32 = 1028
@@ -61,6 +66,9 @@ const ELYTRA: i32 = 997
 const TURTLE_HELMET: i32 = 1024
 const FIRST_PIECE: i32 = 1091
 const LAST_PIECE: i32 = 1118
+/// The plain bundle, and the last of the dyed ones behind it.
+const FIRST_BUNDLE: i32 = 1177
+const LAST_BUNDLE: i32 = 1193
 
 /// What can be eaten.
 const FOODS: [i32; 44] = [
@@ -147,9 +155,14 @@ impl Played {
         } else if id == self.use {
             l.saddles = false
             l.slot = slot_of(hands, try r.varint())
+            let item = item_in(hands, l.slot)
+            if item >= FIRST_BUNDLE and item <= LAST_BUNDLE and self.client >= EMPTIES_FROM and self.client < EMPTIES_UNTIL {
+                l.add(Use { sound: EMPTIED, sequence: try r.varint() })
+                return
+            }
             if self.client >= DRESSES_UNTIL { return }
             // The game leaves armor in the hand if there is some on already. The server changes them, and only it says so.
-            let piece = worn_at(item_in(hands, l.slot)) else return
+            let piece = worn_at(item) else return
             if hands.wears(piece) { return }
             l.add(Use { sound: FIRST_ARMOR, sequence: try r.varint() })
         } else if id == self.use_on {
@@ -316,6 +329,11 @@ fn what_the_game_has_played_comes_once() ! Error {
         (761, ELYTRA, true, 1, FIRST_ARMOR + 2, 90, false, "elytra"),
         (762, FIRST_PIECE, false, 1, FIRST_ARMOR + 5, 90, true, "a helmet since 1.19.4"),
         (47, FIRST_PIECE, false, 1, FIRST_ARMOR + 5, 90, true, "a helmet on 1.8"),
+        (757, FIRST_BUNDLE, false, 1, EMPTIED, 90, false, "a bundle"),
+        (767, LAST_BUNDLE, true, 1, EMPTIED, 90, false, "a black bundle"),
+        (768, FIRST_BUNDLE, false, 1, EMPTIED, 90, true, "a bundle since 1.21.2"),
+        (756, FIRST_BUNDLE, false, 1, EMPTIED, 90, true, "a bundle on 1.17"),
+        (767, SHEARS, false, 1, EMPTIED, 90, true, "somebody else's bundle"),
         (578, SADDLE, false, 2, SADDLED, 90, false, "a pig"),
         (735, SADDLE, false, 2, SADDLED, 90, true, "a pig since 1.16"),
         (578, SHEARS, false, 2, SADDLED, 90, true, "a pig of somebody else's"),
