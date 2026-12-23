@@ -10,7 +10,7 @@ import { dressItems, dressWorn, restsFor } from './items.js'
 import { fetchJar } from './jar.js'
 import { above, below } from './mappings.js'
 import { ASKS } from './match.js'
-import { FLAT, dressStones, oldStates, partsBeside } from './old.js'
+import { FLAT, dressStones, drawnHere, oldStates, partsBeside } from './old.js'
 import { partsOf } from './states.js'
 
 // The first protocol (1.17) whose client learns from the server which tools dig a block.
@@ -94,12 +94,13 @@ export async function make (entry, world, minecraftData) {
   // What the client draws for a state of the newest game that goes as its stand-in.
   const drawn = id => {
     const state = chosen.states[below(protocol)[id]]
-    if (flat) return partsBeside(client, state, stateOf(id)[1])
+    if (flat) return partsBeside(client, state, id)
     const file = `blockstates/${state.block}.json`
     return client.has(file) ? partsOf(client.json(file), state.props) : null
   }
   const wearing = protocol < NUMBERED
-  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: drawn, whole: wearing }).coats : []
+  const left = flat ? chosen?.left.map(one => ({ ...one, block: drawnHere(one.block) })) : chosen?.left
+  const coats = protocol >= COATS && chosen ? coated({ newest, client, left, under: drawn, whole: wearing }).coats : []
   let laid = coats.length && !wearing ? dressCoats(files, coats) : null
   let looks = []
   let lacks = 0

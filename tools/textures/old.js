@@ -5,7 +5,7 @@
 // themselves, and each needs another that looks and acts the same. facts/OldLooks.java asked the client for the lines.
 import fs from 'node:fs'
 import path from 'node:path'
-import { items, states } from './data.js'
+import { items, stateOf, states, statesOf } from './data.js'
 import { bare, resolve, text } from './files.js'
 import { drawer, partsOf } from './states.js'
 
@@ -68,16 +68,37 @@ export function partsOfLine (jar, line) {
 const whole = ({ model, ...turned }) => ({ model: model.replace(/^(\w+:)?/, '$1block/'), ...turned })
 
 /**
- * What draws `state` of `oldStates` where it is the stand-in of a state with `props` in the newest game. A block that looks at the ones beside it before it
- * is drawn, such as a fence, finds there what the server's does, so what these properties say of its shape goes for both.
+ * What draws `state` of `oldStates` where it is the stand-in of state `id` of the newest game. A block that looks at the ones beside it before it
+ * is drawn, such as a fence, finds there what the server's does, so what the properties of `id` say of its shape goes for both.
  */
-export function partsBeside (jar, { line, placed }, props) {
+export function partsBeside (jar, { line, placed }, id) {
   if (!line || !placed) return line ? partsOfLine(jar, line) : null
+  const [, props] = stateOf(posted(id))
   const [file, variant] = line.split('#')
   const is = Object.fromEntries(variant.split(',').map(p => p.split('=')))
   // A wall's side is low or tall by now.
   for (const key of Object.keys(is)) if (SHAPING.includes(key) && key in props) is[key] = { none: 'false', low: 'true', tall: 'true' }[props[key]] ?? props[key]
   return partsOf(jar.json(`blockstates/${file}.json`), is).map(p => [p].flat().map(whole)).map(p => p.length > 1 ? p : p[0])
+}
+
+// The state these games draw a straight wall as when something lies on it: with a post. In the newest it has high sides there instead.
+const posts = new Map()
+function posted (id) {
+  if (!posts.has(id)) {
+    const [name, props] = stateOf(id)
+    const bare = props.up === 'false' && ['north', 'east', 'south', 'west'].some(side => props[side] === 'tall')
+    posts.set(id, bare ? statesOf(name, { ...props, up: 'true' })[0][0] : id)
+  }
+  return posts.get(id)
+}
+
+/** `block` of blocks.js with each state among those of the look these games draw it with. */
+export function drawnHere (block) {
+  const moved = block.looks.flatMap(look => look.states).filter(id => posted(id) !== id)
+  if (!moved.length) return block
+  const looks = block.looks.map(look => ({ ...look, states: look.states.filter(id => posted(id) === id) }))
+  for (const id of moved) looks.find(look => look.states.includes(posted(id))).states.push(id)
+  return { ...block, looks: looks.filter(look => look.states.length) }
 }
 
 // The properties that these games work out from the blocks beside one.

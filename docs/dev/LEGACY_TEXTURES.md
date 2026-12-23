@@ -166,9 +166,14 @@ From 1.14 on there are three rules more:
 ### Displays over a stand-in
 
 From 1.19.4 on a game has items on display, and a display can lie over a block. So a block that no state is left for keeps its stand-in, and Refract lays its *coat* over that:
-displays of items that draw the newer block (`tools/textures/coats.js`, `engine/steps/s777_778/laid.calx`). On 1.14 to 1.19.3 each display is an armor stand that nobody sees or can touch, with the
+displays of items that draw the newer block (`tools/textures/coats.js`, `engine/steps/s777_778/laid.calx`). On 1.9 to 1.19.3 each display is an armor stand that nobody sees or can touch, with the
 item on its head (`engine/steps/s761_762/coats.calx`). Nothing can touch a display. What the player bumps into, aims at, clicks and digs is
 the stand-in under it, and light falls on both alike.
+
+An item says by a number which coat it is. The games before 1.14 have no such number, but they do pick a tool's or a piece of armor's model by how
+worn it is, and an unbreakable one can be worn as much as we like without anybody seeing it. That is how newer items get their look there already
+([How it works](#how-it-works)), and the coats take the wear those leave over: 6,092 models on 34 items on 1.12.2. Helmets stay out of it, as a stand
+would put them on, and so do the two swords whose wear is full.
 
 | | What Refract does about it |
 |---|---|
@@ -179,7 +184,7 @@ the stand-in under it, and light falls on both alike.
 | **An armor stand** is a block and a half under what it wears, and draws it at 0.4375 of its size. From 1.16 on it is as bright as the brightest place it reaches into, and a stand is two blocks high | The model says for a head how large it is and where, so the stand is in the display's own place. It is a small one, which is just under a block high |
 | **An armor stand on 1.14.4** stays where it is when a teleport moves it by less than a thirty-second of a block (`ClientPacketListener`, jar), so coats some way off flickered | It is moved by steps of 1/4096 block, which every version takes. The distances a coat is moved by are whole ones of those |
 | **Up to 1.16.1** Refract sets every marker stand on fire, unseen, because the heads and blocks servers build things of were black there ([s736_751](../steps/notes/s736_751.md)). A stand on fire is as bright by night as by day | Not those that wear a coat. Each is in the place whose light it has to have |
-| **Whole blocks** let no light in, so a display in one is black | They get none. Most of them have a state to go on anyway |
+| **Whole blocks** let no light in, so a display in one is black | From 1.14 on they get none, and most of them have a state to go on anyway. On 1.9 to 1.13.2, where states are few, each of the six sides is a model shown from the place beside it. A side that lies against another such block isn't shown, so a wall costs one display a block and what is inside it none |
 | **What the game draws by code**: copper chests, signs, a straw bed | There is no model to lay over it |
 
 A coat is for the eye only. The sound, the crumbs of a broken block and the map's color are those of the stand-in, as before.
@@ -203,7 +208,8 @@ full cubes:
 They are full. What is free on 1.8 to 1.12.2 is 22 lines of a daylight detector, one of a plate or three of farmland, and nothing newer that
 players meet is as low as those. 1.13.2 still has 218 states of a note block, 30 of a daylight detector and a few that show in water, but what waits there
 isn't a whole block: stairs, slabs, walls, fences, candles, chains, pots, what gives light, and what the game draws by code. As a whole block a player
-would bump into air. So more looks on 1.8 to 1.13.2 would take another way than a spare state.
+would bump into air. So on 1.9 to 1.13.2 the rest [lie over their stand-in](#displays-over-a-stand-in). 1.8 can't pick a model by an item's wear, and
+its armor stands wear only what the game itself has.
 
 Because there are so few, three rules are other than on 1.13 and newer:
 
