@@ -5,6 +5,7 @@ import { clickAll } from './clicks.js'
 import { showGallery } from './gallery.js'
 import { hears, playSounds } from './heard.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
+import { restart } from './restart.js'
 import { tour } from './tour.js'
 
 /**
@@ -244,7 +245,7 @@ async function showItems (t, items, names) {
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'beside', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
+  const known = ['world', 'beside', 'operator', 'subtitles', 'max_fps', 'own', 'commands', 'gallery', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -311,4 +312,4 @@ async function play (t, steps) {
   }
 }
 
-export const SCENARIOS = { join, survival, tour }
+export const SCENARIOS = { join, survival, tour, restart }

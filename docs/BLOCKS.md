@@ -15,26 +15,26 @@ turn and doors open, so those states are left out. How long a block takes to dig
 | Version | Act the same | Breaks at one click | Not solid | Solid only there | Another form | Another outline |
 |---|---:|---:|---:|---:|---:|---:|
 | 26.3 | 1310 | 0 | 0 | 0 | 1 | 1 |
-| 26.1 to 26.2 | 1303 | 1 | 1 | 0 | 3 | 8 |
-| 1.21.9 to 1.21.11 | 1301 | 1 | 1 | 0 | 4 | 10 |
-| 1.21.6 to 1.21.8 | 1282 | 1 | 1 | 0 | 23 | 29 |
-| 1.21.5 | 1281 | 1 | 1 | 0 | 24 | 30 |
-| 1.21.4 | 1274 | 0 | 1 | 1 | 24 | 37 |
-| 1.21.2 to 1.21.3 | 1271 | 1 | 1 | 1 | 24 | 40 |
-| 1.20.5 to 1.21.1 | 1267 | 3 | 1 | 2 | 24 | 43 |
-| 1.20.2 to 1.20.4 | 1266 | 3 | 1 | 2 | 25 | 44 |
-| 1.20 to 1.20.1 | 1265 | 3 | 1 | 2 | 25 | 45 |
-| 1.19.4 | 1262 | 3 | 2 | 2 | 26 | 48 |
-| 1.19.3 | 1259 | 1 | 2 | 2 | 27 | 51 |
-| 1.19 to 1.19.2 | 1230 | 1 | 15 | 2 | 29 | 80 |
-| 1.18 to 1.18.2 | 1224 | 1 | 15 | 3 | 30 | 86 |
-| 1.17 to 1.17.1 | 1223 | 1 | 15 | 3 | 30 | 87 |
-| 1.16.2 to 1.16.5 | 1159 | 35 | 37 | 4 | 55 | 142 |
-| 1.16 to 1.16.1 | 1150 | 35 | 37 | 4 | 64 | 151 |
-| 1.15 to 1.15.2 | 1098 | 35 | 37 | 4 | 64 | 203 |
-| 1.14 to 1.14.4 | 1097 | 35 | 37 | 4 | 65 | 203 |
-| 1.13.1 to 1.13.2 | 1052 | 47 | 48 | 4 | 93 | 248 |
-| 1.13 | 1048 | 46 | 48 | 4 | 93 | 253 |
+| 26.1 to 26.2 | 1302 | 1 | 1 | 0 | 3 | 9 |
+| 1.21.9 to 1.21.11 | 1300 | 1 | 1 | 0 | 4 | 11 |
+| 1.21.6 to 1.21.8 | 1281 | 1 | 1 | 0 | 23 | 30 |
+| 1.21.5 | 1280 | 1 | 1 | 0 | 24 | 31 |
+| 1.21.4 | 1270 | 1 | 1 | 1 | 24 | 41 |
+| 1.21.2 to 1.21.3 | 1268 | 1 | 1 | 1 | 24 | 43 |
+| 1.20.5 to 1.21.1 | 1264 | 4 | 2 | 1 | 24 | 46 |
+| 1.20.2 to 1.20.4 | 1263 | 4 | 2 | 1 | 25 | 47 |
+| 1.20 to 1.20.1 | 1262 | 4 | 2 | 1 | 25 | 48 |
+| 1.19.4 | 1259 | 4 | 3 | 0 | 26 | 51 |
+| 1.19.3 | 1256 | 3 | 3 | 0 | 27 | 54 |
+| 1.19 to 1.19.2 | 1227 | 2 | 16 | 0 | 29 | 83 |
+| 1.18 to 1.18.2 | 1221 | 3 | 16 | 0 | 30 | 89 |
+| 1.17 to 1.17.1 | 1220 | 3 | 16 | 0 | 30 | 90 |
+| 1.16.2 to 1.16.5 | 1155 | 39 | 39 | 1 | 55 | 146 |
+| 1.16 to 1.16.1 | 1146 | 39 | 39 | 1 | 64 | 155 |
+| 1.15 to 1.15.2 | 1094 | 38 | 39 | 2 | 64 | 207 |
+| 1.14 to 1.14.4 | 1093 | 38 | 39 | 2 | 65 | 207 |
+| 1.13.1 to 1.13.2 | 1049 | 47 | 48 | 4 | 93 | 251 |
+| 1.13 | 1045 | 46 | 48 | 4 | 93 | 256 |
 | 1.11 to 1.12.2 | 952 | 47 | 48 | 4 | 104 | 347 |
 | 1.10 to 1.10.2 | 951 | 47 | 48 | 4 | 105 | 348 |
 | 1.9 to 1.9.4 | 945 | 47 | 48 | 4 | 106 | 351 |
@@ -52,11 +52,15 @@ The player's game takes the block away at the first click, and the server breaks
 
 | Versions | Blocks |
 |---|---|
-| 1.21.5 to 26.2 | `poplar_button` |
+| 1.21.4 to 26.2 | `poplar_button` |
 | 1.19.4 to 1.21.3 | `poplar_pressure_plate` |
 | 1.19.4 to 1.21.1 | `pale_oak_pressure_plate` |
 | 1.15 to 1.21.1 | `pale_moss_block` |
+| 1.14 to 1.21.1 | `pale_moss_carpet` |
+| 1.19.3 | `cherry_pressure_plate` |
+| 1.16 to 1.18.2 | `sculk_vein` |
 | 1.8 to 1.16.5 | `light`, `candle`, `*_candle` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud`, `lightning_rod` (8), `big_dripleaf`, `big_dripleaf_stem` |
+| 1.14 to 1.16.5 | `glow_lichen`, `moss_carpet` |
 | 1.9 to 1.16.5 | `powder_snow` |
 | 1.14 to 1.14.4 | `soul_soil` |
 | 1.8 to 1.13.2 | `bamboo`, `lantern`, `soul_lantern`, `copper_lantern` (8), `bamboo_sapling` |
@@ -70,9 +74,11 @@ The player walks through. Meanwhile the server has them on it, or beside it.
 | Versions | Blocks |
 |---|---|
 | 1.8 to 26.2 | `shelf_mushroom` |
+| 1.14 to 1.21.1 | `pale_moss_carpet` |
 | 1.8 to 1.19.4 | `pitcher_crop` |
 | 1.8 to 1.19.2 | `*_wall_hanging_sign` (13) |
 | 1.8 to 1.16.5 | `candle`, `*_candle` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud` |
+| 1.14 to 1.16.5 | `moss_carpet` |
 | 1.8 to 1.13.2 | `bamboo`, `lantern`, `soul_lantern`, `copper_lantern` (8) |
 | 1.8 to 1.8.9 | `end_rod`, `lightning_rod` (8) |
 
@@ -83,10 +89,9 @@ The player can't walk through it, though everybody else can.
 | Versions | Blocks |
 |---|---|
 | 1.20 to 1.21.4 | `pitcher_crop` |
-| 1.8 to 1.21.1 | `pale_moss_carpet` |
-| 1.8 to 1.19.4 | `resin_clump` |
-| 1.8 to 1.18.2 | `sculk_vein` |
-| 1.8 to 1.16.5 | `glow_lichen` |
+| 1.8 to 1.16.5 | `resin_clump` |
+| 1.8 to 1.15.2 | `sculk_vein` |
+| 1.8 to 1.13.2 | `glow_lichen`, `pale_moss_carpet` |
 | 1.8 to 1.8.9 | `powder_snow`, `frogspawn` |
 
 ### Another form
@@ -124,13 +129,15 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.8 to 26.3 | `icicle` |
 | 1.8 to 26.2 | `straw_bed`, `red_shrub`, `shelf_mushroom`, `dragon_head` |
 | 1.13 to 26.2 | `poplar_pressure_plate` |
+| 1.8 to 1.8.9, 1.13 to 26.2 | `nether_wart` |
 | 1.21.9 to 26.2 | `potted_poplar_sapling` |
-| 1.8 to 1.12.2, 1.21.5 to 26.2 | `poplar_button` |
+| 1.8 to 1.12.2, 1.21.4 to 26.2 | `poplar_button` |
 | 1.8 to 1.21.11 | `golden_dandelion` |
 | 1.21.9 to 1.21.11 | `potted_golden_dandelion` |
 | 1.8 to 1.21.8 | `*_shelf` (13), `copper_golem_statue` (8) |
 | 1.8 to 1.21.5 | `dried_ghast` |
 | 1.8 to 1.21.4 | `bush`, `short_dry_grass`, `tall_dry_grass`, `cactus_flower`, `pitcher_crop`, `wildflowers`, `leaf_litter`, `firefly_bush` |
+| 1.8 to 1.8.9, 1.13 to 1.21.4 | `carrots`, `potatoes` |
 | 1.8 to 1.21.3 | `open_eyeblossom`, `closed_eyeblossom` |
 | 1.8 to 1.8.9, 1.13 to 1.21.3 | `resin_clump` |
 | 1.8 to 1.21.1 | `pale_moss_carpet`, `pale_hanging_moss` |
@@ -152,6 +159,7 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.8 to 1.16.5 | `end_portal`, `light`, `candle`, `*_candle` (16), `candle_cake`, `*_candle_cake` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud`, `sculk_sensor`, `calibrated_sculk_sensor`, `pointed_dripstone`, `sulfur_spike`, `cave_vines`, `cave_vines_plant`, `spore_blossom`, `azalea`, `flowering_azalea`, `big_dripleaf`, `big_dripleaf_stem`, `small_dripleaf` |
 | 1.8 to 1.8.9, 1.13 to 1.16.5 | `vine`, `glow_lichen` |
 | 1.9 to 1.16.5 | `powder_snow` |
+| 1.14 to 1.16.5 | `moss_carpet` |
 | 1.8 to 1.16.1 | `iron_chain`, `copper_chain` (8) |
 | 1.8 to 1.15.2 | `*_wall` (37), `fire`, `soul_fire`, `nether_sprouts`, `weeping_vines`, `weeping_vines_plant`, `twisting_vines`, `twisting_vines_plant`, `warped_fungus`, `crimson_fungus`, `warped_roots`, `crimson_roots` |
 | 1.13 to 1.15.2 | `polished_blackstone_pressure_plate`, `crimson_pressure_plate`, `warped_pressure_plate` |
@@ -161,4 +169,4 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.8 to 1.12.2 | `*_sapling` (8), `*_fence_gate` (13), `*_button` (12), `short_grass`, `fern`, `dead_bush`, `seagrass`, `tall_seagrass`, `piston_head`, `moving_piston`, `dandelion`, `poppy`, `blue_orchid`, `allium`, `azure_bluet`, `*_tulip` (4), `oxeye_daisy`, `brown_mushroom`, `red_mushroom`, `torch`, `wall_torch`, `lever`, `redstone_torch`, `redstone_wall_torch`, `stone_button`, `cactus`, `soul_torch`, `soul_wall_torch`, `copper_torch`, `copper_wall_torch`, `attached_pumpkin_stem`, `attached_melon_stem`, `pumpkin_stem`, `melon_stem`, `brewing_stand`, `end_portal_frame`, `anvil`, `chipped_anvil`, `damaged_anvil`, `hopper`, `chorus_plant`, `structure_void`, `kelp`, `kelp_plant`, `turtle_egg`, `tube_coral`, `brain_coral`, `bubble_coral`, `fire_coral`, `horn_coral`, `dead_tube_coral_fan`, `dead_brain_coral_fan`, `dead_bubble_coral_fan`, `dead_fire_coral_fan`, `dead_horn_coral_fan`, `tube_coral_fan`, `brain_coral_fan`, `bubble_coral_fan`, `fire_coral_fan`, `horn_coral_fan`, `dead_tube_coral_wall_fan`, `dead_brain_coral_wall_fan`, `dead_bubble_coral_wall_fan`, `dead_fire_coral_wall_fan`, `dead_horn_coral_wall_fan`, `tube_coral_wall_fan`, `brain_coral_wall_fan`, `bubble_coral_wall_fan`, `fire_coral_wall_fan`, `horn_coral_wall_fan`, `sea_pickle`, `conduit`, `polished_blackstone_button` |
 | 1.9 to 1.10.2 | `cocoa` |
 | 1.9 to 1.9.4 | `muddy_mangrove_roots`, `soul_soil`, `sculk`, `rooted_dirt`, `poplar_log` |
-| 1.8 to 1.8.9 | `wheat`, `ladder`, `iron_bars`, `copper_bars` (8), `glass_pane`, `lily_pad`, `nether_wart`, `tripwire_hook`, `tripwire`, `carrots`, `potatoes`, `*_stained_glass_pane` (16), `end_rod`, `beetroots`, `end_gateway`, `lightning_rod` (8) |
+| 1.8 to 1.8.9 | `wheat`, `ladder`, `iron_bars`, `copper_bars` (8), `glass_pane`, `lily_pad`, `tripwire_hook`, `tripwire`, `*_stained_glass_pane` (16), `end_rod`, `beetroots`, `end_gateway`, `lightning_rod` (8) |

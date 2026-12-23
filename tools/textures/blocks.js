@@ -1,8 +1,9 @@
 // The blocks of one version's pack: which states they go on, and the files that give those their looks.
 import { carriers, idle } from './carriers.js'
 import { stateOf } from './data.js'
+import { fewer, least } from './fewer.js'
 import { bare, lastOf, resolve, text, tint } from './files.js'
-import { match, prepare } from './match.js'
+import { OWN, match, prepare } from './match.js'
 import { FLAT, joined, oldCarriers, partsOfLine, upright } from './old.js'
 import { applies, drawer, drawings, holed, locks } from './states.js'
 import { COLORS, tintOf } from './tint.js'
@@ -28,7 +29,7 @@ export function chooseBlocks ({ newest, client, list, old, protocol, down, up, o
   const usable = old ? spare : spare.filter(s => down[up[s.id]] === s.id && down[up[s.to]] === s.to)
   const now = look => states[down[look.states[0]]]
   const lacks = wanted(newest.jar, newest.facts, down, up, idle).map(prepare)
-  const missing = old ? inOrder(lacks.map(upright), often, true) : inOrder(lacks, often)
+  const missing = old ? inOrder(lacks.map(upright), often, true) : inOrder(lacks, often, false, protocol >= OWN ? needs : undefined)
   const right = alreadyRight(newest.jar, client.jar, now, up)
   for (const b of missing) {
     if (b.looks.every(l => right(b, l))) b.why = 'same'
@@ -76,6 +77,9 @@ function pairsOf (shown, down, up) {
   }
   return [...map].sort((a, b) => a[0] - b[0])
 }
+
+// One that may show fewer looks counts those, and any other all that act or look unlike.
+const needs = block => fewer(block).length ? least(block) : block.looks.length
 
 const keyOf = props => Object.entries(props).map(p => p.join('=')).join(',')
 

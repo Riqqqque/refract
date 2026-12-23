@@ -5,7 +5,8 @@
 // has today. Of the carriers that pass, the one that costs least is taken: digging time and sound,
 // then what a click does, then what is aimed at. Blocks come in the order of wanted.js, and one that
 // can't have all of its looks gets none.
-import { apart, atRest, missed } from './facts.js'
+import { apart, atRest, besideMiddle, missed } from './facts.js'
+import { fewer } from './fewer.js'
 import { FLAT } from './old.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
@@ -71,6 +72,13 @@ function pace (real, facts, is, by, protocol, slowly) {
 
 const volume = ([missing, extra]) => missing * 4 + extra
 
+// The first protocol for which a block may be given more room than there is by itself: older ones have so little that what
+// goes where is a matter of its own.
+export const OWN = 477
+
+// Whether a player on the ground beside it hardly notices going up on it.
+const low = boxes => boxes.every(b => b[1] === 0 && b[4] <= 2)
+
 // The first protocol whose client leaves out the dots of a hole where it draws what is see-through. Older ones
 // draw nothing there, but nothing behind it either: of two crossed planes half of one is gone.
 const LEAVES_OUT = 755
@@ -117,6 +125,8 @@ function hidden (outline, side) {
 export const PAST = 0.5
 // A button is there to be clicked, and the wall beside it opens no door.
 export const PRESSED = 0.15
+// The same for a click right on the middle of the look, from 1.14 on.
+const MIDDLE = 0.45
 
 // Why `look` can't go on `carrier` by the space the two take, or nothing. It is the same for all carriers of one likeness.
 const likeness = c => [c.is.key, draws(c), !!c.only, about(c.block, c.facts).type === 'FireBlock'].join()
@@ -124,13 +134,16 @@ function unlike (block, look, carrier, now, protocol) {
   const how = way(look, carrier, protocol)
   if (how !== 'whole' && how !== 'pieces') return how
   const [real, is] = [look.is, carrier.is]
-  // Where the server has something and the client nothing, a step ends with a jerk back.
+  // Where the server has something and the client nothing, a step ends with a jerk back. Not on what is as low as a carpet:
+  // the server is told that the player walks on top of it (engine/steps/s777_778/obstacles.calx).
   const [bump, before] = [apart(real.collision, is.collision), apart(real.collision, now.is.collision)]
-  if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
+  if ((bump[0] > before[0] + 1e-6 && !(protocol >= OWN && low(real.collision))) || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
   // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
   const past = missed(atRest(real), atRest(is))
-  if (past > (about(block.name, block.facts).type === 'ButtonBlock' ? PRESSED : PAST) && about(carrier.block, carrier.facts).type !== 'FireBlock') return 'shape'
+  const fire = about(carrier.block, carrier.facts).type === 'FireBlock'
+  if (past > (about(block.name, block.facts).type === 'ButtonBlock' ? PRESSED : PAST) && !fire) return 'shape'
+  if (protocol >= OWN && !fire && besideMiddle(atRest(real), atRest(is)) > MIDDLE) return 'shape'
 }
 
 /**
@@ -176,6 +189,8 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
 
 // From here on what a player feels and aims at has little to do with what they see.
 const MOST = 14
+// How much worse a carrier may be that a block moves to, to make room for another.
+const WORSE = 2
 // The games before 1.13 have so little to lend that two things wait there until everything else has had its turn: what has
 // a stand-in of its own kind, as a jungle button is a button already and a cornflower a flower, and what fits badly.
 const BADLY = 9
@@ -183,7 +198,6 @@ const kindred = (block, now) => block.looks.every(l => {
   const { is, facts } = now(l)
   return !is.solid && facts.class.replace(/^(Wood|Stone)(?=Button)/, '') === block.facts.class
 })
-
 
 // Sounds that pass for each other, by the names of their kinds.
 const SOUNDS = [
@@ -210,7 +224,17 @@ function about (name, facts) {
 }
 
 // Carriers that cost the same, and those of one block, which a block's looks are better all from.
-const kindOf = c => [c.block, c.by, c.is.key, c.wet, c.only && JSON.stringify(c.props)].join()
+// Each kind has a number, since it is asked for millions of times.
+const numbers = new Map()
+const kindsKnown = new WeakMap()
+const kindOf = c => {
+  const known = kindsKnown.get(c)
+  if (known !== undefined) return known
+  const name = [c.block, c.by, c.is.key, c.wet, c.only && JSON.stringify(c.props)].join()
+  if (!numbers.has(name)) numbers.set(name, numbers.size)
+  kindsKnown.set(c, numbers.get(name))
+  return numbers.get(name)
+}
 const familyOf = c => [c.block, c.by].join()
 
 /**
@@ -235,24 +259,132 @@ export function match (blocks, spare, now, protocol) {
   }
   const shared = new Map()
   const [shown, left, later] = [[], [], []]
+  // The kinds of carrier a look can go on, the best first, what each costs, and what the others lack. That is asked again and
+  // again while others make room.
+  const asked = [new Map(), new Map()]
+  const offers = (block, look, slowly) => {
+    const before = asked[slowly ? 1 : 0].get(look)
+    if (before) return before
+    const [state, fits, said] = [now(look), [], new Set()]
+    for (const all of kinds.values()) {
+      const no = unlike(block, look, all[0].one, state, protocol)
+      if (no) {
+        said.add(no)
+        continue
+      }
+      for (const { kind, one, at } of all) {
+        const sum = cost(block, look, one, state, protocol, slowly)
+        if (typeof sum === 'number') fits.push({ kind, one, at, cost: sum })
+        else said.add(sum)
+      }
+    }
+    fits.sort((a, b) => a.cost - b.cost || a.at - b.at)
+    const made = { said, fits, known: new Map(fits.map(o => [o.kind, o.cost])) }
+    asked[slowly ? 1 : 0].set(look, made)
+    return made
+  }
+  const pick = (block, slowly) => choose(block, free, shared, offers, slowly)
   const give = (block, last) => {
-    const found = block.why ? block : choose(block, kinds, free, shared, now, protocol, last)
+    // One that can do with fewer looks begins with the fewest.
+    const less = protocol >= OWN && !block.why ? fewer(block).at(-1) : null
+    let found = block.why ? block : pick(less ?? block, last)
+    if (found.why === 'room' && last && protocol >= OWN) found = squeezed(less ?? block) ?? found
     if (found.why) return (last || block.why ? left : later).push({ block, why: found.why })
     if (!last && protocol < FLAT && (found.cost > BADLY || kindred(block, now))) return later.push({ block })
-    for (const { look, carrier } of found.looks) {
-      const list = free.get(kindOf(carrier))
-      if (list.includes(carrier)) list.splice(list.indexOf(carrier), 1)
-      const key = sameness(look)
-      if (!shared.has(key)) shared.set(key, new Set())
-      shared.get(key).add(carrier)
-    }
-    for (const l of found.looks) l.how = way(l.look, l.carrier, protocol)
-    shown.push({ block, ...found })
+    take(found.looks)
+    shown.push({ block, ...found, ...less && { fewer: true } })
   }
+  const take = looks => {
+    for (const l of looks) {
+      const list = free.get(kindOf(l.carrier))
+      if (list.includes(l.carrier)) list.splice(list.indexOf(l.carrier), 1)
+      const key = sameness(l.look)
+      if (!shared.has(key)) shared.set(key, new Set())
+      shared.get(key).add(l.carrier)
+      l.how = way(l.look, l.carrier, protocol)
+    }
+  }
+
+  // A block there is no room for: others move to carriers that do for them too.
+  const squeezed = block => {
+    const moved = []
+    for (;;) {
+      const found = pick(block, true)
+      if (!found.why) return found
+      const back = found.lacks && moves(found.lacks)
+      if (!back) break
+      moved.push(back)
+    }
+    for (const back of moved.reverse()) back()
+    return null
+  }
+
+  // What nobody else wants goes to those that began with fewer looks than they have.
+  const more = entry => {
+    const others = new Set(shown.filter(s => s !== entry).flatMap(s => s.looks.map(l => l.carrier)))
+    const before = entry.looks
+    for (const { look, carrier } of before) {
+      if (others.has(carrier)) continue
+      shared.get(sameness(look))?.delete(carrier)
+      const list = free.get(kindOf(carrier))
+      if (!list.includes(carrier)) list.push(carrier)
+    }
+    for (const [n, b] of [entry.block, ...fewer(entry.block).slice(0, -1)].entries()) {
+      const found = pick(b, true)
+      if (found.why) continue
+      take(found.looks)
+      return Object.assign(entry, found, { fewer: n > 0 })
+    }
+    take(before)
+  }
+
+  // Frees a carrier for the look of `option`, and gives what undoes that, or null if nobody can move.
+  const moves = ({ known: its }) => {
+    let best = null
+    const held = new Map()
+    for (const { block, looks } of shown) {
+      for (const l of looks) {
+        if (!its.has(kindOf(l.carrier))) continue
+        if (!held.has(l.carrier)) held.set(l.carrier, [])
+        held.get(l.carrier).push({ block, l })
+      }
+    }
+    const open = [...free].filter(([kind, list]) => list.length && !its.has(kind)).map(([, list]) => list[0])
+    for (const [carrier, those] of held) {
+      for (const to of open) {
+        let more = -Infinity
+        for (const { block, l } of those) {
+          more = Math.max(more, (offers(block, l.look, true).known.get(kindOf(to)) ?? Infinity) - l.cost)
+          if (more > WORSE) break
+        }
+        more += its.get(kindOf(carrier)) / 100
+        if (more <= WORSE && (!best || more < best.more)) best = { more, carrier, those, to }
+      }
+    }
+    if (!best) return null
+    const { carrier, those, to } = best
+    const key = sameness(those[0].l.look)
+    const costs = those.map(({ block, l }) => offers(block, l.look, true).known.get(kindOf(to)))
+    const before = those.map(({ l }) => ({ ...l }))
+    const swap = (from, on) => {
+      shared.get(key).delete(from)
+      shared.get(key).add(on)
+      free.get(kindOf(on)).splice(free.get(kindOf(on)).indexOf(on), 1)
+      free.get(kindOf(from)).push(from)
+    }
+    swap(carrier, to)
+    those.forEach(({ l }, i) => Object.assign(l, { carrier: to, cost: costs[i], how: way(l.look, to, protocol) }))
+    return () => {
+      swap(to, carrier)
+      those.forEach(({ l }, i) => Object.assign(l, before[i]))
+    }
+  }
+
   // What only a carrier can show that is far too slow to dig by itself waits until the others have had their turn, and on
   // the oldest games what BADLY says.
   for (const block of blocks) give(block, false)
   for (const { block } of later) give(block, true)
+  for (const entry of shown.filter(s => s.fewer)) more(entry)
   return { shown, left, doubles: left.flatMap(({ block }) => doubled(block, shared, now, protocol)), free: [...free.values()].flat() }
 }
 
@@ -269,47 +401,33 @@ function doubled (block, shared, now, protocol) {
 // Two blocks may share a carrier when it shows both of them right: copper with wax and without.
 const sameness = look => look.drawn
 
-function choose (block, kinds, free, shared, now, protocol, slowly) {
+function choose (block, free, shared, offers, slowly) {
   const options = block.looks.map(look => {
-    const state = now(look)
-    const fits = []
-    const said = new Set()
-    for (const all of kinds.values()) {
-      const no = unlike(block, look, all[0].one, state, protocol)
-      if (no) {
-        said.add(no)
-        continue
-      }
-      for (const { kind, one, at } of all) {
-        const sum = cost(block, look, one, state, protocol, slowly)
-        if (typeof sum === 'number') fits.push({ kind, one, at, cost: sum })
-        else said.add(sum)
-      }
-    }
-    fits.sort((a, b) => a.cost - b.cost || a.at - b.at)
-    const known = new Map(fits.map(o => [o.kind, o.cost]))
+    const { said, fits, known } = offers(block, look, slowly)
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })
-  const bare = options.find(o => !o.fits.length && !o.both.length)
-  if (bare) return { why: bare.known.size ? 'room' : ['light', 'quick', 'clear', 'shape'].find(w => bare.said.has(w)) }
+  const none = options.filter(o => !o.fits.length && !o.both.length)
+  const bare = none.find(o => !o.known.size) ?? none[0]
+  if (bare) return bare.known.size ? { why: 'room', lacks: bare } : { why: ['light', 'quick', 'clear', 'shape'].find(w => bare.said.has(w)) }
   // One kind of block for all of them if there is one, so that every side of a log digs alike.
   const families = new Set(options.flatMap(o => [...o.fits.map(f => f.one), ...o.both]).map(familyOf))
-  let best = null
+  let [best, lacks] = [null, null]
   for (const family of [...families, null]) {
-    const found = assign(options, free, family)
-    if (!found) continue
+    const found = assign(options, free, family, block.fewer)
+    if (found.lacks) { lacks = found.lacks; continue }
     // How the block mostly stands, a log upright, counts as much as all its other looks.
     const weight = x => x.look.usual ? Math.max(1, found.length - 1) : 1
     const sum = found.reduce((n, x) => n + x.cost * weight(x), 0) / found.reduce((n, x) => n + weight(x), 0) + (family === null ? 0.2 : 0)
     if (!best || sum < best.cost - 1e-9) best = { looks: found, cost: sum }
   }
-  return best ?? { why: 'room' }
+  return best ?? { why: 'room', lacks }
 }
 
 // Gives each look the cheapest carrier that is left, of one family or of any: the look with the fewest to
-// choose from first. Looks that are drawn alike may take the same.
-function assign (options, free, family) {
+// choose from first. Looks that are drawn alike may take the same. `{ lacks }`: the look there is none for.
+// `sparing`: they take the same where they can, even if another did better.
+function assign (options, free, family, sparing) {
   const may = o => family === null || familyOf(o) === family
   const lists = options.map((o, i) => ({ ...o, i, fits: o.fits.filter(f => may(f.one)), both: o.both.filter(may) }))
   const choice = new Map(lists.map(l => [l, l.both.length + l.fits.reduce((n, f) => n + free.get(f.kind).length, 0)]))
@@ -320,9 +438,9 @@ function assign (options, free, family) {
     const key = sameness(l.look)
     const same = [...l.both, ...own.get(key) ?? []].filter(c => l.known.has(kindOf(c))).map(c => [l.known.get(kindOf(c)), c]).sort((a, b) => a[0] - b[0])[0]
     const next = l.fits.find(f => (used.get(f.kind) ?? 0) < free.get(f.kind).length)
-    if (!same && !next) return null
+    if (!same && !next) return { lacks: l }
     let carrier = same?.[1]
-    if (!same || (next && next.cost < same[0])) {
+    if (!same || (!sparing && next && next.cost < same[0])) {
       const n = used.get(next.kind) ?? 0
       carrier = free.get(next.kind)[n]
       used.set(next.kind, n + 1)

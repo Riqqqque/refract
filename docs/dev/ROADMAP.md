@@ -20,8 +20,8 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 242 of 635,
-  1.16.5 208 of 548, 1.18.2 161 of 413, 1.20.1 114 of 308, 1.21.1 71 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
+- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
+  1.16.5 213 of 548, 1.18.2 164 of 413, 1.20.1 115 of 308, 1.21.1 72 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
   1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
   ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
   [BLOCK_LOOKS](../BLOCK_LOOKS.md).
@@ -31,7 +31,7 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   the eyes are lower than the plugin takes them to be.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
-- **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
+- **A pack of the server's own over 25 MB**, or over what the owner has set, 50 at most, goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
@@ -96,8 +96,8 @@ packets. What is left:
   On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
   does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
   1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
-- Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
-  emptied under spawn protection can leave water only the client sees. *Read in code.*
+- A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
+  could be one Calcite hides from the player. *Read in code.*
 
 ### Movement
 

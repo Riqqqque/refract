@@ -1,9 +1,8 @@
 // Where a player points to click a newer block that isn't a whole one. The older game goes by the carrier's outline, so
 // whether a click there lands on the block only that game can say: tests/harness/lib/real-client/clicks.js asks it.
-import { atRest, held } from './facts.js'
+import { atRest, held, middleOf } from './facts.js'
 
 const SIDES = 'weduns'
-const size = b => (b[3] - b[0] || 1) * (b[4] - b[1] || 1) * (b[5] - b[2] || 1)
 const round = n => Math.round(n * 100) / 100
 
 /**
@@ -19,8 +18,7 @@ export function aims (facts, names) {
     for (let i = 0; i < own.count; i++) {
       const boxes = atRest(own.at(i))
       const whole = !boxes.length || (boxes.length === 1 && boxes[0].join() === '0,0,0,16,16,16')
-      const box = whole ? null : boxes.reduce((a, b) => size(b) > size(a) ? b : a)
-      const one = whole ? [] : [[0, 1, 2].map(n => round((box[n] + box[n + 3]) / 2)), held(boxes).map(n => SIDES[n]).join('')]
+      const one = whole ? [] : [middleOf(boxes).map(round), held(boxes).map(n => SIDES[n]).join('')]
       const last = runs.at(-1)
       if (last && JSON.stringify(last.slice(1)) === JSON.stringify(one)) last[0]++
       else runs.push([1, ...one])

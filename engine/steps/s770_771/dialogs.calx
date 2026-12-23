@@ -7,7 +7,7 @@ module steps.s770_771.dialogs
 import nbt.tag.{Form as Layout, read, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s770_771.form.{COMMAND, Link, Named, Outcome, closed, form, found, known_link}
+import steps.s770_771.form.{COMMAND, Link, Named, Outcome, closed, form, found, is_address, known_link}
 import steps.s770_771.store.{Store}
 import types.text.{newest}
 import wire.{MAX_STRING, Writer}
@@ -67,7 +67,8 @@ impl Handler<Store> for StartConfiguration {
     }
 }
 
-/// `server_links`: a dialog may ask for a button for each.
+/// `server_links`: a dialog may ask for a button for each. The packet can have any text for a link, and the game leaves out the
+/// ones that are no address (`ClientCommonPacketListenerImpl.handleServerLinks`).
 pub struct Links {}
 
 impl Handler<Store> for Links {
@@ -80,7 +81,8 @@ impl Handler<Store> for Links {
             } else if let given = try read(mut ctx.r, Layout.Nameless) {
                 label = given
             }
-            links.push(Link { label: label, url: try ctx.r.string(MAX_STRING) })
+            let url = try ctx.r.string(MAX_STRING)
+            if is_address(url) { links.push(Link { label: label, url: url }) }
         }
         ctx.store.known.links = links
         ctx.pass()

@@ -114,6 +114,9 @@ A game has only so many of those, so not every block can have its look. One gets
 than its stand-in in what a player bumps into, sees by or waits for. Blocks that players meet most go first: what the ground is made of,
 what stands on it or lies in it, and what is crafted. The rest go as the closest block the game has, as before.
 
+A lichen, a sculk vein or a clump of resin can lie on any of six sides, and pale moss climbs on any of four: 64 looks and more. Where a
+game has no room for them all, one that lies on several sides is drawn on one or two of them.
+
 This page says what Refract sends. What was seen in Mojang's own game is in
 [LEGACY_TEXTURES.md](dev/LEGACY_TEXTURES.md#how-it-works).
 
@@ -135,6 +138,6 @@ ${packs.map(({ versions, chosen: c }) => `## ${versions}
 
 | | Blocks |
 |---|---|
-${[['Shown as they are', c.shown.map(s => s.block)], ...reasons.map(why => [WHY[why][0].toUpperCase() + WHY[why].slice(1), c.left.filter(l => l.why === why).map(l => l.block)])].filter(([, blocks]) => blocks.length).map(([why, blocks]) => row([`${why} (${blocks.length})`, names(blocks)])).join('\n')}`).join('\n\n')}
+${[['Shown as they are', c.shown.filter(s => !s.fewer).map(s => s.block)], ['Shown on fewer sides than they are on', c.shown.filter(s => s.fewer).map(s => s.block)], ...reasons.map(why => [WHY[why][0].toUpperCase() + WHY[why].slice(1), c.left.filter(l => l.why === why).map(l => l.block)])].filter(([, blocks]) => blocks.length).map(([why, blocks]) => row([`${why} (${blocks.length})`, names(blocks)])).join('\n')}`).join('\n\n')}
 `
 }
