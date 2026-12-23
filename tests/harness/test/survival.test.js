@@ -10,7 +10,7 @@ import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compa
 import { KNOWN, judge } from '../lib/survival/known.js'
 import { faultLines, largestPackets, overBudget, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
 import { confirmsLast, inventoryIndexToWindow, pastOneClick, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
-import { breakMs, digStatus } from '../lib/survival/driver-modern.js'
+import { ModernDriver, breakMs, digStatus } from '../lib/survival/driver-modern.js'
 import { predictClick } from '../lib/survival/clicks.js'
 import { parsersOf, paths, registriesIn, unreadable } from '../lib/survival/command-tree.js'
 import { slowRelay } from '../lib/survival/latency.js'
@@ -23,6 +23,7 @@ import { hit, listen } from '../lib/survival/entities.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { nameOf, says } from '../lib/survival/stages/mob-names.js'
 import { bow, woodOf, woods } from '../lib/survival/stages/mob-looks.js'
+import { Sight } from '../lib/survival/stages/other-player.js'
 import { seats } from '../lib/survival/stages/riders.js'
 import { mapOrder, stonecutterRows } from '../lib/survival/recipes.js'
 import { OwnScreen, Screen, menuNames, menuOf, predictIn } from '../lib/survival/menu.js'
@@ -521,6 +522,35 @@ test('a rider sits only when the client has both it and its mount', () => {
   }
   assert.equal(seats([spawn(1), spawn(2), newer, { name: 'set_passengers', data: { entityId: 1, passengers: [] } }]).size, 0)
   assert.equal(seats([spawn(1), spawn(2), old, { name: 'attach_entity', data: { entityId: 2, vehicleId: -1, leash: false } }]).size, 0)
+})
+
+test('another player is where the moves of each version put them', () => {
+  const at = (protocol, ...packets) => {
+    const sight = new Sight(protocol, 'u')
+    sight.see({ name: 'spawn_entity', data: { entityId: 2, objectUUID: 'u', x: 1, y: 64, z: 1 } })
+    for (const [name, data] of packets) sight.see({ name, data: { entityId: 2, ...data } })
+    return [sight.body.x, sight.body.y, sight.body.z]
+  }
+  const step = (dX, dY, dZ) => ({ dX, dY, dZ })
+  assert.deepEqual(at(776, ['rel_entity_move', step(4096, 0, -2048)]), [2, 64, 0.5])
+  // Since 26.3 with the number of its steps, which is 0 for a move without a list.
+  assert.deepEqual(at(777, ['rel_entity_move', { steps: 0, delta: step(4096, 0, -2048) }]), [2, 64, 0.5])
+  assert.deepEqual(at(779, ['entity_move_look', { steps: 2, delta: [step(4096, 0, 0), step(4096, 4096, 0)] }]), [3, 65, 1])
+  assert.deepEqual(at(776, ['sync_entity_position', { x: 5, y: 6, z: 7 }]), [5, 6, 7])
+  assert.deepEqual(at(779, ['sync_entity_position', { position: { type: 'stepped', path: { steps: [{ position: { x: 1, y: 2, z: 3 } }, { position: { x: 5, y: 6, z: 7 } }] } } }]), [5, 6, 7])
+})
+
+test('a player who stands still says where they are every second', () => {
+  const driver = new ModernDriver({ port: 1, protocol: 779, username: 'Still', trace: null, report: { parseErrors: [], handlerErrors: [], announced: null }, log: () => {} })
+  const sent = []
+  Object.assign(driver, { send: (name, p) => { if (name !== 'tick_end') sent.push([name, p?.x]) } })
+  driver.observe('position', { x: 1, y: 64, z: 1, yaw: 0, pitch: 0, flags: {}, teleportId: 1 })
+  assert.deepEqual(sent.splice(0), [['teleport_confirm', 1], ['position_look', 1]])
+  for (let i = 0; i < 45; i++) driver.tick()
+  assert.deepEqual(sent.splice(0), [['position', 1], ['position', 1]])
+  driver.move = { x: 2 }
+  for (let i = 0; i < 20; i++) driver.tick()
+  assert.deepEqual(sent, [['position_look', 2]])
 })
 
 test('a tree of commands is read as strictly as Mojang\'s client reads it', () => {
