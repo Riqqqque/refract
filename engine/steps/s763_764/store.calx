@@ -39,6 +39,9 @@ pub struct Store {
     pub registries: List<u8>?
     /// What the server sent in configuration for after `login`, in order.
     pub held: List<Held>
+    /// Whether the server configures a client that was in the game already: its next `login` isn't
+    /// the first.
+    pub again: bool
     /// Entity ID → entity type, for the display entities (from `spawn_entity`).
     pub entities: Map<i32, i32>
 }
@@ -46,7 +49,7 @@ pub struct Store {
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
-    return Store { down: Ids.between(764, 763)!, up: Ids.between(763, 764)!, registries: none, held: [], entities: Map<i32, i32>() }
+    return Store { down: Ids.between(764, 763)!, up: Ids.between(763, 764)!, registries: none, held: [], again: false, entities: Map<i32, i32>() }
 }
 
 /// The `game_event` registry: 1.20.2 merged `entity_roar` (20) and `entity_shake` (21) into

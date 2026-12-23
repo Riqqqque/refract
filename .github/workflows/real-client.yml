@@ -71,6 +71,8 @@ on:
       at_once: { type: string, required: true }
       per_machine: { type: string, required: true }
       bots: { type: string, required: true }
+      # Versions that play on one server besides, on a machine of their own, as `together` has them.
+      several: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -114,6 +116,7 @@ jobs:
           BOTS: ${{ inputs.bots }}
           PER_MACHINE: ${{ inputs.together && '5' || inputs.per_machine }}
           TOGETHER: ${{ inputs.together }}
+          SEVERAL: ${{ inputs.several }}
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$PER_MACHINE" =~ ^[12]$ || "$TOGETHER" = true ]] || { echo "::error::per_machine is 1 or 2"; exit 1; }
@@ -132,9 +135,10 @@ jobs:
             VERSIONS="$(sed -n "s/^  \[[0-9]*, \[.*'\([0-9.]*\)'\]\],\{0,1\}$/\1/p" harness/tests/harness/lib/versions.js | paste -sd,)"
           fi
           # One list for each machine. An old and a new version share one, so that no machine gets two slow ones.
-          echo "machines=$(jq -cn --arg v "$VERSIONS" --argjson each "$PER_MACHINE" '
-            $v | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | . as $all
-            | (($all | length) / $each | ceil) as $n | [range($n) as $i | [$all[range($i; $all | length; $n)]]]')" >> "$GITHUB_OUTPUT"
+          echo "machines=$(jq -cn --arg v "$VERSIONS" --arg several "$SEVERAL" --argjson each "$PER_MACHINE" '
+            def list: split(",") | map(gsub("\\s"; "")) | map(select(. != ""));
+            ($v | list) as $all | (($all | length) / $each | ceil) as $n
+            | [range($n) as $i | [$all[range($i; $all | length; $n)]]] + [$several | list | select(. != [])]')" >> "$GITHUB_OUTPUT"
 
           # Each program of the bots with its options, for a machine of its own.
           echo "bots=$(jq -cn --arg b "$BOTS" '$b | split(";") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) | to_entries | map({number: (.key + 1), run: .value, program: (.value | split(" ")[0])})')" >> "$GITHUB_OUTPUT"
@@ -252,6 +256,9 @@ jobs:
       max-parallel: ${{ fromJSON(inputs.at_once) }}
       matrix:
         versions: ${{ fromJSON(needs.build.outputs.machines) }}
+    env:
+      # What the folder and the artifact are called. More than two on a machine are always on one server.
+      FOLDER: ${{ (inputs.together || matrix.versions[2]) && 'together' || format('client-{0}', matrix.versions[0]) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -290,7 +297,6 @@ jobs:
           CONTROL: ${{ inputs.control }}
           LATENCY: ${{ inputs.latency }}
           PACK: ${{ inputs.pack }}
-          TOGETHER: ${{ inputs.together }}
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           args=(--downloads "$RUNNER_TEMP/mojang" --tools "$RUNNER_TEMP/display"
@@ -307,8 +313,8 @@ jobs:
           if [ -n "$PACK" ]; then args+=(--pack "$PACK"); fi
           if [ "$CONTROL" != true ]; then args+=(--no-control); fi
           if [ -n "$BUDGET" ]; then args+=(--budget "$BUDGET"); fi
-          if [ "$TOGETHER" = true ]; then
-            exec node tests/harness/bin/real-client.js --version "${VERSIONS// /,}" --out "$RUNNER_TEMP/out/client-${VERSIONS%% *}" --size 960x540 "${args[@]}" --scenario together
+          if [ "$FOLDER" = together ]; then
+            exec node tests/harness/bin/real-client.js --version "${VERSIONS// /,}" --out "$RUNNER_TEMP/out/together" --size 960x540 "${args[@]}" --scenario together
           fi
           slot=100
           for version in $VERSIONS; do
@@ -329,18 +335,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: client-${{ matrix.versions[0] }}
+          name: ${{ env.FOLDER }}
           path: |
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.log
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.txt
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.md
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.json
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/shots/*.png
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.log
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.txt
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.md
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.json
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/shots/*.png
           retention-days: 14
           # Pictures don't get smaller, and trying took ten seconds.
           compression-level: 1
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.versions[1] && !inputs.together
+        if: always() && matrix.versions[1] && env.FOLDER != 'together'
         with:
           name: client-${{ matrix.versions[1] }}
           path: |
@@ -425,7 +431,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: client-*
+          pattern: '{client-*,together}'
           path: ${{ runner.temp }}/runs
       - name: One line a version
         run: node tests/harness/bin/real-client-table.js "$RUNNER_TEMP/runs" | tee table.md >> "$GITHUB_STEP_SUMMARY"

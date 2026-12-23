@@ -22,6 +22,7 @@ import shield from './shield.js'
 import missiles from './missiles.js'
 import swing from './swing.js'
 import mobNames from './mob-names.js'
+import mannequin from './mannequin.js'
 import mobLooks from './mob-looks.js'
 import floatingText from './floating-text.js'
 import riders from './riders.js'
@@ -45,6 +46,7 @@ import buckets from './buckets.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
+import blockDisplays from './block-displays.js'
 import stand from './stand.js'
 import steerThrough from './steer-through.js'
 import walkThrough from './walk-through.js'
@@ -62,6 +64,7 @@ import riding from './riding.js'
 import mounts from './mounts.js'
 import longRide from './long-ride.js'
 import husbandry from './husbandry.js'
+import thereAndBack from './there-and-back.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
 import smithing from './smithing.js'
@@ -87,7 +90,7 @@ import hoard from './hoard.js'
 export const STAGES = [
   dig,
   newBlocks,
-  blockLooks,
+  blockLooks, blockDisplays,
   stand,
   walkThrough, steerThrough,
   oneClick,
@@ -122,6 +125,7 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
+  mannequin,
   floatingText,
   riders,
   displays,
@@ -146,6 +150,7 @@ export const STAGES = [
   mounts,
   longRide,
   husbandry,
+  thereAndBack,
   lectern,
   workshop,
   smithing,

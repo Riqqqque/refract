@@ -177,6 +177,7 @@ impl Hidden {
             if not self.runs.contains(i32.wrap(i)) { states.push(run) }
         }
         left.states = states
+        left.coats = left.coats.without(self.items)
         left.trims = left.trims and not self.trims
         return left
     }

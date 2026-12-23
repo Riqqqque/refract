@@ -214,7 +214,9 @@ fn finish(p: own Parts) -> LinkedMap<String, Tag> {
     for (k, v) in p.tag {
         tag.insert(k.copy(), v.copy())
     }
-    if p.glint and not has(tag, "Enchantments") {
+    var enchanted = false
+    if let Tag.List(all) = tag.find(String("Enchantments")) { enchanted = not all.is_empty() }
+    if p.glint and not enchanted {
         // An empty entry makes 1.20.4 draw the glint (`ItemStack.isEnchanted` asks for a
         // non-empty list) and shows nothing.
         var one = List<Tag>()

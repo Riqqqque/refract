@@ -6,6 +6,7 @@ module steps.s777_778.serverbound
 import step.{Ctx, Handler}
 import steps.s777_778.bundles.{NOTHING, only_moves}
 import steps.s777_778.clientbound.{show}
+import steps.s777_778.coats.{lay}
 import steps.s777_778.hand.{as_sent, item_of}
 import steps.s777_778.obstacles.{Place}
 import steps.s777_778.store.{Store}
@@ -117,9 +118,11 @@ pub struct Move {}
 
 impl Handler<Store> for Move {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let place = ctx.store.obstacles.lead((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
-        put(mut ctx.w, place)
+        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        put(mut ctx.w, ctx.store.obstacles.lead(at))
         ctx.r.copy_rest_to(mut ctx.w)
+        ctx.store.coats.went(at)
+        try lay(mut ctx)
     }
 }
 
@@ -129,9 +132,11 @@ pub struct Steer {}
 
 impl Handler<Store> for Steer {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        let place = ctx.store.obstacles.steer((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
-        put(mut ctx.w, place)
+        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        put(mut ctx.w, ctx.store.obstacles.steer(at))
         ctx.r.copy_rest_to(mut ctx.w)
+        ctx.store.coats.went(at)
+        try lay(mut ctx)
     }
 }
 
@@ -166,8 +171,11 @@ pub struct Arrived {}
 impl Handler<Store> for Arrived {
     fn run(ctx: mut Ctx<Store>) ! Error {
         _ = try ctx.r.varint()
-        ctx.store.obstacles.put(some((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())))
+        let place = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        ctx.store.obstacles.put(some(place))
+        ctx.store.coats.went(place)
         ctx.pass()
+        try lay(mut ctx)
     }
 }
 

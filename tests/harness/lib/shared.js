@@ -78,6 +78,13 @@ export function calx (root = repoRoot()) {
 export const linkingLess = (env) => process.platform === 'win32' ? { ...env, _LINK_: '/threads:1', CCC_OVERRIDE_OPTIONS: '# x-Wl,--pdb=', UCRTVersion: 'no-line-numbers' } : env
 
 /**
+ * The environment for the one program with all tests (lib/test-program.js). It is compiled with some optimization, which takes the long
+ * tests a third of the time and leaves what Calx checks of a program's memory in. Calx doesn't know of that option, so what it compiles
+ * with it goes in a folder of its own.
+ */
+export const forAllTests = (env) => ({ ...linkingLess(env), CALX_CACHE: path.join(sharedRoot(), 'calx-tests'), CALX_CACHE_MB: '2048', CCC_OVERRIDE_OPTIONS: process.platform === 'win32' ? '# O1 x-Wl,--pdb=' : '# O1' })
+
+/**
  * The Calcite that `main` asks for, in plugin/get-sdk.sh: `$REFRACT_CALCITE` when that is set, or else built once from its source into
  * the shared folder, as on GitHub, which takes three minutes. `turn` is asked for before that.
  */

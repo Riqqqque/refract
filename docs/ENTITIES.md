@@ -101,7 +101,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Llama Spit | 0.25 × 0.25 | 1.11 | Snowball (1.8 to 1.10.2) |  |
 | Mangrove Boat | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
 | Mangrove Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
-| Mannequin | 0.6 × 1.8 | 1.21.9 | Armor Stand (1.8 to 1.21.8) | yes |
+| Mannequin | 0.6 × 1.8 | 1.21.9 | Player (1.8 to 1.21.8) |  |
 | Marker | 0 × 0 | 1.17 | Armor Stand, **0.5 × 1.98** (1.8 to 1.16.5) |  |
 | Nautilus | 0.88 × 0.95 | 1.21.11 | Squid (1.8 to 1.21.10) | yes |
 | Oak Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
@@ -244,7 +244,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Llama | colour (1.8 to 1.10.2) |
 | Mangrove Boat | shaking over bubbles (1.8 to 1.12.2) |
 | Mangrove Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
-| Mannequin | skin (1.8 to 1.21.8) |
+| Mannequin | line below its name (1.8 to 1.21.8) |
 | Nautilus | baby (1.8 to 1.21.1); sitting and tame, armour, saddle (1.8 to 1.21.10) |
 | Oak Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
 | Ominous Item Spawner | growing (1.8 to 1.19.3); growing and turning (1.19.4 to 1.20.4) |

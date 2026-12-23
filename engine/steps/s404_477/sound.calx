@@ -1,7 +1,8 @@
 /// The 1.13 sound packet needs coordinates in eighths of a block.
 module steps.s404_477.sound
 
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s404_477.store.{Store}
 import wire.{Reader, Writer}
 
@@ -22,14 +23,14 @@ impl Handler<Store> for Teleport {
 
 /// Movement deltas use 4096 units per block.
 pub struct Move {}
-impl Handler<Store> for Move {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.r.varint()
-        if let pos = ctx.store.positions.get(id) {
+impl Quick<Store> for Move {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if let pos = store.positions.get(id) {
             let (x, y, z) = pos
-            ctx.store.positions.insert(id, (x + f64(try ctx.r.i16()) / 4096.0, y + f64(try ctx.r.i16()) / 4096.0, z + f64(try ctx.r.i16()) / 4096.0))
+            store.positions.insert(id, (x + f64(try r.i16()) / 4096.0, y + f64(try r.i16()) / 4096.0, z + f64(try r.i16()) / 4096.0))
         }
-        ctx.pass()
+        return Seen.Same
     }
 }
 

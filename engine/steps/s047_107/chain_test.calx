@@ -407,7 +407,7 @@ fn signs_sounds_effects_and_unloads_reach_legacy_packet_ids() ! Error {
     _ = t.clientbound(0x1d, from_hex("ffffffff00000002"), mut out)
     client(out, 0x21, "ffffffff0000000201000000")
     _ = t.clientbound(0x21, from_hex("000007d10000000000000000000000c900"), mut out)
-    client(out, 0x28, "000007d100000000000000000000007900")
+    client(out, 0x28, "000007d100000000000000000000209f00")
 }
 
 /// What a modern server sends when it puts the cursor stack or the crafting grid

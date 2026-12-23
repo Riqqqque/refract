@@ -6,7 +6,8 @@ export function counts ({ missing, shown, left, spare, free }) {
   return {
     missing: missing.length,
     shown: shown.length,
-    left: Object.fromEntries(Object.keys(WHY).map(why => [why, left.filter(l => l.why === why).length]).filter(([, n]) => n)),
+    coats: left.filter(l => l.coat).length,
+    left: Object.fromEntries(Object.keys(WHY).map(why => [why, left.filter(l => l.why === why && !l.coat).length]).filter(([, n]) => n)),
     spare: spare.length,
     used: spare.length - free.length
   }
@@ -96,7 +97,9 @@ function said (by) {
 
 /** The document. `packs` are [{ version, versions, chosen }], newest last, with what blocks.js chose. */
 export function report (packs) {
-  const reasons = Object.keys(WHY).filter(why => packs.some(p => p.chosen.left.some(l => l.why === why)))
+  const coats = ({ left }) => left.filter(l => l.coat).map(l => l.block)
+  const rest = ({ left }, why) => left.filter(l => l.why === why && !l.coat).map(l => l.block)
+  const reasons = Object.keys(WHY).filter(why => packs.some(p => rest(p.chosen, why).length))
   const kinds = [...new Set(packs.flatMap(p => p.chosen.spare.map(s => said(s.by))))]
   const of = (list, kind) => list.filter(s => said(s.by) === kind).length
   const used = ({ spare, free }, kind) => of(spare, kind) ? `${of(spare, kind) - of(free, kind)} of ${of(spare, kind)}` : ''
@@ -117,14 +120,18 @@ what stands on it or lies in it, and what is crafted. The rest go as the closest
 A lichen, a sculk vein or a clump of resin can lie on any of six sides, and pale moss climbs on any of four: 64 looks and more. Where a
 game has no room for them all, one that lies on several sides is drawn on one or two of them.
 
+From 1.19.4 on a game has items on display. A block no state is left for keeps its stand-in there, and Refract
+[lays displays over it](dev/LEGACY_TEXTURES.md#displays-over-a-stand-in) that look like the newer block, if they cover the stand-in whole.
+At most 1,024 displays are out at a time, for the nearest such blocks up to 32 blocks away. Farther off a player sees the stand-in.
+
 This page says what Refract sends. What was seen in Mojang's own game is in
 [LEGACY_TEXTURES.md](dev/LEGACY_TEXTURES.md#how-it-works).
 
 ## By version
 
-${row(['Version', 'Not in that game', 'Shown as they are', ...reasons.map(why => SHORT[why]), 'Spare states used'])}
-${row(Array(4 + reasons.length).fill('---'))}
-${packs.map(({ versions, chosen: c }) => row([versions, c.missing.length, `**${c.shown.length}**`, ...reasons.map(why => c.left.filter(l => l.why === why).length), `${c.spare.length - c.free.length} of ${c.spare.length}`])).join('\n')}
+${row(['Version', 'Not in that game', 'Shown as they are', 'By displays', ...reasons.map(why => SHORT[why]), 'Spare states used'])}
+${row(Array(5 + reasons.length).fill('---'))}
+${packs.map(({ versions, chosen: c }) => row([versions, c.missing.length, `**${c.shown.length}**`, coats(c).length ? `**${coats(c).length}**` : '', ...reasons.map(why => rest(c, why).length), `${c.spare.length - c.free.length} of ${c.spare.length}`])).join('\n')}
 
 ## Where the spare states come from
 
@@ -138,6 +145,6 @@ ${packs.map(({ versions, chosen: c }) => `## ${versions}
 
 | | Blocks |
 |---|---|
-${[['Shown as they are', c.shown.filter(s => !s.fewer).map(s => s.block)], ['Shown on fewer sides than they are on', c.shown.filter(s => s.fewer).map(s => s.block)], ...reasons.map(why => [WHY[why][0].toUpperCase() + WHY[why].slice(1), c.left.filter(l => l.why === why).map(l => l.block)])].filter(([, blocks]) => blocks.length).map(([why, blocks]) => row([`${why} (${blocks.length})`, names(blocks)])).join('\n')}`).join('\n\n')}
+${[['Shown as they are', c.shown.filter(s => !s.fewer).map(s => s.block)], ['Shown on fewer sides than they are on', c.shown.filter(s => s.fewer).map(s => s.block)], ['Shown by displays over the stand-in', coats(c)], ...reasons.map(why => [WHY[why][0].toUpperCase() + WHY[why].slice(1), rest(c, why)])].filter(([, blocks]) => blocks.length).map(([why, blocks]) => row([`${why} (${blocks.length})`, names(blocks)])).join('\n')}`).join('\n\n')}
 `
 }

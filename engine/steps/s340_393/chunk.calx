@@ -221,23 +221,25 @@ pub fn chunk(ids: Ids, biomes: IdMap, sky: bool, r: mut Reader, w: mut Writer) -
     w.i32(z)
     w.bool(full)
     w.varint(mask)
-    var src = Reader.new(try r.byte_array(2097152usize))
-    var dst = Writer.room(src.left())
+    let size = try r.length(2097152usize)
+    let after = try r.narrow(size)
+    let part = w.measure(size)
     var tiles = Map<i32, i32>()
     for y in 0..16 {
         if mask & (1 << y) != 0 {
-            try section(ids, mut src, mut dst, y * 4096, mut tiles)
-            try src.copy_to(mut dst, if sky { 4096usize } else { 2048usize })
+            try section(ids, mut r, mut w, y * 4096, mut tiles)
+            try r.copy_to(mut w, if sky { 4096usize } else { 2048usize })
         }
     }
     if full {
         for _ in 0..256 {
-            let biome = if ids.from == 393 { try src.i32() } else { i32(try src.u8()) }
-            dst.u8(u8.wrap(biomes.get(biome) ?? 1))
+            let biome = if ids.from == 393 { try r.i32() } else { i32(try r.u8()) }
+            w.u8(u8.wrap(biomes.get(biome) ?? 1))
         }
     }
-    if src.left() != 0usize { fail "trailing chunk bytes: {src.left()}" }
-    w.byte_array(dst.into_bytes())
+    if r.left() != 0usize { fail "trailing chunk bytes: {r.left()}" }
+    w.measured(part)
+    r.widen(after)
     if ids.from != 393 {
         r.copy_rest_to(mut w)
         return tiles

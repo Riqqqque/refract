@@ -1,0 +1,41 @@
+{
+  "commands": [
+    "summon minecraft:mannequin 0.5 -60 -2.5 {Tags:[\"shop\"],CustomName:\"Shopkeeper\",CustomNameVisible:true,equipment:{mainhand:{id:\"minecraft:emerald\",count:1}}}",
+    "summon minecraft:mannequin 3.5 -60 -3.5 {Tags:[\"guard\"],CustomName:{text:\"Captain of the northern gate and its walls\",color:\"gold\"},CustomNameVisible:true,equipment:{mainhand:{id:\"minecraft:iron_sword\",count:1},head:{id:\"minecraft:iron_helmet\",count:1},chest:{id:\"minecraft:iron_chestplate\",count:1},legs:{id:\"minecraft:iron_leggings\",count:1},feet:{id:\"minecraft:iron_boots\",count:1}}}",
+    "summon minecraft:mannequin -2.5 -60 -3.5 {pose:\"crouching\"}",
+    "summon minecraft:mannequin -5 -60 -4.5 {CustomName:\"Only seen when aimed at\"}"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 2.5], "look": [0.5, 1.2, -3.5]},
+    {"wait": 800},
+    {"shot": "just met"},
+    {"press": "Tab"},
+    {"wait": 300},
+    {"shot": "the list of players at once"},
+    {"release": "Tab"},
+    {"wait": 4000},
+    {"shot": "after a while"},
+    {"press": "Tab"},
+    {"wait": 300},
+    {"shot": "the list of players after a while"},
+    {"release": "Tab"},
+    {"stand": [0.5, 0, 0], "look": [0.5, 1, -2.5]},
+    {"wait": 400},
+    {"left": 80},
+    {"wait": 100},
+    {"shot": "hit"},
+    {"wait": 700},
+    {"expect": "entity @e[tag=shop,nbt=!{Health:20f}]"},
+    {"command": "data merge entity @e[tag=guard,limit=1] {CustomName:\"Off duty\"}"},
+    {"command": "kill @e[tag=shop]"},
+    {"wait": 2500},
+    {"stand": [0.5, 0, 2.5], "look": [0.5, 1.2, -3.5]},
+    {"wait": 500},
+    {"shot": "one has a new name and one is gone"},
+    {"command": "tp {player} 300 -60 300"},
+    {"wait": 3000},
+    {"stand": [0.5, 0, 2.5], "look": [0.5, 1.2, -3.5]},
+    {"wait": 3000},
+    {"shot": "back again"}
+  ]
+}

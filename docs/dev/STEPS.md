@@ -31,6 +31,9 @@ packet name **on the side the packet comes from**, which of five things happens:
 | drop | `t.discard(dir, state, bound, name)` | nothing: the packet ends here | none |
 | custom | `t.custom<H>(dir, state, bound, name)` | runs handler `H` and sends only what it asks for | whatever it does |
 
+A small packet that comes hundreds of times a second can have a leaner handler as well: `t.quick<Q>(dir, state, bound, name)`
+(see "Quick handlers").
+
 **Same is the default** for a packet whose name exists on both sides. You only write down what
 differs. A packet that exists on the source side only and has no row is **unhandled**: your
 step's test fails until it has one.
@@ -119,6 +122,31 @@ Rules that are easy to get wrong:
   count you haven't checked (`ctx.r.count(max)` checks one for you). A handler must not panic:
   no `!` on optionals, no indexing with numbers from the packet, no division by them.
 - A handler does no I/O, doesn't block and keeps nothing of `ctx` after it returns.
+
+### Quick handlers
+
+An entity's step is a dozen bytes, and an evening with twenty older players has tens of thousands of them a minute. Making a
+`Ctx` and taking the storage in and out costs more than such a packet's handler does, at each of the dozens of steps it passes.
+A `Quick` handler gets the storage where it is, the packet and an empty writer, and says what goes on:
+
+```calx
+impl Quick<Store> for StepBy {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if store.stands.contains(id) { return Seen.Full }   // the packet's own handler does it
+        return Seen.Same                                    // it goes on as it is
+    }
+}
+```
+
+- `Seen.Same` sends the packet on as it came, `Seen.Written` what is in `w`, and `Seen.Full` runs the packet's own handler, from
+  the start of the packet.
+- Declare it after that handler: `t.custom<Moved>(…)`, then `t.quick<StepBy>(…)`. Without a handler of its own the quick one is
+  a rewrite and has to manage every packet.
+- Look before you change anything in the storage: after `Full`, and after a failure, the full handler does it again. The full
+  handler also has to manage what the quick one can. It runs alone while later chunks wait (`engine/later.calx`).
+- It can't send a second packet, write a text or read a setting. Use it only for what `node tests/harness/bin/slowest.js` or an
+  evening's report shows to come often.
 
 ### Storage
 
@@ -537,6 +565,7 @@ depend on the era:
 | Count | `r.count(max)` | `w.count(n)` | Checked against `max` and against the bytes left. |
 | The rest | `r.rest()`, `r.rest_at_most(max)` | `w.raw(bytes)` | |
 | Copy without decoding | `r.copy_to(mut w, n)`, `r.copy_rest_to(mut w)` | | For the part of a body that didn't change. |
+| A part with its length in front | `let after = try r.narrow(n)`, reads, `r.widen(after)` | `let part = w.measure(n)`, writes, `w.measured(part)` | In place. `n` for the writer is a guess at the length. |
 | NBT | `tag.read(mut r, form)` | `tag.write(mut w, form, tag)` | `nbt.tag`. `form_of(protocol)` gives the form. |
 | NBT, without decoding | `tag.copy(mut r, mut w, from, to)`, `tag.skip(mut r, form)` | | Converts between named and nameless roots as bytes. |
 
@@ -552,6 +581,8 @@ none of this matters. For a chunk, an entity's movement or anything else that co
 
 - Read and write many values at once: `r.varints(n)`, `r.i32s(n)`, `w.varints(values)`, `w.i32s(values)`, and `r.map_states(mut w, n, map)` for
   a palette, which copies and maps in one loop.
+- Read and write a chunk's sections where they are (`narrow`, `measure`), not in a reader and a writer of their own: that copied 30 KB twice more at each of
+  twenty steps.
 - Copy bytes with `r.copy_to` and `w.raw`, never one by one. `List.push`, `extend` and an index are built in and cost no turn.
 - Do several in one turn where the format allows it, as 1.8's blocks do, four a turn (`steps/s047_107/chunks.calx`).
 - Keep what a step stores small to move. Its `Store` is moved for each packet a handler sees, so a large table goes in a list or a

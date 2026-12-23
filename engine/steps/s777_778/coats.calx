@@ -1,0 +1,131 @@
+/// Shows the client what `laid` finds: a display for each model that lies over a newer block's stand-in.
+module steps.s777_778.coats
+
+import step.{Ctx}
+import steps.s777_778.laid.{RINGS, Said}
+import steps.s777_778.store.{Store}
+import steps.s777_778.values.{END}
+import textures.looks.{How}
+import types.lpvec
+import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
+import wire.{MAX_STRING, Uuid, Writer}
+
+/// The most significant half of a coat's UUID. The other is its ID.
+const UUIDS: i64 = 0x5E7A0C1B6F2D4E84
+
+/// 26.3's type of a display that shows an item, its entity data that is used here by its place, and the serializers of it
+/// (registry reports, `Display` in the jar).
+const ITEM_DISPLAY: i32 = 73
+const TRANSLATION: u8 = 11
+const TURNED: u8 = 14
+const WIDTH: u8 = 20
+const HEIGHT: u8 = 21
+const ITEM: u8 = 23
+const FLOAT: i32 = 3
+const STACK: i32 = 7
+const VECTOR: i32 = 39
+const QUATERNION: i32 = 40
+
+// The place beside a block that a model is shown from.
+const BESIDE: [(i32, i32, i32); 7] = [(0, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]
+
+/// Shows the client the coats nearest to it, if those are others than before.
+pub fn lay(ctx: mut Ctx<Store>) ! Error {
+    if not ctx.store.coats.due() { return }
+    let said = ctx.store.coats.look()
+    try tell(mut ctx, said)
+}
+
+/// The client hasn't the pack any longer.
+pub fn undress(ctx: mut Ctx<Store>) {
+    let said = ctx.store.coats.undress()
+    destroy(mut ctx, said)
+}
+
+// All of this can wait, and stays in order among itself: a display never comes after the word that it is gone.
+fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
+    var left = List<i32>()
+    for one in said { if let Said.Goes(id) = one { left.push(id) } }
+    if left.is_empty() { return }
+    var w = Writer.new()
+    w.varint(i32.wrap(left.len()))
+    for id in left { w.varint(id) }
+    ctx.to_client_later("entity_destroy", w, false)
+}
+
+fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
+    destroy(mut ctx, said)
+    for one in said {
+        match one {
+            Said.Goes(_) => {},
+            Said.Moves(id, side, way) => {
+                var w = Writer.new()
+                w.varint(id)
+                translation(mut w, side, way)
+                w.u8(END)
+                ctx.to_client_later("entity_metadata", w, false)
+            },
+            Said.Shows(id, at, item, model, way) => {
+                let stack = try ctx.store.down.maps.item(ctx.store.coats.coats.items[item])
+                let how = ctx.store.coats.how
+                let (x, y, z) = BESIDE[usize.wrap(model.side)]
+                var w = Writer.new()
+                w.varint(id)
+                w.uuid(Uuid { most: UUIDS, least: i64(id) })
+                w.varint(ITEM_DISPLAY)
+                // In the middle of the lower side, because the box a game looks for on the screen goes up from there.
+                w.f64(f64(at.x + x) + 0.5)
+                w.f64(f64(at.y + y))
+                w.f64(f64(at.z + z) + 0.5)
+                lpvec.write(mut w, 0.0, 0.0, 0.0)
+                for _ in 0..3 { w.u8(0) }
+                w.varint(0)
+                ctx.to_client_later("spawn_entity", w, false)
+                w = Writer.new()
+                w.varint(id)
+                translation(mut w, model.side, way)
+                // A game turns an item on display by half around y, and a block has to stay as it is.
+                w.u8(TURNED)
+                w.varint(QUATERNION)
+                for n in [0.0f32, 1.0f32, 0.0f32, 0.0f32] { w.f32(n) }
+                for index in [WIDTH, HEIGHT] {
+                    w.u8(index)
+                    w.varint(FLOAT)
+                    w.f32(1.0f32)
+                }
+                w.u8(ITEM)
+                w.varint(STACK)
+                worn(mut w, stack, item, model.number, how)
+                w.u8(END)
+                ctx.to_client_later("entity_metadata", w, false)
+            },
+        }
+    }
+}
+
+// From the lower side of the place it is shown from to the middle of its block, and a little toward the player.
+fn translation(w: mut Writer, side: i32, way: (i32, i32, i32, i32)) {
+    let (x, y, z) = BESIDE[usize.wrap(side)]
+    let by = RINGS[usize.wrap(way.3)].1
+    w.u8(TRANSLATION)
+    w.varint(VECTOR)
+    w.f32(f32.nearest(f64(way.0) * by - f64(x)))
+    w.f32(f32.nearest(f64(way.1) * by - f64(y) + 0.5))
+    w.f32(f32.nearest(f64(way.2) * by - f64(z)))
+}
+
+// One of the client's item `stack`, number `item` of those that carry coats, which looks like model `number`.
+fn worn(w: mut Writer, stack: i32, item: usize, number: i32, how: How) {
+    w.varint(1)
+    w.varint(stack)
+    w.varint(if how == How.Model { 2 } else { 1 })
+    w.varint(0)
+    w.varint(CUSTOM_MODEL_DATA)
+    w.varint(1)
+    w.f32(f32.nearest(number))
+    for _ in 0..3 { w.varint(0) }
+    if how == How.Model {
+        w.varint(ITEM_MODEL)
+        w.string("refract:coat_{item}", MAX_STRING)
+    }
+}

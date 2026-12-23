@@ -26,6 +26,12 @@ import unsigned
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
 
+/// The SDK's `TRANSLATE_FLAG_RESUME`, plugin API 1.20: this connection can be taken up again in the
+/// game, with nothing known of it but its handshake. Calcite then keeps the player through a hot
+/// restart, shows the new process's plugin the handshake again and has the client configured again.
+/// Written out until the pinned SDK has it.
+const RESUME: u32 = 16
+
 @export_c("calcite_v1_on_load")
 fn load(ctx: u64) -> i32 {
     let g = GlobalCtx { token: ctx }
@@ -115,17 +121,27 @@ fn claim(net: NetCtx) ! AbiError {
     if not translates(h.protocol) or h.intention < 1 or h.intention > 3 { return }
     try net.handshake_replace(write_handshake(Handshake { protocol: NEW, host: h.host, port: h.port, intention: h.intention }))
     var legacy = legacy_login(h.protocol, h.intention)
-    if legacy {
-        if let err(e) = net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP | TRANSLATE_FLAG_LEGACY_LOGIN) {
-            // A heap-only host rejects unknown flags before claiming the connection.
-            // Keep offline support there and explicitly refuse any incompatible challenge.
-            if e.code != STATUS_BAD_ARGUMENT { fail e }
-            legacy = false
-        }
+    let extra = if legacy { TRANSLATE_FLAG_LEGACY_LOGIN } else { 0u32 }
+    // A host rejects a flag it doesn't know before claiming the connection. Without RESUME its
+    // players join again after a restart.
+    if not try claimed(net, h.protocol, extra | RESUME) and not try claimed(net, h.protocol, extra) {
+        // A heap-only host. Keep offline support there and explicitly refuse any incompatible
+        // challenge.
+        legacy = false
+        try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP)
     }
-    if not legacy { try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP) }
     // Hand off the protocol to the first frame. Clear the buffer once consumed.
     try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }])
+}
+
+// Claims the connection with `flags` besides the one heap for each. False if the host doesn't know
+// one of them.
+fn claimed(net: NetCtx, protocol: i32, flags: u32) -> bool ! AbiError {
+    if let err(e) = net.connection_translate(CURRENT, protocol, TRANSLATE_FLAG_CONNECTION_HEAP | flags) {
+        if e.code != STATUS_BAD_ARGUMENT { fail e }
+        return false
+    }
+    return true
 }
 
 struct Session {
@@ -203,13 +219,21 @@ impl Session {
             textures.find(net, CURRENT, self.protocol, mut settings)
             sounds.find(net, CURRENT, self.protocol, mut settings)
             settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
+            // One who was here before a restart said no name to this process.
+            if state == PROTOCOL_STATE_PLAY { self.debug = Debug.of(settings, self.player) }
             t.configure(settings)
             if self.debug.on { t.diagnose() }
-            t.set_state(State.Configuration)
-            for (node, protocol) in t.chain().enumerate() {
-                if protocol < CONFIGURATION_FROM {
-                    t.set_node_state(node, Bound.Serverbound, State.Play)
-                    t.set_node_state(node, Bound.Clientbound, State.Play)
+            if state == PROTOCOL_STATE_PLAY {
+                // No login came before this: the player was here before the server restarted, and is
+                // still in the game. Calcite asks the client back to configuration next.
+                t.set_state(State.Play)
+            } else {
+                t.set_state(State.Configuration)
+                for (node, protocol) in t.chain().enumerate() {
+                    if protocol < CONFIGURATION_FROM {
+                        t.set_node_state(node, Bound.Serverbound, State.Play)
+                        t.set_node_state(node, Bound.Clientbound, State.Play)
+                    }
                 }
             }
             self.translator = some(t)

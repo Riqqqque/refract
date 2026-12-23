@@ -9,6 +9,9 @@ const STACKS = [
   ['stone[item_model="minecraft:apple",max_stack_size=16,custom_name={text:"Rock",color:"#12ab34"}]', 3],
   ['leaf_litter[lore=[{text:"Fell in autumn",color:"#aa5500"}],custom_data={plugin:{kind:7}}]', 5],
   ['diamond_sword[enchantments={sharpness:3,looting:2},custom_model_data={strings:["old"]},damage=9]', 1],
+  // Up to 1.20.4 the enchantment is a line on the book, and up to 1.15.2 one on the boots. Neither may stay.
+  ['enchanted_book[stored_enchantments={density:3,unbreaking:1}]', 1],
+  ['golden_boots[enchantments={soul_speed:2},lore=["Mine"]]', 1],
   ['copper_chestplate[damage=40,can_break={blocks:"stone"}]', 1]
 ]
 

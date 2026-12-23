@@ -1,0 +1,224 @@
+/// What an explosion sounds and looks like on an older game.
+///
+/// Up to 1.20.2 a game shows one cloud for every explosion and plays one sound: the packet only says where it is. So a wind charge burst
+/// like TNT, a ghast's fireball had the cloud of a creeper, and what a server had silenced was heard. Up to 1.14.4 there was no sound at
+/// all: those games leave it to the server, which sent it by itself then (`doExplosionB` of the 1.8.9 jar and the same method up to
+/// 1.14.4 plays it to nobody on the client). Since 26.4 the push is a packet of
+/// its own (`add_entity_motion`), and an explosion is nothing but its sound and its look. These games get it as an ordinary sound
+/// and an ordinary particle, for which the steps look for the older game's nearest like for any other.
+///
+/// The blocks that are blown up smoke. The game draws that itself from 1.21.9 on (`ClientExplosionTracker` of the 26.4.1 jar), and an
+/// older one gets it as two clouds.
+module explosions
+
+import dig_speed.{Sent}
+import mappings.mobs.{NEWEST}
+import wire.{MAX_STRING, Reader, Writer}
+import world_events.{BLOCKS, Chance, cloud_body, place, sound_body}
+
+/// The first protocol (1.20.3) that is told what an explosion sounds and looks like, and the first (1.21.9) that is told of the smoke.
+const TOLD: i32 = 765
+const SMOKES: i32 = 773
+
+/// How loud and how high the game plays an explosion, and by how much that changes (`handleExplosion` of the 26.4.1 jar).
+const VOLUME: f32 = 4.0
+const PITCH: f32 = 0.7
+const CHANGE: f32 = 0.14
+
+/// The particles that say more of themselves than their number (`steps.s777_778.values`). No explosion of the game's own has one, and
+/// one of a data pack's that does stays as it is.
+const SAYS_MORE: [i32; 24] = [1, 2, 7, 8, 9, 10, 15, 21, 22, 23, 28, 37, 47, 49, 53, 57, 58, 59, 60, 83, 84, 115, 121, 125]
+
+/// How many particles of smoke one explosion has at most. The game draws one for each block, and 512 a tick of all explosions together.
+const MOST: i32 = 128
+/// How far from the middle they lie, for one block of radius, and how fast they are: the game puts them anywhere in the ball and sends them
+/// outward, and these are one standard deviation of that along one way.
+const SPREAD: f32 = 0.447
+const SPEED: f32 = 0.22
+/// More kinds of smoke than anybody lists.
+const MAX_KINDS: usize = 64
+
+/// What a client needs whose game shows explosions its own way.
+pub struct Explosions {
+    client: i32
+    /// The server's `explosion`.
+    pub explosion: i32
+    sound: i32
+    particles: i32
+}
+
+/// None if the client's game shows them as the newest does, or if the server isn't the newest.
+pub fn explosions(client: i32, server: i32, names: List<String>) -> Explosions? {
+    if server != NEWEST or client >= SMOKES { return none }
+    return some(Explosions { client, explosion: place(names, "explosion"), sound: place(names, "sound_effect"), particles: place(names, "world_particles") })
+}
+
+// One kind of smoke: the particle, how far out it begins, how fast it is and how much of the smoke it is.
+struct Smoke {
+    particle: i32
+    out: f32
+    speed: f32
+    weight: i32
+}
+
+struct Explosion {
+    at: (f64, f64, f64)
+    radius: f32
+    blocks: i32
+    // None is no cloud.
+    cloud: i32?
+    // As the server writes it, or empty for one without.
+    sound: List<u8>
+    // All before the smoke.
+    head: List<u8>
+    smoke: List<Smoke>
+}
+
+impl Explosions {
+    /// The packets the client gets for the body of an `explosion`, in the server's format, or none if it can have it as it is. A body
+    /// that can't be read is left to the step that reads it.
+    pub fn instead(self, body: List<u8>, chance: mut Chance) -> List<Sent>? {
+        var r = Reader.new(body.copy())
+        let ok(one) = read(mut r) else return none
+        let told = self.client >= TOLD
+        if told and one.smoke.is_empty() { return none }
+        var out = List<Sent>()
+        if told {
+            var w = Writer.new()
+            w.raw(one.head.copy())
+            w.varint(0)
+            out.push(Sent { id: self.explosion, body: w.into_bytes() })
+        } else {
+            if not one.sound.is_empty() {
+                let pitch = chance.around(PITCH, CHANGE, true)
+                out.push(Sent { id: self.sound, body: sound_body(one.sound, BLOCKS, one.at, VOLUME, pitch, chance.next()) })
+            }
+            // The game tells the cloud a speed of 1, and the smaller one reads its size from that.
+            if let cloud = one.cloud { out.push(Sent { id: self.particles, body: cloud_body(bare(cloud), true, one.at, (1.0, 0.0, 0.0), 1.0, 0) }) }
+        }
+        var all = 0i32
+        for kind in one.smoke { all += kind.weight }
+        let count = one.blocks.min(MOST)
+        for kind in one.smoke {
+            let many = i32.wrap(i64(count) * i64(kind.weight) / i64(all))
+            if many == 0 { continue }
+            let apart = one.radius * kind.out * SPREAD
+            out.push(Sent { id: self.particles, body: cloud_body(bare(kind.particle), false, one.at, (apart, apart, apart), kind.speed * SPEED, many) })
+        }
+        return some(out)
+    }
+}
+
+fn bare(particle: i32) -> List<u8> {
+    var w = Writer.new()
+    w.varint(particle)
+    return w.into_bytes()
+}
+
+// A particle that is only a number.
+fn plain_one(r: mut Reader) -> i32 ! Error {
+    let id = try r.varint()
+    if SAYS_MORE.contains(id) { fail "particle {id} says more than its number" }
+    return id
+}
+
+fn read(r: mut Reader) -> Explosion ! Error {
+    let start = r.mark()
+    let at = (try r.f64(), try r.f64(), try r.f64())
+    let radius = try r.f32()
+    let blocks = try r.i32()
+    let cloud = if try r.present() { some(try plain_one(mut r)) } else { none }
+    var sound = Writer.new()
+    if try r.present() {
+        let from = r.mark()
+        if (try r.varint()) == 0 {
+            _ = try r.string(MAX_STRING)
+            if try r.present() { _ = try r.f32() }
+        }
+        r.copy_since(from, mut sound)
+    }
+    var head = Writer.new()
+    r.copy_since(start, mut head)
+    var smoke = List<Smoke>()
+    for _ in 0usize..(try r.count(MAX_KINDS)) {
+        let kind = try plain_one(mut r)
+        let (out, speed) = (try r.f32(), try r.f32())
+        let weight = try r.varint()
+        if weight < 0 or weight > 65536 { fail "smoke of weight {weight}" }
+        if weight > 0 and blocks > 0 { smoke.push(Smoke { particle: kind, out, speed, weight }) }
+    }
+    return Explosion { at, radius, blocks, cloud, sound: sound.into_bytes(), head: head.into_bytes(), smoke }
+}
+
+@test
+fn an_explosion_has_its_own_sound_and_cloud() ! Error {
+    let names: List<String> = [String("explosion"), String("sound_effect"), String("world_particles")]
+    var chance = Chance {}
+    // The cloud, the sound's number and one, or 0 for none, the blocks blown up, and what a client up to 1.20.2 and one up to 1.21.8 get.
+    for (cloud, sound, blocks, old, later) in [
+        // TNT, a ghast's fireball in the air, a wind charge, and a creeper that a server has silenced.
+        (29, 502, 90, "1222", "022"), (30, 502, 0, "12", ""), (35, 1229, 0, "12", ""), (29, 0, 40, "222", "022"),
+        // A particle with a colour isn't read.
+        (21, 502, 90, "", ""),
+    ] {
+        let body = body_of(cloud, sound, blocks)
+        for (client, want) in [(47, old), (764, old), (765, later), (772, later)] {
+            let blasts = explosions(client, NEWEST, names) ?? panic("{client} shows them its own way")
+            var got = String()
+            if let list = blasts.instead(body, mut chance) {
+                for one in list { got.push_str("{one.id}") }
+                // What goes round once more is left alone.
+                if list[0].id == 0 { assert(blasts.instead(list[0].body, mut chance) == none) }
+            }
+            assert(got == want, "{client} {cloud} {sound}: {got}")
+        }
+    }
+    assert(explosions(773, NEWEST, names) == none and explosions(340, 776, names) == none)
+}
+
+fn body_of(cloud: i32, sound: i32, blocks: i32) -> List<u8> {
+    var w = Writer.new()
+    for along in [1.5, 64.0, -3.25] { w.f64(along) }
+    w.f32(4.0)
+    w.i32(blocks)
+    w.present(true)
+    w.varint(cloud)
+    if cloud == 21 { w.i64(0) }
+    w.present(sound > 0)
+    if sound > 0 { w.varint(sound) }
+    // The game's own list: `poof` from half as far out, and `smoke`.
+    w.varint(2)
+    for (particle, out) in [(69, 0.5f32), (72, 1.0f32)] {
+        w.varint(particle)
+        w.f32(out)
+        w.f32(1.0)
+        w.varint(1)
+    }
+    return w.into_bytes()
+}
+
+@test
+fn it_is_where_it_was_and_as_loud_as_the_game_has_it() ! Error {
+    let names: List<String> = [String("explosion"), String("sound_effect"), String("world_particles")]
+    var chance = Chance {}
+    let out = explosions(340, NEWEST, names)!.instead(body_of(29, 502, 300), mut chance)!
+    var sound = Reader.new(out[0].body.copy())
+    assert((try sound.varint()) == 502 and (try sound.varint()) == BLOCKS)
+    assert((try sound.i32()) == 12 and (try sound.i32()) == 512 and (try sound.i32()) == -26 and (try sound.f32()) == VOLUME)
+    let pitch = try sound.f32()
+    assert(pitch >= 0.56 and pitch <= 0.84, "{pitch}")
+    var cloud = Reader.new(out[1].body.copy())
+    assert((try cloud.varint()) == 29 and try cloud.bool())
+    _ = try cloud.bool()
+    assert((try cloud.f64()) == 1.5 and (try cloud.f64()) == 64.0 and (try cloud.f64()) == -3.25 and (try cloud.f32()) == 1.0)
+    // Half of the smoke is of each kind, and there is never more than `MOST`.
+    for (i, kind, apart) in [(2usize, 69, 0.894f32), (3usize, 72, 1.788f32)] {
+        var smoke = Reader.new(out[i].body.copy())
+        assert((try smoke.varint()) == kind and not try smoke.bool())
+        _ = try smoke.bytes(25usize)
+        let wide = try smoke.f32()
+        assert((wide - apart).abs() < 0.001, "{wide}")
+        _ = try smoke.bytes(20usize)
+        assert((try smoke.varint()) == MOST / 2)
+    }
+}

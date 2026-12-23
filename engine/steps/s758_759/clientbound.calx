@@ -5,7 +5,8 @@
 module steps.s758_759.clientbound
 
 import nbt.tag.{Form, copy, skip}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s758_759.serverbound.{finish}
 import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Painting, RABBIT_COLOUR, Store, TADPOLE, WARDEN, not_living, old_block_entity, old_game_event, old_painting, rabbit}
 import types.chunk.{sections_counted}
@@ -150,7 +151,16 @@ impl Handler<Store> for RemoveEntities {
     }
 }
 
-/// `rel_entity_move` and `entity_move_look`: not for a painting (`Painting`).
+/// Whatever moves or turns an entity is as it was, but for a painting (`Painting`).
+pub struct Moved {}
+
+impl Quick<Store> for Moved {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if hung(store, try r.varint()) == none { Seen.Same } else { Seen.Full }
+    }
+}
+
+/// `rel_entity_move` and `entity_move_look`: not for a painting.
 pub struct StepBy {}
 
 impl Handler<Store> for StepBy {
@@ -494,12 +504,11 @@ impl Handler<Store> for Chunk {
         ctx.w.i32(z)
         try nbt(mut ctx.r, mut ctx.w)
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.room(data.left())
-        try sections_counted(ctx.store.down, mut data, mut out, ctx.store.sections)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections_counted(ctx.store.down, mut ctx.r, mut ctx.w, ctx.store.sections)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         var kept = 0
         var entities = Writer.new()
