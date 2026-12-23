@@ -94,14 +94,13 @@ packets. What is left:
   can't ask for it. *Read in code*, and counted from the games' own light of each block. It takes a call in Calcite that sends one player a chunk's light. Up to 1.13.2 light comes only with the
   blocks.
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **A refused placing is only tried on samples**: doors, beds, a tall plant and buckets when the
-  server says no (scene `refused-halves.json`, and `protected` and `buckets` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
+- **A refused placing is only tried on samples**: doors, beds, a tall plant, fences and what else is joined to its neighbours, and buckets when the
+  server says no (scenes `refused-halves.json` and `refused-neighbours.json`, and `protected` and `buckets` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
-- **A fence keeps an arm toward a fence the server refused beside it**, on 1.13 to 1.18.2: the game turns the blocks around by itself, and nobody tells it of those again. *Seen in Mojang's own
-  client* on 1.13.2, 1.14.4, 1.16.5 and 1.18.2 (run 51245575815), and not on 1.12.2, which works it out as it draws, nor on 1.19.4. Panes, walls, stairs and chests should do the same. Start:
-  `engine/halves.calx`, which does it for the upper half of a door, and `Ctx.ask_around`. The stack in the hand also looks one smaller then, on 1.21.4 too.
+- **The stack in the hand looks one smaller after a placing the server refused**, until the slot is told again. *Seen in Mojang's own client* on 1.13.2 to 1.21.4 (run 51245575815). Not looked at
+  on Mojang's own server. Start: `engine/pours.calx`, which gives back what a bucket took.
 - A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
   could be one Calcite hides from the player. *Read in code.*
 
@@ -166,8 +165,6 @@ out. All *read in the client's files* unless it says otherwise.
   second or two later. In one night (run 51240426147) it was once each in the visits of 1.13.2 (10.2 ms), 1.15.2 (10.3) and 1.21.3 (13.2 on the processor), 3 of 52, three seconds after the start with nobody on. The night before
   (run 51232380070) had 0 of 52. It was also seen in runs 51212256404 (10.7 ms) and 51232779934 (12.8), before the late packs and the Calcite they need. Against that stand 24,000 steps on GitHub's machines, some with every processor
   busy, of 1.35 ms at most (run 51243531578). Nobody has caught the step it is.
-- **A server with a resource pack of its own can have Refract switched off**, *seen once* in two runs with ordinary joins (run 51237414340): three steps over 10 ms while the packs were joined, then four of the players' questions
-  about them within a second, and Calcite turns a plugin off after five in a minute. *Read in code:* every question reads and writes all that is remembered of the pack that is looked into. Start: `Now` in `engine/textures/looking.calx`.
 
 ### Tools and tests
 

@@ -65,6 +65,8 @@
   {"up_to": "1.18.2", "what": "the game doesn't show a goat horn being blown", "how": "read in code"},
   {"up_to": "1.18.2", "what": "with Refract 0.2.0 water poured a little too far away stays, for that player alone", "how": "measured"},
   {"up_to": "1.18.2", "what": "with Refract 0.2.0 the upper half of a door or a sunflower stays in the air where the server doesn't allow it", "how": "measured"},
+  {"up_to": "1.18.2", "what": "with Refract 0.2.0 a block near spawn that a player in creative may not break is gone for some seconds", "how": "measured"},
+  {"up_to": "1.18.2", "from": "1.13", "what": "with Refract 0.2.0 a chest is half a chest or gone, and a fence has an arm too many, once the server hasn't allowed another beside it", "how": "measured"},
   {"up_to": "1.16.5", "what": "players see 256 of the world's 384 blocks of height", "how": "measured", "readme": true},
   {"up_to": "1.16.5", "what": "one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through", "how": "measured", "while": "touch candle", "readme": true},
   {"up_to": "1.16.5", "what": "with Refract 0.2.0 who walks into one of those small blocks is put back", "how": "measured"},

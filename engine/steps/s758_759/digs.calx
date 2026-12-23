@@ -87,11 +87,13 @@ struct Asked {
 pub struct Digs {
     list: List<Dig>
     asked: List<Asked>
+    /// Blocks that have come back to the client by what the server said after the finish (`parted`).
+    back: List<i64>
 }
 
 impl Digs {
     pub fn new() -> Digs {
-        return Digs { list: List<Dig>(), asked: List<Asked>() }
+        return Digs { list: List<Dig>(), asked: List<Asked>(), back: [] }
     }
 
     /// The client sent `action` for the side `face` of the block at `at`, and the server gets it as
@@ -201,7 +203,9 @@ impl Digs {
     pub fn answered(mut self, sequence: i32) -> List<Kept> {
         var kept = List<Kept>()
         for d in self.list {
-            if d.finish == 0 or d.finish > sequence or d.settled {
+            if d.finish == 0 or d.finish > sequence { continue }
+            if d.settled {
+                if d.told > 0 { self.back.push(d.at) }
                 continue
             }
             if d.told >= 0 {
@@ -218,10 +222,18 @@ impl Digs {
         return kept
     }
 
+    /// The blocks among those answered that the client has again already, for it has still parted those beside them.
+    pub fn parted(mut self) -> List<i64> {
+        let out = self.back.copy()
+        self.back.clear()
+        return out
+    }
+
     /// The player is in another world.
     pub fn clear(mut self) {
         self.list.clear()
         self.asked.clear()
+        self.back.clear()
     }
 
     fn hear(mut self, i: usize, state: i32) {

@@ -779,6 +779,21 @@ fn a_dig_refused_without_a_word_asks_for_the_block() {
     assert(asked(mut t, "update_time", time()) == [])
 }
 
+@test
+fn a_block_that_comes_back_after_a_dig_is_asked_for_with_those_beside_it() {
+    var t = logged_in()
+    let here = Position { x: 8, y: -60, z: 8 }
+    _ = up(mut t, "block_dig", digs(0))
+    _ = up(mut t, "block_dig", digs(2))
+    _ = down(mut t, "block_change", block(1))
+    assert(asked(mut t, "acknowledge_player_digging", number(2)) == [here])
+    // Not one the server has broken.
+    _ = up(mut t, "block_dig", digs(0))
+    _ = up(mut t, "block_dig", digs(2))
+    _ = down(mut t, "block_change", block(0))
+    assert(asked(mut t, "acknowledge_player_digging", number(4)) == [])
+}
+
 // The server's `block_dig` for `digs(action)`.
 fn dig_of(action: i32, sequence: i32) -> Writer {
     var w = digs(action)

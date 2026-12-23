@@ -70,7 +70,7 @@ import early.{Arrivals, Early, MAX_PACKETS, early}
 import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
-import halves.{Halves, Placing, halves}
+import halves.{Halves, Placing, Tried, halves}
 import hold.{Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
@@ -87,7 +87,7 @@ import stand_ins.{StandIns, stand_ins}
 import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
 import spyglass.{Eye, Spyglass, flown, spyglass}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
-import step.{Action, Hop, Listed, Names, Step, Unhandled, listed, mistakes, resolve}
+import step.{Action, Hop, Names, Places, Step, Unhandled, listed, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.column.{Column}
 import types.parts.{Parts}
@@ -172,22 +172,23 @@ fn trigger_of(state: State, bound: Bound, name: String) -> Trigger {
 // One protocol's packets: for each table, the names in ID order and what each triggers.
 struct Node {
     protocol: i32
-    // A handler sends by name, so where one is is asked for most packets that change.
-    tables: List<Listed>
+    names: List<List<str>>
     triggers: List<List<Trigger>>
+    // For each table: where each name is. A handler sends by name, so this is asked for most packets that change.
+    places: List<Places>
 }
 
 fn build_node(protocol: i32, names: Names) -> Node {
-    let tables = listed(protocol, names)
+    let (all, places) = listed(protocol, names)
     var triggers = List<List<Trigger>>()
     for state in states() {
         for bound in [Bound.Serverbound, Bound.Clientbound] {
             var row = List<Trigger>()
-            for name in tables[table_index(state, bound)].names { row.push(trigger_of(state, bound, name)) }
+            for name in all[table_index(state, bound)] { row.push(trigger_of(state, bound, name)) }
             triggers.push(row)
         }
     }
-    return Node { protocol: protocol, tables: tables, triggers: triggers }
+    return Node { protocol: protocol, names: all, triggers: triggers, places: places }
 }
 
 // One step in one direction: for each table, what happens to each packet by source ID.
@@ -289,7 +290,7 @@ fn build_fast(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
             let clientbound = bound == Bound.Clientbound
             let entry = if clientbound { last_node } else { 0usize }
             let exit = if clientbound { 0usize } else { last_node }
-            for id in 0usize..nodes[entry].value.tables[t].names.len() {
+            for id in 0usize..nodes[entry].value.names[t].len() {
                 var node = entry
                 var at = id
                 var far: i32 = -1
@@ -365,7 +366,7 @@ fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
             var size = 0
             for node in nodes {
                 rows.push(size)
-                size += i32.wrap(node.value.tables[t].names.len())
+                size += i32.wrap(node.value.names[t].len())
             }
             rows.push(size)
             var to: List<i32> = [0; usize.wrap(size)]
@@ -375,7 +376,7 @@ fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
                 let node = if clientbound { i } else { nodes.len() - 1usize - i }
                 let next = if i == 0usize { node } else if clientbound { node - 1usize } else { node + 1usize }
                 let row = usize.wrap(rows[node])
-                for id in 0usize..nodes[node].value.tables[t].names.len() {
+                for id in 0usize..nodes[node].value.names[t].len() {
                     to[row + id] = i32.wrap((node << 16) | id)
                     let trigger = nodes[node].value.triggers[t][id]
                     stops[row + id].trigger = trigger
@@ -482,7 +483,7 @@ impl Atlas {
             }
         }
         let node = build_node(protocol, self.names)
-        if node.tables[table_index(State.Login, Bound.Serverbound)].names.len() == 0usize {
+        if node.names[table_index(State.Login, Bound.Serverbound)].len() == 0usize {
             fail chain_error("there are no packet names for protocol {describe(protocol)}")
         }
         let shared = Shared(node)
@@ -517,7 +518,7 @@ impl Atlas {
         if let built = if dir == Dir.Down { self.loaded[at].down.copy() } else { self.loaded[at].up.copy() } { return built }
         let (lo, hi) = (self.loaded[at].step.lo, self.loaded[at].step.hi)
         let (below, above) = (try self.node(lo), try self.node(hi))
-        let built = Shared(StepHops { lo: lo, hi: hi, tables: resolve(self.loaded[at].step, dir, below.value.tables, above.value.tables) })
+        let built = Shared(StepHops { lo: lo, hi: hi, tables: resolve(self.loaded[at].step, dir, below.value.names, below.value.places, above.value.names, above.value.places) })
         if dir == Dir.Down { self.loaded[at].down = some(built.copy()) } else { self.loaded[at].up = some(built.copy()) }
         return built
     }
@@ -600,10 +601,10 @@ impl Atlas {
         }
         var fast = build_fast(nodes, steps)
         let play = table_index(State.Play, Bound.Clientbound)
-        let mobs = stand_ins(client, server, nodes[nodes.len() - 1usize].value.tables[play].names)
+        let mobs = stand_ins(client, server, nodes[nodes.len() - 1usize].value.names[play])
         var in_stages = List<i32>()
         var dear = -1
-        for (id, name) in nodes[nodes.len() - 1usize].value.tables[play].names.enumerate() {
+        for (id, name) in nodes[nodes.len() - 1usize].value.names[play].enumerate() {
             for staged in IN_STAGES {
                 if name == staged { in_stages.push(i32.wrap(id)) }
             }
@@ -617,7 +618,7 @@ impl Atlas {
         }
         let back = table_index(State.Play, Bound.Serverbound)
         let top = nodes.len() - 1usize
-        var stacks = stack_packets(client, server, steps.len(), nodes[top].value.tables[play].names, nodes[top].value.tables[back].names, nodes[0].value.tables[play].names, nodes[0].value.tables[back].names)
+        var stacks = stack_packets(client, server, steps.len(), nodes[top].value.names[play], nodes[top].value.names[back], nodes[0].value.names[play], nodes[0].value.names[back])
         if let p = stacks {
             if fast[play][usize.wrap(p.slot)] >= 0 {
                 // No step changes a stack.
@@ -629,99 +630,101 @@ impl Atlas {
                 fast[back][usize.wrap(p.given)] = -1
             }
         }
-        let sounds = sound_names(client, server, nodes[top].value.tables[play].names)
+        let sounds = sound_names(client, server, nodes[top].value.names[play])
         if let s = sounds {
             for id in s.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
-        let events = world_events(client, server, nodes[top].value.tables[play].names)
+        let events = world_events(client, server, nodes[top].value.names[play])
         if let e = events {
             if e.event >= 0 { fast[play][usize.wrap(e.event)] = -1 }
         }
-        let blasts = explosions(client, server, nodes[top].value.tables[play].names)
+        let blasts = explosions(client, server, nodes[top].value.names[play])
         if let b = blasts {
             if b.explosion >= 0 { fast[play][usize.wrap(b.explosion)] = -1 }
         }
-        let quiet = unheard(client, server, nodes[top].value.tables[play].names)
+        let quiet = unheard(client, server, nodes[top].value.names[play])
         if let q = quiet {
             for id in q.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
-        let hands = own_hands(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let hands = own_hands(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let h = hands {
             for id in h.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
-            if let at = nodes[0].value.tables[back].names.position(|n| n == "block_place") { fast[back][at] = -1 }
+            if let at = nodes[0].value.names[back].position(|n| n == "block_place") { fast[back][at] = -1 }
         }
-        let shared = played(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let shared = played(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let p = shared {
             for id in p.watched {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
             for name in PLAYED {
-                if let at = nodes[0].value.tables[back].names.position(|n| n == name) { fast[back][at] = -1 }
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
-        let digs = dig_speeds(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
-            if let at = nodes[0].value.tables[back].names.position(|n| n == "block_dig") { fast[back][at] = -1 }
+            if let at = nodes[0].value.names[back].position(|n| n == "block_dig") { fast[back][at] = -1 }
         }
         // Only a client that stacks are changed for has stand-ins.
         var clicks: MobClicks? = none
-        if stacks != none { clicks = mob_clicks(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names) }
+        if stacks != none { clicks = mob_clicks(client, server, nodes[top].value.names[play], nodes[top].value.names[back]) }
         if let c = clicks {
             for id in c.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
             for name in FOLLOWED {
-                if let at = nodes[0].value.tables[back].names.position(|n| n == name) { fast[back][at] = -1 }
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
-        let picked = picks(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let picked = picks(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if picked != none {
-            if let at = nodes[top].value.tables[play].names.position(|n| n == "custom_payload") { fast[play][at] = -1 }
+            if let at = nodes[top].value.names[play].position(|n| n == "custom_payload") { fast[play][at] = -1 }
             for name in PICKED {
-                if let at = nodes[0].value.tables[back].names.position(|n| n == name) { fast[back][at] = -1 }
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
-        let poured = pours(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let poured = pours(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let p = poured {
             fast[play][usize.wrap(p.done)] = -1
-            if let at = nodes[0].value.tables[back].names.position(|n| n == "use_item") { fast[back][at] = -1 }
+            if let at = nodes[0].value.names[back].position(|n| n == "use_item") { fast[back][at] = -1 }
         }
-        let halved = halves(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let halved = halves(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let h = halved {
             fast[play][usize.wrap(h.done)] = -1
-            if let at = nodes[0].value.tables[back].names.position(|n| n == "block_place") { fast[back][at] = -1 }
+            for watched in ["block_place", "block_dig"] {
+                if let at = nodes[0].value.names[back].position(|n| n == watched) { fast[back][at] = -1 }
+            }
         }
-        let looked = spyglass(client, server, nodes[top].value.tables[play].names, nodes[top].value.tables[back].names)
+        let looked = spyglass(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let s = looked {
             for id in s.watched() { fast[play][usize.wrap(id)] = -1 }
-            if let at = nodes[0].value.tables[back].names.position(|n| n == "abilities") { fast[back][at] = -1 }
+            if let at = nodes[0].value.names[back].position(|n| n == "abilities") { fast[back][at] = -1 }
         }
-        let steadied = steady(client, server, nodes[0].value.tables[play].names, nodes[0].value.tables[back].names, nodes[top].value.tables[back].names)
+        let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
         if steadied != none {
             for name in WATCHED {
-                if let at = nodes[top].value.tables[play].names.position(|n| n == name) { fast[play][at] = -1 }
+                if let at = nodes[top].value.names[play].position(|n| n == name) { fast[play][at] = -1 }
             }
             for name in STEADIED {
-                if let at = nodes[0].value.tables[back].names.position(|n| n == name) { fast[back][at] = -1 }
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
-        let summed = checksums(client, server, nodes[0].value.tables[play].names, nodes[0].value.tables[back].names)
-        let first_chunks = early(client, server, nodes[top].value.tables[play].names)
+        let summed = checksums(client, server, nodes[0].value.names[play], nodes[0].value.names[back])
+        let first_chunks = early(client, server, nodes[top].value.names[play])
         if let e = first_chunks {
             for id in e.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
-        let moody = moods(client, server, nodes[top].value.tables[play].names)
+        let moody = moods(client, server, nodes[top].value.names[play])
         if let m = moody {
             for id in m.watched() {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
@@ -731,18 +734,18 @@ impl Atlas {
             }
         }
         let (set_up, setting_up) = (table_index(State.Configuration, Bound.Clientbound), table_index(State.Configuration, Bound.Serverbound))
-        let packed = pack_packets(client, nodes[0].value.tables[play].names, nodes[0].value.tables[back].names, nodes[0].value.tables[set_up].names, nodes[0].value.tables[setting_up].names, nodes[top].value.tables[play].names, nodes[top].value.tables[set_up].names)
+        let packed = pack_packets(client, nodes[0].value.names[play], nodes[0].value.names[back], nodes[0].value.names[set_up], nodes[0].value.names[setting_up], nodes[top].value.names[play], nodes[top].value.names[set_up])
         if packed != none {
             for name in OFFERS {
                 for table in [play, set_up] {
-                    if let at = nodes[top].value.tables[table].names.position(|n| n == name) { fast[table][at] = -1 }
+                    if let at = nodes[top].value.names[table].position(|n| n == name) { fast[table][at] = -1 }
                 }
             }
             for table in [back, setting_up] {
-                if let at = nodes[0].value.tables[table].names.position(|n| n == ANSWER) { fast[table][at] = -1 }
+                if let at = nodes[0].value.names[table].position(|n| n == ANSWER) { fast[table][at] = -1 }
             }
         }
-        let ridden = mounts(client, nodes[nodes.len() - 1usize].value.tables[play].names)
+        let ridden = mounts(client, nodes[nodes.len() - 1usize].value.names[play])
         if let m = ridden {
             for id in [m.login, m.passengers] {
                 fast[play][usize.wrap(id)] = -1
@@ -750,7 +753,7 @@ impl Atlas {
         }
         let legs = build_legs(nodes, steps)
         var looked_at = List<bool>()
-        for n in 0usize..nodes[top].value.tables[play].names.len() {
+        for n in 0usize..nodes[top].value.names[play].len() {
             let id = i32.wrap(n)
             var looks = in_stages.contains(id)
             if let s = sounds { looks = looks or s.watched().contains(id) }
@@ -900,8 +903,8 @@ pub struct Output {
     /// packets first.
     pub close: String?
     /// The blocks a handler asked for (`Ctx.ask_block`): send the client a `block_change` of what
-    /// the server's world has there, as a packet of the server's. A host without a world leaves
-    /// them.
+    /// the server's world has there, as a packet of the server's, and unless that is air one of each block
+    /// beside it, which the client may have parted from it. A host without a world leaves them.
     pub asks: List<Position>
     /// Whether a handler asked what the host remembers about the player (`Ctx.recall`), and what it is to
     /// remember from now on (`Ctx.remember`).
@@ -927,6 +930,10 @@ pub struct Output {
     /// Where the upper half of a door or a tall plant can be that the server is through with (`halves`): send the client the blocks
     /// there, as for `asks`, but not one without air beside it, where the client can't have put anything.
     pub halves: List<Position>
+    /// What the player placed and began to dig that the server is through with (`halves`): where it refused, send the client the blocks around,
+    /// as for `halves`. It has refused what was placed if the block on the side clicked doesn't give that item. A dig counts in creative
+    /// alone, where the first hit breaks the block: it is refused if the block is still there, and then the client is sent that one as well.
+    pub tried: List<Tried>
     /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
@@ -950,7 +957,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], picks: [], looks: [], halves: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none,
+            digs: [], picks: [], looks: [], halves: [], tried: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none,
             problems: [],
         }
     }
@@ -969,6 +976,7 @@ impl Output {
         self.picks.clear()
         self.looks.clear()
         self.halves.clear()
+        self.tried.clear()
         self.packs.clear()
         self.awaits = false
         self.resend = false
@@ -1039,7 +1047,7 @@ struct Going {
 }
 
 // The ID of `name` at a node, or -1 if it has no such packet.
-fn id_of(routes: Routes, node: usize, t: usize, name: String) -> i32 { return routes.nodes[node].value.tables[t].id(name) }
+fn id_of(routes: Routes, node: usize, t: usize, name: String) -> i32 { return routes.nodes[node].value.places[t].id(routes.nodes[node].value.names[t], name) }
 
 // The ID of hop `at`'s destination name at node `next` in table `next_t`, or -1.
 fn dest_id_in(routes: Routes, k: usize, t: usize, at: usize, next: usize, next_t: usize) -> i32 {
@@ -1097,7 +1105,7 @@ pub struct Translator {
     picker: Picker = Picker {}
     // The buckets the player has used, for `pours`.
     poured: Poured = Poured {}
-    // The doors and tall plants the player has placed, for `halves`.
+    // What the player has placed and dug, for `halves`.
     placing: Placing = Placing {}
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
@@ -1183,10 +1191,10 @@ impl Translator {
             return none
         }
         let t = table_index(state, bound)
-        if usize.wrap(id) >= self.routes.value.nodes[node].value.tables[t].names.len() {
+        if usize.wrap(id) >= self.routes.value.nodes[node].value.names[t].len() {
             return none
         }
-        return some(String(self.routes.value.nodes[node].value.tables[t].names[usize.wrap(id)]))
+        return some(String(self.routes.value.nodes[node].value.names[t][usize.wrap(id)]))
     }
 
     /// The steps of the chain that nobody has written yet.
@@ -1505,7 +1513,7 @@ impl Translator {
         }
     }
 
-    // Looks for doors and tall plants among the packets that go to the server (`halves`).
+    // Looks for what is placed and dug among the packets that go to the server (`halves`).
     fn follow_halves(mut self, out: Output) {
         let routes = self.routes.copy()
         let watch = routes.value.halves else return
@@ -1950,7 +1958,11 @@ impl Translator {
             }
         }
         if let watch = routes.value.halves {
-            if watch.watches(id) { out.halves.extend(self.placing.answered(body)) }
+            if watch.watches(id) {
+                let answer = self.placing.answered(body)
+                out.halves.extend(answer.above)
+                out.tried.extend(answer.tried)
+            }
         }
         let digs = routes.value.dig_speeds else {
             self.deliver_named(entry, id, body, mut out)
@@ -2729,16 +2741,16 @@ fn the_real_tables_know_where_login_ends() {
     // from 764 on the client acknowledges it.
     let old = build_node(763, packet_names)
     let login_in = table_index(State.Login, Bound.Clientbound)
-    assert(old.tables[login_in].names[2] == "success" and old.triggers[login_in][2] == Trigger.LoginSuccess)
+    assert(old.names[login_in][2] == "success" and old.triggers[login_in][2] == Trigger.LoginSuccess)
     let new = build_node(764, packet_names)
     let login_out = table_index(State.Login, Bound.Serverbound)
-    assert(new.tables[login_out].names[3] == "login_acknowledged" and new.triggers[login_out][3] == Trigger.LoginAcknowledged)
+    assert(new.names[login_out][3] == "login_acknowledged" and new.triggers[login_out][3] == Trigger.LoginAcknowledged)
     let config_in = table_index(State.Configuration, Bound.Clientbound)
-    assert(new.tables[config_in].names[2] == "finish_configuration" and new.triggers[config_in][2] == Trigger.FinishConfiguration)
+    assert(new.names[config_in][2] == "finish_configuration" and new.triggers[config_in][2] == Trigger.FinishConfiguration)
     let newest = build_node(774, packet_names)
     let play_in = table_index(State.Play, Bound.Clientbound)
     var found = false
-    for (i, name) in newest.tables[play_in].names.enumerate() {
+    for (i, name) in newest.names[play_in].enumerate() {
         if name == "start_configuration" {
             found = newest.triggers[play_in][i] == Trigger.StartConfiguration
         }

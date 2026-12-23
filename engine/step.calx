@@ -849,69 +849,73 @@ fn first_look(name: String, slots: usize) -> usize {
     return (letters + n * 13usize) & (slots - 1usize)
 }
 
-/// The packets of a protocol in one state going one way: their names in ID order, and where each of them is.
-pub struct Listed {
-    pub names: List<str>
+/// Where each packet is in the list of names of a protocol, a state and a direction, so that finding one is no search.
+pub struct Places {
     // The IDs, each at its `first_look` or in the next free place after it, and -1 in the others. At least half stay free.
-    places: List<i16>
+    ids: List<i16>
 }
 
-impl Listed {
-    pub fn new(names: own List<str>) -> Listed {
+impl Places {
+    pub fn of(names: List<str>) -> Places {
         var slots = 2usize
         while slots < names.len() * 2usize { slots *= 2usize }
-        var places: List<i16> = [-1; slots]
+        var ids: List<i16> = [-1; slots]
         for (id, name) in names.enumerate() {
             var at = first_look(name, slots)
-            while places[at] >= 0 { at = (at + 1usize) & (slots - 1usize) }
-            places[at] = i16.wrap(id)
+            while ids[at] >= 0 { at = (at + 1usize) & (slots - 1usize) }
+            ids[at] = i16.wrap(id)
         }
-        return Listed { names: names, places: places }
+        return Places { ids: ids }
     }
 
-    /// The ID of `name`, or -1 if there is no such packet.
-    pub fn id(self, name: String) -> i32 {
-        let slots = self.places.len()
+    /// The ID of `name` in `names`, the list this is made of, or -1 if there is no such packet.
+    pub fn id(self, names: List<str>, name: String) -> i32 {
+        let slots = self.ids.len()
         var at = first_look(name, slots)
         loop {
-            let id = self.places[at]
-            if id < 0 or self.names[usize.wrap(id)] == name { return i32(id) }
+            let id = self.ids[at]
+            if id < 0 or names[usize.wrap(id)] == name { return i32(id) }
             at = (at + 1usize) & (slots - 1usize)
         }
     }
 }
 
-/// Every packet of a protocol, by `table_index`.
-pub fn listed(protocol: i32, names: Names) -> List<Listed> {
-    var out = List<Listed>()
+/// Every packet of a protocol, by `table_index`: the names in ID order, and where each of them is.
+pub fn listed(protocol: i32, names: Names) -> (List<List<str>>, List<Places>) {
+    var all = List<List<str>>()
+    var places = List<Places>()
     for state in states() {
-        for bound in [Bound.Serverbound, Bound.Clientbound] { out.push(Listed.new(names(protocol, state, bound))) }
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let list = names(protocol, state, bound)
+            places.push(Places.of(list))
+            all.push(list)
+        }
     }
-    return out
+    return (all, places)
 }
 
 /// What `step` does in direction `dir` with each packet, by `table_index` and in the ID order of the side the packets come
-/// from. `lo` and `hi` are the packets of its two protocols. The engine's tables are built from this, and so is `unhandled`, so
+/// from. The names are those of its two protocols, with their places. The engine's tables are built from this, and so is `unhandled`, so
 /// the two can't disagree. Every player who joins has it done for each step on the way, so nothing here searches.
-pub fn resolve(step: Step, dir: Dir, lo: List<Listed>, hi: List<Listed>) -> List<List<Hop>> {
+pub fn resolve(step: Step, dir: Dir, lo: List<List<str>>, lo_places: List<Places>, hi: List<List<str>>, hi_places: List<Places>) -> List<List<Hop>> {
     var tables = List<List<Hop>>()
     for state in states() {
         for bound in [Bound.Serverbound, Bound.Clientbound] {
             let t = table_index(state, bound)
-            tables.push(if source_side(dir, bound) == Side.Lo { by_name(lo[t], hi[t]) } else { by_name(hi[t], lo[t]) })
+            tables.push(if source_side(dir, bound) == Side.Lo { by_name(lo[t], hi[t], hi_places[t]) } else { by_name(hi[t], lo[t], lo_places[t]) })
         }
     }
     for row in step.rows {
         if row.dir != dir { continue }
         let t = table_index(row.state, row.bound)
         let from_lo = source_side(dir, row.bound) == Side.Lo
-        let id = if from_lo { lo[t].id(row.source) } else { hi[t].id(row.source) }
+        let id = if from_lo { lo_places[t].id(lo[t], row.source) } else { hi_places[t].id(hi[t], row.source) }
         if id < 0 { continue }
         let at = usize.wrap(id)
         var hop = Hop { login_codec: row.login_codec, action: row.action, name: row.source, dest: "", dest_id: -1, handler: row.handler, quick: row.quick, first: row.first, through: row.through, opens: row.opens }
         if row.action != Action.Drop {
             hop.dest = if row.dest.len() == 0usize { row.source } else { row.dest }
-            hop.dest_id = if from_lo { hi[t].id(hop.dest) } else { lo[t].id(hop.dest) }
+            hop.dest_id = if from_lo { hi_places[t].id(hi[t], hop.dest) } else { lo_places[t].id(lo[t], hop.dest) }
         }
         tables[t][at] = hop
     }
@@ -919,13 +923,13 @@ pub fn resolve(step: Step, dir: Dir, lo: List<Listed>, hi: List<Listed>) -> List
 }
 
 // What becomes of the packets of `from` in a step that says nothing: those the other side has pass, the others are unhandled.
-fn by_name(from: Listed, to: Listed) -> List<Hop> {
+fn by_name(from: List<str>, to: List<str>, places: Places) -> List<Hop> {
     var hops = List<Hop>()
     // Most names are as far from their place on the other side as the one before.
     var shift = 0
-    for (i, name) in from.names.enumerate() {
+    for (i, name) in from.enumerate() {
         let near = i32.wrap(i) + shift
-        let id = if near >= 0 and usize.wrap(near) < to.names.len() and to.names[usize.wrap(near)] == name { near } else { to.id(name) }
+        let id = if near >= 0 and usize.wrap(near) < to.len() and to[usize.wrap(near)] == name { near } else { places.id(to, name) }
         if id >= 0 {
             shift = id - i32.wrap(i)
             hops.push(Hop { action: Action.Same, name: name, dest: name, dest_id: id, handler: 0usize })
@@ -956,7 +960,9 @@ impl Display for Unhandled {
 /// they come from, have no counterpart of the same name on the other side and have no action.
 pub fn unhandled(step: Step, dir: Dir, names: Names) -> List<Unhandled> {
     var out = List<Unhandled>()
-    let tables = resolve(step, dir, listed(step.lo, names), listed(step.hi, names))
+    let (lo, lo_places) = listed(step.lo, names)
+    let (hi, hi_places) = listed(step.hi, names)
+    let tables = resolve(step, dir, lo, lo_places, hi, hi_places)
     for state in states() {
         for bound in [Bound.Serverbound, Bound.Clientbound] {
             for hop in tables[table_index(state, bound)] {
@@ -969,9 +975,10 @@ pub fn unhandled(step: Step, dir: Dir, names: Names) -> List<Unhandled> {
     return out
 }
 
-fn exists_in_any_state(tables: List<Listed>, bound: Bound, name: String) -> bool {
+fn exists_in_any_state(names: List<List<str>>, places: List<Places>, bound: Bound, name: String) -> bool {
     for state in states() {
-        if tables[table_index(state, bound)].id(name) >= 0 {
+        let t = table_index(state, bound)
+        if places[t].id(names[t], name) >= 0 {
             return true
         }
     }
@@ -987,20 +994,20 @@ pub fn mistakes(step: Step, names: Names) -> List<String> {
         out.push(p.copy())
     }
     let login = table_index(State.Login, Bound.Serverbound)
-    let lo = listed(step.lo, names)
-    if lo[login].names.is_empty() {
+    let (lo, lo_places) = listed(step.lo, names)
+    if lo[login].is_empty() {
         out.push("there are no packet names for protocol {step.lo}")
         return out
     }
-    let hi = listed(step.hi, names)
-    if hi[login].names.is_empty() {
+    let (hi, hi_places) = listed(step.hi, names)
+    if hi[login].is_empty() {
         out.push("there are no packet names for protocol {step.hi}")
         return out
     }
     for row in step.rows {
         let (from, to) = ends(step, row.dir, row.bound)
         let t = table_index(row.state, row.bound)
-        let source = if from == step.lo { lo[t].id(row.source) } else { hi[t].id(row.source) }
+        let source = if from == step.lo { lo_places[t].id(lo[t], row.source) } else { hi_places[t].id(hi[t], row.source) }
         if source < 0 {
             let what = packet_label(row.dir, row.state, row.bound, row.source)
             out.push("{what}: protocol {from} has no such packet in that state")
@@ -1011,7 +1018,7 @@ pub fn mistakes(step: Step, names: Names) -> List<String> {
         }
         // The other side may be in another state when the packet arrives.
         let dest = if row.dest.len() == 0usize { row.source } else { row.dest }
-        let exists = if to == step.lo { exists_in_any_state(lo, row.bound, dest) } else { exists_in_any_state(hi, row.bound, dest) }
+        let exists = if to == step.lo { exists_in_any_state(lo, lo_places, row.bound, dest) } else { exists_in_any_state(hi, hi_places, row.bound, dest) }
         if not exists {
             let what = packet_label(row.dir, row.state, row.bound, row.source)
             out.push("{what}: protocol {to} has no {bound_name(row.bound)} packet `{dest}` to send it as")
@@ -1119,7 +1126,9 @@ fn run_toy(instance: mut dyn Instance, handler: usize, body: own List<u8>) -> Io
 }
 
 fn toy_table(step: Step, dir: Dir, bound: Bound) -> List<Hop> {
-    return resolve(step, dir, listed(step.lo, toy_names), listed(step.hi, toy_names))[table_index(State.Play, bound)].copy()
+    let (lo, lo_places) = listed(step.lo, toy_names)
+    let (hi, hi_places) = listed(step.hi, toy_names)
+    return resolve(step, dir, lo, lo_places, hi, hi_places)[table_index(State.Play, bound)].copy()
 }
 
 @test
@@ -1316,20 +1325,21 @@ fn a_refused_value_fails_the_handler() {
 @test
 fn a_name_is_found_where_it_is_without_a_search() {
     for protocol in [47, 340, 477, 578, 754, 763, 767, 773, 779] {
-        for list in listed(protocol, packet_names) {
-            let slots = list.places.len()
+        let (all, places) = listed(protocol, packet_names)
+        for (t, names) in all.enumerate() {
+            let slots = places[t].ids.len()
             var looks = 0usize
-            for (id, name) in list.names.enumerate() {
-                assert(list.id(name) == i32.wrap(id), "{protocol} has lost {name}")
+            for (id, name) in names.enumerate() {
+                assert(places[t].id(names, name) == i32.wrap(id), "{protocol} has lost {name}")
                 var at = first_look(name, slots)
                 looks += 1
-                while i32(list.places[at]) != i32.wrap(id) {
+                while i32(places[t].ids[at]) != i32.wrap(id) {
                     at = (at + 1usize) & (slots - 1usize)
                     looks += 1
                 }
             }
-            assert(looks <= list.names.len() * 2usize, "{protocol} looks {looks} times for {list.names.len()} names")
-            assert(list.id("no_such_packet") == -1)
+            assert(looks <= names.len() * 2usize, "{protocol} looks {looks} times for {names.len()} names")
+            assert(places[t].id(names, "no_such_packet") == -1)
         }
     }
 }
