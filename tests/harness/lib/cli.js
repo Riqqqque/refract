@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { parseArgs } from 'node:util'
+import { ownTemp } from './own-temp.js'
 
 /**
  * Parses argv with node:util's parseArgs, prints `usage` and exits 2 on `--help` or a bad
@@ -65,9 +66,11 @@ export function jsonReplacer (_k, v) {
 
 /**
  * Runs an async main and exits with its status once output is flushed, so open sockets or
- * handles left by a library can't keep the process alive. An unexpected error exits 2.
+ * handles left by a library can't keep the process alive. An unexpected error exits 2. What it puts in
+ * the temporary folder is gone then.
  */
 export function run (main) {
+  ownTemp()
   const exit = (code) => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)))
   main().then(code => exit(code ?? 0), e => {
     process.stderr.write(`${e && e.stack ? e.stack : e}\n`)

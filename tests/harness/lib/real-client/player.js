@@ -137,7 +137,8 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
       }
       return true
     },
-    isOut: () => Boolean(lost()),
+    /** The line that says the player is out of the game, if one does. */
+    isOut: () => lost() ?? null,
     client,
     server,
     display,
@@ -161,11 +162,11 @@ export function makePlayer ({ client, server, display, shotsDir, report, log, qu
     /** The ones a person has to look at. */
     toSee: [],
 
-    /** A picture of the client's screen, for a person to look at. */
-    shot (label) {
+    /** A picture of the client's screen, for a person to look at, or, without `look`, only for one who wonders what went wrong. */
+    shot (label, { look = true } = {}) {
       const file = nextShot(label)
       display.shot(path.join(shotsDir, file))
-      t.toSee.push(file)
+      if (look) t.toSee.push(file)
       return file
     },
 

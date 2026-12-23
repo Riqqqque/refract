@@ -13,8 +13,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { asked, noting, remember, sameAnswers } from '../lib/again.js'
+import { ownTemp } from '../lib/own-temp.js'
 import { repoRoot } from '../lib/paths.js'
 import { killTrees, startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
@@ -54,6 +56,8 @@ const PAGES = ['entities', 'sounds']
 
 const root = repoRoot()
 const began = Date.now()
+// Before anything takes the environment as it is.
+ownTemp()
 const sources = readSources(root)
 const users = (() => { try { return graph(sources) } catch (e) { console.error(e.message); process.exit(1) } })()
 const changed = values.all ? ['.github/'] : values.files ? values.files.split(',').filter(Boolean) : changedFiles(root, values.base ?? mergeBase(root))
@@ -101,7 +105,11 @@ for (const file of SAFE_ONLY) if (answer.plugin) add(form, `calx check --safe-on
 // Without the marks of its lines a program's C is the same in every worktree, so one compiles it for all of them. The file and line of
 // a failed assertion are there without them too. A test that fails is run once more with them, for the whole trace.
 for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { command: exe, args: ['test', '--no-line', file], env: linkingLess(env), instead: ['test', file], ...file.startsWith('engine/') && { test: file } }, file)
-for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, { ...node('--test', file), wavers: true }, file)
+// Each writes down what it opens (lib/reads.js), as `ci` has them do.
+const opened = path.join(root, 'build', 'check', 'opened')
+fs.rmSync(opened, { recursive: true, force: true })
+const noted = (file) => ({ REFRACT_READS: path.join(opened, path.basename(file)), NODE_OPTIONS: [env?.NODE_OPTIONS, `--import=${pathToFileURL(path.join(root, 'tests/harness/lib/reads.js'))}`].filter(Boolean).join(' ') })
+for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, { ...node('--test', file), env: { ...env, ...noted(file) }, wavers: true, opened: noted(file).REFRACT_READS }, file)
 if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/compatibility.js', '--check'), 'tests/harness/bin/compatibility.js')
 
 // Of many versions one of each kind, by the rule `ci` has for a change of steps alone. Others have machines for the rest, and here ten threads share one.
@@ -164,6 +172,13 @@ async function run ({ command, args, xlate: needsXlate, env: own = env }, { inst
   return { ok: code === 0, text: one.lines.join('\n'), seconds: (Date.now() - started) / 1000 }
 }
 
+/** The files a test that passed has opened and that reach.js doesn't know it for, as what `ci` says of them. */
+function unknownTo (one) {
+  const written = one.opened && !ASKS_ALL.has(one.args.at(-1)) && fs.existsSync(one.opened) ? fs.readdirSync(one.opened) : []
+  const files = new Set(written.flatMap(name => fs.readFileSync(path.join(one.opened, name), 'utf8').split('\n').slice(1)).filter(f => f in sources && !one.files.has(f)))
+  return [...files].map(f => `it opens ${f}, and reach.js doesn't know. Name the file in the program, or its folder in READS of lib/reach.js`)
+}
+
 /** A sweep, unless the translator answers what it did when the sweep last passed. */
 async function sweep (one) {
   const started = Date.now()
@@ -221,6 +236,12 @@ async function runAll (list, jobs) {
         const first = result.text
         result = await run(one)
         if (result.ok) wavered.push({ name: one.name, text: first })
+      }
+      const unknown = result?.ok ? unknownTo(one) : []
+      if (unknown.length) {
+        one.ended?.()
+        if (stopped()) count.undone++; else fault({ ...one, text: unknown.slice(0, 12).concat(unknown.length > 12 ? `and ${unknown.length - 12} more` : []).join('\n') })
+        continue
       }
       one.ended?.()
       // One that was ended because of another's fault says nothing.

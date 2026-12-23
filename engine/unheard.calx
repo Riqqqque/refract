@@ -22,7 +22,7 @@ import steps.s777_778.items.{Items}
 import steps.s777_778.maps.{Maps}
 import steps.s777_778.values.{next, value}
 import wire.{Reader, Writer}
-import world_events.{Chance, place, sound_body}
+import world_events.{Chance, place, sound_body, sound_from}
 
 /// The first protocol (1.17) that thunders by itself, and the first (1.14) that knows when gear breaks.
 const THUNDERS_FROM: i32 = 755
@@ -189,14 +189,7 @@ impl Unheard {
 
     // A sound where the entity `who` is.
     fn follows(self, who: i32, sound: i32, volume: f32, pitch: f32, chance: mut Chance) -> Sent {
-        var w = Writer.new()
-        w.raw(number(sound))
-        w.varint(PLAYERS)
-        w.varint(who)
-        w.f32(volume)
-        w.f32(pitch)
-        w.i64(i64(chance.next()))
-        return Sent { id: self.sound_of, body: w.into_bytes() }
+        return Sent { id: self.sound_of, body: sound_from(who, sound, PLAYERS, volume, pitch, chance.next()) }
     }
 }
 

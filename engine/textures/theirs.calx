@@ -208,9 +208,10 @@ pub struct Search {
     pub hidden: Hidden = Hidden {}
     /// Whether the items are done, and the block states are looked at.
     pub blocks: bool = false
-    // Whether it is known which file each item has, and those files: below `assets/minecraft`, or whole if it is in Refract's own folder.
+    // Whether it is known which file each item has, and those files, by their place in Refract's pack, or `NOWHERE`. There are thousands, and
+    // every step reads and writes them.
     gathered: bool = false
-    files: List<(i32, String)> = []
+    files: List<(i32, i32)> = []
     // Where it goes on: with which file of Refract's pack, or which item or run of states.
     at: usize = 0
     /// Items whose number leads back to a stand-in the server's pack has, and those another model leads to as well.
@@ -229,7 +230,7 @@ impl Search {
         w.varint(i32.wrap(self.files.len()))
         for (id, file) in self.files {
             w.varint(id)
-            w.string(file, MAX_STRING)
+            w.varint(file)
         }
         for names in [self.changed.copy(), self.same.copy()] {
             w.varint(i32.wrap(names.len()))
@@ -242,7 +243,7 @@ impl Search {
         out.hidden = Hidden { items: try take(mut r), runs: try take(mut r) }
         out.back = try take(mut r)
         out.elsewhere = try take(mut r)
-        for _ in 0usize..(try r.count(MOST)) { out.files.push((try r.varint(), try r.string(MAX_STRING))) }
+        for _ in 0usize..(try r.count(MOST)) { out.files.push((try r.varint(), try r.varint())) }
         for _ in 0usize..(try r.count(MOST)) { out.changed.push(try r.u64()) }
         for _ in 0usize..(try r.count(MOST)) { out.same.push(try r.u64()) }
         return out
@@ -257,6 +258,8 @@ impl Search {
         for name in self.changed { pack.known.insert(name, true) }
         for name in self.same { pack.known.insert(name, false) }
         if self.blocks {
+            // No block's look stands on an item's file. Most owners change items alone, and asking for the names of all blocks takes the longest.
+            if not theirs.any(|path| not path.starts_with("models/item/") and not path.starts_with("items/") and path != ATLAS) { return true }
             let all = try self.states(mut pack, looks.states, names)
             self.keep(pack)
             return all
@@ -302,8 +305,8 @@ impl Search {
                     if item.goes_as != some(base.id) {
                         continue
                     }
-                    let file = shown_at(lines, f64(item.look) / f64(base.uses)) ?? path.copy()
-                    if pack.theirs.contains(path) or file == path { self.hidden.items.push(item.id) } else { self.files.push((item.id, file)) }
+                    let file = if let line = shown_at(lines, f64(item.look) / f64(base.uses)) { lines[line].1.copy() } else { path.copy() }
+                    if pack.theirs.contains(path) or file == path { self.hidden.items.push(item.id) } else { self.files.push((item.id, pack.place(file))) }
                 }
             }
             return true
@@ -312,7 +315,8 @@ impl Search {
             for item in looks.items {
                 // 1.21.2 and 1.21.3 take the name for a model's.
                 let definition = "items/{item.key()}.json"
-                self.files.push((item.id, if pack.zip.find("{ASSETS}{definition}") == none { "models/item/{item.key()}.json" } else { definition }))
+                let place = pack.place(definition)
+                self.files.push((item.id, if place == NOWHERE { pack.place("models/item/{item.key()}.json") } else { place }))
             }
             return true
         }
@@ -336,7 +340,7 @@ impl Search {
                     continue
                 }
                 self.elsewhere.push(id)
-                if lost { self.hidden.items.push(id) } else { self.files.push((id, file)) }
+                if lost { self.hidden.items.push(id) } else { self.files.push((id, pack.place(file))) }
             }
         }
         return true
@@ -348,8 +352,14 @@ impl Search {
                 self.at = i
                 return false
             }
-            let id = self.files[i].0
-            if try pack.shows(self.files[i].1, ["models/"]) { self.hidden.items.push(id) }
+            let (id, place) = self.files[i]
+            let hides = if place == NOWHERE {
+                pack.may_be(["models/"])
+            } else {
+                let path = path_of(pack.zip.name(usize.wrap(place)))
+                try pack.touched(path)
+            }
+            if hides { self.hidden.items.push(id) }
         }
         for id in self.back {
             if not self.elsewhere.contains(id) { self.hidden.items.push(id) }
@@ -413,8 +423,9 @@ struct Ours {
 
 /// What it takes to find and open a file, in bytes of a longer one.
 const OPENING: usize = 300
-/// And what it takes to know which blocks a run of states goes as.
-const NAMING: usize = 100
+/// And what it takes to know which blocks a run of states goes as: the server is asked for each name.
+const NAMING: usize = 600
+const NOWHERE: i32 = -1
 
 impl Ours {
     fn read(mut self, at: usize) -> Json ! String {
@@ -437,13 +448,18 @@ impl Ours {
         return if file.is_empty() { none } else { some(file) }
     }
 
+    fn place(self, path: String) -> i32 {
+        return if let at = self.zip.find(own_path(path)) { i32.wrap(at) } else { NOWHERE }
+    }
+
     // Whether something of the server's shows for what has its look in `path`. An older game can have another name
     // for that file than 26.4: 1.20.2 has `grass` for `short_grass`. Then nobody knows which it is, and any of the
     // `kinds` that the server's pack changes can be it.
     fn shows(mut self, path: String, kinds: List<str>) -> bool ! String {
-        if self.zip.find(own_path(path)) != none {
-            return try self.touched(path)
-        }
+        return if self.zip.find(own_path(path)) != none { try self.touched(path) } else { self.may_be(kinds) }
+    }
+
+    fn may_be(self, kinds: List<str>) -> bool {
         for (have, _) in self.theirs {
             if kinds.any(|kind| have.starts_with(kind)) {
                 return true
@@ -516,6 +532,11 @@ fn own_path(path: String) -> String {
     return if path.starts_with("assets/") { path.copy() } else { "{ASSETS}{path}" }
 }
 
+// The other way round.
+fn path_of(name: String) -> String {
+    return if name.starts_with(ASSETS) { name[ASSETS.len()..].copy() } else { name.copy() }
+}
+
 // The models that a model, an item or a block's states name.
 fn models(json: Json) -> List<String> {
     var out = List<String>()
@@ -576,11 +597,11 @@ fn marks(json: Json) -> List<(f64, String)> {
     return out
 }
 
-// The model a client shows for an item that is worn by `wear`, from 0 to 1: the last whose number is reached.
-fn shown_at(lines: List<(f64, String)>, wear: f64) -> String? {
-    var out: String? = none
-    for (from, model) in lines {
-        if wear >= from { out = some(model.copy()) }
+// The line whose model a client shows for an item that is worn by `wear`, from 0 to 1: the last whose number is reached.
+fn shown_at(lines: List<(f64, String)>, wear: f64) -> usize? {
+    var out: usize? = none
+    for (i, (from, _)) in lines.enumerate() {
+        if wear >= from { out = some(i) }
     }
     return out
 }
