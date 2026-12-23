@@ -410,6 +410,8 @@ jobs:
           REFRACT_XLATE: ${{ runner.temp }}/xlate
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
+          # For evening-pair.js, which plays with the build of another run too.
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/plugin
           cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/
