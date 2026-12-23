@@ -1,0 +1,6 @@
+id = "bridge"
+name = "Bridge"
+version = "0.1.0"
+api_version = "1.8"
+protocol = [779]
+capabilities = ["providers", "auth"]

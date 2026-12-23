@@ -213,6 +213,8 @@ export function correctPackets (client, protocol) {
 export function signChat (client, id, keys) {
   client.profileKeys = keys
   client.session = { selectedProfile: { id: id.replaceAll('-', '') } }
+  // 1.19 to 1.19.2 show their key as they log in, and have no chat session.
+  if (client.protocolVersion < 761) return
   let first = true
   client.on('login', () => {
     // The library's own.

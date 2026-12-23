@@ -1,0 +1,52 @@
+/// A stand-in for what a Bedrock bridge brings to a server: it says who may come in from this machine under a name that begins
+/// with a period, as Calcite's `local:identity` lets one plugin do. It lets in every `.Bed...` and turns the others away. A real
+/// bridge compares the connection with somebody it has checked with Xbox. "Beside a Bedrock bridge" in docs/dev/TESTING.md.
+import calcite.{CALL_KIND_PROVIDER, Connection, GlobalCtx, NetCtx, PROVIDER_AUTH, PROVIDER_AUTH_OP_LOGIN, PROVIDER_MODE_REPLACE, STATUS_BAD_ARGUMENT, STATUS_OK}
+import calcite.kit.{compound, from_bytes, input_of, to_bytes}
+import std.nbt.{Tag}
+
+@export_c("calcite_v1_on_load")
+fn load(ctx: u64) -> i32 {
+    match (GlobalCtx { token: ctx }).provider_claim(PROVIDER_AUTH, String("local:identity"), PROVIDER_MODE_REPLACE, 0) {
+        ok(_) => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
+
+/// The same player has the same UUID each time. Calcite takes one whose first half is zero and whose second isn't.
+fn uuid_of(name: String) -> Tag {
+    var sum = 17
+    for b in name.to_bytes() {
+        sum = (sum * 31 + i32(b)) % 1000003
+    }
+    return Tag.IntArray([0, 0, 1, sum])
+}
+
+@export_c("calcite_v1_on_call")
+fn call(ctx: u64, kind: u32, _target: u64, _len: u32) -> i32 {
+    if kind != CALL_KIND_PROVIDER {
+        return STATUS_OK
+    }
+    let ok(bytes) = input_of(ctx) else return STATUS_BAD_ARGUMENT
+    if bytes.len() < 5 or bytes[..4] != [u8.wrap(PROVIDER_AUTH_OP_LOGIN), 0, 0, 0] {
+        return STATUS_BAD_ARGUMENT
+    }
+    let ok(tag) = from_bytes(bytes[4..]) else return STATUS_BAD_ARGUMENT
+    let ok(login) = compound(tag) else return STATUS_BAD_ARGUMENT
+    let Tag.Long(connection) = login.find("connection") else return STATUS_BAD_ARGUMENT
+    let Tag.String(name) = login.find("name") else return STATUS_BAD_ARGUMENT
+    let Tag.Byte(local) = login.find("bridge") else return STATUS_BAD_ARGUMENT
+    let known = local == 1 and name.starts_with(".Bed")
+    var answer = LinkedMap<String, Tag>()
+    if known {
+        answer.insert("uuid", uuid_of(name))
+        answer.insert("name", Tag.String(name.copy()))
+        answer.insert("properties", Tag.List([]))
+    } else {
+        answer.insert("reason", Tag.String("The bridge does not know you"))
+    }
+    match (NetCtx { token: ctx }).auth_complete(Connection { raw: u64.wrap(connection) }, known, to_bytes(Tag.Compound(answer))) {
+        ok => return STATUS_OK,
+        err(e) => return e.code,
+    }
+}
