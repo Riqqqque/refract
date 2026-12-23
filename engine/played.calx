@@ -1,0 +1,400 @@
+/// What the player's own game has played already, and what it waits for, where today's server sees it the other way round.
+///
+/// A sound that a player makes is played by the player's game at once, and the server tells the others; or the server tells everybody and
+/// the game waits. Which of the two has changed over the years, sound by sound. Where a game plays what today's server tells everybody,
+/// its player heard it twice:
+///
+/// - flint and steel, up to 26.3 (`FlintAndSteelItem.useOn`), though not on TNT, where no game did before 26.4,
+/// - shears on a hive, from 1.15 to 1.21.8 (`BeehiveBlock.useItemOn`),
+/// - armor and elytra that are put on with the use button, up to 1.19.3 (`LivingEntity.playEquipSound`),
+/// - a saddle on a pig, up to 1.15.2 (`SaddleItem.interactLivingEntity`).
+///
+/// Two more came twice for everybody, since the game also plays them for something else the server says: thorns, up to 1.19.3 with the wound
+/// (`LivingEntity.handleEntityEvent`, 33), and wax on copper or a sign, from 1.17 to 26.2 with the drops (`LevelRenderer.levelEvent`, 3003).
+///
+/// 1.8 plays none of these, and hears the server's.
+///
+/// And where today's game plays what the server once told everybody, an older one stayed silent: the burp after a meal, up to 26.3
+/// (`FoodProperties.onConsume`, `Player.eat`). The server tells the player's game that it is through with an item (`entity_event` 9), and
+/// what was in the hand says whether that was food.
+///
+/// All this is at the server's end of the chain and in the server's format.
+module played
+
+import dig_speed.{Sent}
+import mappings.mobs.{NEWEST}
+import mob_clicks.{Hands, mob_clicks}
+import types.parts.{Parts}
+import wire.{Position, Reader, Writer}
+import world_events.{Chance, place, sound_body, sound_from}
+
+/// The first protocol (1.9) that plays any of it by itself.
+const PLAYS_FROM: i32 = 107
+/// The first that leaves each to the server, or knows it as the server does: 26.4, 1.21.9, 1.19.4 and 1.16.
+const LIGHTS_UNTIL: i32 = 778
+const SHEARS_UNTIL: i32 = 773
+const DRESSES_UNTIL: i32 = 762
+const SADDLES_UNTIL: i32 = 735
+/// The first with a hive (1.15).
+const SHEARS_FROM: i32 = 573
+/// Thorns are heard with the wound up to 1.19.3, and wax with its drops from 1.17 to 26.2.
+const THORNS_UNTIL: i32 = 762
+const WAXES_FROM: i32 = 755
+const WAXES_UNTIL: i32 = 777
+
+/// The sounds, by their numbers in 26.4.1. Those of armor lie side by side.
+const LIGHT: i32 = 474
+const TNT: i32 = 1115
+const SHEAR: i32 = 117
+const FIRST_ARMOR: i32 = 47
+const LAST_ARMOR: i32 = 56
+const SADDLED: i32 = 886
+const THORNS: i32 = 1114
+const WAXED: i32 = 587
+const BURP: i32 = 935
+
+/// The items, by their numbers in 26.4.1. Of the armor there is a helmet, a chestplate, leggings and boots of each kind in turn.
+const FLINT_AND_STEEL: i32 = 1028
+const SHEARS: i32 = 1279
+const SADDLE: i32 = 972
+const ELYTRA: i32 = 997
+const TURTLE_HELMET: i32 = 1024
+const FIRST_PIECE: i32 = 1091
+const LAST_PIECE: i32 = 1118
+
+/// What can be eaten.
+const FOODS: [i32; 44] = [
+    1030, 1084, 1090, 1120, 1121, 1123, 1124, 1159, 1160, 1161, 1162, 1214, 1215, 1216, 1217, 1218, 1219, 1260, 1280, 1281, 1284, 1285, 1286, 1287, 1288,
+    1296, 1403, 1404, 1405, 1406, 1408, 1417, 1425, 1426, 1427, 1440, 1441, 1459, 1463, 1465, 1518, 1551, 1552, 1559,
+]
+
+/// `entity_event` for an item the player is through with, `level_event` for wax, and `SoundSource`.
+const USED_UP: u8 = 9
+const WAX: i32 = 3003
+const PLAYERS: i32 = 7
+
+/// A game uses an item every four ticks at most, and the server answers every tick.
+const MOST: usize = 16
+
+/// The off hand among the slots of `Hands`.
+const OFF_HAND: i32 = 9
+
+/// The names of the client's packets that `follow` has to see.
+pub const PLAYED: [str; 3] = ["block_place", "use_item", "use_entity"]
+
+/// What a (client, server) pair needs.
+pub struct Played {
+    client: i32
+    /// The server's packets that `hears` has to see.
+    pub watched: List<i32>
+    // The client's packets, as the server gets them.
+    use_on: i32
+    use: i32
+    interact: i32
+    // The server's.
+    login: i32
+    status: i32
+    done: i32
+    damage: i32
+    event: i32
+    sound: i32
+    sound_of: i32
+}
+
+/// A use of an item that the game has played and the server isn't through with: the sound, where, and the number of the use.
+struct Use {
+    sound: i32
+    on: (Position, Position)? = none
+    sequence: i32
+}
+
+/// What one connection's player has just done, and what the server has just said.
+pub struct Lately {
+    player: i32 = -1
+    // The slot of `Hands` that was used last.
+    slot: i32 = 0
+    uses: List<Use> = []
+    // Whether the server was told of a saddle on a mob: that has no number.
+    saddles: bool = false
+    // Whether the last thing with a sound of its own was a wound, or wax.
+    wounded: bool = false
+    waxed: bool = false
+}
+
+/// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and `serverbound`. None if
+/// its game shares the work as the server does.
+pub fn played(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Played? {
+    if client >= LIGHTS_UNTIL or client >= server or server != NEWEST { return none }
+    let (login, status, sound, done) = (place(clientbound, "login"), place(clientbound, "entity_status"), place(clientbound, "sound_effect"), place(clientbound, "acknowledge_player_digging"))
+    let (damage, event) = (place(clientbound, "damage_event"), place(clientbound, "world_event"))
+    var watched: List<i32> = [login, status]
+    if client >= PLAYS_FROM { watched.extend([done, sound]) }
+    if client >= PLAYS_FROM and client < THORNS_UNTIL { watched.push(damage) }
+    if client >= WAXES_FROM and client < WAXES_UNTIL { watched.push(event) }
+    return some(Played {
+        client, watched, login, status, done, damage, event, sound, use_on: place(serverbound, "block_place"), use: place(serverbound, "use_item"), interact: place(serverbound, "use_entity"),
+        sound_of: place(clientbound, "entity_sound_effect"),
+    })
+}
+
+impl Played {
+    /// Looks at packet `id` on its way to the server, which `r` is at the start of.
+    pub fn follow(self, l: mut Lately, hands: Hands, id: i32, r: mut Reader) ! Error {
+        if id == self.interact {
+            _ = try r.varint()
+            let slot = slot_of(hands, try r.varint())
+            l.saddles = self.client < SADDLES_UNTIL and item_in(hands, slot) == SADDLE
+        } else if id == self.use {
+            l.saddles = false
+            l.slot = slot_of(hands, try r.varint())
+            if self.client >= DRESSES_UNTIL { return }
+            // The game leaves armor in the hand if there is some on already. The server changes them, and only it says so.
+            let piece = worn_at(item_in(hands, l.slot)) else return
+            if hands.wears(piece) { return }
+            l.add(Use { sound: FIRST_ARMOR, sequence: try r.varint() })
+        } else if id == self.use_on {
+            l.saddles = false
+            let item = item_in(hands, slot_of(hands, try r.varint()))
+            if item != FLINT_AND_STEEL and (item != SHEARS or self.client < SHEARS_FROM or self.client >= SHEARS_UNTIL) { return }
+            let at = try r.position(NEWEST)
+            let face = try r.varint()
+            // Where on that side, whether the player's head is in the block, and whether it is the world's border.
+            try r.skip(14usize)
+            let beside = at.beside(face) else return
+            l.add(Use { sound: if item == SHEARS { SHEAR } else { LIGHT }, on: some((at, beside)), sequence: try r.varint() })
+        }
+    }
+
+    /// Looks at the server's packet `id`, one of `watched`. Returns whether the client gets it, and what it gets ahead of it. A packet that
+    /// can't be read is reported by the step that reads it.
+    pub fn hears(self, l: mut Lately, hands: Hands, id: i32, body: List<u8>, chance: mut Chance) -> (bool, List<Sent>) {
+        var r = Reader.new(body.copy())
+        if id == self.sound and self.client >= PLAYS_FROM {
+            let ok(mine) = self.has_played(mut l, mut r) else return (true, [])
+            return (not mine, [])
+        }
+        if id == self.login {
+            let ok(player) = r.i32() else return (true, [])
+            l = Lately { player }
+        } else if id == self.status {
+            let ok(who) = r.i32() else return (true, [])
+            let ok(what) = r.u8() else return (true, [])
+            if who != l.player or what != USED_UP or not FOODS.contains(item_in(hands, l.slot)) { return (true, []) }
+            return (true, [Sent { id: self.sound_of, body: sound_from(who, BURP, PLAYERS, 0.5, chance.around(0.9, 0.1, false), chance.next()) }])
+        } else if id == self.done {
+            let ok(sequence) = r.varint() else return (true, [])
+            l.uses.retain(|u| u.sequence > sequence)
+        } else if id == self.damage {
+            l.wounded = true
+        } else if id == self.event {
+            let ok(what) = r.i32() else return (true, [])
+            if what == WAX { l.waxed = true }
+        }
+        return (true, [])
+    }
+
+    // Whether the game has played the sound that `r` is at the start of by itself.
+    fn has_played(self, l: mut Lately, r: mut Reader) -> bool ! Error {
+        // One that is sent with its name is a plugin's or a command's.
+        let sound = (try r.varint()) - 1
+        if sound < 0 { return false }
+        if sound == THORNS and self.client < THORNS_UNTIL {
+            let mine = l.wounded
+            l.wounded = false
+            return mine
+        }
+        if sound == WAXED and self.client >= WAXES_FROM and self.client < WAXES_UNTIL {
+            let mine = l.waxed
+            l.waxed = false
+            return mine
+        }
+        if sound == SADDLED {
+            let mine = l.saddles
+            l.saddles = false
+            return mine
+        }
+        if l.uses.is_empty() { return false }
+        _ = try r.varint()
+        let at = Position { x: (try r.i32()) >> 3, y: (try r.i32()) >> 3, z: (try r.i32()) >> 3 }
+        // TNT says that it is lit before the flint does, from the same place.
+        if sound == TNT {
+            l.uses.retain(|u| u.sound != LIGHT or not u.is_at(at))
+            return false
+        }
+        let kind = if sound >= FIRST_ARMOR and sound <= LAST_ARMOR { FIRST_ARMOR } else { sound }
+        let which = l.uses.position(|u| u.sound == kind and (kind != LIGHT or u.is_at(at))) else return false
+        _ = l.uses.remove(which)
+        return true
+    }
+}
+
+impl Lately {
+    fn add(mut self, use: own Use) {
+        if self.uses.len() >= MOST { _ = self.uses.remove(0usize) }
+        self.uses.push(use)
+    }
+}
+
+impl Use {
+    // Whether the item was used on the block at `at`, or on that side of another.
+    fn is_at(self, at: Position) -> bool {
+        let (clicked, beside) = self.on else return false
+        return clicked == at or beside == at
+    }
+}
+
+fn slot_of(hands: Hands, hand: i32) -> i32 { return if hand == 1 { OFF_HAND } else { hands.hand() } }
+
+fn item_in(hands: Hands, slot: i32) -> i32 { return hands.stack(slot)?.item ?? -1 }
+
+// Where the armor `item` is worn, from the head down, or none if it is something else.
+fn worn_at(item: i32) -> usize? {
+    if item == TURTLE_HELMET { return some(0usize) }
+    if item == ELYTRA { return some(1usize) }
+    return if item >= FIRST_PIECE and item <= LAST_PIECE { some(usize.wrap((item - FIRST_PIECE) % 4)) } else { none }
+}
+
+/// The packets of the tests, by their place in the list.
+fn from_server() -> List<String> {
+    return [String("login"), String("entity_status"), String("acknowledge_player_digging"), String("sound_effect"), String("damage_event"), String("world_event"), String("entity_sound_effect")]
+}
+
+fn from_client() -> List<String> { return [String("block_place"), String("use_item"), String("use_entity")] }
+
+// A player with `item` in the hand, and with something on the head if `helmet`.
+fn holding(item: i32, helmet: bool) -> Hands ! Error {
+    let clicks = mob_clicks(47, NEWEST, from_server(), from_client())!
+    var hands = Hands.new()
+    clicks.fill(mut hands, 0, 36, Parts { count: 1, item, added: [], removed: [] })
+    if helmet { clicks.fill(mut hands, 0, 5, Parts { count: 1, item: FIRST_PIECE, added: [], removed: [] }) }
+    return hands
+}
+
+// A click with the main hand on the top of the block at 3, 64, -5, into the air, or on a mob.
+fn click(what: i32) -> List<u8> {
+    var w = Writer.new()
+    if what == 2 { w.varint(77) }
+    w.varint(0)
+    if what == 0 {
+        w.position(Position { x: 3, y: 64, z: -5 }, NEWEST)
+        w.varint(1)
+        for _ in 0..14 { w.u8(0) }
+    }
+    w.varint(8)
+    return w.into_bytes()
+}
+
+// The server's sound from the middle of a block at 3, `y`, -5.
+fn from(sound: i32, y: i32) -> List<u8> {
+    var name = Writer.new()
+    name.varint(sound + 1)
+    return sound_body(name.into_bytes(), PLAYERS, (3.5, f64(y) + 0.5, -4.5), 1.0, 1.0, 5)
+}
+
+fn numbered(id: i32) -> List<u8> {
+    var w = Writer.new()
+    w.varint(id)
+    return w.into_bytes()
+}
+
+@test
+fn what_the_game_has_played_comes_once() ! Error {
+    assert(played(LIGHTS_UNTIL, NEWEST, from_server(), from_client()) == none and played(47, 777, from_server(), from_client()) == none)
+    // The client, the item in the hand, whether there is a helmet on, what was clicked, the sound, how high up, and whether the client gets it.
+    let cases: List<(i32, i32, bool, i32, i32, i32, bool, str)> = [
+        (777, FLINT_AND_STEEL, false, 0, LIGHT, 65, false, "a fire"),
+        (107, FLINT_AND_STEEL, false, 0, LIGHT, 64, false, "a campfire"),
+        (47, FLINT_AND_STEEL, false, 0, LIGHT, 65, true, "a fire on 1.8"),
+        (777, FLINT_AND_STEEL, false, 0, LIGHT, 68, true, "somebody else's fire"),
+        (777, SHEARS, false, 0, LIGHT, 65, true, "a fire of somebody who stands there"),
+        (772, SHEARS, false, 0, SHEAR, 90, false, "a hive, heard from the player"),
+        (773, SHEARS, false, 0, SHEAR, 90, true, "a hive since 1.21.9"),
+        (498, SHEARS, false, 0, SHEAR, 90, true, "a hive before there were any"),
+        (761, FIRST_PIECE, false, 1, FIRST_ARMOR + 5, 90, false, "a helmet"),
+        (761, FIRST_PIECE, true, 1, FIRST_ARMOR + 5, 90, true, "a helmet for another"),
+        (761, FIRST_PIECE + 5, true, 1, FIRST_ARMOR + 5, 90, false, "a chestplate under a helmet"),
+        (761, ELYTRA, true, 1, FIRST_ARMOR + 2, 90, false, "elytra"),
+        (762, FIRST_PIECE, false, 1, FIRST_ARMOR + 5, 90, true, "a helmet since 1.19.4"),
+        (47, FIRST_PIECE, false, 1, FIRST_ARMOR + 5, 90, true, "a helmet on 1.8"),
+        (578, SADDLE, false, 2, SADDLED, 90, false, "a pig"),
+        (735, SADDLE, false, 2, SADDLED, 90, true, "a pig since 1.16"),
+        (578, SHEARS, false, 2, SADDLED, 90, true, "a pig of somebody else's"),
+    ]
+    var chance = Chance {}
+    for (client, item, helmet, what, sound, y, gets, name) in cases {
+        let shared = played(client, NEWEST, from_server(), from_client())!
+        let hands = try holding(item, helmet)
+        var l = Lately {}
+        var r = Reader.new(click(what))
+        try shared.follow(mut l, hands, what, mut r)
+        assert(shared.hears(mut l, hands, 3, from(sound, y), mut chance).0 == gets, name)
+        // The next one is somebody else's.
+        assert(gets or shared.hears(mut l, hands, 3, from(sound, y), mut chance).0, name)
+        if what == 2 or client < PLAYS_FROM { continue }
+        var again = Reader.new(click(what))
+        try shared.follow(mut l, hands, what, mut again)
+        _ = shared.hears(mut l, hands, 2, numbered(8), mut chance)
+        assert(shared.hears(mut l, hands, 3, from(sound, y), mut chance).0, "{name}, later")
+    }
+}
+
+@test
+fn flint_on_tnt_is_heard_from_the_server() ! Error {
+    let shared = played(777, NEWEST, from_server(), from_client())!
+    let hands = try holding(FLINT_AND_STEEL, false)
+    var chance = Chance {}
+    var l = Lately {}
+    var r = Reader.new(click(0))
+    try shared.follow(mut l, hands, 0, mut r)
+    for sound in [TNT, LIGHT] { assert(shared.hears(mut l, hands, 3, from(sound, 64), mut chance).0) }
+}
+
+@test
+fn thorns_and_wax_come_with_what_shows_them() ! Error {
+    let wax = || {
+        var w = Writer.new()
+        w.i32(WAX)
+        w.into_bytes()
+    }
+    let hands = Hands.new()
+    var chance = Chance {}
+    for (client, sound, before, id, gets) in [
+        (761, THORNS, numbered(1), 4, false), (762, THORNS, numbered(1), 4, true), (47, THORNS, numbered(1), 4, true),
+        (755, WAXED, wax(), 5, false), (776, WAXED, wax(), 5, false), (777, WAXED, wax(), 5, true), (754, WAXED, wax(), 5, true),
+    ] {
+        let shared = played(client, NEWEST, from_server(), from_client())!
+        var l = Lately {}
+        assert(shared.hears(mut l, hands, 3, from(sound, 64), mut chance).0, "{client}: {sound} by itself")
+        if shared.watched.contains(id) { assert(shared.hears(mut l, hands, id, before, mut chance).0) }
+        assert(shared.hears(mut l, hands, 3, from(sound, 64), mut chance).0 == gets, "{client}: {sound}")
+        assert(shared.hears(mut l, hands, 3, from(sound, 64), mut chance).0, "{client}: {sound} again")
+    }
+}
+
+@test
+fn a_meal_ends_with_a_burp() ! Error {
+    let through = |who: i32, what: u8| {
+        var w = Writer.new()
+        w.i32(who)
+        w.u8(what)
+        w.into_bytes()
+    }
+    var chance = Chance {}
+    for (client, item, who, what, heard) in [(777, 1090, 6, USED_UP, true), (47, 1090, 6, USED_UP, true), (777, 1090, 7, USED_UP, false), (777, 1090, 6, 2u8, false), (777, SHEARS, 6, USED_UP, false)] {
+        let shared = played(client, NEWEST, from_server(), from_client())!
+        let hands = try holding(item, false)
+        var l = Lately {}
+        var login = Writer.new()
+        login.i32(6)
+        assert(shared.hears(mut l, hands, 0, login.into_bytes(), mut chance).1.is_empty())
+        var r = Reader.new(click(1))
+        try shared.follow(mut l, hands, 1, mut r)
+        let (gets, more) = shared.hears(mut l, hands, 1, through(who, what), mut chance)
+        assert(gets and more.len() == (if heard { 1usize } else { 0 }), "{client} {item} {who} {what}")
+        if not heard { continue }
+        var s = Reader.new(more[0].body.copy())
+        assert(more[0].id == 6 and (try s.varint()) == BURP + 1 and (try s.varint()) == PLAYERS and (try s.varint()) == 6 and (try s.f32()) == 0.5)
+        let pitch = try s.f32()
+        assert(pitch >= 0.9 and pitch <= 1.0)
+    }
+}

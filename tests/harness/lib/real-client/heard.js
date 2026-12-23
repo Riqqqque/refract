@@ -94,16 +94,24 @@ const KINDS = ['right', 'own', 'another', 'nothing']
 /** Whether a scene needs the game's word for what it plays. */
 export const asksWhatIsHeard = (scene) => Boolean(scene.sounds) || (scene.steps ?? []).some(s => s.hears)
 
-/** Waits until the game has played `sound` as the newest one does, in its log after line `from`. Returns the recording. */
-export async function hears (t, sound, from, withinMs = 5000) {
+/**
+ * Waits until the game has played `sound`, or one of a list, as the newest one does, in its log after line `from`. Returns the recording.
+ * With `times` it listens for a second more, and fails if the game has played it more or less often than that.
+ */
+export async function hears (t, sound, from, withinMs = 5000, times = null, moreMs = 1000) {
   const played = () => t.client.lines.slice(from).map(playedIn).filter(Boolean)
-  const right = () => played().find(p => t.ears.judge(sound, p) === 'right')
+  const right = () => played().filter(p => [sound].flat().some(s => t.ears.judge(s, p) === 'right'))
+  const said = () => `the game played ${played().map(p => `${p.file} for ${p.event}`).join(', ') || 'nothing'}`
   const end = Date.now() + withinMs
-  while (!right()) {
-    if (Date.now() > end) throw new Error(`the game played ${played().map(p => `${p.file} for ${p.event}`).join(', ') || 'nothing'}`)
+  while (right().length < (times ?? 1)) {
+    if (Date.now() > end) throw new Error(said())
     await t.sleep(100)
   }
-  return right().file
+  if (times) {
+    await t.sleep(moreMs)
+    if (right().length !== times) throw new Error(`${right().length} times, not ${times}: ${said()}`)
+  }
+  return right()[0].file
 }
 
 /** The sounds of a report in a few lines, for its summary. */

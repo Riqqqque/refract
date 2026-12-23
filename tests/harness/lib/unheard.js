@@ -1,6 +1,6 @@
 // What every client hears where today's server leaves a sound to the game (`engine/unheard.calx`): lightning, gear that breaks, and what is picked up. It must
 // be what the game plays, as that client hears it when it comes by itself, once, and only where its game doesn't make it itself. What the
-// player's own hands do (`engine/own_hands.calx`) needs a server that answers, so here only its numbers are checked; the stage `own-sounds` does the rest.
+// player's own hands do (`engine/own_hands.calx`, `engine/played.calx`) needs a server that answers, so here only the numbers are checked; the stage `own-sounds` does the rest.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,13 +24,37 @@ const STATUSES = [[2, false], [47, true], [48, true], [49, true], [50, true], [5
 const number = (write, size) => n => { const b = Buffer.alloc(size); b[write](n); return b }
 const [i32, f32, f64] = [number('writeInt32BE', 4), number('writeFloatBE', 4), number('writeDoubleBE', 8)]
 
+/** What `unheard.calx` calls what by its number. */
+const UNHEARD = {
+  THUNDER: ['sound', 'entity.lightning_bolt.thunder'], IMPACT: ['sound', 'entity.lightning_bolt.impact'], GEAR_BREAKS: ['sound', 'entity.item.break'], SHIELD_BREAKS: ['sound', 'item.shield.break'], POP: ['sound', 'entity.item.pickup'],
+  RING: ['sound', 'entity.experience_orb.pickup'], BOLT: ['entity_type', 'lightning_bolt'], ORB: ['entity_type', 'experience_orb'], SHIELD: ['item', 'shield']
+}
+
 /** The engine's own numbers that the newest game has something else for: a list of texts. */
-export function numbers (text = fs.readFileSync(path.join(repoRoot(), 'engine', 'unheard.calx'), 'utf8')) {
-  const names = { THUNDER: ['sound', 'entity.lightning_bolt.thunder'], IMPACT: ['sound', 'entity.lightning_bolt.impact'], GEAR_BREAKS: ['sound', 'entity.item.break'], SHIELD_BREAKS: ['sound', 'item.shield.break'], POP: ['sound', 'entity.item.pickup'], RING: ['sound', 'entity.experience_orb.pickup'], BOLT: ['entity_type', 'lightning_bolt'], ORB: ['entity_type', 'experience_orb'], SHIELD: ['item', 'shield'] }
+export function numbers (text = fs.readFileSync(path.join(repoRoot(), 'engine', 'unheard.calx'), 'utf8'), names = UNHEARD) {
   return Object.entries(names).flatMap(([constant, [kind, name]]) => {
     const is = load(kind).get(NEWEST).list[Number(new RegExp(`const ${constant}: i32 = (\\d+)`).exec(text)[1])]
     return is === name ? [] : [`${constant} is ${is}, not ${name}`]
   })
+}
+
+/** What `played.calx` calls what by its number. */
+const PLAYED = {
+  LIGHT: ['sound', 'item.flintandsteel.use'], TNT: ['sound', 'entity.tnt.primed'], SHEAR: ['sound', 'block.beehive.shear'], FIRST_ARMOR: ['sound', 'item.armor.equip_chain'], LAST_ARMOR: ['sound', 'item.armor.equip_turtle'],
+  SADDLED: ['sound', 'entity.pig.saddle'], THORNS: ['sound', 'enchant.thorns.hit'], WAXED: ['sound', 'item.honeycomb.wax_on'], BURP: ['sound', 'entity.player.burp'], FLINT_AND_STEEL: ['item', 'flint_and_steel'], SHEARS: ['item', 'shears'],
+  SADDLE: ['item', 'saddle'], ELYTRA: ['item', 'elytra'], TURTLE_HELMET: ['item', 'turtle_helmet'], FIRST_PIECE: ['item', 'leather_helmet'], LAST_PIECE: ['item', 'netherite_boots']
+}
+const PIECES = ['helmet', 'chestplate', 'leggings', 'boots']
+
+/** The numbers in `played.calx` that the newest game has something else for, and what it has wrong of what can be worn and eaten: a list of texts. */
+export function shared (text = fs.readFileSync(path.join(repoRoot(), 'engine', 'played.calx'), 'utf8')) {
+  const items = load('item').get(NEWEST).list
+  const [first, last] = [items.indexOf('leather_helmet'), items.indexOf('netherite_boots')]
+  const out = items.slice(first, last + 1).flatMap((name, i) => name.endsWith(`_${PIECES[i % 4]}`) ? [] : [`${name} isn't a ${PIECES[i % 4]}`])
+  const foods = JSON.parse(fs.readFileSync(path.join(loadVersion(NEWEST).dataDir, 'foods.json'), 'utf8')).map(f => f.id).sort((a, b) => a - b)
+  const eaten = /FOODS: \[i32; \d+\] = \[([^\]]*)\]/.exec(text)[1].match(/\d+/g).map(Number)
+  if (eaten.join() !== foods.join()) out.push(`these can be eaten: ${foods.join(', ')}`)
+  return [...numbers(text, PLAYED), ...out]
 }
 
 /** What kind of block belongs to each sound a hand makes of one, by the names of its states. */
@@ -56,7 +80,7 @@ export function turned (text = fs.readFileSync(path.join(repoRoot(), 'engine', '
 
 /** What is wrong for every client: a list of texts. */
 export const unheardFaults = async (xlate, protocols = PROTOCOLS.slice(0, -1)) =>
-  [...numbers(), ...turned(), ...[...(await eachClient(import.meta.url, 'clientUnheard', xlate, protocols)).values()].flat()]
+  [...numbers(), ...shared(), ...turned(), ...[...(await eachClient(import.meta.url, 'clientUnheard', xlate, protocols)).values()].flat()]
 
 export async function clientUnheard (xlate, protocol) {
   const ids = packetTable(loadVersion(NEWEST), 'play', 'toClient').byName
@@ -89,7 +113,7 @@ export async function clientUnheard (xlate, protocol) {
       if (up) continue
       const { name, data, error } = parsePacket(version, 'play', 'toClient', payload)
       if (error) throw new Error(`${cases[packets[from][0]]?.what}: ${error}`)
-      const sound = played(soundsOf(protocol), name, data)
+      const sound = played(soundsOf(protocol), name, data, protocol)
       if (sound !== null) got[packets[from][0]].push(sound)
     }
     for (const [i, { what, sounds }] of cases.entries()) {
