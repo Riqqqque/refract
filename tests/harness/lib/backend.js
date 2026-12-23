@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { writeDataPacks } from './data-pack.js'
 import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { assertFree, waitForPort } from './ports.js'
 import { cacheRoot, refRoot, repoRoot } from './paths.js'
@@ -62,6 +63,17 @@ function sharedCacheDir () {
 }
 
 /**
+ * What goes into plugins/refract/config.toml for these options of `startCalcite`, or null to leave the file as it is, or away. Where it is
+ * `there` already it has somebody's settings, and only `pluginConfig` takes their place.
+ */
+export function settingsText ({ plugin, pluginConfig, fresh, sounds }, there = false) {
+  if (pluginConfig == null && (there || !plugin)) return null
+  const quiet = !fresh && !sounds && !/^newer_sounds/m.test(pluginConfig ?? '')
+  if (pluginConfig == null && !quiet) return null
+  return `${quiet ? 'newer_sounds = false\n' : ''}${pluginConfig ?? ''}`
+}
+
+/**
  * Starts Calcite. Options:
  * - `port` (required): where it listens, on 127.0.0.1;
  * - `calcite`: the executable (default `$REF/calcite-server/calcite/calcite[.exe]`, or
@@ -70,6 +82,7 @@ function sharedCacheDir () {
  * - `gamemode` (default survival), `viewDistance` (default 4), `compressionThreshold`
  *   (default 256; -1 turns compression off), `properties` and `calciteProperties`: more settings;
  * - `beside`: other plugins to install, as .calcite files;
+ * - `dataPacks`: names of our own data packs to put into the world (lib/data-pack.js);
  * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
  *   and debug mode print); without it the plugin writes its defaults;
  * - `sounds`: leave `newer_sounds` as it comes. Otherwise it is off unless `pluginConfig` or `fresh` says something else, because the
@@ -135,6 +148,7 @@ export async function startCalcite (opts) {
     ...opts.calciteProperties
   })
 
+  if (opts.dataPacks) writeDataPacks(path.join(dir, 'world'), opts.dataPacks)
   if (opts.plugin) installPlugin(dir, opts.plugin)
   for (const other of opts.beside ?? []) {
     fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
@@ -144,10 +158,11 @@ export async function startCalcite (opts) {
     fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), opts.capabilities)
   }
-  const quiet = (opts.plugin || opts.pluginConfig != null) && !opts.fresh && !opts.sounds && !/^newer_sounds/m.test(opts.pluginConfig ?? '') ? 'newer_sounds = false\n' : ''
-  if (opts.pluginConfig != null || quiet) {
-    fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
-    fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), `${quiet}${opts.pluginConfig ?? ''}`)
+  const settings = path.join(dir, 'plugins', 'refract', 'config.toml')
+  const text = settingsText(opts, fs.existsSync(settings))
+  if (text != null) {
+    fs.mkdirSync(path.dirname(settings), { recursive: true })
+    fs.writeFileSync(settings, text)
   }
 
   // Vanilla's data, downloaded once and kept in the harness cache, so each throwaway server

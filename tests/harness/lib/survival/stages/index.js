@@ -34,16 +34,19 @@ import sneak from './sneak.js'
 import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
+import ownWorlds from './own-worlds.js'
 import guesses from './guesses.js'
 import crossing from './crossing.js'
 import scoreboard from './scoreboard.js'
 import sidebar from './sidebar.js'
 import bossBar from './boss-bar.js'
 import protectedArea from './protected.js'
+import buckets from './buckets.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
 import stand from './stand.js'
+import steerThrough from './steer-through.js'
 import walkThrough from './walk-through.js'
 import oneClick from './one-click.js'
 import storage from './storage.js'
@@ -86,7 +89,7 @@ export const STAGES = [
   newBlocks,
   blockLooks,
   stand,
-  walkThrough,
+  walkThrough, steerThrough,
   oneClick,
   refused,
   pickup,
@@ -111,6 +114,7 @@ export const STAGES = [
   effects,
   vitals,
   worlds,
+  ownWorlds,
   fight,
   blows,
   shield,
@@ -126,6 +130,7 @@ export const STAGES = [
   sidebar,
   bossBar,
   protectedArea,
+  buckets,
   stonecutter,
   storage,
   hoard,

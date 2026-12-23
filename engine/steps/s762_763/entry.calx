@@ -11,7 +11,7 @@ module steps.s762_763.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s762_763.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, DeathCombat, EndCombat, EntityMetadata, FeatureFlags, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenSign, OpenWindow, Respawn, SetEquipment, Sound, SoundEntity, SpawnEntity, Statistics, UpdateLight, UpdateRecipes}
+import steps.s762_763.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, DeathCombat, EndCombat, EntityMetadata, FeatureFlags, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, OpenSign, OpenWindow, RemoveEntities, Respawn, SetEquipment, Sound, SoundEntity, SpawnEntity, Statistics, UpdateLight, UpdateRecipes}
 import steps.s762_763.registries.{Login, UpdateTags}
 import steps.s762_763.serverbound.{ContainerClick, SetCreativeModeSlot, UpdateSign}
 import steps.s762_763.store.{Store, new_store}
@@ -44,6 +44,7 @@ pub fn step() -> Step {
     // Registry IDs.
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<LevelParticles>(down, play, cb, "world_particles")
     t.custom<Sound>(down, play, cb, "sound_effect")
     t.custom<SoundEntity>(down, play, cb, "entity_sound_effect")

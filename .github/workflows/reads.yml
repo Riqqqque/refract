@@ -78,4 +78,4 @@ jobs:
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --jobs 4 --part ${{ matrix.part }}/2
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --packs mine,newer --jobs 4 --part ${{ matrix.part }}/2

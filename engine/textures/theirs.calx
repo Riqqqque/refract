@@ -14,6 +14,7 @@ module textures.theirs
 import std.json.{Json, parse}
 import std.zip.{Writer as Zipping, Zip}
 import textures.looks.{How, Looks, MODEL_BASE, Run, looks_for}
+import textures.trims.{ATLAS}
 import wire.{MAX_STRING, Reader, WireError, Writer}
 
 /// The channel the plugin says on, as a `custom_payload` of the server's, what the server's pack leaves.
@@ -146,7 +147,7 @@ fn concerns(name: List<u8>) -> String? {
         return none
     }
     let path = text[at + ASSETS.len()..]
-    for kind in ["models/", "blockstates/", "items/"] {
+    for kind in ["models/", "blockstates/", "items/", ATLAS] {
         if path.starts_with(kind) {
             return some(path)
         }
@@ -162,6 +163,8 @@ pub struct Hidden {
     pub items: List<i32> = []
     /// By their place in `Looks.states`.
     pub runs: List<i32> = []
+    /// Whether worn copper armor does: the list of the pictures of trims is the server's, and there is one pack.
+    pub trims: bool = false
 }
 
 impl Hidden {
@@ -174,6 +177,7 @@ impl Hidden {
             if not self.runs.contains(i32.wrap(i)) { states.push(run) }
         }
         left.states = states
+        left.trims = left.trims and not self.trims
         return left
     }
 }
@@ -185,6 +189,7 @@ pub fn left_message(what: Hidden?) -> List<u8> {
     w.bool(what != none)
     if let h = what {
         for ids in [h.items.copy(), h.runs.copy()] { put(mut w, ids) }
+        w.bool(h.trims)
     }
     return w.into_bytes()
 }
@@ -194,7 +199,7 @@ pub fn hear(r: mut Reader) -> Hidden? ! WireError {
     if not try r.bool() {
         return none
     }
-    return some(Hidden { items: try take(mut r), runs: try take(mut r) })
+    return some(Hidden { items: try take(mut r), runs: try take(mut r), trims: try r.bool() })
 }
 
 /// How far the search for what stays hidden has come. A plugin has 10 ms a call, and there are thousands of files to read.

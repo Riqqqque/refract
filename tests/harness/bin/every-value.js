@@ -29,6 +29,7 @@ what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one,
                      in the repository, a cache or an artifact. Without it they are fetched into a folder that is deleted again
   --session <file>   what a server sends as a player joins (tools/texts/session.mjs). Without it Calcite is started for it
   --shown <file>     the test plugin of that name as a .calcite file: the player who joins is shown everything it has
+  --packs <names>    our own data packs of those names, with commas (tests/harness/lib/data-pack.js), on the server that is joined
   --packet <regex>   only these packets
   --jobs <n>         games at a time (default 2, each takes 1 GB)
   --part <i>/<n>     every n-th of the games, from the i-th on
@@ -37,7 +38,7 @@ what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one,
   --out <file>       everything that was refused, as JSON`
 
 const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
-  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
+  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packs: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
 
@@ -119,7 +120,7 @@ try {
   const passed = () => `${Math.round((Date.now() - began) / 1000)} s`
   for (const p of new Set([NEWEST, ...protocols])) await fetchGame(VERSIONS[p], jars, libraries)
   ask = games(jars, libraries).ask
-  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await (await tool('session.mjs')).recordSession({ shown: values.shown })
+  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await (await tool('session.mjs')).recordSession({ shown: values.shown, dataPacks: values.packs?.split(',') })
   console.log(`the games and a session after ${passed()}`)
 
   if (values.own) {

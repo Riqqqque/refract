@@ -13,7 +13,7 @@ whether the game reads it. They start no game.
 | `java/Unnamed.java` | What it takes to read a packet in the versions before, 1.8 to 1.14.3, for which there are no names: found by what is in the classes. |
 | `java/ReadPackets.java` | Reads packets, one a line: `ok`, or the game's own complaint. |
 | `java/ReadTexts.java` | The same for texts. |
-| `session.mjs` | Records what Calcite sends as a player joins, so that the packets after it are read with the registries they need. |
+| `session.mjs` | Records what Calcite sends as a player joins, with our own data packs if asked for, so that the packets after it are read with the registries they need. |
 | `ask.mjs` | Sends the texts of `tests/harness/lib/text-cases.js` to every version from 1.20.4 on, and writes `refused.json`. |
 | `refused.json` | For each text that some version refuses, the protocols that do. |
 

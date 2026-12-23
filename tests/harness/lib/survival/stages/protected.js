@@ -11,6 +11,18 @@ const OP = 'RefractOp'
 // second, so on a busy machine a block can take a few seconds to come back.
 const PATIENCE = 6000
 
+/** Runs `fn` while the area is there. */
+export async function inArea ({ server }, fn) {
+  try {
+    await server.order(`setworldspawn ${spot(SPAWN)}`)
+    await server.order(`op ${OP}`)
+    await fn()
+  } finally {
+    await server.order(`deop ${OP}`)
+    await server.order('setworldspawn 0 -60 0')
+  }
+}
+
 export default {
   name: 'protected',
   timeoutMs: 60000,
@@ -40,9 +52,7 @@ export default {
         else if (allowed && again) ctx.problem(`${what}: ${block} came back ${again} times while it was dug`, evidence())
       }
     }
-    try {
-      await server.order(`setworldspawn ${spot(SPAWN)}`)
-      await server.order(`op ${OP}`)
+    await inArea(ctx, async () => {
       await ctx.give(36, 'diamond_shovel')
       await client.select(8)
       // Not where a stage before may have dug: the server takes a finish at the last place it
@@ -56,10 +66,7 @@ export default {
       await dig('fast', [[at(0, 0, -2), 'dirt'], [at(2, 0, -2), 'dirt'], [at(2, 0, 2), 'dirt'], [at(0, 0, 2), 'dirt']], false, wait)
       await dig('fast, outside the area', [[at(3, 0, -2), 'dirt'], [at(3, 0, -1), 'dirt'], [at(3, 0, 1), 'dirt'], [at(3, 0, 2), 'dirt']], true, wait)
       await ctx.compare()
-    } finally {
-      await server.order(`deop ${OP}`)
-      await server.order('setworldspawn 0 -60 0')
-    }
+    })
     return { rows, summary: rows.map(r => `${r.what}: ${r.block} ${r.shown}${r.again ? ` (sent ${r.again} times)` : ''}`).join(', ') }
   }
 }

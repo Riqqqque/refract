@@ -72,6 +72,7 @@ import later.{Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
 import picks.{PICKED, Picker, Picks, Told, picks}
+import pours.{Look, Poured, Pours, pours}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
@@ -250,6 +251,8 @@ struct Routes {
     clicks: MobClicks?
     // What the client picks by itself with a middle click, or none if it asks the server.
     picks: Picks?
+    // What the client pours by itself, or none if it takes that back.
+    pours: Pours?
     // What the client shows after a click, or none if it says so itself (`steady`).
     steady: Steady?
     // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
@@ -652,6 +655,11 @@ impl Atlas {
                 if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
+        let poured = pours(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let p = poured {
+            fast[play][usize.wrap(p.done)] = -1
+            if let at = nodes[0].value.names[back].position(|n| n == "use_item") { fast[back][at] = -1 }
+        }
         let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
         if steadied != none {
             for name in WATCHED {
@@ -680,9 +688,10 @@ impl Atlas {
             if let d = digs { looks = looks or d.watches(id) }
             if let m = mobs { looks = looks or m.watches(id) }
             if let p = picked { looks = looks or p.watches(id) }
+            if let p = poured { looks = looks or p.watches(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -798,6 +807,11 @@ pub struct Output {
     /// `picks.CHANNEL`, as a packet of the server's, with the number (varint) and the block states in their line of sight, the
     /// nearest first and up to the first that `picks.fills` (how many, then each, varints). A host without a world leaves them.
     pub picks: List<i32>
+    /// Where the player looked as they used a bucket or the like that the server is through with (`pours`). For each with `blocks` send the
+    /// client a `block_change` for each block on that line from their eyes, `picks.along`, up to the first that `picks.fills`, and for the
+    /// air before a block. If there is any, send a `set_player_inventory` with nothing for the first of the slots 0 to 35 that is free. A
+    /// host without a world leaves them.
+    pub looks: List<Look>
     /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
@@ -818,7 +832,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], picks: [], packs: [], awaits: false, chat_refused: false, steers: none, problems: [],
+            digs: [], picks: [], looks: [], packs: [], awaits: false, chat_refused: false, steers: none, problems: [],
         }
     }
 
@@ -834,6 +848,7 @@ impl Output {
         self.around.clear()
         self.digs.clear()
         self.picks.clear()
+        self.looks.clear()
         self.packs.clear()
         self.awaits = false
         self.chat_refused = false
@@ -950,10 +965,12 @@ pub struct Translator {
     digger: Digger = Digger {}
     // The newer sounds the client has from Refract's pack, for `sounds`.
     newer: Newer? = none
-    // What the player holds, for `clicks` and `picks`.
+    // What the player holds, for `clicks`, `picks` and `pours`.
     hands: Hands
     // What the player picks, for `picks`.
     picker: Picker = Picker {}
+    // The buckets the player has used, for `pours`.
+    poured: Poured = Poured {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1149,6 +1166,7 @@ impl Translator {
             if way == Bound.Serverbound {
                 self.follow_digs(mut out)
                 self.follow_picks(mut out)
+                self.follow_pours(out)
                 self.follow_clicks(mut out)
             }
         }
@@ -1270,6 +1288,20 @@ impl Translator {
             if let question = told.ask { out.picks.push(question) }
             for p in told.server { out.push(Bound.Serverbound, p.id, p.body) }
             self.send_all(told.client, mut out)
+        }
+    }
+
+    // Looks for buckets among the packets that go to the server (`pours`).
+    fn follow_pours(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let watch = routes.value.pours else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play or self.server_state(Bound.Clientbound) != State.Play {
+            return
+        }
+        for packet in out.to_server {
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            if let err(_) = watch.follow(mut self.poured, self.hands, packet.id, mut r) { continue }
         }
     }
 
@@ -1542,6 +1574,13 @@ impl Translator {
                 self.send_all(told.client, mut out)
                 self.follow_clicks(mut out)
                 return
+            }
+        }
+        if let watch = routes.value.pours {
+            if watch.watches(id) {
+                let answer = watch.answered(mut self.poured, self.hands, body)
+                self.send_all(answer.client, mut out)
+                out.looks.extend(answer.looks)
             }
         }
         let digs = routes.value.dig_speeds else {

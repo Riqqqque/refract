@@ -75,6 +75,9 @@ pub struct Look {
     plain: List<(i32, i32)> = []
 }
 
+// The last slot of a player's armor, as `equippable` numbers them.
+const HELMET: i32 = 4
+
 // The sound of shears on what one wears, 26.4's `item.shears.snip`. Up to 1.21.5 a stack can't say another, so this is
 // the one that comes back.
 const SHEARS_SNIP: i32 = 999
@@ -144,11 +147,12 @@ pub struct ItemLooks {
     // In the order of their IDs.
     items: List<Item>
     worn: List<Base>
+    trims: bool
 }
 
 impl ItemLooks {
     pub fn of(looks: Looks) -> ItemLooks {
-        return ItemLooks { how: looks.how, items: looks.items.copy(), worn: looks.worn.copy() }
+        return ItemLooks { how: looks.how, items: looks.items.copy(), worn: looks.worn.copy(), trims: looks.trims }
     }
 
     fn find(self, item: i32) -> Item? {
@@ -202,13 +206,18 @@ impl ItemLooks {
     }
 
     /// What tells the client how `item` looks when worn, where its stand-in would look like itself: an
-    /// `equippable` and its body. Games before 1.21.2 go by the item alone.
+    /// `equippable` and its body. Games before 1.21.2 go by the item alone, but from 1.20 on armor can have a trim that shows it
+    /// (`textures.trims`), which the step to 1.21.1 makes of this.
     pub fn dressed(self, item: i32) -> (i32, Writer)? {
-        if self.how != How.Model {
+        if self.how != How.Model and not self.trims {
             return none
         }
         let found = self.find(item) else return none
         let (slot, asset) = found.worn() else return none
+        // A horse's armor has no trims.
+        if self.trims and slot > HELMET {
+            return none
+        }
         var w = Writer.new()
         w.varint(slot)
         // The server plays the sound, and says who can wear what.

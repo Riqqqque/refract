@@ -87,7 +87,7 @@ export class Mounts {
       else if (this.riding === p.entityId) this.riding = null
     }
     if (name === 'vehicle_move' && this.moving) {
-      this.corrections.push({ x: p.x, y: p.y, z: p.z })
+      this.corrections.push({ at: Date.now(), x: p.x, y: p.y, z: p.z })
       Object.assign(this.moving, { x: p.x, y: p.y, z: p.z, velocity: 0 })
       this.move()
     }
