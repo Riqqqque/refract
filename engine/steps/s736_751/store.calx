@@ -111,7 +111,7 @@ fn the_mapping_data_has_this_steps_tables() ! Error {
     // iron_shovel is 599 in 1.16.2 (the reorder of tools; the 1.16.2 capture's recipes agree).
     assert((try s.down.item(599)) != 599)
     // The chain block's states: 1.16.2 has six, 1.16.1 two.
-    assert(s.down.states.len() == 17112usize and s.down.states.dst_len == 17104usize)
+    assert(s.down.maps.value.states.len() == 17112usize and s.down.maps.value.states.dst_len == 17104usize)
 }
 
 @test

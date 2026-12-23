@@ -467,10 +467,12 @@ fn metadata_loses_what_1_18_2_does_not_have() {
     _ = down(mut t, "spawn_entity", spawn(10, 37, 0.0, 0))
     let goat = down(mut t, "entity_metadata", metadata(10, "1107 01 1207 01 1307 00"))
     assert(goat == [cb("entity_metadata", metadata(10, "1107 01"))], "{goat}")
-    // A frog, a squid in 1.18.2: its variant (17, serializer 20) and tongue target go.
-    _ = down(mut t, "spawn_entity", spawn(11, 32, 0.0, 0))
+    // A frog, a rabbit in 1.18.2: gold (4), as a temperate one is, until the server says that it is another.
+    let spawned = down(mut t, "spawn_entity", spawn(11, 32, 0.0, 0))
+    assert(spawned.len() == 2 and spawned[1] == cb("entity_metadata", metadata(11, "1101 04")), "{spawned}")
+    // A warm one (17, serializer 20) is white, and its tongue target goes.
     let frog = down(mut t, "entity_metadata", metadata(11, "0000 00 1114 01 1211 00"))
-    assert(frog == [cb("entity_metadata", metadata(11, "000000"))], "{frog}")
+    assert(frog == [cb("entity_metadata", metadata(11, "000000 110101"))], "{frog}")
     // Forgotten when removed: entry 18 of a new entity 10 stays.
     var gone = Writer.new()
     gone.varint(1)

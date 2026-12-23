@@ -328,7 +328,7 @@ impl Handler<Store> for Chunk {
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         let min_y = ctx.store.min_y()
         let marked = if min_y == none { List<bool>() } else { ctx.store.beds.copy() }
         let beds = try sections_marking(ctx.store.down.ids, mut data, mut out, marked)

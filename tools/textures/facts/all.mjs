@@ -13,6 +13,8 @@ import { promisify } from 'node:util'
 import { CLIENTS } from '../clients.js'
 import { VERSION } from '../jar.js'
 import { SHARED } from '../places.js'
+import { classes } from './java.mjs'
+import { clientOf } from './mojang.mjs'
 
 const at = file => fileURLToPath(new URL(file, import.meta.url))
 const [CLIENT, THIRTEEN, OLD, SERVER] = ['fetch.mjs', 'thirteen.mjs', 'old.mjs', '../../blocks/old-facts.mjs'].map(at)
@@ -35,10 +37,27 @@ function steps (version) {
 /** A game with its libraries takes up to 1.5 GB, and 4 GB stay free for others. */
 const lanes = () => Math.max(1, Math.min(os.availableParallelism(), 8, Math.floor((os.freemem() / 2 ** 30 - 4) / 1.5)))
 
+// Runs `most` of what it is given at a time.
+function limit (most) {
+  let free = most
+  const waiting = []
+  return async work => {
+    if (free > 0) free--
+    else await new Promise(resolve => waiting.push(resolve))
+    try {
+      return await work()
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else free++
+    }
+  }
+}
+
 /** Sees to it that the answers of `versions` are in FACTS. */
 export async function facts (versions) {
-  let free = lanes()
-  const waiting = []
+  // Fetching a game leaves the processor idle, so the next ones come while others are asked.
+  const [fetching, asking] = [limit(4), limit(lanes())]
   const run = promisify(execFile)
   const begun = new Map()
   const step = ([file, ...command]) => {
@@ -47,17 +66,13 @@ export async function facts (versions) {
   }
   const answer = async (file, command) => {
     if (fs.existsSync(path.join(FACTS, file))) return
-    if (free > 0) free--
-    else await new Promise(resolve => waiting.push(resolve))
+    classes() // Once, before several games want them.
+    if ([CLIENT, OLD].includes(command[0])) await fetching(() => clientOf(command.at(-1)))
     try {
-      const { stdout } = await run(process.execPath, command, { maxBuffer: 1 << 26 })
+      const { stdout } = await asking(() => run(process.execPath, command, { maxBuffer: 1 << 26 }))
       console.log(stdout.trim())
     } catch (e) {
       throw new Error(`${file}: ${e.stdout?.trim() || e.stderr || e.message}`)
-    } finally {
-      const next = waiting.shift()
-      if (next) next()
-      else free++
     }
   }
   await Promise.all(versions.map(async version => { for (const s of steps(version)) await step(s) }))

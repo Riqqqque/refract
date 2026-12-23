@@ -246,7 +246,7 @@ impl Handler<Store> for Chunk {
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         try sections(ctx.store.down.ids, mut data, mut out)
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))

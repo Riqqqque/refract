@@ -35,7 +35,7 @@ const CLIENTS: [i32; 2] = [47, 754]
 const LITTER: i32 = 35813
 const CHERRY_PLANKS: i32 = 20
 const POLISHED_DEEPSLATE: i32 = 36304
-const SULFUR_BRICKS: i32 = 29712
+const RESIN_BRICKS: i32 = 11069
 const DEAD_BUSH_ITEM: i32 = 256
 const LITTER_ITEM: i32 = 343
 const MOSS_ITEM: i32 = 345
@@ -923,7 +923,7 @@ fn hurried(rig: mut Rig, state: i32, tool: str) -> bool {
 @test
 fn a_block_with_a_look_is_dug_at_the_speed_of_its_carrier() {
     let (axe, pickaxe) = ("minecraft:iron_axe", "minecraft:iron_pickaxe")
-    for (client, state, tool, plain, dressed) in [(754, CHERRY_PLANKS, axe, false, true), (754, POLISHED_DEEPSLATE, pickaxe, true, false), (767, SULFUR_BRICKS, pickaxe, true, false)] {
+    for (client, state, tool, plain, dressed) in [(754, CHERRY_PLANKS, axe, false, true), (754, POLISHED_DEEPSLATE, pickaxe, true, false), (767, RESIN_BRICKS, pickaxe, true, false)] {
         for (answer, helped) in [(DECLINED, plain), (LOADED, dressed)] {
             var rig = Rig.new(client, ON)
             rig.login()

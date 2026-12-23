@@ -58,6 +58,9 @@ jobs:
           REFRACT_TEXTURES: ${{ runner.temp }}/textures
           NODE_OPTIONS: ${{ env.NOTE_READS }}
         run: node tools/textures/build.js --fresh
+      - name: Compare the list of sounds with Mojang's
+        env: { REFRACT_TEXTURES: "${{ runner.temp }}/textures" }
+        run: node tools/textures/sounds.js --check
       - name: Compare with what is in the repository
         run: |
           git diff --exit-code -- . ':!*.bin' && git diff --exit-code --stat && exit

@@ -7,7 +7,7 @@
 ///
 /// Only a plain zip is joined. With any other the player gets the server's pack alone.
 ///
-/// An owner's pack can have 15 MB, and a plugin never has more than a piece of it at hand (`textures.joining`). So what goes behind the
+/// An owner's pack can have 50 MB, and a plugin never has more than a piece of it at hand (`textures.joining`). So what goes behind the
 /// server's files is made from its list alone (`Listing`), a piece at a time as well, and from the one file that describes the pack.
 module textures.joined
 
@@ -206,7 +206,7 @@ impl Listing {
         let start = theirs.start + files.len()
         len += lines.len()
         if count >= FULL_16 or start + len >= FULL_32 {
-            fail String("it is too big to join")
+            fail String("a zip can't have more than 65,534 files or 4 GB, and with those it is over that")
         }
         lines.extend(end_of(count, start, len))
         return (files, lines)

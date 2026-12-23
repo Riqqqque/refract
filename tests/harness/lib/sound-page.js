@@ -3,15 +3,18 @@
 import path from 'node:path'
 import { clients } from './entity-page.js'
 import { repoRoot } from './paths.js'
-import { NEWEST } from './sound-table.js'
+import { NEWEST, packOf } from './sound-table.js'
 import { PROTOCOLS, RELEASES } from './versions.js'
 
 export const PAGE = path.join(repoRoot(), 'docs', 'SOUNDS.md')
 const newest = RELEASES.get(NEWEST).at(-1)
 const lines = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map(r => `| ${r.join(' | ')} |`)].join('\n')
 
+/** For a player who took the pack: how many are the `same`, how many more the pack `brings`, and what the rest is. */
 export function counts (rows) {
-  return { same: rows.filter(r => r.same).length, other: rows.filter(r => r.heard && !r.same).length, none: rows.filter(r => !r.heard).length }
+  const brought = rows.filter(r => r.taken !== r.heard)
+  const rest = rows.filter(r => !r.same && r.taken === r.heard)
+  return { same: rows.filter(r => r.same).length, brings: brought.length, other: rest.filter(r => r.heard).length, none: rest.filter(r => !r.heard).length }
 }
 
 /** `block.cherry_wood.break` as `block.cherry_wood` and `break`: whose sound it is, and which. */
@@ -52,7 +55,8 @@ export function page (table) {
   const how = new Map()
   for (const [protocol, rows] of table) {
     if (protocol === PROTOCOLS[0]) continue
-    const c = counts(rows); const key = `${c.same} | ${c.other} | ${c.none}`
+    const c = counts(rows); const pack = packOf(protocol)
+    const key = `${c.same} | ${c.brings} | ${c.other} | ${c.none} | ${pack ? `${(pack.bytes / 1e6).toFixed(1)} MB` : ''}`
     ;(how.get(key) ?? how.set(key, []).get(key)).push(protocol)
   }
   const old = counts(table.get(PROTOCOLS[0]))
@@ -67,17 +71,22 @@ client would. This is **schema-checked**. [TESTING.md](dev/TESTING.md#every-soun
 ## How many
 
 **The same recordings** also counts a sound that an older game has under another name, and one the client has among its files
-without a number for it, which is then played by its name. A **stand-in** is another sound, as near as there is one. The rest is
-silence: no sound is better than a wrong one.
+without a number for it, which is then played by its name. **From the pack** are those a player hears as they are who said yes to
+[the resource pack](../plugin/README.md#newer-sounds) and comes for the second time: the server fetches the recordings from Mojang, and the pack has them. The last
+column is what they weigh, which a player downloads once. A **stand-in** is another sound, as near as there is one. The rest is
+silence: no sound is better than a wrong one. Without the pack those it has are stand-ins or silence too.
 
-${lines(['Client', 'The same recordings', 'Stand-in', 'Nothing'], [...how].map(([key, protocols]) => [clients(protocols), ...key.split(' | ')]))}
+${lines(['Client', 'The same recordings', 'From the pack', 'Stand-in', 'Nothing', 'The pack\'s sounds'], [...how].map(([key, protocols]) => [clients(protocols), ...key.split(' | ')]))}
+
+**What a game plays by itself stays its own**, with or without the pack: your own steps, the blocks you dig and place, and a block that breaks. Your game takes these
+from the block it shows. So deepslate that looks like stone sounds like stone under your own feet, and like deepslate under everybody else's.
 
 1.8 calls its sounds something else altogether, and this tool can't tell its own from a stand-in. It plays something for
 ${(old.same + old.other).toLocaleString('en')} of them.
 
 ## What is heard in place of what
 
-By whose sound it is, for the clients that lack it, from 1.9 on. A \`*\` is the same end as the sound's own: \`block.wood.*\` for
+Without the pack, or where it hasn't the sound. By whose sound it is, for the clients that lack it, from 1.9 on. A \`*\` is the same end as the sound's own: \`block.wood.*\` for
 \`break\` is \`block.wood.break\`.
 
 ${lines(['Whose', 'Which', 'Heard as'], standIns(table).map(([whose, ends, text]) => [`\`${whose}\``, ends, text]))}

@@ -1,0 +1,24 @@
+{
+  "commands": [
+    "time set noon",
+    "gamerule advance_time false",
+    "gamerule spawn_mobs false",
+    "fill 0 -61 6 14 -58 6 light_gray_concrete",
+    "summon item_display 1 -59 4 {item:{id:\"diamond_sword\",count:1},item_display:\"fixed\"}",
+    "summon item_display 3 -59 4 {item:{id:\"dispenser\",count:1}}",
+    "summon item_display 5 -59 4 {item:{id:\"player_head\",count:1}}",
+    "summon item_display 7 -59 4 {item:{id:\"oak_stairs\",count:1}}",
+    "summon item_display 9 -59 4 {item:{id:\"dispenser\",count:1},Rotation:[90f,0f]}",
+    "summon item_display 11 -59 4 {item:{id:\"dispenser\",count:1},transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0.7071f,0f,0.7071f],translation:[0f,0.3f,0f],scale:[1f,1f,1f]}}",
+    "summon item_display 13 -59 4 {item:{id:\"dispenser\",count:1},transformation:{left_rotation:[0.3827f,0f,0f,0.9239f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[1f,1.5f,1f]}}",
+    "summon item_display 4 -57.5 4 {item:{id:\"bow\",count:1},item_display:\"gui\"}",
+    "summon item_display 7 -57.5 4 {item:{id:\"chest\",count:1}}",
+    "summon item_display 10 -57.5 4 {item:{id:\"carved_pumpkin\",count:1},billboard:\"center\"}"
+  ],
+  "steps": [
+    { "key": "F1" },
+    { "stand": [7, 0, -3], "look": [7, 1.6, 4] }, { "wait": 2500 }, { "shot": "from the north" },
+    { "command": "fill 0 -61 6 14 -58 6 air" },
+    { "stand": [7, 0, 11], "look": [7, 1.6, 4] }, { "wait": 1500 }, { "shot": "from the south" }
+  ]
+}

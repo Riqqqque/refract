@@ -65,7 +65,7 @@ const named = (text) => new Set([...withoutComments(text).matchAll(/[\w@.-]+(?:\
 
 // One client of each kind, by the way they are spoken to, and how many versions are as quick as that.
 export const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
-const QUICK = 16
+export const QUICK = 16
 /** Those of `protocols`, oldest first, that stand for the rest: one of each kind, and the newest, which is nearest to the change. */
 export const oneOfEach = (protocols) => protocols.filter((p, i) => KINDS.includes(p) || i === protocols.length - 1)
 

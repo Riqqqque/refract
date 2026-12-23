@@ -186,7 +186,11 @@ fn a_custom_answer_has_each_input_as_its_own_kind() {
 fn a_dialog_leads_to_the_servers_links_and_others() ! Error {
     var t = translator()
     var links = Writer.new()
-    links.varint(2)
+    // One that is no address isn't shown, as in the newest game.
+    links.varint(3)
+    links.bool(true)
+    links.varint(6)
+    links.string(String("discord.gg/abc"), MAX_STRING)
     links.bool(true)
     links.varint(6)
     links.string(String("https://example.com"), MAX_STRING)

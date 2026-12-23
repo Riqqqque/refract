@@ -1,3 +1,5 @@
+package refract;
+
 import java.io.PrintStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -18,7 +20,7 @@ import java.util.TreeMap;
  * how it digs and sounds, its light, and which of a click, a step or a change next to it the client works out by
  * itself. It starts the game's registries and nothing else.
  *
- * Usage: java -cp client.jar:libraries BlockFacts.java out.json [mappings.txt]
+ * Usage: java -cp client.jar:libraries:classes refract.BlockFacts out.json [mappings.txt]
  *
  * The names in here are Mojang's. Up to 1.21.11 the jar has others, which the mapping file gives.
  */
@@ -32,10 +34,25 @@ public class BlockFacts {
         if (args.length > 1) readMappings(Path.of(args[1]));
         PrintStream log = System.err;
         any(find("net.minecraft.SharedConstants"), new String[] {"tryDetectVersion"});
+        withoutOldWorlds();
         call(find("net.minecraft.server.Bootstrap"), "bootStrap");
         Files.writeString(Path.of(args[0]), dump());
         log.println("done");
         System.exit(0);
+    }
+
+    /**
+     * Has the game not look up its chests and the like in what it knows of older worlds. It builds all of that for it, and goes on
+     * making it quicker on every processor: 1.18.2 took 35 seconds of them, and takes 6 without. Before 1.16 it can't be told.
+     */
+    static void withoutOldWorlds() throws Exception {
+        String said = "CHECK_DATA_FIXER_SCHEMA";
+        Class<?> c = find("net.minecraft.SharedConstants");
+        String name = MEMBERS.isEmpty() ? said : MEMBERS.get(name(c) + " " + said);
+        if (name == null) return;
+        Field f = c.getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(null, false);
     }
 
     static void readMappings(Path file) throws Exception {

@@ -4,6 +4,7 @@
 //   sounds.js path/to/xlate            writes the page
 //   sounds.js path/to/xlate --check    fails if the page is out of date
 //
+// Each sound goes there twice: as to a client that took the pack with the newer sounds, and as to one that didn't.
 // Either way it fails if a client hears another sound, or none, for one whose recordings it has, if it is given one it
 // doesn't know, or if it hears the click of a button for anything else.
 import fs from 'node:fs'
@@ -20,7 +21,7 @@ if (!args.includes('--check')) fs.writeFileSync(PAGE, text)
 else if (fs.readFileSync(PAGE, 'utf8').replaceAll('\r\n', '\n') !== text) errors.push('docs/SOUNDS.md is out of date: run tests/harness/bin/sounds.js without --check')
 for (const [protocol, rows] of table) {
   const c = counts(rows)
-  console.log(`${protocol}: ${c.same} the same, ${c.other} stand-ins, ${c.none} not played`)
+  console.log(`${protocol}: ${c.same} the same, ${c.brings} from the pack, ${c.other} stand-ins, ${c.none} not played`)
 }
 for (const e of errors.slice(0, 40)) console.error(e)
 if (errors.length) { console.error(`${errors.length} errors`); process.exitCode = 1 }

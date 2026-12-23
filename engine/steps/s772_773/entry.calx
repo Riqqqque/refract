@@ -12,7 +12,7 @@ module steps.s772_773.entry
 import state.{Bound, Dir, State}
 import step.{Step, Table}
 import steps.s772_773.advancements.{Advancements}
-import steps.s772_773.clientbound.{AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, CodeOfConduct, ContainerContent, ContainerSetSlot, EntityMetadata, EntityVelocity, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerRotation, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnPosition, Teleport, UpdateRecipes}
+import steps.s772_773.clientbound.{AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, CodeOfConduct, ContainerContent, ContainerSetSlot, EntityMetadata, EntityVelocity, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerRotation, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnPosition, Teleport, UpdateAttributes, UpdateRecipes}
 import steps.s772_773.registries.{RegistryData, UpdateTags}
 import steps.s772_773.serverbound.{ContainerClick, DebugSampleSubscription, Look, PositionLook, SetCreativeModeSlot}
 import steps.s772_773.store.{Store, new_store}
@@ -39,7 +39,8 @@ pub fn step() -> Step {
 
     // Clientbound play: entities and the player.
     t.custom<Login>(down, play, cb, "login")
-    t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
+    t.custom<UpdateAttributes>(down, play, cb, "entity_update_attributes")
     t.rewrite<EntityVelocity>(down, play, cb, "entity_velocity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")

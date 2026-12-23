@@ -220,7 +220,7 @@ fn the_mapping_data_has_this_steps_tables() ! Error {
     assert((try s.down.entity(PIGLIN)) == 57 and (try s.down.entity(104)) == 57)
     assert((try s.down.entity(HOGLIN)) == 58 and (try s.down.entity(ZOGLIN)) == 58 and (try s.down.entity(STRIDER)) == 11)
     assert((try s.down.entity(ARROW)) == 2 and (try s.down.entity(LIGHTNING_BOLT)) == 100)
-    assert(s.down.states.len() == 17104usize and s.down.states.dst_len == 11337usize)
+    assert(s.down.maps.value.states.len() == 17104usize and s.down.maps.value.states.dst_len == 11337usize)
     assert(not (try s.has_entity(PIGLIN)) and (try s.has_entity(104)) and (try s.has_entity(WOLF)))
 }
 

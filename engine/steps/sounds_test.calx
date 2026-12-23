@@ -1,0 +1,232 @@
+/// The newer sounds a client has the recordings of (`textures.sounds`), through the whole chain: how they are offered, and what
+/// a client is told to play before and after it has them.
+module steps.sounds_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Translator}
+import settings.{Settings}
+import state.{Bound, State}
+import steps.all.{step_between}
+import steps.s777_778.packs.{PACK, SOUNDS}
+import textures.looks.{pack_for}
+import textures.sounds.{Served, newer_for}
+import wire.{MAX_STRING, Reader, Uuid, Writer, to_hex}
+
+const SERVER: i32 = 779
+const URL: str = "http://packs.example/textures.zip"
+const WITH_SOUNDS: str = "http://packs.example/sounds.zip"
+const SHA1: str = "00112233445566778899aabbccddeeff00112233"
+
+const LOADED: i32 = 0
+const DECLINED: i32 = 1
+const FAILED: i32 = 2
+const ACCEPTED: i32 = 3
+
+/// The client's first protocol of each kind: one pack or several, sounds that follow an entity by number or by name.
+const CLIENTS: [i32; 9] = [107, 340, 404, 754, 760, 763, 764, 765, 772]
+
+/// None of them has it.
+const NEW: str = "entity.copper_golem.step"
+const OURS: str = "refract:entity.copper_golem.step"
+
+struct Rig {
+    t: Translator
+    client: i32
+    out: Output
+}
+
+fn rig(client: i32, text: str = "", there: bool = true) -> Rig {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = match Translator.new(mut atlas, client, SERVER, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    var settings = Settings.read(String(text))
+    settings.pack_url = String(URL)
+    if there { settings.sounds = some(Served { url: String(WITH_SOUNDS), sha1: String(SHA1) }) }
+    t.configure(settings)
+    t.set_state(State.Play)
+    return Rig { t: t, client: client, out: Output.new() }
+}
+
+fn id_of(protocol: i32, bound: Bound, name: str) -> i32 {
+    return i32.wrap(packet_names(protocol, State.Play, bound)[..].position(|n| n == name) ?? panic("{protocol} has no {name}"))
+}
+
+impl Rig {
+    // The names and bodies of what the client gets for a packet of the server's.
+    fn server(mut self, name: str, body: own Writer) -> List<(String, List<u8>)> {
+        _ = self.t.clientbound(id_of(SERVER, Bound.Clientbound, name), body.into_bytes(), mut self.out)
+        return self.got()
+    }
+
+    fn got(self) -> List<(String, List<u8>)> {
+        assert(self.out.problems.is_empty(), "{self.client}: {self.out.problems}")
+        let names = packet_names(self.client, State.Play, Bound.Clientbound)
+        return self.out.to_client.map(|p| (names[usize.wrap(p.id)].copy(), self.out.body(p)))
+    }
+
+    // Lets the client into the world, and gives back the address and the SHA-1 of each pack it is offered.
+    fn offers(mut self) -> List<(String, String)> ! Error {
+        // As far as the step that offers the packs reads it. Those below want registries, and fail on it.
+        var login = Writer.new()
+        login.i32(1)
+        login.bool(false)
+        for _ in 0..4 { login.varint(0) }
+        for _ in 0..3 { login.bool(false) }
+        login.varint(0)
+        login.string(String("minecraft:overworld"), MAX_STRING)
+        login.varint(0)
+        login.varint(0)
+        login.bool(false)
+        login.bool(false)
+        login.varint(0)
+        login.varint(63)
+        login.bool(false)
+        login.bool(false)
+        _ = self.t.clientbound(id_of(SERVER, Bound.Clientbound, "login"), login.into_bytes(), mut self.out)
+        return try self.asked(self.server("chunk_batch_start", Writer.new()))
+    }
+
+    fn asked(self, sent: List<(String, List<u8>)>) -> List<(String, String)> ! Error {
+        var out = List<(String, String)>()
+        for (name, body) in sent {
+            if name != "resource_pack_send" and name != "add_resource_pack" { continue }
+            var r = Reader.new(body.copy())
+            if self.client >= 765 { _ = try r.uuid() }
+            out.push((try r.string(MAX_STRING), try r.string(40)))
+        }
+        return out
+    }
+
+    // What the client says about the pack `id`. None of it reaches the server.
+    fn says(mut self, id: Uuid, action: i32) -> List<(String, List<u8>)> {
+        var w = Writer.new()
+        if self.client < 210 { w.string(String(SHA1), 40) }
+        if self.client >= 765 { w.uuid(id) }
+        w.varint(action)
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut self.out)
+        assert(self.out.to_server.is_empty())
+        return self.got()
+    }
+
+    // The name of the sound the client is told to play for the server's number `id`, or nothing if it is told a number.
+    fn hears(mut self, id: i32, follows: bool = false) -> String? ! Error {
+        var w = Writer.new()
+        w.varint(id + 1)
+        w.varint(5)
+        if follows { w.varint(12) } else { for _ in 0..3 { w.i32(80) } }
+        w.f32(1.0)
+        w.f32(1.0)
+        w.i64(9)
+        for (name, body) in self.server(if follows { "entity_sound_effect" } else { "sound_effect" }, w) {
+            var r = Reader.new(body.copy())
+            if name == "named_sound_effect" or name == "custom_sound_effect" { return some(try r.string(MAX_STRING)) }
+            if self.client >= 761 and (try r.varint()) == 0 { return some(try r.string(MAX_STRING)) }
+        }
+        return none
+    }
+}
+
+// The SHA-1 of the pack without sounds.
+fn textures_of(client: i32) -> String {
+    let pack = pack_for(client)!
+    return pack.sha1.copy()
+}
+
+// The server's number of `NEW`.
+fn newer_sound(client: i32) -> i32 {
+    let newer = newer_for(client) ?? panic("{client} has no newer sounds")
+    for id in 0..2200 {
+        if newer.by_number(id) == some(String(OURS)) { return id }
+    }
+    panic("{client} has no {NEW}")
+}
+
+@test
+fn a_client_plays_a_newer_sound_once_it_has_the_recordings() ! Error {
+    for client in CLIENTS {
+        let id = newer_sound(client)
+        var one = rig(client)
+        assert(try one.hears(id) != some(String(OURS)), "{client}")
+        let offers = try one.offers()
+        if client < 765 {
+            assert(offers == [(String(WITH_SOUNDS), String(SHA1))], "{client}: {offers}")
+            assert(one.says(PACK, ACCEPTED).is_empty())
+            _ = one.says(PACK, LOADED)
+        } else {
+            assert(offers == [(String(URL), textures_of(client)), (String(WITH_SOUNDS), String(SHA1))], "{client}: {offers}")
+            for action in [ACCEPTED, LOADED] { _ = one.says(PACK, action) }
+            assert(not one.t.holding() and (try one.hears(id)) != some(String(OURS)), "{client}")
+            for action in [ACCEPTED, LOADED] { _ = one.says(SOUNDS, action) }
+        }
+        assert(not one.t.holding() and (try one.hears(id)) == some(String(OURS)), "{client}")
+        // Up to 1.19.2 only a number goes with an entity.
+        assert(((try one.hears(id, follows: true)) == some(String(OURS))) == (client >= 761), "{client}")
+        // And it is stopped by the same name.
+        var stop = Writer.new()
+        stop.u8(2)
+        stop.string("minecraft:{NEW}", MAX_STRING)
+        let stopped = one.server("stop_sound", stop)
+        assert(stopped.len() == 1usize and to_hex(stopped[0].1).contains(to_hex(OURS.to_bytes())), "{client}")
+    }
+}
+
+@test
+fn a_client_that_says_no_hears_what_it_did_before() ! Error {
+    for client in CLIENTS {
+        let id = newer_sound(client)
+        var one = rig(client)
+        _ = try one.offers()
+        _ = one.says(PACK, DECLINED)
+        if client >= 765 { _ = one.says(SOUNDS, DECLINED) }
+        assert(not one.t.holding() and (try one.hears(id)) != some(String(OURS)), "{client}")
+    }
+}
+
+@test
+fn a_pack_that_cant_be_fetched_with_the_sounds_is_offered_without_them() ! Error {
+    let id = newer_sound(754)
+    var one = rig(754)
+    _ = try one.offers()
+    let again = one.says(PACK, FAILED)
+    assert((try one.asked(again)) == [(String(URL), textures_of(754))] and one.t.holding())
+    _ = one.says(PACK, LOADED)
+    assert(not one.t.holding() and (try one.hears(id)) != some(String(OURS)))
+    // With nothing left to offer, that's it.
+    var two = rig(754)
+    _ = try two.offers()
+    _ = two.says(PACK, FAILED)
+    assert((try two.asked(two.says(PACK, FAILED))).is_empty() and not two.t.holding())
+}
+
+@test
+fn without_the_sounds_the_textures_are_offered_as_before() ! Error {
+    for client in CLIENTS {
+        for (text, there) in [("newer_sounds = false", true), ("", false)] {
+            var one = rig(client, text: text, there: there)
+            assert((try one.offers()) == [(String(URL), textures_of(client))], "{client}")
+        }
+        var off = rig(client, text: "newer_textures = false")
+        assert((try off.offers()).is_empty(), "{client}")
+    }
+}
+
+@test
+fn another_pack_takes_the_sounds_away_where_a_client_holds_one() ! Error {
+    for client in [754, 765] {
+        let id = newer_sound(client)
+        var one = rig(client)
+        _ = try one.offers()
+        for pack in [PACK, SOUNDS] { if pack == PACK or client >= 765 { _ = one.says(pack, LOADED) } }
+        var w = Writer.new()
+        w.uuid(Uuid { most: 1, least: 2 })
+        w.string(String("http://theirs/a.zip"), MAX_STRING)
+        w.string(String(), 40)
+        w.bool(false)
+        w.bool(false)
+        _ = one.server("add_resource_pack", w)
+        assert(((try one.hears(id)) == some(String(OURS))) == (client >= 765), "{client}")
+    }
+}

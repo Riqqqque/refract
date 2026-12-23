@@ -89,7 +89,8 @@ const NONE = { add_player: false, initialize_chat: false, update_game_mode: fals
 
 /**
  * `{ join, cases }`: the frames of a join up to the game, and `[{ name, often, frames }]`. `often` is for what
- * comes many times a minute; the rest comes with a join, a window or a new place.
+ * comes many times a minute; the rest comes with a join, a window or a new place. `stay` is a player who walks on: `rounds` times a
+ * new chunk, and with each an animal that comes and is there from then on.
  */
 export function largeServer () {
   const { out, configuration } = capture()
@@ -160,7 +161,12 @@ export function largeServer () {
   // The client hears of them in pieces, which leave with the packets after it.
   add('every advancement and recipe of vanilla', false, ['advancements', { reset: true, advancementMapping: all, identifiers: [], progressMapping: all.map(a => ({ key: a.key, value: a.value.requirements[0].map(criterionIdentifier => ({ criterionIdentifier, criterionProgress: [418, 5] })) })), showAdvancements: false }], ...many(200, i => ['keep_alive', { keepAliveId: [0, i] }]))
 
-  return { join: out.map(payload => frame(payload)), cases }
+  const send = (packet, fields) => frame(serializePacket(V, 'play', 'toClient', packet, fields))
+  const stay = rounds => many(rounds, i => [
+    send('map_chunk', { ...chunk, x: 10 + i, z: 4 }),
+    send('spawn_entity', { entityId: 5000 + i, objectUUID: uuid(5000 + i), type: 'cow', x: 8, y: 80, z: 8, velocity: { x: 0, y: 0, z: 0 }, pitch: 0, yaw: 0, headPitch: 0, objectData: 0 })
+  ]).flat()
+  return { join: out.map(payload => frame(payload)), cases, stay }
 }
 
 const flags = (type, suggests, runs) => ({ unused: 0, allows_restricted: 0, has_custom_suggestions: suggests, has_redirect_node: 0, has_command: runs, command_node_type: type })

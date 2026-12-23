@@ -40,6 +40,7 @@ import scoreboard from './scoreboard.js'
 import sidebar from './sidebar.js'
 import bossBar from './boss-bar.js'
 import protectedArea from './protected.js'
+import buckets from './buckets.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
@@ -58,6 +59,7 @@ import trading from './trading.js'
 import riding from './riding.js'
 import mounts from './mounts.js'
 import longRide from './long-ride.js'
+import husbandry from './husbandry.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
 import smithing from './smithing.js'
@@ -70,6 +72,7 @@ import usedOnce from './used-once.js'
 import stacks from './stacks.js'
 import holding from './holding.js'
 import creative from './creative.js'
+import pickBlock from './pick-block.js'
 import otherHand from './other-hand.js'
 import riderClicks from './rider-clicks.js'
 import operator from './operator.js'
@@ -124,6 +127,7 @@ export const STAGES = [
   sidebar,
   bossBar,
   protectedArea,
+  buckets,
   stonecutter,
   storage,
   hoard,
@@ -138,6 +142,7 @@ export const STAGES = [
   riding,
   mounts,
   longRide,
+  husbandry,
   lectern,
   workshop,
   smithing,
@@ -149,7 +154,7 @@ export const STAGES = [
   usedOnce,
   stacks,
   holding,
-  creative,
+  creative, pickBlock,
   otherHand, riderClicks,
   operator,
   border,

@@ -1,0 +1,170 @@
+/// A bucket used on a game that doesn't take back what it did, through the real steps (`pours`).
+module pours_test
+
+import gen.packets.{packet_names}
+import gen.picks.{POURED}
+import gen.versions.{protocols}
+import mappings.lookup.{Registry, load}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+
+/// The first protocol that takes back by itself what the server didn't do to a block, and the first whose items reach as far as the
+/// server says.
+const TAKES_BACK_FROM: i32 = 759
+const REACHES_ALIKE_FROM: i32 = 766
+
+/// The items of 26.4, for what is no bucket: 1 is stone.
+const STONE: i32 = 1
+const ITEMS: i32 = 1685
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+struct Player {
+    client: i32
+    t: Translator
+    /// What the client got with the server's last answer.
+    here: List<String> = []
+}
+
+impl Player {
+    fn new(client: i32) -> Player ! Error {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        return Player { client: client, t: t }
+    }
+
+    fn server(mut self, packet: str, body: own Writer) -> Output {
+        var out = Output.new()
+        _ = self.t.clientbound(id_of(SERVER, Bound.Clientbound, packet), body.into_bytes(), mut out)
+        for p in out.problems { panic("{self.client}, {p.step}: {p.message}") }
+        return out
+    }
+
+    fn send(mut self, packet: str, body: own Writer) -> Output {
+        var out = Output.new()
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, packet), body.into_bytes(), mut out)
+        for p in out.problems { panic("{self.client}, {p.step}: {p.message}") }
+        return out
+    }
+
+    // The server puts one of `item` in slot `slot` of the player's own inventory: the hotbar first, and 40 is the off hand.
+    fn give(mut self, slot: i32, item: i32) {
+        var w = Writer.new()
+        for v in [slot, 1, item, 0, 0] { w.varint(v) }
+        _ = self.server("set_player_inventory", w)
+    }
+
+    // The player looks to `yaw` and `pitch` and uses what is in hand `hand`. Returns the number the server gets for it.
+    fn uses(mut self, hand: i32, yaw: f32, pitch: f32) -> i32 ! Error {
+        var look = Writer.new()
+        look.f32(yaw)
+        look.f32(pitch)
+        look.u8(1)
+        _ = self.send("look", look)
+        var w = Writer.new()
+        if self.client < 107 {
+            // 1.8 has one packet for both, here on no block at all, with the stack and where on the block.
+            w.i64(-1)
+            w.u8(255)
+            w.i16(-1)
+            for _ in 0..3 { w.u8(0) }
+        } else {
+            w.varint(hand)
+            if self.client >= 759 { w.varint(7) }
+            if self.client >= 767 {
+                w.f32(yaw)
+                w.f32(pitch)
+            }
+        }
+        let name = if self.client < 107 { "block_place" } else { "use_item" }
+        let out = self.send(name, w)
+        let use = id_of(SERVER, Bound.Serverbound, "use_item")
+        for p in out.to_server {
+            if p.id != use { continue }
+            var r = Reader.new(out.body(p))
+            _ = try r.varint()
+            return try r.varint()
+        }
+        // From 1.19 on it goes as it is.
+        return 7
+    }
+
+    // The server is through with everything up to `sequence`. Returns where the host is to look.
+    fn through(mut self, sequence: i32) -> List<(f32, f32)> {
+        var w = Writer.new()
+        w.varint(sequence)
+        let out = self.server("acknowledge_player_digging", w)
+        let names = packet_names(self.client, State.Play, Bound.Clientbound)
+        self.here = out.to_client.map(|p| names[usize.wrap(p.id)].copy()).filter(|n| n != "transaction")
+        assert(out.looks.all(|l| l.blocks == (self.client < TAKES_BACK_FROM)), "{self.client}")
+        return out.looks.map(|l| (l.yaw, l.pitch))
+    }
+}
+
+@test
+fn a_bucket_is_given_back_on_every_version_that_needs_it() ! Error {
+    for client in protocols() {
+        if client > 767 { continue }
+        var p = try Player.new(client)
+        for bucket in POURED {
+            p.give(0, bucket)
+            let first = try p.uses(0, 90.0f32, 60.0f32)
+            if client >= REACHES_ALIKE_FROM {
+                assert(p.through(first).is_empty() and not p.here.contains(String("set_slot")), "{client}: {p.here}")
+                break
+            }
+            if client >= TAKES_BACK_FROM {
+                // It takes the block back by itself, but not the bucket.
+                assert(p.through(first).len() == 1usize and p.here.contains(String("set_slot")), "{client}: {p.here}")
+                continue
+            }
+            assert(p.through(first - 1).is_empty(), "{client}")
+            assert(p.through(first) == [(90.0f32, 60.0f32)], "{client}: {bucket}")
+            assert(p.here == ["set_slot"], "{client}: {p.here}")
+            assert(p.through(first).is_empty() and p.here.is_empty(), "{client}")
+            // The server has let the player: it has put something else in the hand.
+            let poured = try p.uses(0, 90.0f32, 60.0f32)
+            p.give(0, STONE)
+            assert(p.through(poured) == [(90.0f32, 60.0f32)] and p.here.is_empty(), "{client}: {p.here}")
+        }
+        if client >= TAKES_BACK_FROM { continue }
+        // Two before the server has answered, and one from the other hand.
+        p.give(0, POURED[0])
+        _ = try p.uses(0, 10.0f32, 20.0f32)
+        let second = try p.uses(0, 30.0f32, 40.0f32)
+        assert(p.through(second) == [(10.0f32, 20.0f32), (30.0f32, 40.0f32)], "{client}")
+        p.give(0, STONE)
+        let stone = try p.uses(0, 10.0f32, 20.0f32)
+        assert(p.through(stone).is_empty(), "{client}")
+        if client >= 107 {
+            p.give(40, POURED[1])
+            let other = try p.uses(1, 10.0f32, 20.0f32)
+            assert(p.through(other) == [(10.0f32, 20.0f32)] and p.here == ["set_slot"], "{client}: {p.here}")
+        }
+    }
+}
+
+@test
+fn nothing_else_is_a_bucket_to_the_client() {
+    let maps = load()
+    for client in protocols() {
+        if client >= REACHES_ALIKE_FROM { continue }
+        let down = maps.chain(SERVER, client)!
+        let buckets = POURED.map(|item| maps.trace(down, Registry.Item, item)!)
+        for item in 0..ITEMS {
+            if POURED.contains(item) { continue }
+            let there = maps.trace(down, Registry.Item, item) else continue
+            assert(not buckets.contains(there), "{client}: {item} is a bucket there")
+        }
+    }
+}

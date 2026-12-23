@@ -42,17 +42,17 @@ impl Store {
             // A variant with nothing of its size falls back to the first one the client has.
             filled.push(if to >= 0 { to } else { 0 })
         }
-        self.down.ids.paintings = some(IdMap { map: filled, dst_len: raw.dst_len })
+        self.down.ids.maps.value.paintings = some(IdMap { map: filled, dst_len: raw.dst_len })
         self.paintings = some(raw)
-        self.up.ids.paintings = some(by_name(kept, names))
+        self.up.ids.maps.value.paintings = some(by_name(kept, names))
     }
 
     /// Records the server's jukebox songs, of which the client gets `kept`. A song the client
     /// lacks has no fallback: a `jukebox_playable` component naming it is left out, and so is a
     /// jukebox playing it.
     pub fn set_songs(self: mut Store, names: List<String>, kept: List<String>) {
-        self.down.ids.songs = some(by_name(names.copy(), kept.copy()))
-        self.up.ids.songs = some(by_name(kept, names))
+        self.down.ids.maps.value.songs = some(by_name(names.copy(), kept.copy()))
+        self.up.ids.maps.value.songs = some(by_name(kept, names))
     }
 }
 

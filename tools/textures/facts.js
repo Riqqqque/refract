@@ -5,8 +5,11 @@ import path from 'node:path'
 
 const KEYS = ['collision', 'outline', 'light', 'dims', 'solid', 'hard', 'moved', 'replaced', 'hides']
 
-/** The blocks of `version` by name, each with `at(n)`: what its `n`th state is. */
-export function factsOf (folder, version, jar) {
+/**
+ * The blocks of `version` by name, each with `at(n)`: what its `n`th state is. `server` is the same of the server's version
+ * where its tags tell the client which tools dig a block, from 1.17 on.
+ */
+export function factsOf (folder, version, jar, server) {
   const { blocks, shapes } = JSON.parse(fs.readFileSync(path.join(folder, `${version}.json`), 'utf8'))
   const tools = toolsOf(jar)
   return new Map(Object.entries(blocks).map(([name, b]) => {
@@ -15,7 +18,7 @@ export function factsOf (folder, version, jar) {
       return Object.freeze({ ...one, collision: shapes[one.collision], outline: shapes[one.outline], key: values.join() })
     })
     const each = b.states.flatMap(([count], i) => Array(count).fill(kinds[i]))
-    return [name, { ...b, name, dug: b.dug?.split(' ') ?? tools.get(name) ?? [], count: each.length, at: n => each[n] }]
+    return [name, { ...b, name, dug: server?.get(name)?.dug ?? b.dug?.split(' ') ?? tools.get(name) ?? [], count: each.length, at: n => each[n] }]
   }))
 }
 
@@ -153,4 +156,27 @@ export function missed (real, shown) {
     past.set(shown, all && lines.filter(([eye, way]) => !shown.some(b => enters(b, eye, way))).reduce((n, l) => n + l[2], 0) / all)
   }
   return past.get(shown)
+}
+
+const straight = new Map()
+const size = b => (b[3] - b[0] || 1) * (b[4] - b[1] || 1) * (b[5] - b[2] || 1)
+/** The middle of the largest of some boxes, which is where a player points who clicks a block of that shape. */
+export const middleOf = boxes => {
+  const box = boxes.reduce((a, b) => size(b) > size(a) ? b : a)
+  return [0, 1, 2].map(i => (box[i] + box[i + 3]) / 2)
+}
+
+/** The same for one who points right at the middle of `real`, as most do, from all the sides that are open. */
+export function besideMiddle (real, shown) {
+  if (real === shown || !real.length) return 0
+  if (!straight.has(real)) {
+    const shut = held(real)
+    const middle = middleOf(real)
+    straight.set(real, EYES.map(eye => [eye, middle.map((n, i) => n - eye[i])]).filter(([eye, way]) => {
+      const by = enters(SPACE, eye, way)?.[1]
+      return by === undefined || !shut.includes(by * 2 + (way[by] < 0 ? 1 : 0))
+    }))
+  }
+  const lines = straight.get(real)
+  return lines.length && lines.filter(([eye, way]) => !shown.some(b => enters(b, eye, way))).length / lines.length
 }

@@ -8,10 +8,12 @@
 /// A plugin's `playsound` and `stop_sound` carry a name instead of a number, and no step looks at
 /// those: the pipeline gives them the client's own name as they come in (`Names`). It does the same
 /// for a sound the client has no number for although it is among its files, which are often those of
-/// the version after it: 1.20.4 has the armadillo's. Only its name plays such a sound.
+/// the version after it: 1.20.4 has the armadillo's. Only its name plays such a sound. And a client with the newer recordings
+/// from Refract's pack (`textures.sounds`) gets the name they have there.
 module types.sound
 
 import mappings.sounds.{BY_NAME, CHANGED, NEWEST, STEPS}
+import textures.sounds.{Newer}
 import types.ids.{Ids}
 import wire.{Reader, Writer}
 
@@ -118,25 +120,30 @@ impl Names {
         return [self.play, self.play_entity, self.stop]
     }
 
-    /// Copies the packet `id` with the client's name for its sound. False if the client has nothing like it.
-    pub fn turn(self, id: i32, r: mut Reader, w: mut Writer) -> bool ! Error {
+    /// Copies the packet `id` with the client's name for its sound. False if the client has nothing like it. `newer` are those it
+    /// has from Refract's pack.
+    pub fn turn(self, id: i32, r: mut Reader, w: mut Writer, newer: Newer? = none) -> bool ! Error {
         if id == self.stop {
             let flags = try r.u8()
             w.u8(flags)
             // Bit 0: a source; bit 1: a name.
             if flags & 1 != 0 { w.varint(try r.varint()) }
             if flags & 2 != 0 {
-                let name = renamed(self.client, self.server, try r.string(MAX_STRING))
+                let name = self.named(try r.string(MAX_STRING), newer)
                 if name.is_empty() { return false }
                 w.string(name, MAX_STRING)
             }
         } else {
             let v = try r.varint()
             // Up to 1.19.2 a sound that follows an entity has no name in it, only a number.
-            if v > 0 and self.server == NEWEST and (id == self.play or self.client >= 761) {
-                if let filed = among_files(self.client, v - 1, String()) {
+            let by_name = id == self.play or self.client >= 761
+            if v > 0 and self.server == NEWEST and by_name {
+                var name: String? = none
+                if let filed = among_files(self.client, v - 1, String()) { name = some("minecraft:{filed}") }
+                if let has = newer { name = has.by_number(v - 1) ?? name }
+                if let there = name {
                     w.varint(0)
-                    w.string("minecraft:{filed}", MAX_STRING)
+                    w.string(there, MAX_STRING)
                     w.present(false)
                     r.copy_rest_to(mut w)
                     return true
@@ -144,13 +151,22 @@ impl Names {
             }
             w.varint(v)
             if v == 0 {
-                let name = renamed(self.client, self.server, try r.string(MAX_STRING))
+                let name = self.named(try r.string(MAX_STRING), if by_name { newer } else { none })
                 if name.is_empty() { return false }
                 w.string(name, MAX_STRING)
             }
         }
         r.copy_rest_to(mut w)
         return true
+    }
+
+    fn named(self, name: String, newer: Newer?) -> String {
+        if let has = newer {
+            if self.server == NEWEST {
+                if let there = has.by_name(name) { return there }
+            }
+        }
+        return renamed(self.client, self.server, name)
     }
 }
 
