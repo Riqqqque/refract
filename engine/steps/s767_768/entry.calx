@@ -10,7 +10,8 @@ module steps.s767_768.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HeldByServer, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerInfo, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerClose, ContainerContent, ContainerSetData, ContainerSetSlot, EntityLook, EntityMetadata, EntityMoveLook, EntityStatus, EntityTeleport, Explode, HeldByServer, HorseScreenOpen, LevelEvent, LevelParticles, Login, MerchantOffers, MoveMinecart, MultiBlockChange, OpenScreen, PlayerRotation, Position, RelEntityMove, RemoveEntities, Respawn, SetCooldown, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnExperienceOrb, Statistics, SyncEntityPosition, UpdateAttributes, UpdateRecipes, UpdateTime}
+import steps.s767_768.lines.{PlayerInfo, PlayerRemove}
 import steps.s767_768.recipes.{ChangeSettings, PlaceGhostRecipe, PlaceRecipe, RecipeBookAdd, RecipeBookRemove, RecipeBookSettings, SeenRecipe}
 import steps.s767_768.registries.{FeatureFlags, RegistryData, UpdateTags}
 import steps.s767_768.serverbound.{ClientInformation, ContainerButtonClick, ContainerClick, ContainerClose as ContainerCloseUp, HeldByClient, Moved, PlayerCommand, SetCreativeModeSlot, SteerVehicle, TeleportConfirm, UseItem, UseItemOn}
@@ -38,6 +39,7 @@ pub fn table() -> Table<Store> {
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.rewrite<UpdateTime>(down, play, cb, "update_time")
     t.custom<PlayerInfo>(down, play, cb, "player_info")
+    t.custom<PlayerRemove>(down, play, cb, "player_remove")
     t.rewrite<Position>(down, play, cb, "position")
     t.custom<PlayerRotation>(down, play, cb, "player_rotation")
     t.custom<EntityTeleport>(down, play, cb, "entity_teleport")
@@ -85,6 +87,7 @@ pub fn table() -> Table<Store> {
     t.rewrite<BlockChange>(down, play, cb, "block_change")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.through<Chunk>("map_chunk")
     t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.rewrite<LevelParticles>(down, play, cb, "world_particles")

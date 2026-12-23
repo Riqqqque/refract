@@ -1,6 +1,7 @@
-/// Newer blocks that no block state of the client is free for, on 1.19.4 and newer: the client has the usual stand-in, and
+/// Newer blocks that no block state of the client is free for, on 1.14 and newer: the client has the usual stand-in, and
 /// over it a *coat*, items on display that draw the newer block (`textures.looks.Coats`, which tools/textures/coats.js makes). What the
 /// player bumps into, aims at, clicks and digs is the stand-in, because nothing can touch a display. It is there for the eye only.
+/// Before 1.19.4 there are no displays, and an armor stand that nobody sees or touches wears the item (`coats`).
 ///
 /// This remembers where such blocks are, and shows the coats of the nearest ones: each display is an entity, and a game draws
 /// a thousand of them without a player noticing, but not all of a city's. Those farther off look like the stand-in.
@@ -13,14 +14,21 @@
 /// beyond the player's reach the whole coat is moved a little toward them (`RINGS`): on each side they can see it is in front then.
 module steps.s777_778.laid
 
-import textures.looks.{Coats, How, Model, looks_for}
+import textures.looks.{COAT_IDS, Coats, How, Model, looks_for}
 import wire.{Position}
 
 /// Where the middle of the player's feet is.
 pub type Place = (f64, f64, f64)
 
-/// How many displays there are at most, and how far from the player's eyes the middle of a block may be that has some.
+/// The first client that has displays. An older one gets armor stands.
+pub const DISPLAYS: i32 = 762
+
+/// How many displays there are at most, and how many armor stands, each of which costs a game several times as much to draw
+/// (docs/dev/LEGACY_TEXTURES.md, "Displays over a stand-in").
 const MOST: usize = 1024
+const MOST_STANDS: usize = 512
+
+/// How far from the player's eyes the middle of a block may be that has some.
 const FAR: i32 = 32
 
 /// How far the player goes until the nearest are looked for anew.
@@ -32,12 +40,9 @@ const EYES: f64 = 1.62
 /// How far a coat is moved toward the player along each axis, in blocks, up to so many blocks from their eyes. A game's depth has 24 bits and
 /// starts 0.05 blocks from the eye, so at `d` blocks it tells apart what is `d * d / 840000` from each other. With what a coat is larger by itself
 /// (`GROW` in tools/textures/coats.js) each of these is twice that at its far end. They can't be more: where one ends, the coat farther off
-/// stands out by the difference, and its dark side shows as a row of dots.
-pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.0002), (17.0, 0.0005), (24.0, 0.0012), (34.0, 0.0026)]
-
-/// The first of our own IDs, of which `s776_777` and `s761_762` have others: from this one up to `LAST_ID`.
-const FIRST_ID: i32 = -805306368
-const LAST_ID: i32 = -536870913
+/// stands out by the difference, and its dark side shows as a row of dots. All are whole steps of 1/4096 block, which is what an armor stand
+/// is moved by.
+pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.000244140625), (17.0, 0.00048828125), (24.0, 0.001220703125), (34.0, 0.002685546875)]
 
 /// What is in a section: each block's place in the order chunk data has them, `(y * 16 + z) * 16 + x`, over 16 bits of its state and 3 of
 /// how many models it has. They are in that order here too.
@@ -92,8 +97,8 @@ struct Shown {
 pub enum Said {
     /// Display `id` of `model` for the block at `at`, as item `item` of the list.
     Shows(i32, Position, usize, Model, (i32, i32, i32, i32))
-    /// The display `id` is moved this way now. Its model is shown from `side`.
-    Moves(i32, i32, (i32, i32, i32, i32))
+    /// The display `id` is moved this way now, and was that way before. Its model is shown from `side`.
+    Moves(i32, i32, (i32, i32, i32, i32), (i32, i32, i32, i32))
     Goes(i32)
 }
 
@@ -109,6 +114,9 @@ pub struct Laid {
     looked: Place?
     /// What the client was shown in the world before.
     left: List<Shown>
+    /// Whether the player is to see none.
+    hidden: bool = false
+    most: usize = MOST
     /// How often the nearest were looked for.
     turn: i32
     next: i32
@@ -165,9 +173,12 @@ impl Laid {
     pub fn new() -> Laid {
         return Laid {
             coats: Coats.none_at_all(), how: How.Number, chunks: Map<i64, List<Coated>>(), shown: Map<i64, Shown>(), at: none, looked: none, left: [],
-            turn: 0, next: FIRST_ID,
+            turn: 0, next: COAT_IDS.0,
         }
     }
+
+    /// Says which client this is for.
+    pub fn serve(mut self, client: i32) { self.most = if client < DISPLAYS { MOST_STANDS } else { MOST } }
 
     /// The client has the pack, in which these blocks have a coat.
     pub fn dress(mut self, coats: Coats, how: How) {
@@ -221,6 +232,12 @@ impl Laid {
         if changed and self.near(at.x >> 4, at.z >> 4) { self.looked = none }
     }
 
+    /// Whether the player is to see none.
+    pub fn hide(mut self, on: bool) {
+        if self.hidden != on { self.looked = none }
+        self.hidden = on
+    }
+
     /// The player is at `to`.
     pub fn went(mut self, to: Place) { self.at = some(to) }
 
@@ -233,6 +250,7 @@ impl Laid {
 
     // The nearest blocks with a coat.
     fn nearest(self, eye: Place, kinds: mut List<Kind>) -> List<Near> {
+        if self.hidden { return [] }
         var sections = List<(i32, i64, usize)>()
         let (cx, cy, cz) = (i32.saturate(eye.0.floor()) >> 4, i32.saturate(eye.1.floor()) >> 4, i32.saturate(eye.2.floor()) >> 4)
         let around = (FAR + 15) / 16
@@ -262,7 +280,7 @@ impl Laid {
                 sure += counts[nearer]
                 nearer += 1
             }
-            if sure >= MOST { break }
+            if sure >= self.most { break }
             let found = self.chunks.find(key) else continue
             let (x, y, z) = (i32.wrap(key >> 32) * 16, found[i].section * 16, i32.wrap(key) * 16)
             // How far the blocks are along each axis, squared, and which of their sides can be seen.
@@ -308,7 +326,7 @@ impl Laid {
         var (limit, sum) = (0, 0usize)
         for (d, n) in counts.enumerate() {
             sum += n
-            if sum > MOST { break }
+            if sum > self.most { break }
             limit = i32.wrap(d)
         }
         return all.filter(|n| n.away <= limit)
@@ -352,7 +370,7 @@ impl Laid {
                 } else if there & bit == 0 and was & bit != 0 {
                     out.push(Said.Goes(id))
                 } else if there & bit != 0 and moved_before != way {
-                    out.push(Said.Moves(id, m.side, way))
+                    out.push(Said.Moves(id, m.side, way, moved_before))
                 }
             }
             self.shown.insert(key, Shown { state: state, turn: self.turn, first: first, there: there, sides: near.sides, moved: way })
@@ -364,7 +382,7 @@ impl Laid {
     }
 
     fn numbers(mut self, count: usize) -> i32 {
-        if self.next > LAST_ID - i32.wrap(count) { self.next = FIRST_ID }
+        if self.next > COAT_IDS.1 - i32.wrap(count) { self.next = COAT_IDS.0 }
         let first = self.next
         self.next += i32.wrap(count)
         return first
@@ -429,7 +447,7 @@ fn told(said: List<Said>) -> (usize, usize, usize) {
     for one in said {
         match one {
             Said.Shows(_, _, _, _, _) => shows += 1,
-            Said.Moves(_, _, _) => moves += 1,
+            Said.Moves(_, _, _, _) => moves += 1,
             Said.Goes(_) => goes += 1,
         }
     }
@@ -466,7 +484,7 @@ fn a_coat_farther_off_is_nearer_to_the_player() {
     laid.went((-20.5, 70.0, 0.5))
     let said = laid.look()
     assert(told(said) == (0usize, 1usize, 0usize))
-    for one in said { if let Said.Moves(_, _, way) = one { assert(way == (-1, 1, 0, 4)) } }
+    for one in said { if let Said.Moves(_, _, way, was) = one { assert(way == (-1, 1, 0, 4) and was == (0, 0, 0, 0), "{was}") } }
     // Too far, and back again.
     laid.went((-40.5, 70.0, 0.5))
     assert(told(laid.look()) == (0usize, 0usize, 1usize))
@@ -490,6 +508,30 @@ fn only_the_nearest_have_one() {
     laid.went((1.6, 64.0, 0.5))
     let (new, _, old) = told(laid.look())
     assert(new > 0usize and new < 120usize and old < 120usize, "{new} {old}")
+}
+
+@test
+fn a_client_without_displays_gets_fewer() {
+    for (client, most) in [(761, MOST_STANDS), (762, MOST)] {
+        var laid = dressed((0.5, 64.0, 0.5))
+        laid.serve(client)
+        let (state, _) = stairs(laid)
+        for x in -24..24 { for z in -24..24 { laid.set(Position { x: x, y: 70, z: z }, state) } }
+        let (shows, _, _) = told(laid.look())
+        assert(shows <= most and shows > most - 40usize, "{client}: {shows}")
+    }
+}
+
+@test
+fn who_is_to_see_none_sees_none() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    let (state, _) = stairs(laid)
+    laid.set(Position { x: 3, y: 64, z: 0 }, state)
+    _ = laid.look()
+    laid.hide(true)
+    assert(laid.due() and told(laid.look()) == (0usize, 0usize, 1usize) and not laid.due())
+    laid.hide(false)
+    assert(laid.due() and told(laid.look()) == (1usize, 0usize, 0usize))
 }
 
 @test

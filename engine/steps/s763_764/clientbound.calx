@@ -4,13 +4,15 @@
 module steps.s763_764.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import step.{Ctx, Handler, Through}
 import steps.s763_764.store.{BLOCK_DISPLAY, DISPLAY_NEW, FALLING_BLOCK, ITEM_DISPLAY, PLAYER, Store, TEXT_DISPLAY}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.map_marks.{older_mark}
 import types.sound.{sound_held}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -299,13 +301,34 @@ impl Handler<Store> for Chunk {
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            // Packed X and Z, Y, type.
-            try ctx.r.copy_to(mut ctx.w, 3usize)
-            ctx.w.varint(try ctx.r.varint())
-            try nbt(mut ctx.r, mut ctx.w)
-        }
+        try entities(n, mut ctx.r, mut ctx.w)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk.
+fn entities(n: usize, r: mut Reader, w: mut Writer) ! Error {
+    for _ in 0usize..n {
+        // Packed X and Z, Y, type.
+        try r.copy_to(mut w, 3usize)
+        w.varint(try r.varint())
+        try nbt(mut r, mut w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.maps.value.states) { return false }
+        var from = Reader.new(column.maps.copy())
+        var maps = Writer.new()
+        try nbt(mut from, mut maps)
+        column.maps = maps.into_bytes()
+        if column.count > 0 {
+            var w = Writer.new()
+            try entities(usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

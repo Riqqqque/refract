@@ -62,6 +62,8 @@ pub struct Look {
     pub url: String = ""
     /// Where Refract's is, if it was made after the client came.
     pub at: String = ""
+    /// Whether the client was let in without it because that took too long, and is offered it once it is there.
+    pub late: bool = false
     /// The server's own offer as it was, while the client has one with both packs in it (`textures.joined`) and
     /// hasn't said what became of it.
     pub alone: List<u8>? = none

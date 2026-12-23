@@ -95,7 +95,7 @@ gh pr merge <number> --auto --squash
 ```
 
 - **A red one stays.** The next push runs `ci` again, and GitHub merges when that is green. `gh pr merge <number> --disable-auto` takes it back.
-- **One with a conflict stays too**, and `ci` doesn't start for it. Merge `main` into the branch.
+- **One with a conflict stays too**, and `ci` doesn't start for it. Merge `main` into the branch with [`merge-main.js`](TESTING.md#merging-main).
 - **Two that are green alone can be red together**, as neither has seen the other. `ci` on `main` finds that, and whoever merged last mends it at once.
 
 **To turn it off**, the owner opens the repository on GitHub, then Settings, Rules, Rulesets, "main needs ci", sets Enforcement status to Disabled and saves. Active turns it on again. Or from a machine where the owner is logged in:

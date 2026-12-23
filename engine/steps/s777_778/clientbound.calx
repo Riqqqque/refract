@@ -4,26 +4,30 @@
 module steps.s777_778.clientbound
 
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s777_778.bundles.{next_kind}
-import steps.s777_778.chunk.{biome_sections, sections}
-import steps.s777_778.coats.{lay}
+import steps.s777_778.chunk.{biome_sections, open, sections}
+import steps.s777_778.coats.{lay, plays}
 import steps.s777_778.hand.{in_own, item_of}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.looks.{send_alike}
 import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILENT_777, is_fire, poi}
-import steps.s777_778.obstacles.{set_in}
+import steps.s777_778.laid.{Coated}
+import steps.s777_778.obstacles.{Found, set_in}
 import steps.s777_778.packs.{joined}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import textures.alike.{sent_as}
+import types.column.{Column}
 import types.cutting.{Cuts, item_set}
+import types.fires.{Burning}
 import types.lpvec
 import types.sound.{sound_held}
 import types.substitute.{note}
 import types.text.{NEW_FORM_FROM, copy_down, copy_newest, copy_optional_down}
 import types.text_packets.{chat_type}
 import wire.{MAX_STRING, Position, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -51,13 +55,14 @@ pub fn round_trips(id: i32, there: i32, back: i32) -> bool {
 // `CommonPlayerSpawnInfo`: 26.4 dropped `hashed_seed` after the dimension name and `is_debug`
 // after the previous game mode (jar; minecraft-data `SpawnInfo`). 26.3 gets 0 and false: the
 // seed only feeds biome colour blending, and the server's isn't known (inferred).
-// Gives the dimension type.
-fn spawn_info(r: mut Reader, w: mut Writer) -> i32 ! Error {
+// Gives the dimension type and the game mode.
+fn spawn_info(r: mut Reader, w: mut Writer) -> (i32, i32) ! Error {
     let dimension = try r.varint()
     w.varint(dimension)
     w.string(try r.string(MAX_STRING), MAX_STRING)
     w.i64(0)
-    w.varint(try r.varint())
+    let mode = try r.varint()
+    w.varint(mode)
     w.varint(try r.varint())
     w.bool(false)
     try r.copy_to(mut w, 1usize)
@@ -69,8 +74,11 @@ fn spawn_info(r: mut Reader, w: mut Writer) -> i32 ! Error {
     }
     w.varint(try r.varint())
     w.varint(try r.varint())
-    return dimension
+    return (dimension, mode)
 }
+
+/// What `game_state_change` is about: the game mode (`ClientboundGameEventPacket.CHANGE_GAME_MODE`, 26.4.1 jar).
+const EVENT_GAME_MODE: u8 = 3
 
 /// `login`: the spawn info, and the player's entity ID kept.
 pub struct Login {}
@@ -92,7 +100,9 @@ impl Handler<Store> for Login {
         ctx.w.varint(try ctx.r.varint())
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 3usize)
-        ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
+        let (dimension, mode) = try spawn_info(mut ctx.r, mut ctx.w)
+        ctx.store.enter(dimension)
+        plays(mut ctx, mode)
         // The steps forget what entities there were.
         ctx.forget_alike()
         // Online mode, enforces secure chat.
@@ -107,10 +117,27 @@ pub struct Respawn {}
 
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
+        let (dimension, mode) = try spawn_info(mut ctx.r, mut ctx.w)
+        ctx.store.enter(dimension)
+        plays(mut ctx, mode)
         // The steps forget what entities there were.
         ctx.forget_alike()
         try ctx.r.copy_to(mut ctx.w, 1usize)
+    }
+}
+
+/// `game_state_change` (vanilla `game_event`), unchanged: the player's game mode, among other things.
+pub struct GameEvent {}
+
+impl Handler<Store> for GameEvent {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let what = try ctx.r.u8()
+        let mode = try ctx.r.f32()
+        ctx.pass()
+        if what == EVENT_GAME_MODE {
+            plays(mut ctx, i32.saturate(f64(mode)))
+            try lay(mut ctx)
+        }
     }
 }
 
@@ -411,36 +438,62 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         let after = try ctx.r.narrow(size)
         let part = ctx.w.measure(size)
-        var (fires, obstacles, coated) = try sections(ctx.store.down.maps.ids, ctx.words.client, ctx.store.coats.coats, mut ctx.r, mut ctx.w)
+        let (fires, obstacles, coated) = try sections(ctx.store.down.maps.ids, ctx.words.client, ctx.store.coats.coats, mut ctx.r, mut ctx.w)
         ctx.w.measured(part)
         ctx.r.widen(after)
-        if let bottom = ctx.store.min_y() {
-            for i in 0usize..fires.len() {
-                fires[i].section += bottom >> 4
-            }
-            ctx.store.fires.load(x, z, fires)
-            for i in 0usize..obstacles.len() {
-                obstacles[i].section += bottom >> 4
-            }
-            ctx.store.obstacles.load(x, z, obstacles)
-            for i in 0usize..coated.len() {
-                coated[i].section += bottom >> 4
-            }
-            ctx.store.coats.load(x, z, coated)
-        } else {
-            ctx.store.fires.unload(x, z)
-            ctx.store.obstacles.unload(x, z)
-            ctx.store.coats.unload(x, z)
-        }
-        // The block entities: packed x and z, y, type and data.
+        remember(mut ctx.store, x, z, fires, obstacles, coated)
         let entities = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(entities))
-        for _ in 0usize..entities {
-            try ctx.r.copy_to(mut ctx.w, 3usize)
-            ctx.w.varint(try ctx.r.varint())
-            try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
-        }
+        try copy_entities(entities, mut ctx.r, mut ctx.w, mut ctx.words)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Remembers what is in the chunk at `x` and `z`, whose sections are numbered from the bottom one, which is 0.
+fn remember(store: mut Store, x: i32, z: i32, fires: own List<Burning>, obstacles: own List<Found>, coated: own List<Coated>) {
+    let bottom = store.min_y() else {
+        store.fires.unload(x, z)
+        store.obstacles.unload(x, z)
+        store.coats.unload(x, z)
+        return
+    }
+    for i in 0usize..fires.len() {
+        fires[i].section += bottom >> 4
+    }
+    store.fires.load(x, z, fires)
+    for i in 0usize..obstacles.len() {
+        obstacles[i].section += bottom >> 4
+    }
+    store.obstacles.load(x, z, obstacles)
+    for i in 0usize..coated.len() {
+        coated[i].section += bottom >> 4
+    }
+    store.coats.load(x, z, coated)
+}
+
+// The `n` block entities of a chunk: packed x and z, y, type and data.
+fn copy_entities(n: usize, r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+    for _ in 0usize..n {
+        try r.copy_to(mut w, 3usize)
+        w.varint(try r.varint())
+        try copy_newest(mut r, mut w, mut words)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        let (fires, obstacles, coated) = (try open(words.client, store.coats.coats, mut column)) else return false
+        if not column.map_states(store.down.maps.ids.maps.value.states) { return false }
+        let entities = try column.r.count(MAX_LIST)
+        if entities > 0 {
+            var w = Writer.new()
+            try copy_entities(entities, mut column.r, mut w, mut words)
+            column.count = i32.wrap(entities)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        column.light = column.r.mark()
+        remember(mut store, column.x, column.z, fires, obstacles, coated)
+        return true
     }
 }
 

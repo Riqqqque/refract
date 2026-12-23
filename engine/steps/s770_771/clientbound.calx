@@ -5,10 +5,11 @@ module steps.s770_771.clientbound
 
 import nbt.tag.{Form, copy}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s770_771.ghastlings
 import steps.s770_771.store.{FALLING_BLOCK, GLOW_ITEM_FRAME, Ghast, HAPPY_GHAST, ITEM_FRAME, PAINTING, SCALE_770, Store, custom_stat}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.item.{SetOf}
 import types.metadata
 import types.particle.{particle}
@@ -17,6 +18,7 @@ import types.sound.{heard}
 import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -240,6 +242,13 @@ impl Handler<Store> for Chunk {
         ctx.w.measured(part)
         ctx.r.widen(after)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        return true
     }
 }
 

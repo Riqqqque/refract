@@ -499,6 +499,21 @@ fn all_of_1_13_dig_a_chest_at_the_same_speed() ! Error {
 }
 
 @test
+fn a_door_that_stands_in_for_a_copper_one_is_dug_at_the_servers_speed() ! Error {
+    // The server's tags say that a pickaxe digs a copper door, and so these clients hear it of the jungle door they are shown for it.
+    for client in [755, 756, 757, 758, 759, 760, 761, 762, 763, 764] {
+        var copper = try Player.join(client)
+        try copper.dig(0)
+        try copper.answer(33994, "minecraft:iron_pickaxe")
+        assert(copper.plain(), "{client} digs a copper door at {copper.pace()}")
+        var wood = try Player.join(client)
+        try wood.dig(0)
+        try wood.answer(16924, "minecraft:iron_pickaxe")
+        assert(wood.pace() < 0.5, "{client} digs a jungle door at {wood.pace()}")
+    }
+}
+
+@test
 fn a_stone_with_a_silverfish_takes_time_to_dig() ! Error {
     // Clients from 1.13 to 1.16.5 break their own with one click, which no speed can slow.
     var count = 0usize

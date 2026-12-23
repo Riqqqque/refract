@@ -92,9 +92,9 @@ const GONE: u32 = 7
 const PACKS: usize = 64
 const UNITS: usize = 64
 
-/// How much a step does, as `recipe` counts it: some 200,000 loop turns, half a millisecond here. Each time a step is lost the next
+/// How much a step does, as `recipe` counts it: some 130,000 loop turns, a third of a millisecond here. Each time a step is lost the next
 /// ones do a quarter of that.
-const ROOM: usize = 3600
+const ROOM: usize = 2400
 
 /// How many looks in a row may find everything where it was before the answer is asked for again. A fetch and the serving go through
 /// other hands and can take longer. If the first answer comes after all, it is as good.
@@ -848,7 +848,7 @@ fn all_packs_are_made_in_few_steps() ! Error {
     let ticks = h.runs(1000)
     println("{h.count} packs in {ticks} ticks, {h.reads} reads, {h.bytes} bytes read, {h.largest} at most in a step")
     assert(h.finished() and h.fetches == h.parts() and h.log.len() == 2usize)
-    assert(ticks <= 100, "{ticks} ticks")
+    assert(ticks <= 150, "{ticks} ticks")
 }
 
 @test

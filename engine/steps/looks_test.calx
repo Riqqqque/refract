@@ -16,6 +16,7 @@ import step.{MEMORY, NO_MEMORY}
 import steps.all.{step_between}
 import steps.s777_778.armor.{own_leather}
 import steps.s777_778.packs.{PACK, ready_message}
+import std.nbt.{Tag}
 import std.zlib.{crc32}
 import textures.alike.{sent_as}
 import textures.joined.{Joined, mark_of}
@@ -289,7 +290,7 @@ fn a_client_that_loads_the_pack_gets_what_was_kept_back_with_the_new_look() ! Er
         var r = Reader.new(rig.out.body(rig.out.to_client[0]))
         assert((try r.string(MAX_STRING)) == URL and (try r.string(40)) == hash and r.left() == 0usize)
         assert(rig.answer(ACCEPTED).is_empty() and rig.t.holding())
-        assert(rig.answer(LOADED) == ["block_change"] and not rig.t.holding())
+        assert(rig.answer(LOADED) == ["block_change"] and not rig.t.holding() and not rig.out.resend)
         let litter = try rig.shown()
         assert(litter != plain[usize.wrap(LITTER)])
         // From here on at once.
@@ -422,6 +423,78 @@ fn a_client_that_says_no_gets_the_usual_stand_ins() ! Error {
     }
 }
 
+// A chunk with coated blocks for a client that has the pack, and what comes with it.
+fn with_coats(client: i32, step_by_step: bool) -> List<String> {
+    var rig = Rig.new(client, ON)
+    if step_by_step { rig.t.diagnose() }
+    rig.t.set_state(State.Configuration)
+    var world = LinkedMap<String, Tag>()
+    world.insert(String("min_y"), Tag.Int(0))
+    world.insert(String("height"), Tag.Int(48))
+    var worlds = Writer.new()
+    worlds.string(String("minecraft:dimension_type"), MAX_STRING)
+    worlds.varint(1)
+    worlds.string(String("minecraft:overworld"), MAX_STRING)
+    worlds.bool(true)
+    write(mut worlds, Form.Nameless, some(Tag.Compound(world)))
+    _ = rig.setup("registry_data", worlds)
+    rig.t.set_state(State.Play)
+    rig.login()
+    _ = rig.server("chunk_batch_start", Writer.new())
+    _ = rig.answer(LOADED)
+    var at = Writer.new()
+    for v in [2.5, 20.0, 1.5] { at.f64(v) }
+    at.u8(1)
+    _ = rig.does("position", at)
+    let coats = looks_for(client).coats
+    var coated = -1
+    for (first, count) in coats.runs() {
+        for state in first..first + count { if coated == -1 and coats.count(state) > 0 { coated = state } }
+    }
+    var data = Writer.new()
+    // One section all of a block with a coat, one with some among stone, and one without any.
+    for palette in [[coated].to_list(), [1, coated].to_list(), [1, 0].to_list()] {
+        data.i16(4096)
+        data.i16(0)
+        data.u8(if palette.len() == 1 { 0 } else { 4 })
+        if palette.len() > 1 { data.varint(2) }
+        for state in palette { data.varint(state) }
+        if palette.len() > 1 { for i in 0..256 { data.i64(if i % 50 == 0 { 0x1000100010001000 } else { 0 }) } }
+        data.u8(0)
+        data.varint(1)
+    }
+    var w = Writer.new()
+    for _ in 0..2 { w.i32(0) }
+    w.varint(0)
+    let bytes = data.into_bytes()
+    w.byte_array(bytes)
+    w.varint(0)
+    // No light.
+    for _ in 0..6 { w.varint(0) }
+    rig.out = Output.new()
+    _ = rig.server("map_chunk", w)
+    var got = List<String>()
+    for i in 0..6 {
+        for (n, name) in rig.names().enumerate() { got.push("{name} {to_hex(rig.out.body(rig.out.to_client[n]))}") }
+        for p in rig.out.problems { got.push(p.message.copy()) }
+        // The coats come when the server has sent the last chunk, and what waits goes with the packets after it.
+        var next = Writer.new()
+        if i == 0 { next.varint(1) } else { next.i64(5) }
+        _ = rig.server(if i == 0 { "chunk_batch_finished" } else { "keep_alive" }, next)
+    }
+    return got
+}
+
+@test
+fn a_chunk_in_one_piece_has_the_coats_it_has_step_by_step() {
+    // From 1.20.2 on the pack has coats, but for the version that gets them as blocks. An older client's login needs a whole world.
+    for client in protocols().filter(|p| p >= 764 and p < 778 and not looks_for(p).coats.is_empty()) {
+        let (whole, steps) = (with_coats(client, false), with_coats(client, true))
+        assert(whole.any(|p| p.starts_with("map_chunk ")) and whole.any(|p| p.starts_with("spawn_entity ")), "{client}: {whole.map(|p| p[..p.len().min(60)]).join(", ")}")
+        assert(whole == steps, "{client}")
+    }
+}
+
 @test
 fn a_client_that_never_answers_is_let_in_after_a_while() ! Error {
     for client in CLIENTS {
@@ -434,8 +507,8 @@ fn a_client_that_never_answers_is_let_in_after_a_while() ! Error {
         rig.t.clock(50 + HOLD_TICKS)
         assert(rig.block(LITTER) == ["block_change", "block_change"])
         assert((try rig.shown()) == plain[usize.wrap(LITTER)] and not rig.t.holding())
-        // It changes its mind: the blocks sent from now on have the look.
-        assert(rig.answer(LOADED).is_empty())
+        // It changes its mind: the blocks sent from now on have the look, and the host is asked for the others.
+        assert(rig.answer(LOADED).is_empty() and rig.out.resend)
         _ = rig.block(LITTER)
         assert((try rig.shown()) != plain[usize.wrap(LITTER)])
     }
@@ -456,13 +529,12 @@ fn a_client_that_comes_while_its_pack_is_made_waits_for_it() ! Error {
         assert((try r.string(MAX_STRING)) == URL and rig.t.holding())
         assert(rig.answer(LOADED) == ["block_change"] and not rig.t.holding())
         assert((try rig.shown()) != plain[usize.wrap(LITTER)])
-        // One that takes too long holds nobody up, and isn't offered later on.
+        // One that takes too long holds nobody up.
         rig = Rig.new(client, ON, url: COMING)
         rig.login()
         _ = rig.server("chunk_batch_start", Writer.new())
         _ = rig.block(LITTER)
         assert(rig.ready("") == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)] and not rig.t.holding())
-        assert(rig.ready(URL).is_empty())
         // Nor if the server sends a pack of its own meanwhile.
         rig = Rig.new(client, ON, url: COMING)
         rig.login()
@@ -545,6 +617,56 @@ fn rig_told(text: str = "") -> Rig {
     return rig
 }
 
+// A client that was let into the world before its pack was there.
+fn rig_late(client: i32) -> Rig {
+    var rig = Rig.new(client, ON, url: COMING)
+    rig.login()
+    _ = rig.server("chunk_batch_start", Writer.new())
+    _ = rig.block(LITTER)
+    assert(rig.ready("") == ["block_change"] and not rig.t.holding() and not rig.out.resend)
+    return rig
+}
+
+@test
+fn a_pack_that_takes_long_is_offered_in_the_world() ! Error {
+    for client in CLIENTS {
+        let plain = below(client, Registry.BlockState)
+        var rig = rig_late(client)
+        assert((try rig.shown()) == plain[usize.wrap(LITTER)])
+        assert(rig.ready(URL) == ["resource_pack_send"] and not rig.t.holding())
+        // Nothing waits for the answer.
+        assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
+        assert(rig.answer(ACCEPTED).is_empty() and not rig.out.resend)
+        assert(rig.answer(LOADED).is_empty() and rig.out.resend)
+        assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) != plain[usize.wrap(LITTER)] and not rig.out.resend)
+        // Once.
+        assert(rig.ready(URL).is_empty())
+        // A pack of another plugin's takes its place, and the look goes with it.
+        assert(rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 })) == ["resource_pack_send"] and rig.out.resend)
+        assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
+        // One that says no keeps what it has.
+        rig = rig_late(client)
+        _ = rig.ready(URL)
+        assert(rig.answer(DECLINED).is_empty() and not rig.out.resend)
+        // Another pack came first, or it never gets made.
+        rig = rig_late(client)
+        _ = rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }))
+        assert(rig.ready(URL).is_empty() and rig.ready(URL).is_empty())
+        rig = rig_late(client)
+        assert(rig.ready("").is_empty() and rig.ready(URL).is_empty())
+    }
+    // Who is only told of it, on 1.8, hears of it then. A yes from another day still counts.
+    for (said, names) in [("", "chat chat chat"), ("yes", "resource_pack_send"), ("no", "")] {
+        var told = Rig.new(47, "", url: COMING)
+        told.login()
+        _ = told.server("chunk_batch_start", Writer.new())
+        _ = told.ready("")
+        assert(told.ready(URL).is_empty() and told.out.recall)
+        let sent = told.remembered(String(said)).join(" ")
+        assert(sent == names, "{said}: {sent}")
+    }
+}
+
 @test
 fn on_1_8_a_player_is_asked_in_the_chat() ! Error {
     let plain = below(47, Registry.BlockState)
@@ -561,7 +683,7 @@ fn on_1_8_a_player_is_asked_in_the_chat() ! Error {
     // It goes on while the game loads the pack.
     assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
     assert(rig.answer(ACCEPTED).is_empty() and rig.out.remember == none)
-    assert(rig.answer(LOADED) == ["chat"] and rig.out.remember == some(String("yes")))
+    assert(rig.answer(LOADED) == ["chat"] and rig.out.remember == some(String("yes")) and rig.out.resend)
     _ = rig.block(LITTER)
     assert((try rig.shown()) != plain[usize.wrap(LITTER)])
     assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["chat"])
@@ -574,7 +696,7 @@ fn on_1_8_a_player_can_put_the_pack_in_by_hand() ! Error {
     var rig = rig_told()
     _ = rig.remembered(String())
     assert(rig.says(String("/refract textures download")) == 0usize and rig.chat().contains("\"open_url\"") and rig.chat().contains(URL))
-    assert(rig.says(String("/refract textures hand")) == 0usize and rig.names() == ["chat"] and rig.out.remember == some(hand.copy()))
+    assert(rig.says(String("/refract textures hand")) == 0usize and rig.names() == ["chat"] and rig.out.remember == some(hand.copy()) and rig.out.resend)
     _ = rig.block(LITTER)
     assert((try rig.shown()) != plain[usize.wrap(LITTER)])
     // The next time without a word, until there is another pack.
@@ -1825,8 +1947,8 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
     for pack in packs() {
         for client in pack.protocols {
             let looks = looks_for(client)
-            // Displays are there from 1.19.4 on.
-            assert(client >= 762 or looks.coats.is_empty())
+            // Displays are there from 1.19.4 on. From 1.14 on an armor stand wears an item with a model of its own.
+            assert(client >= 477 or looks.coats.is_empty())
             if looks.coats.is_empty() { continue }
             seen += 1
             let plain = below(client, Registry.BlockState)
@@ -1853,7 +1975,7 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                     if found >= run.first and found < run.first + run.count { under = run.target + (found - run.first) * run.step }
                 }
                 assert((try r.varint()) == plain[usize.wrap(under)], "{client}: {found} isn't its stand-in")
-                let spawned = got.filter(|p| p.0 == "spawn_entity").len()
+                let spawned = got.filter(|p| p.0.starts_with("spawn_entity")).len()
                 assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
                 let (_, models) = looks.coats.of(found)!
                 var marks = 0usize
@@ -1869,13 +1991,89 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                         mark.f32(f32.nearest(model.number))
                     }
                     let hex = to_hex(mark.into_bytes())
-                    if got.any(|p| p.0 == "entity_metadata" and to_hex(p.1).contains(hex)) { marks += 1 }
+                    let says = if client < 762 { "entity_equipment" } else { "entity_metadata" }
+                    if got.any(|p| p.0 == says and to_hex(p.1).contains(hex)) { marks += 1 }
                 }
                 assert(marks == spawned, "{client}: {marks} of {spawned} displays of {found} name their model")
                 let gone = (try laid_with(mut rig, 1)).map(|p| p.0.copy())
-                assert(gone.contains(String("entity_destroy")) and not gone.contains(String("spawn_entity")), "{client}: {gone.join(" ")}")
+                assert(gone.any(|name| name == "entity_destroy" or name == "destroy_entity") and not gone.any(|name| name.starts_with("spawn_entity")), "{client}: {gone.join(" ")}")
             }
         }
     }
-    assert(seen >= 16usize, "{seen} versions have displays")
+    assert(seen >= 32usize, "{seen} versions have displays")
+}
+
+// Calcite gives a call 20 ms, and a floor of these is some thousand packets: the steps between see one of each kind
+// (`Ctx.to_client_alike`), whatever they do to it, also when an armor stand goes to a client whose world lies higher.
+@test
+fn a_floor_of_newer_blocks_costs_the_steps_little() ! Error {
+    for client in [477, 498, 578, 736, 754, 755, 756, 758, 759, 761, 762, 767] {
+        let looks = looks_for(client)
+        var state = -1
+        for (first, count) in looks.coats.runs() {
+            for s in first..first + count { if state == -1 and looks.coats.count(s) == 2 { state = s } }
+        }
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        _ = rig.answer(LOADED)
+        var at = Writer.new()
+        for v in [8.5, 70.0, 8.5] { at.f64(v) }
+        at.u8(1)
+        _ = rig.does("position", at)
+        // Where the client has the block that is at 1, 70, 1 for the server.
+        let got = try laid_with(mut rig, state)
+        var r = Reader.new(got[0].1.copy())
+        let there = try r.position(client)
+        _ = try laid_with(mut rig, 1)
+
+        // All of a layer in the section at 0, 4, 0, and then an empty one.
+        for block in [state, 0] {
+            var floor = Writer.new()
+            floor.i64(4)
+            floor.varint(256)
+            for i in 0..256 { floor.varlong((i64(block) << 12) | (i64(i) << 4) | 3) }
+            let before = rig.t.stats.handlers
+            _ = rig.server("multi_block_change", floor)
+            var places = Set<(i32, i32)>()
+            var (gone, calls, heights) = (0, 0, Set<i64>())
+            while calls < 8 {
+                assert(rig.out.problems.is_empty(), "{client}: {rig.out.problems.map(|p| p.message.copy()).join(" ")}")
+                for (i, name) in rig.names().enumerate() {
+                    var body = Reader.new(rig.out.body(rig.out.to_client[i]))
+                    if name.starts_with("spawn_entity") {
+                        _ = try body.varint()
+                        _ = try body.uuid()
+                        _ = try body.varint()
+                        let (x, y, z) = (try body.f64(), try body.f64(), try body.f64())
+                        places.insert((i32.saturate(x.floor()), i32.saturate(z.floor())))
+                        heights.insert(i64.saturate((y * 4096.0).floor()))
+                    }
+                    if client < 762 and name == "entity_metadata" {
+                        // Invisible, and not on fire (`s736_751`).
+                        let flags = to_hex(rig.out.body(rig.out.to_client[i]))
+                        assert(flags.contains("000020"), "{client}: {flags}")
+                    }
+                    if name == "destroy_entity" { gone += 1 }
+                    if name == "entity_destroy" { gone += try body.varint() }
+                }
+                var alive = Writer.new()
+                alive.i64(5)
+                _ = rig.server("keep_alive", alive)
+                calls += 1
+                // Nothing but the server's own packet, or not even that if it goes as it is.
+                if rig.names().len() <= 1usize { break }
+            }
+            assert(calls <= 4, "{client}: {calls} calls")
+            assert(rig.t.stats.handlers - before < 100, "{client}: {rig.t.stats.handlers - before} handlers")
+            if block == 0 {
+                assert(gone >= 240, "{client}: {gone} gone")
+                continue
+            }
+            for x in 0..16 { for z in 0..16 { assert(places.contains((x, z)), "{client}: nothing at {x}, {z} among {places.len()}") } }
+            // The floor is at 67, and an armor stand a little above the floor of its place.
+            let floor_there = i64(there.y - 3) * 4096 + (if client < 762 { 20i64 } else { 0i64 })
+            assert(heights.contains(floor_there), "{client}: {heights} for {floor_there}")
+        }
+    }
 }

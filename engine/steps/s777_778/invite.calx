@@ -68,9 +68,9 @@ pub fn download(url: String) -> List<Tag> {
     ]
 }
 
-/// The game has the pack, or the player says so. What it drew before stays as it was.
+/// The game has the pack, or the player says so.
 pub fn done() -> List<Tag> {
-    return [line([green("Newer textures are on. "), white("What you already see around you changes when you join again.")])]
+    return [line([green("Newer textures are on.")])]
 }
 
 pub fn already() -> List<Tag> {

@@ -29,11 +29,12 @@ export const OFFERED_LATE = /S>C play custom_payload .*=> .*(?:resource_pack_sen
 
 /**
  * What a run can be about. `yes` and `no`: what the player says. `broken`: yes, and the download is
- * not there. `own`: yes, on a server that has a pack of its own. `asked`, on 1.8: nothing at join, and yes
+ * not there. `own`: yes, on a server that has a pack of its own. `early`: yes, and the player comes while the packs are
+ * made. `late`: the same, and that takes so long that the question comes in the middle of the scene. `asked`, on 1.8: nothing at join, and yes
  * once the scene has clicked its way there in the chat. `by-hand`, on 1.8: the player has put the pack in themselves.
  * `sounds`: yes, on a server where somebody with such a game has been before, so the newer sounds are there too. In the others they are off.
  */
-export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'asked', 'by-hand', 'sounds']
+export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'late', 'asked', 'by-hand', 'sounds']
 /** Those that begin with the message in 1.8's chat, on a server with the settings it comes with. */
 export const BY_CHAT = ['asked', 'by-hand']
 
@@ -85,7 +86,7 @@ export const looksIntoOwn = (pack) => besideOwn(pack) && (pack.protocols[0] < 76
 export function expected (version, answer, { untouched = false } = {}) {
   const pack = untouched && toProtocol(version) === 47 ? undefined : packFor(version)
   const one = pack ? 1 : 0
-  if (BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
+  if (answer === 'late' || BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
   // A game that holds several has the sounds in a pack beside it, and asks once about both.
   if (answer === 'sounds') return { early: 0, late: one, unasked: 0, fetched: one && newerSounds(version).length && toProtocol(version) >= SEVERAL_PACKS ? 2 : one }
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
