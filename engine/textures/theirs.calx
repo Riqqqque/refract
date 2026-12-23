@@ -794,7 +794,8 @@ fn worn_look(number: i32, uses: i32, more: str, model: str) -> String {
 @test
 fn a_model_of_the_servers_hides_what_is_told_apart_by_wear() ! String {
     var looks = looks_for(340)
-    let base = looks.worn.filter(|b| b.looks >= 3)[0]
+    // Some have only blocks that are drawn over others.
+    let base = looks.worn.filter(|b| looks.items.filter(|i| i.goes_as == some(b.id)).len() >= 3usize)[0]
     looks.worn = [base]
     looks.items.retain(|i| i.goes_as == some(base.id) and i.look <= 3)
     looks.states = []
