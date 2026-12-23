@@ -126,7 +126,7 @@ export function table (packs, sizes) {
     laid(one, coats)
     out.varint(one.length).raw(one.done())
   }
-  const head = new Bytes().raw('RFLK').raw([5])
+  const head = new Bytes().raw('RFLK').raw([6])
   return head.u32(head.length + 4 + out.length).raw(out.done()).raw(names.done()).done()
 }
 
