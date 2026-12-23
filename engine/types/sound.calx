@@ -278,7 +278,7 @@ fn a_sound_with_no_number_for_the_client_goes_by_name() ! Error {
 @test
 fn a_click_is_as_loud_as_the_newest_game_s() ! Error {
     // block.stone_button.click_on by its number, from the player before (0.3 of its loudness, and lower).
-    let names = sound_names(340, NEWEST, [String("sound_effect"), String("entity_sound_effect"), String("stop_sound")]) else { panic("no names") }
+    let names = sound_names(340, NEWEST, ["sound_effect", "entity_sound_effect", "stop_sound"]) else { panic("no names") }
     let click = try sound_at(names, 1102, "", 1.0, 1.0)
     assert(click.0 > 0.29 and click.0 < 0.31 and click.1 > 0.59 and click.1 < 0.61, "{click.0} {click.1}")
     // The same by its name, and one that every list has alike.
