@@ -114,8 +114,8 @@ const TYPED = [
   [/^set_game_rule$/, /value$/, () => ['true', 'false', '3']],
   [/^set_test_block$/, /message$/, () => ['', 'done']]
 ]
-/** What a client sends once, or only as the answer to something no server of ours asks: another check has it. For the stacks see `creative-stacks.js`. */
-const ONCE = /^(set_creative_slot|custom_payload|keep_alive|configuration_acknowledged|chat_session_update|cookie_response|custom_click_action|debug_\w+)$/
+/** What a client sends once, or only as the answer to something no server of ours asks: another check has it. For the stacks see `creative-stacks.js`, for channels and clicks `channels.js`. */
+const ONCE = /^(set_creative_slot|custom_payload|custom_click_action|keep_alive|finish_configuration|configuration_acknowledged|debug_\w+)$/
 
 /** What an older game's server reads and no player of it sends: packet, place, and which of the values, or all. */
 const NEVER = [
@@ -140,7 +140,7 @@ export const isSent = ({ packet, at, pick }) => !NEVER.some(([name, where, which
 const KEY = createPublicKey({ key: { kty: 'RSA', n: Buffer.alloc(256, 0xb5).toString('base64url'), e: 'AQAB' }, format: 'jwk' }).export({ type: 'spki', format: 'der' })
 
 /** Every value to try at a place, plain one first, or null for the schema's own. */
-export function valuesAt (version, packet, direction = 'toClient') {
+export function valuesAt (version, packet, direction = 'toClient', state = STATE) {
   const values = (path, type) => {
     if (direction === 'toServer' && type === 'string') {
       const typed = TYPED.filter(([name, where]) => name.test(packet) && where.test(path)).flatMap(t => t[2](version.protocol))
@@ -148,7 +148,7 @@ export function valuesAt (version, packet, direction = 'toClient') {
     }
     const only = ONLY.find(([name, where]) => name === packet && where.test(path))
     if (only) return only[2](version)
-    if (type === 'buffer') return /publicKey\.keyBytes$/.test(path) ? [KEY] : null
+    if (type === 'buffer') return /publicKey(\.keyBytes)?$/.test(path) ? [KEY] : null
     const component = /<([a-z_/]+)>[^<]*$/.exec(path)?.[1]
     const at = /[nN]bt$/.test(type) && WRITTEN_AT.find(([where]) => where.test(path))
     if (at) return at[1]()
@@ -157,7 +157,7 @@ export function valuesAt (version, packet, direction = 'toClient') {
     if (type === 'string') return NAMED.find(([at]) => at.test(path))?.[1] ?? null
     // Number 0 is air among items. A stack in another can't be of it, and no recipe makes it.
     const air = !/\bresult\b/.test(path)
-    const meaning = meaningOf(version.protocol, STATE, direction, packet, path)
+    const meaning = meaningOf(version.protocol, state, direction, packet, path)
     const list = meaning && !/^(=|checked|opaque|server)/.test(meaning) ? names(version, meaning) : null
     if (list?.kind === 'bits') return [...list.all.map(([i]) => 2 ** i), 0]
     if (list) {
@@ -180,16 +180,16 @@ export function valuesAt (version, packet, direction = 'toClient') {
 }
 
 /** `[{ packet, at, pick, payload }]`: every packet there is a case for, of those a server sends or of those a client does. */
-export function everyValue (version, { only = null, limit = 30000, direction = 'toClient' } = {}) {
-  const table = packetTable(version, STATE, direction)
+export function everyValue (version, { only = null, limit = 30000, direction = 'toClient', state = STATE } = {}) {
+  const table = packetTable(version, state, direction)
   const elsewhere = direction === 'toClient' ? ELSEWHERE : ONCE
   const out = []
   const unmade = []
   for (const packet of table.byName.keys()) {
     if (only ? !only.test(packet) : elsewhere.test(packet)) continue
     const plain = new Set(SHARED.filter(([owner]) => owner !== packet).flatMap(e => e[1]))
-    const { cases, failures, cut } = casesFor(version, STATE, direction, packet, valuesAt(version, packet, direction), { plain, limit })
-    for (const c of cases) out.push({ packet, at: c.at, pick: c.pick, payload: c.payload, data: c.data })
+    const { cases, failures, cut } = casesFor(version, state, direction, packet, valuesAt(version, packet, direction, state), { plain, limit })
+    for (const c of cases) out.push({ state, packet, at: c.at, pick: c.pick, payload: c.payload, data: c.data })
     for (const [where, why] of failures) unmade.push({ packet, where, why })
     if (cut) unmade.push({ packet, where: `${cut} more`, why: 'over the limit' })
   }

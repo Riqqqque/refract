@@ -87,6 +87,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   nbt/                  NBT as the protocol carries it, every era.
   text/                 Chat components: legacy strings, JSON, NBT.
   version.calx          Version lookups on top of gen/versions.
+  types/sound.calx      What an older game plays for a sound: by its own number, or by name, and as loud and high as the newest one (gen/loudness.calx).
   step.calx             The Step contract and what a handler may do.
   pipeline.calx         Chain building, dispatch, the passthrough table, the host API.
   pipeline_test.calx    The engine tested on a made-up chain of three protocols.

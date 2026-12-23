@@ -449,3 +449,32 @@ fn a_sign_side_moves_after_the_lines() {
     let out = up(mut t, "update_sign", "{zeros(8)}01{lines}")
     assert(out == ["{sb("update_sign")}:{zeros(8)}{lines}01"], "{out}")
 }
+
+@test
+fn a_brewing_stand_shows_what_is_left_in_the_two_numbers_a_26_2_client_has() {
+    var t = translator(State.Play)
+    let number = "{id_of(776, State.Play, Bound.Clientbound, "craft_progress_bar")}"
+    // Window 3, menu 11, title "" as a string tag.
+    assert(down(mut t, State.Play, "open_window", String("030b080000")).len() == 1usize)
+    // What the server says as it opens: 100 ticks and 7 uses left, of 200 and 10.
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300000064")) == ["{number}:0300000064"])
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300010007")) == ["{number}:0300010007"])
+    let time = down(mut t, State.Play, "craft_progress_bar", String("03000200c8"))
+    assert(time == ["{number}:03000000c8"], "{time}")
+    let fuel = down(mut t, State.Play, "craft_progress_bar", String("030003000a"))
+    assert(fuel == ["{number}:030001000e"], "{fuel}")
+    // And as it brews.
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0300000063")) == ["{number}:03000000c6"])
+    // The same time in all again changes nothing.
+    assert(down(mut t, State.Play, "craft_progress_bar", String("03000200c8")).is_empty())
+}
+
+@test
+fn a_furnace_keeps_its_four_numbers_after_a_brewing_stand() {
+    var t = translator(State.Play)
+    _ = down(mut t, State.Play, "open_window", String("030b080000"))
+    // Window 4, menu 14.
+    _ = down(mut t, State.Play, "open_window", String("040e080000"))
+    let sent = down(mut t, State.Play, "craft_progress_bar", String("04000300c8"))
+    assert(sent == ["{id_of(776, State.Play, Bound.Clientbound, "craft_progress_bar")}:04000300c8"], "{sent}")
+}
