@@ -37,10 +37,7 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 25 MB**, or over what the owner has set, 50 at most, goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
-- **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
-  Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
-- **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
-  bots. The same would mend it, and Calcite has no call for that. Start: `asked` in `plugin/textures.calx`.
+- **Who joins a server with a pack of its own while the packs are made** gets Refract's at the next join on 1.20.3 and newer. *Read in code.* Start: `arrived` in `engine/steps/s777_778/packs.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
@@ -164,6 +161,12 @@ out. All *read in the client's files* unless it says otherwise.
   known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
   the dearest on 1.21.1 is the registries at the join with 548,000 (1.21.8: 320,000), and a chunk in flight takes at most 74,000 (60,000).
   A million is 0.5 to 1.7 ms ([how](TESTING.md#the-slowest-call)).
+- **Making the texture packs goes over its 10 ms now and then**, *suspected* to be a slow moment of the machine, and not shown. Calcite then drops that step, Refract takes it again, and the packs come a
+  second or two later. In one night (run 51240426147) it was once each in the visits of 1.13.2 (10.2 ms), 1.15.2 (10.3) and 1.21.3 (13.2 on the processor), 3 of 52, three seconds after the start with nobody on. The night before
+  (run 51232380070) had 0 of 52. It was also seen in runs 51212256404 (10.7 ms) and 51232779934 (12.8), before the late packs and the Calcite they need. Against that stand 24,000 steps on GitHub's machines, some with every processor
+  busy, of 1.35 ms at most (run 51243531578). Nobody has caught the step it is.
+- **A server with a resource pack of its own can have Refract switched off**, *seen once* in two runs with ordinary joins (run 51237414340): three steps over 10 ms while the packs were joined, then four of the players' questions
+  about them within a second, and Calcite turns a plugin off after five in a minute. *Read in code:* every question reads and writes all that is remembered of the pack that is looked into. Start: `Now` in `engine/textures/looking.calx`.
 
 ### Tools and tests
 

@@ -419,6 +419,7 @@ fn relay(net: NetCtx, t: mut Translator, out: mut Output, dbg: mut Debug, player
         _ = t.clientbound(i32.wrap(memory.custom_payload()), ready_message(String()), mut out)
         try emit(net, protocol, out, direction, true)
     }
+    if out.resend { textures.resend(net, CURRENT) }
     return problems
 }
 

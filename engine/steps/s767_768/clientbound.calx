@@ -754,12 +754,16 @@ const ITEM_NAME: i32 = 6
 /// book on it (`steps.s767_768.lectern`).
 pub struct OpenScreen {}
 
+/// 1.21.3's smithing table among the menu types (registry report).
+const SMITHING: i32 = 21
+
 impl Handler<Store> for OpenScreen {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let window = try ctx.r.varint()
         let menu = try ctx.r.varint()
         ctx.store.cutter.open(window, menu == MENU)
         ctx.store.lectern = -1
+        ctx.store.smithing = if menu == SMITHING { window } else { -1 }
         if ctx.store.choices.open(window, menu) {
             var out = Writer.new()
             out.varint(window)
@@ -775,14 +779,15 @@ impl Handler<Store> for OpenScreen {
 }
 
 /// `craft_progress_bar` (vanilla `container_set_data`): the container ID, and in a stonecutter the
-/// row that is chosen, its only property. A chest has none, and the client fails on it.
+/// row that is chosen, its only property. A chest has none, and the client fails on it. Nor has a smithing
+/// table before 1.21.2, whose number says that its items make nothing (`SmithingMenu.hasRecipeError`).
 pub struct ContainerSetData {}
 
 impl Handler<Store> for ContainerSetData {
     fn run(ctx: mut Ctx<Store>) ! Error {
         var out = Writer.new()
         let window = try container_id(mut ctx.r, mut out)
-        if window == ctx.store.lectern or ctx.store.choices.shown.is(window) { return }
+        if window == ctx.store.lectern or window == ctx.store.smithing or ctx.store.choices.shown.is(window) { return }
         if window == ctx.store.cutter.window {
             out.i16(try ctx.r.i16())
             out.i16(i16.wrap(ctx.store.cutter.down(i32(try ctx.r.i16())) ?? -1))

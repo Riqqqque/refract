@@ -921,6 +921,9 @@ pub struct Output {
     /// `steps.s777_778.packs.ready_message` makes of its address, or of none, as a packet of the server's. A host that says
     /// `Settings.pack_coming` always answers, and soon.
     pub awaits: bool
+    /// Whether a handler wants the client to get what it has once more, now that it is shown it otherwise (`Ctx.resend`): send it the
+    /// chunks in its view and the items in its windows as packets of the server's.
+    pub resend: bool
     /// Whether the server takes only signed chat, which this client can't write (`Ctx.chat_refused`).
     pub chat_refused: bool
     /// If set, whether the server has to move what the player rides from now on, because the client
@@ -933,7 +936,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], picks: [], looks: [], packs: [], awaits: false, chat_refused: false, steers: none, problems: [],
+            digs: [], picks: [], looks: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none, problems: [],
         }
     }
 
@@ -952,6 +955,7 @@ impl Output {
         self.looks.clear()
         self.packs.clear()
         self.awaits = false
+        self.resend = false
         self.chat_refused = false
         self.steers = none
         self.problems.clear()
@@ -2566,6 +2570,11 @@ impl Translator {
                 Effect.AskAround(place) => out.around.push(place),
                 Effect.AskPack(url) => out.packs.push(url.copy()),
                 Effect.AwaitPack => out.awaits = true,
+                Effect.Resend => {
+                    // What is kept back is translated as it is let go.
+                    let kept = if let h = self.held { not h.is_open() } else { false }
+                    if not kept { out.resend = true }
+                },
                 Effect.ChatRefused => out.chat_refused = true,
                 Effect.Substituted(_) => {},
                 Effect.Untranslated(_) => {},

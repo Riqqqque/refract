@@ -68,6 +68,8 @@ pub enum Effect {
     AskPack(String)
     /// Have the host say when this client's pack is served (`Ctx.await_pack`).
     AwaitPack
+    /// Have the host send the client its chunks and items once more (`Ctx.resend`).
+    Resend
     /// Tell the host that the server wants chat signed and this client can't (`Ctx.chat_refused`).
     ChatRefused
     /// A registry entry was shown as another (`Ctx.substituted`). Only asked for while the

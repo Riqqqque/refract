@@ -7,7 +7,7 @@ install nothing and join on the address they always use.
 
 ## Install
 
-1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one, on a [processor with AVX2](plugin/README.md#install).
+1. Use **Calcite 26.4.1**, the nightly build of 23 December 2026 or a newer one, on a [processor with AVX2](plugin/README.md#install).
 2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/latest/download/refract.calcite) in `plugins/`.
 3. Start the server.
 

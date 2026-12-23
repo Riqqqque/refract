@@ -253,6 +253,13 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.AwaitPack)
     }
 
+    /// Has the host send the client the chunks and the items it has once more, for one that is shown them otherwise
+    /// from now on. They come through every step as they did the first time. Nothing happens while `hold` still keeps all of
+    /// them back.
+    pub fn resend(mut self) {
+        self.effects.push(Effect.Resend)
+    }
+
     /// Tells the host that the server takes only signed chat and that this client can't sign what it writes, so
     /// that whoever runs the server can hear of it.
     pub fn chat_refused(mut self) {
