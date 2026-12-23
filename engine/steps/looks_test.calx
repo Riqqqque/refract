@@ -14,6 +14,7 @@ import settings.{Settings}
 import state.{Bound, State}
 import step.{MEMORY, NO_MEMORY}
 import steps.all.{step_between}
+import steps.s316_335.store.{make}
 import steps.s777_778.packs.{PACK, ready_message}
 import std.zlib.{crc32}
 import textures.alike.{sent_as}
@@ -240,6 +241,10 @@ fn below(client: i32, registry: Registry) -> List<i32> {
         let step = maps.table(all[at], all[at - 1usize], registry)!
         if out.is_empty() {
             out = step.map.copy()
+        } else if all[at] == 210 and registry == Registry.BlockState {
+            // The data's list of 1.10 lacks the blocks it added, so the step names what stands in for them.
+            let named = make(210, 110)
+            for id in mut out { id = named.ids.maps.value.states.get(id) ?? 0 }
         } else {
             for id in mut out {
                 id = step.get(id) ?? 0
