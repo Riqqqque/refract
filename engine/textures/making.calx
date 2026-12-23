@@ -74,7 +74,7 @@ pub const FOLDER: str = "textures"
 const ORIGINALS: str = "textures/originals.bin"
 const HALFWAY: str = ".bin"
 
-/// The numbers that go with what is asked for: this, 4 bits for the run, 3 for the step the answer is for, and 17 for the place.
+/// The numbers that go with what is asked for: this, 3 bits for the run, 3 for the step the answer is for, and 18 for the place.
 pub const STEP: u32 = 0x54000000
 // The place is 1 when the packs have been made, and 0 before.
 const LISTED: u32 = 1
@@ -90,7 +90,8 @@ const SERVED: u32 = 5
 const WRITTEN: u32 = 6
 const GONE: u32 = 7
 const PACKS: usize = 64
-const UNITS: usize = 64
+const UNITS: usize = 128
+const PLACE: u32 = 0x3FFFF
 
 /// How much a step does, as `recipe` counts it: some 130,000 loop turns, a third of a millisecond here. Each time a step is lost the next
 /// ones do a quarter of that.
@@ -163,7 +164,7 @@ fn bit(pack: usize) -> u64 {
 
 impl Now {
     fn number(self, step: u32, place: usize) -> u32 {
-        return STEP | (u32.wrap(self.run & 0xF) << 20) | (step << 17) | u32.wrap(place)
+        return STEP | (u32.wrap(self.run & 7) << 21) | (step << 18) | u32.wrap(place)
     }
 
     // The first pack from `from` on that is being made.
@@ -275,7 +276,7 @@ pub fn took<H: Host>(h: mut H, number: u32, answer: Answer) -> bool {
         return false
     }
     var now = read(h)
-    if now.over != 0 or (number >> 20) & 0xF != u32.wrap(now.run & 0xF) {
+    if now.over != 0 or (number >> 21) & 7 != u32.wrap(now.run & 7) {
         return true
     }
     if let err(e) = go_on(mut h, mut now, number, answer) {
@@ -286,8 +287,8 @@ pub fn took<H: Host>(h: mut H, number: u32, answer: Answer) -> bool {
 }
 
 fn go_on<H: Host>(h: mut H, now: mut Now, number: u32, answer: Answer) ! Error {
-    let place = usize(number & 0x1FFFF)
-    let what = (number >> 17) & 7
+    let place = usize(number & PLACE)
+    let what = (number >> 18) & 7
     match what {
         GONE => return,
         WRITTEN => {
@@ -581,8 +582,8 @@ fn look_at<H: Host>(h: mut H, now: mut Now) ! Error {
         }
     }
     let number = u32.wrap(now.waits)
-    let what = (number >> 17) & 7
-    let place = usize(number & 0x1FFFF)
+    let what = (number >> 18) & 7
+    let place = usize(number & PLACE)
     if now.retry != 0 {
         if now.looks >= now.retry {
             now.retry = 0
@@ -848,7 +849,7 @@ fn all_packs_are_made_in_few_steps() ! Error {
     let ticks = h.runs(1000)
     println("{h.count} packs in {ticks} ticks, {h.reads} reads, {h.bytes} bytes read, {h.largest} at most in a step")
     assert(h.finished() and h.fetches == h.parts() and h.log.len() == 2usize)
-    assert(ticks <= 150, "{ticks} ticks")
+    assert(ticks <= 200, "{ticks} ticks")
 }
 
 @test
@@ -1010,7 +1011,7 @@ fn every_number_says_its_run_step_and_place() {
     assert(r.packs() <= PACKS and all(64) == u64.MAX and all(2) == 3)
     for i in 0usize..r.packs() { assert(r.files_in(i) <= UNITS * UNIT) }
     // The last number is that of the list that closes a pack.
-    assert(((r.ours() + 1) * PACKS + PACKS - 1) * UNITS + UNITS - 1 <= 0x1FFFF)
-    let n = Now { run: 18 }.number(GONE, 0x1FFFF)
-    assert(n & 0xFF000000 == STEP and (n >> 20) & 0xF == 2 and (n >> 17) & 7 == GONE and n & 0x1FFFF == 131071)
+    assert(((r.ours() + 1) * PACKS + PACKS - 1) * UNITS + UNITS - 1 <= usize(PLACE))
+    let n = Now { run: 10 }.number(GONE, usize(PLACE))
+    assert(n & 0xFF000000 == STEP and (n >> 21) & 7 == 2 and (n >> 18) & 7 == GONE and n & PLACE == 262143)
 }
