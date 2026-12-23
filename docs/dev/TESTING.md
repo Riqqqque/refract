@@ -1364,8 +1364,14 @@ node tests/harness/bin/wait.js <run>
 ```
 
 The players run on the same machine as the server, which has 4 processors, so they slow it down as well. The report says how long each of
-the server's threads ran and how long it waited for a processor, for each tick. Compare evenings with each other and with the one without
-Refract, not with a server of your own. Two evenings with the same code differ by about a tenth.
+the server's threads ran and how long it waited for a processor, for each tick. Don't take the numbers for those of a server of your own.
+
+**GitHub's machines are not alike**: the same code took a third more on one than on another. So whether a change helps is only seen on one
+machine. `evening-pair.js` plays with two builds in turn, before, after, after, before. A build is a file, or the number of a run whose build it fetches:
+
+```sh
+gh workflow run real-client.yml --ref <branch> -f versions=none -f bots="evening-pair.js --before <run> --after <run>"
+```
 
 | Option | What it is for |
 |---|---|

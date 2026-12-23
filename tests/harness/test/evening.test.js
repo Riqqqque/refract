@@ -3,6 +3,7 @@ import test from 'node:test'
 import { glide, lookVector } from '../lib/evening/glide.js'
 import { fly, open, roam } from '../lib/evening/land.js'
 import { homeOf, numbers } from '../lib/evening/player.js'
+import { averages, orderOf } from '../lib/evening/pair.js'
 import { readMspt, readProfile, readThreads, readTicks, summarize, told } from '../lib/evening/summary.js'
 
 /** A client on land where `solid(x, y, z)` says what is there. */
@@ -100,4 +101,11 @@ test('an evening comes down to memory a player, and what stayed after they left'
   assert.deepEqual(s.memory, { empty: 100, quarters: [180, 200, 220, 240], most: 240, left: 140, perPlayer: 14 })
   assert.deepEqual([s.done, s.failed, s.refract], [{ build: 3 }, { chest: ['47: never opened'] }, null])
   assert.ok(told(s).some(l => l.includes('chest failed 1x: 47: never opened')))
+})
+
+test('two builds play in turn, so that a machine that slows down does so for both', () => {
+  assert.deepEqual(orderOf(2), ['before', 'after', 'after', 'before'])
+  const evening = (name, whole, refract, perCall) => ({ name, summary: { ticks: { whole: { mean: whole }, refract: { mean: refract } }, refract: { perCall } } })
+  const both = averages([evening('before', 80, 20, 0.018), evening('after', 70, 10, 0.009), evening('after', 72, 12, 0.011), evening('before', 82, 22, 0.02)])
+  assert.deepEqual(both, { before: { refract: 21, each: [20, 22], perCall: 19, rest: 60 }, after: { refract: 11, each: [10, 12], perCall: 10, rest: 60 } })
 })
