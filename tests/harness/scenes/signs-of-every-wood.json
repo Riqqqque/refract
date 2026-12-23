@@ -1,0 +1,228 @@
+{
+  "commands": [
+    "time set noon",
+    "gamemode creative {player}",
+    "fill 0 -60 12 30 -55 12 stone",
+    "setblock 2 -60 8 oak_sign[rotation=0]{front_text:{messages:[\"oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 2 -58 11 oak_wall_sign[facing=north]{front_text:{messages:[\"oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 4 -60 8 spruce_sign[rotation=1]{front_text:{messages:[\"spruce\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 4 -58 11 spruce_wall_sign[facing=north]{front_text:{messages:[\"spruce\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 6 -60 8 birch_sign[rotation=2]{front_text:{messages:[\"birch\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 6 -58 11 birch_wall_sign[facing=north]{front_text:{messages:[\"birch\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 8 -60 8 jungle_sign[rotation=3]{front_text:{messages:[\"jungle\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 8 -58 11 jungle_wall_sign[facing=north]{front_text:{messages:[\"jungle\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 10 -60 8 acacia_sign[rotation=4]{front_text:{messages:[\"acacia\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 10 -58 11 acacia_wall_sign[facing=north]{front_text:{messages:[\"acacia\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 12 -60 8 dark_oak_sign[rotation=5]{front_text:{messages:[\"dark oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 12 -58 11 dark_oak_wall_sign[facing=north]{front_text:{messages:[\"dark oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 14 -60 8 mangrove_sign[rotation=6]{front_text:{messages:[\"mangrove\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 14 -58 11 mangrove_wall_sign[facing=north]{front_text:{messages:[\"mangrove\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 16 -60 8 cherry_sign[rotation=7]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 16 -58 11 cherry_wall_sign[facing=north]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 18 -60 8 bamboo_sign[rotation=8]{front_text:{messages:[\"bamboo\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 18 -58 11 bamboo_wall_sign[facing=north]{front_text:{messages:[\"bamboo\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 20 -60 8 crimson_sign[rotation=9]{front_text:{messages:[\"crimson\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 20 -58 11 crimson_wall_sign[facing=north]{front_text:{messages:[\"crimson\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 22 -60 8 warped_sign[rotation=10]{front_text:{messages:[\"warped\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 22 -58 11 warped_wall_sign[facing=north]{front_text:{messages:[\"warped\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 24 -60 8 pale_oak_sign[rotation=11]{front_text:{messages:[\"pale oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 24 -58 11 pale_oak_wall_sign[facing=north]{front_text:{messages:[\"pale oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 26 -60 8 poplar_sign[rotation=12]{front_text:{messages:[\"poplar\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 26 -58 11 poplar_wall_sign[facing=north]{front_text:{messages:[\"poplar\",\"line 2\",\"line 3\",\"\"]}}",
+    "fill 0 -55 4 30 -55 4 stone",
+    "setblock 2 -56 4 oak_hanging_sign[rotation=8]{front_text:{messages:[\"oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 4 -56 4 spruce_hanging_sign[rotation=8]{front_text:{messages:[\"spruce\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 6 -56 4 birch_hanging_sign[rotation=8]{front_text:{messages:[\"birch\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 8 -56 4 jungle_hanging_sign[rotation=8]{front_text:{messages:[\"jungle\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 10 -56 4 acacia_hanging_sign[rotation=8]{front_text:{messages:[\"acacia\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 12 -56 4 dark_oak_hanging_sign[rotation=8]{front_text:{messages:[\"dark oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 14 -56 4 mangrove_hanging_sign[rotation=8]{front_text:{messages:[\"mangrove\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 16 -56 4 cherry_hanging_sign[rotation=8]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 18 -56 4 bamboo_hanging_sign[rotation=8]{front_text:{messages:[\"bamboo\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 20 -56 4 crimson_hanging_sign[rotation=8]{front_text:{messages:[\"crimson\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 22 -56 4 warped_hanging_sign[rotation=8]{front_text:{messages:[\"warped\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 24 -56 4 pale_oak_hanging_sign[rotation=8]{front_text:{messages:[\"pale oak\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 26 -56 4 poplar_hanging_sign[rotation=8]{front_text:{messages:[\"poplar\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 2 -60 -6 cherry_sign[rotation=0]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 3 -60 -6 cherry_sign[rotation=1]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 4 -60 -6 cherry_sign[rotation=2]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 5 -60 -6 cherry_sign[rotation=3]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 6 -60 -6 cherry_sign[rotation=4]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 7 -60 -6 cherry_sign[rotation=5]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 8 -60 -6 cherry_sign[rotation=6]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 9 -60 -6 cherry_sign[rotation=7]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 10 -60 -6 cherry_sign[rotation=8]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 11 -60 -6 cherry_sign[rotation=9]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 12 -60 -6 cherry_sign[rotation=10]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 13 -60 -6 cherry_sign[rotation=11]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 14 -60 -6 cherry_sign[rotation=12]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 15 -60 -6 cherry_sign[rotation=13]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 16 -60 -6 cherry_sign[rotation=14]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "setblock 17 -60 -6 cherry_sign[rotation=15]{front_text:{messages:[\"cherry\",\"line 2\",\"line 3\",\"\"]}}",
+    "fill 0 -60 -10 20 -57 -10 stone"
+  ],
+  "steps": [
+    {
+      "key": "F1"
+    },
+    {
+      "stand": [
+        8.5,
+        0,
+        2.5
+      ],
+      "look": [
+        8.5,
+        1.6,
+        11
+      ]
+    },
+    {
+      "wait": 2500
+    },
+    {
+      "shot": "signs of the first woods"
+    },
+    {
+      "stand": [
+        20.5,
+        0,
+        2.5
+      ],
+      "look": [
+        20.5,
+        1.6,
+        11
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "signs of the other woods"
+    },
+    {
+      "stand": [
+        8.5,
+        2,
+        -1.5
+      ],
+      "look": [
+        8.5,
+        4,
+        4
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "hanging signs"
+    },
+    {
+      "stand": [
+        6.5,
+        0,
+        -1.5
+      ],
+      "look": [
+        6.5,
+        1,
+        -6
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "turned one way after another"
+    },
+    {
+      "stand": [
+        14.5,
+        0,
+        -1.5
+      ],
+      "look": [
+        14.5,
+        1,
+        -6
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "turned the other ways"
+    },
+    {
+      "stand": [
+        4.5,
+        0,
+        5.5
+      ],
+      "look": [
+        4.5,
+        1,
+        8
+      ]
+    },
+    {
+      "wait": 1500
+    },
+    {
+      "shot": "two from near by"
+    },
+    {
+      "stand": [
+        15.5,
+        0,
+        -22.5
+      ],
+      "look": [
+        15.5,
+        2,
+        11
+      ]
+    },
+    {
+      "wait": 2000
+    },
+    {
+      "shot": "from far"
+    },
+    {
+      "key": "F1"
+    },
+    {
+      "stand": [
+        4.5,
+        0,
+        6.5
+      ],
+      "look": [
+        4.5,
+        0.9,
+        8.5
+      ]
+    },
+    {
+      "wait": 800
+    },
+    {
+      "shot": "aims at a sign"
+    },
+    {
+      "left": 80
+    },
+    {
+      "wait": 800
+    },
+    {
+      "shot": "sign gone"
+    },
+    {
+      "expect": "block 4 -60 8 minecraft:air"
+    }
+  ]
+}
