@@ -329,7 +329,7 @@ fn displays_of_1_21_4_go_down_to_1_21_3() ! Error {
 fn a_smithing_trim_pattern_becomes_its_template_for_1_21_4() ! Error {
     var ids = try Ids.between(770, 769)
     // Pattern 0 (bolt) is template item 1340, pattern 1 has none.
-    ids.maps.value.trim_templates = some(IdMap { map: [1340, -1], dst_len: 1385usize })
+    ids.maps.value.trim_templates = some(IdMap.of([1340, -1], 1385usize))
     let items = Items.new(ids)!
     // smithing_trim (5): base and material empty (0), pattern holder 1 (bolt): an item display
     // (2) of 1340.

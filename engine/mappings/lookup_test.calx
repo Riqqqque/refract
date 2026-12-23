@@ -35,7 +35,7 @@ fn reads_the_directory() {
     }
     let ps = m.known_protocols()
     assert(ps[0] == 47 and ps[ps.len() - 1usize] == 779)
-    assert(DIRECTORY.to_list().count(|at| at != 0) >= 798usize)
+    assert(DIRECTORY.to_list().count(|offset| offset != 0) >= 798usize)
     // Not adjacent, or unknown.
     assert(m.table(47, 109, Registry.Item) == none)
     assert(m.table(47, 48, Registry.Item) == none)
@@ -67,7 +67,7 @@ fn every_id_maps_to_a_valid_id() {
             }
         }
     }
-    assert(tables == DIRECTORY.to_list().count(|at| at != 0))
+    assert(tables == DIRECTORY.to_list().count(|offset| offset != 0))
 }
 
 fn injective(t: IdMap) -> bool {

@@ -250,7 +250,7 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
         var hit = List<bool>()
         var any = false
         if marked.is_empty() {
-            for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
+            for _ in r.map_states(mut w, n, ids.maps.value.states)..n {
                 w.varint(try ids.state(try r.varint()))
             }
         } else {

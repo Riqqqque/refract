@@ -107,7 +107,7 @@ impl Store {
             })
             server.push(name)
         }
-        self.down.ids.maps.value.paintings = some(IdMap { map: down, dst_len: old.len() })
+        self.down.ids.maps.value.paintings = some(IdMap.of(down, old.len()))
         self.up.ids.maps.value.paintings = some(by_name(old, server))
     }
 

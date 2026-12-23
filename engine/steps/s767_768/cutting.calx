@@ -193,8 +193,8 @@ pub fn recipe_name(i: usize) -> String {
 fn cutter(down: own List<i32>, up: own List<i32>) -> Cutter {
     var made = Cutter.new()
     let (low, high) = (up.len(), down.len())
-    made.to_client = some(IdMap { map: down, dst_len: low })
-    made.from_client = some(IdMap { map: up, dst_len: high })
+    made.to_client = some(IdMap.of(down, low))
+    made.from_client = some(IdMap.of(up, high))
     return made
 }
 

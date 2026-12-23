@@ -75,17 +75,20 @@ pub fn registry_name(r: Registry) -> str {
 }
 
 /// Source ID to destination ID, for one registry from one protocol to another.
+///
+/// Use `get`. The fields are for the loops in `wire` that map thousands of IDs in a packet: a call for each would double their work.
 pub struct IdMap {
-    /// `map[s]` is where source ID `s` goes, in a table that a step makes itself or has changed. Empty for one of the data's.
-    pub map: List<i32>
+    /// Where each source ID goes, in a table that a step makes itself or has changed. Empty for one of the data's.
+    pub list: List<i32>
     /// How many IDs the destination side has: a palette needs `bits_for(dst_len)` bits.
     pub dst_len: usize
-    // Where in the data the table is, or 0 if it is `map`, and there: how many IDs the source side has, where the IDs begin, and
-    // -1 if what is added to an ID is there, or 0 if it is where the ID goes.
+    // Where in the data the table is, or 0 if it is `list`, and how many IDs the source side has.
     at: usize = 0
     count: usize = 0
-    ids: usize = 0
-    adds: i32 = 0
+    /// Where in the data the numbers of its IDs begin, two bytes each, or 0 if it is `list`. Such a number is what is added to the ID
+    /// if `adds` is -1, and where it goes if that is 0. Nothing is over 65535.
+    pub numbers: usize = 0
+    pub adds: i32 = 0
 }
 
 // How long a table's head and one of its runs are in the data (docs/dev/MAPPINGS.md, "The data format").
@@ -122,17 +125,36 @@ fn unfold(runs: List<Run>, len: usize) -> List<i32> {
 }
 
 impl IdMap {
+    /// A table a step makes itself: `map[s]` is where source ID `s` goes.
+    pub fn of(map: own List<i32>, dst_len: usize) -> IdMap { return IdMap { list: map, dst_len: dst_len } }
+
     // The table at `at` in the data.
     fn open(at: usize) -> IdMap {
-        return IdMap { map: [], dst_len: u16_at(at + 2usize), at: at, count: u16_at(at), ids: at + HEAD + u16_at(at + 4usize) * RUN, adds: if BYTES[at + 6usize] == 0 { -1 } else { 0 } }
+        return IdMap { list: [], dst_len: u16_at(at + 2usize), at: at, count: u16_at(at), numbers: at + HEAD + u16_at(at + 4usize) * RUN, adds: if BYTES[at + 6usize] == 0 { -1 } else { 0 } }
     }
 
     /// Where `id` goes, or none if the source side has no such ID: a peer sent a bad ID.
     pub fn get(self, id: i32) -> i32? {
-        if self.at == 0usize { return if id < 0 or usize.wrap(id) >= self.map.len() { none } else { some(self.map[usize.wrap(id)]) } }
+        if self.at == 0usize { return if id < 0 or usize.wrap(id) >= self.list.len() { none } else { some(self.list[usize.wrap(id)]) } }
         if id < 0 or usize.wrap(id) >= self.count { return none }
-        let at = self.ids + usize.wrap(id) * 2usize
+        let at = self.numbers + usize.wrap(id) * 2usize
         return some(((id & self.adds) + (i32(BYTES[at]) | i32(BYTES[at + 1usize]) << 8)) & 0xFFFF)
+    }
+
+    /// Puts in place of each of `ids` where it goes. False if the source side lacks one, and then those before it are changed.
+    pub fn each(self, ids: mut List<i32>) -> bool {
+        let size = self.len()
+        for i in 0usize..ids.len() {
+            let id = ids[i]
+            if id < 0 or usize.wrap(id) >= size { return false }
+            if self.at == 0usize {
+                ids[i] = self.list[usize.wrap(id)]
+            } else {
+                let at = self.numbers + usize.wrap(id) * 2usize
+                ids[i] = ((id & self.adds) + (i32(BYTES[at]) | i32(BYTES[at + 1usize]) << 8)) & 0xFFFF
+            }
+        }
+        return true
     }
 
     // The run of one of the data's tables that an ID it has is in.
@@ -146,10 +168,10 @@ impl IdMap {
     }
 
     /// How many IDs the source side has.
-    pub fn len(self) -> usize { return if self.at == 0usize { self.map.len() } else { self.count } }
+    pub fn len(self) -> usize { return if self.at == 0usize { self.list.len() } else { self.count } }
 
     /// Where every ID goes, in order.
-    pub fn to_list(self) -> List<i32> { return if self.at == 0usize { self.map.copy() } else { unfold(self.runs(), self.count) } }
+    pub fn to_list(self) -> List<i32> { return if self.at == 0usize { self.list.copy() } else { unfold(self.runs(), self.count) } }
 
     // The runs of one of the data's tables.
     fn runs(self) -> List<Run> {
@@ -190,10 +212,10 @@ impl IdMap {
     pub fn set(mut self, id: i32, to: i32) {
         if id < 0 or usize.wrap(id) >= self.len() { return }
         if self.at != 0usize {
-            self.map = self.to_list()
+            self.list = self.to_list()
             self.at = 0usize
         }
-        self.map[usize.wrap(id)] = to
+        self.list[usize.wrap(id)] = to
     }
 }
 
@@ -204,7 +226,7 @@ pub fn identity(n: usize) -> IdMap {
     for i in 0usize..n {
         out.push(i32.wrap(i))
     }
-    return IdMap { map: out, dst_len: n }
+    return IdMap { list: out, dst_len: n }
 }
 
 /// The directory of the tables. It costs next to nothing to make, and so does a table from it.
@@ -240,7 +262,7 @@ fn the_data_is_whole() {
         assert(u16_at(body + (runs - 1usize) * RUN) < table.count)
         // The runs and the IDs say the same.
         for (id, to) in table.to_list().enumerate() { assert(to >= 0 and usize.wrap(to) < table.dst_len and table.get(i32.wrap(id)) == some(to)) }
-        end = table.ids + table.count * 2usize
+        end = table.numbers + table.count * 2usize
     }
     assert(seen.len() == TABLES and end == BYTES.len())
 }
@@ -297,7 +319,7 @@ impl Mappings {
             runs = next.after(runs, first.len())
             dst_len = next.dst_len
         }
-        return some(IdMap { map: unfold(runs, first.len()), dst_len: dst_len })
+        return some(IdMap { list: unfold(runs, first.len()), dst_len: dst_len })
     }
 
     /// The protocols from `from` to `to`, both included, in the order a chain walks them.

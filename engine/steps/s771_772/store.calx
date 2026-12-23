@@ -32,17 +32,17 @@ impl Store {
     pub fn set_paintings(self: mut Store, names: List<String>, kept: List<String>, fallbacks: List<i32>) {
         let raw = by_name(names.copy(), kept.copy())
         var filled = List<i32>()
-        for (i, v) in raw.map.enumerate() {
+        for (i, v) in raw.to_list().enumerate() {
             if v >= 0 {
                 filled.push(v)
                 continue
             }
             let back = fallbacks[i]
-            let to = if back >= 0 { raw.map[usize.wrap(back)] } else { -1 }
+            let to = raw.get(back) ?? -1
             // A variant with nothing of its size falls back to the first one the client has.
             filled.push(if to >= 0 { to } else { 0 })
         }
-        self.down.ids.maps.value.paintings = some(IdMap { map: filled, dst_len: raw.dst_len })
+        self.down.ids.maps.value.paintings = some(IdMap.of(filled, raw.dst_len))
         self.paintings = some(raw)
         self.up.ids.maps.value.paintings = some(by_name(kept, names))
     }

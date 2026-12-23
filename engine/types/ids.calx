@@ -241,7 +241,7 @@ pub fn by_name(from: List<String>, to: List<String>) -> IdMap {
             none => -1,
         })
     }
-    return IdMap { map: map, dst_len: to.len() }
+    return IdMap.of(map, to.len())
 }
 
 fn optional_map(map: IdMap?, id: i32, what: str, protocol: i32) -> i32? ! Error {

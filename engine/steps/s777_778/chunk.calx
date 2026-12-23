@@ -96,7 +96,7 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
         let palette = r.mark()
         let blocks = try r.varints(n)
         r.seek(palette)
-        for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
+        for _ in r.map_states(mut w, n, ids.maps.value.states)..n {
             w.varint(try ids.state(try r.varint()))
         }
         let start = r.mark()

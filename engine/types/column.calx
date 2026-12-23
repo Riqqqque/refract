@@ -63,15 +63,7 @@ impl Column {
     pub fn into_packet(own self) -> List<u8> { return self.r.into_bytes() }
 
     /// Has `map` map every block state. False if there is one it doesn't have.
-    pub fn map_states(mut self, map: IdMap) -> bool {
-        let size = map.map.len()
-        for i in 0usize..self.states.len() {
-            let id = self.states[i]
-            if id < 0 or usize.wrap(id) >= size { return false }
-            self.states[i] = map.map[usize.wrap(id)]
-        }
-        return true
-    }
+    pub fn map_states(mut self, map: IdMap) -> bool { return map.each(mut self.states) }
 
     /// Where the blocks are whose state `marked` flags, as `types.chunk.sections_marking` gives them.
     pub fn marked(mut self, marked: List<bool>) -> List<i32> ! Error {

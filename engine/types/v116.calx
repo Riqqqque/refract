@@ -375,7 +375,7 @@ pub fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         w.u8(bits)
         let n = try r.count(4096usize)
         w.varint(i32.wrap(n))
-        for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
+        for _ in r.map_states(mut w, n, ids.maps.value.states)..n {
             w.varint(try ids.state(try r.varint()))
         }
         let longs = try r.count(4096usize)

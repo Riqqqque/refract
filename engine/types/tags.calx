@@ -116,7 +116,7 @@ pub fn every_member(registry: String, down: Ids, r: mut Reader, w: mut Writer) !
 }
 
 fn every(n: usize, map: IdMap, kind: str, from: i32, r: mut Reader, w: mut Writer) ! Error {
-    let taken = r.map_every_id(mut w, n, map.map)
+    let taken = r.map_every_id(mut w, n, map)
     for _ in taken..n {
         let id = try r.varint()
         let to = map.get(id) else fail "{kind} {id} doesn't exist in protocol {from}"
@@ -126,7 +126,7 @@ fn every(n: usize, map: IdMap, kind: str, from: i32, r: mut Reader, w: mut Write
 
 fn mapped(n: usize, down: IdMap, up: IdMap, kind: str, from: i32, to: i32, r: mut Reader, w: mut Writer, scratch: mut Writer) ! Error {
     scratch.clear()
-    let (taken, exact) = r.map_ids(mut scratch, n, down.map, up.map)
+    let (taken, exact) = r.map_ids(mut scratch, n, down, up)
     var kept = exact
     for _ in taken..n {
         let id = try r.varint()
@@ -317,8 +317,8 @@ fn member_counts_handle_collisions_duplicates_and_empty_tags() ! Error {
     var up = try Ids.between(772, 773)
     // 1 is a fallback for 2. Keep both occurrences of 0 in order and
     // canonicalize the overlong encodings on the way out.
-    down.maps.value.blocks = IdMap { map: [1, 0, 0], dst_len: 2usize }
-    up.maps.value.blocks = IdMap { map: [1, 0], dst_len: 3usize }
+    down.maps.value.blocks = IdMap.of([1, 0, 0], 2usize)
+    up.maps.value.blocks = IdMap.of([1, 0], 3usize)
     var r = Reader.new(from_hex("8400 8000 02 01 00  01 02  00  01 01  02 ffffffff0f 8100"))
     var w = Writer.new()
     var scratch = Writer.new()

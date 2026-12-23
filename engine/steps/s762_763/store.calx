@@ -88,7 +88,7 @@ fn block_entities_down() -> IdMap {
     for i in 0..41 {
         map.push(old_block_entity(i))
     }
-    return IdMap { map: map, dst_len: 40usize }
+    return IdMap.of(map, 40usize)
 }
 
 /// The maps from `from` to `to` (763 and 762): the mapping data's, with the block entity

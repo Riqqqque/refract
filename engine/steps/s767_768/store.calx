@@ -181,8 +181,8 @@ impl Store {
             }
         }
         let n = names.len()
-        self.down.ids.maps.value.instruments = some(IdMap { map: down, dst_len: 8usize })
-        self.up.ids.maps.value.instruments = some(IdMap { map: up.to_list(), dst_len: n })
+        self.down.ids.maps.value.instruments = some(IdMap.of(down, 8usize))
+        self.up.ids.maps.value.instruments = some(IdMap.of(up.to_list(), n))
         self.down.ids.maps.value.own_instruments = values
     }
 

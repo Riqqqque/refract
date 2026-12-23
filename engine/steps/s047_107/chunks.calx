@@ -2,6 +2,7 @@
 /// (little-endian block states, block light and optional sky light) of 1.8.
 module steps.s047_107.chunks
 
+import mappings.lookup.{IdMap}
 import state.{Bound, Dir, State}
 import std.bytes.{put_u64_le, u64_be}
 import step.{Ctx, Handler, Table}
@@ -35,7 +36,7 @@ fn section(store: Store, r: mut Reader, blocks: mut List<u8>, y: i32, found: mut
     let words = try r.bytes(longs * 8usize)
     let start = blocks.len()
     if count == 0usize {
-        direct(store.blocks.map, words, u64(width), mut blocks)
+        direct(store.blocks, words, u64(width), mut blocks)
     } else {
         // An index past the palette's end finds a -1.
         while palette.len() < 1usize << usize(width) {
@@ -85,7 +86,7 @@ fn indirect(palette: List<i32>, words: List<u8>, width: u64, blocks: mut List<u8
 }
 
 // The same for a section without a palette: `width` bits are a state, and `map` has what becomes of it.
-fn direct(map: List<i32>, words: List<u8>, width: u64, blocks: mut List<u8>) {
+fn direct(map: IdMap, words: List<u8>, width: u64, blocks: mut List<u8>) {
     let mask = (1u64 << width) - 1
     var (word, left, at) = (0u64, 0u64, 0usize)
     for _ in 0..4096 {
@@ -100,8 +101,7 @@ fn direct(map: List<i32>, words: List<u8>, width: u64, blocks: mut List<u8>) {
             word = word >> width
             left -= width
         }
-        let index = usize.wrap(bits & mask)
-        let id = if index < map.len() { map[index] } else { 0 }
+        let id = map.get(i32.wrap(bits & mask)) ?? 0
         blocks.push(u8.wrap(id))
         blocks.push(u8.wrap(id >> 8))
     }

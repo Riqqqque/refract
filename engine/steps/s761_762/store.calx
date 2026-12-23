@@ -134,7 +134,7 @@ fn block_entities_down() -> IdMap {
     for i in 0..BLOCK_ENTITIES_762 {
         map.push(if i < SUSPICIOUS_SAND { i } else { -1 })
     }
-    return IdMap { map: map, dst_len: usize.wrap(SUSPICIOUS_SAND) }
+    return IdMap.of(map, usize.wrap(SUSPICIOUS_SAND))
 }
 
 /// The maps from `from` to `to` (762 and 761): the mapping data's, with the block entity
