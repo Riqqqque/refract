@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [3.5, 0.9, 0.5]},
+    {"wait": 500},
+    {"command": "summon minecraft:armor_stand 3.5 -60 -1.5 {Rotation:[90f,0f],NoGravity:1b,equipment:{head:{id:\"minecraft:iron_helmet\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:coast\"}}},chest:{id:\"minecraft:iron_chestplate\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:coast\"}}},legs:{id:\"minecraft:iron_leggings\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:coast\"}}},feet:{id:\"minecraft:iron_boots\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:coast\"}}}}}"},
+    {"command": "summon minecraft:armor_stand 3.5 -60 -0.2 {Rotation:[90f,0f],NoGravity:1b,equipment:{head:{id:\"minecraft:iron_helmet\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:silence\"}}},chest:{id:\"minecraft:iron_chestplate\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:silence\"}}},legs:{id:\"minecraft:iron_leggings\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:silence\"}}},feet:{id:\"minecraft:iron_boots\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:silence\"}}}}}"},
+    {"command": "summon minecraft:armor_stand 3.5 -60 1.1 {Rotation:[90f,0f],NoGravity:1b,equipment:{head:{id:\"minecraft:iron_helmet\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:bolt\"}}},chest:{id:\"minecraft:iron_chestplate\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:bolt\"}}},legs:{id:\"minecraft:iron_leggings\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:bolt\"}}},feet:{id:\"minecraft:iron_boots\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:bolt\"}}}}}"},
+    {"command": "summon minecraft:armor_stand 3.5 -60 2.4 {Rotation:[90f,0f],NoGravity:1b,equipment:{head:{id:\"minecraft:iron_helmet\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:flow\"}}},chest:{id:\"minecraft:iron_chestplate\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:flow\"}}},legs:{id:\"minecraft:iron_leggings\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:flow\"}}},feet:{id:\"minecraft:iron_boots\",count:1,components:{\"minecraft:trim\":{material:\"minecraft:gold\",pattern:\"minecraft:flow\"}}}}}"},
+    {"command": "item replace entity {player} hotbar.0 with minecraft:iron_chestplate[trim={material:\"minecraft:gold\",pattern:\"minecraft:bolt\"}]"},
+    {"wait": 3000},
+    {"shot": "coast, silence, bolt and flow in gold on iron armor"},
+    {"expect": "entity @e[type=armor_stand]"},
+    {"expect": "items entity {player} hotbar.0 minecraft:iron_chestplate[trim={material:\"minecraft:gold\",pattern:\"minecraft:bolt\"}]"}
+  ]
+}

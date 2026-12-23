@@ -70,7 +70,7 @@ import early.{Arrivals, Early, MAX_PACKETS, early}
 import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
-import halves.{Halves, Placing, halves}
+import halves.{Halves, Placing, Tried, halves}
 import hold.{Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
@@ -740,7 +740,9 @@ impl Atlas {
         let halved = halves(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let h = halved {
             fast[play][usize.wrap(h.done)] = -1
-            if let at = nodes[0].value.names[back].position(|n| n == "block_place") { fast[back][at] = -1 }
+            for watched in ["block_place", "block_dig"] {
+                if let at = nodes[0].value.names[back].position(|n| n == watched) { fast[back][at] = -1 }
+            }
         }
         let looked = spyglass(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let s = looked {
@@ -942,8 +944,8 @@ pub struct Output {
     /// packets first.
     pub close: String?
     /// The blocks a handler asked for (`Ctx.ask_block`): send the client a `block_change` of what
-    /// the server's world has there, as a packet of the server's. A host without a world leaves
-    /// them.
+    /// the server's world has there, as a packet of the server's, and unless that is air one of each block
+    /// beside it, which the client may have parted from it. A host without a world leaves them.
     pub asks: List<Position>
     /// Whether a handler asked what the host remembers about the player (`Ctx.recall`), and what it is to
     /// remember from now on (`Ctx.remember`).
@@ -969,6 +971,10 @@ pub struct Output {
     /// Where the upper half of a door or a tall plant can be that the server is through with (`halves`): send the client the blocks
     /// there, as for `asks`, but not one without air beside it, where the client can't have put anything.
     pub halves: List<Position>
+    /// What the player placed and began to dig that the server is through with (`halves`): where it refused, send the client the blocks around,
+    /// as for `halves`. It has refused what was placed if the block on the side clicked doesn't give that item. A dig counts in creative
+    /// alone, where the first hit breaks the block: it is refused if the block is still there, and then the client is sent that one as well.
+    pub tried: List<Tried>
     /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
@@ -992,7 +998,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], picks: [], looks: [], halves: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none,
+            digs: [], picks: [], looks: [], halves: [], tried: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none,
             problems: [],
         }
     }
@@ -1011,6 +1017,7 @@ impl Output {
         self.picks.clear()
         self.looks.clear()
         self.halves.clear()
+        self.tried.clear()
         self.packs.clear()
         self.awaits = false
         self.resend = false
@@ -1147,7 +1154,7 @@ pub struct Translator {
     picker: Picker = Picker {}
     // The buckets the player has used, for `pours`.
     poured: Poured = Poured {}
-    // The doors and tall plants the player has placed, for `halves`.
+    // What the player has placed and dug, for `halves`.
     placing: Placing = Placing {}
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
@@ -1555,7 +1562,7 @@ impl Translator {
         }
     }
 
-    // Looks for doors and tall plants among the packets that go to the server (`halves`).
+    // Looks for what is placed and dug among the packets that go to the server (`halves`).
     fn follow_halves(mut self, out: Output) {
         let routes = self.routes.copy()
         let watch = routes.value.halves else return
@@ -2000,7 +2007,11 @@ impl Translator {
             }
         }
         if let watch = routes.value.halves {
-            if watch.watches(id) { out.halves.extend(self.placing.answered(body)) }
+            if watch.watches(id) {
+                let answer = self.placing.answered(body)
+                out.halves.extend(answer.above)
+                out.tried.extend(answer.tried)
+            }
         }
         let digs = routes.value.dig_speeds else {
             self.deliver_named(entry, id, body, mut out)

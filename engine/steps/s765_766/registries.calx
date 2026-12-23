@@ -12,6 +12,7 @@ module steps.s765_766.registries
 import nbt.tag.{Form, read, write_field}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import steps.s762_763.names.{NEW_TEMPLATES_763}
 import steps.s765_766.store.{Synced, Store, index_of}
 import types.tags.{members, restore}
 import wire.{MAX_STRING, Reader, Writer}
@@ -120,12 +121,15 @@ fn send_codec(ctx: mut Ctx<Store>) {
 // Convert each registry on its own frame. Keep every name for later ID lookups,
 // even if that entry has no data. Validate ignored registries with the same
 // budgeted reader as included ones. Do not publish a partial replacement.
-fn decode_registry(name: String, r: mut Reader) -> Synced ! Error {
+pub fn decode_registry(name: String, r: mut Reader) -> Synced ! Error {
     let n = try r.count(MAX_LIST)
     let included = CODEC_765.position(|k| k == name)
+    let newer = NEW_TEMPLATES_763.split(" ")
     var names = List<String>()
     var list = List<Tag>()
     var skipped = 0usize
+    var unmade = List<String>()
+    var unmade_762 = List<String>()
     for i in 0usize..n {
         names.push(try r.string(MAX_STRING))
         if not (try r.present()) { continue }
@@ -138,8 +142,10 @@ fn decode_registry(name: String, r: mut Reader) -> Synced ! Error {
             if let Tag.String(item) = element.get(String("template_item")) {
                 if item == "minecraft:bolt_armor_trim_smithing_template" or item == "minecraft:flow_armor_trim_smithing_template" {
                     skipped += 1usize
+                    unmade.push(names[i].copy())
                     continue
                 }
+                if newer.contains(item) { unmade_762.push(names[i].copy()) }
             }
         }
         var one = LinkedMap<String, Tag>()
@@ -155,7 +161,7 @@ fn decode_registry(name: String, r: mut Reader) -> Synced ! Error {
         data.insert(String("value"), Tag.List(list))
         write_field(mut field, name, Tag.Compound(data))
     }
-    return Synced { names: names, field: field }
+    return Synced { names: names, field: field, unmade: unmade, unmade_762: unmade_762 }
 }
 
 // Emit the same nameless root in codec order even when packets were reordered

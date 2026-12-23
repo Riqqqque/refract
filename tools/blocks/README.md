@@ -14,6 +14,7 @@ node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
 node tools/blocks/breaks.mjs <folder>             # engine/gen/breaks.calx, or with --check whether it is up to date
+node tools/blocks/shelved.mjs                     # engine/gen/shelved.calx, or with --check whether it is up to date
 node tools/blocks/colors.mjs                      # how far the color of each stand-in is off, and which would be closer
 ```
 
@@ -43,6 +44,12 @@ on each, but for the six infested stones, which the engine sends as plain stone 
 `colors.mjs` compares each block's textures with those of the block it is shown as, on twelve versions, and with a pattern (`'_wool_stairs$'`) says which others would be
 closer. It writes nothing. Use it for the blocks of a new version of the game, before you choose their stand-ins. A number says nothing of the
 pattern: warped planks are as green as dark prismarine, and have boards.
+
+## What lies on a shelf
+
+`shelved.mjs` works out how large each item is on a shelf and where, from the models in 26.4's client, for `engine/steps/s777_778/shelves.calx`. Games
+without shelves get an item on display for each thing, which they draw as in an item frame, and the table says what lies between the two. It also has the
+name of every item as a hash, because a block entity names its items. Run it again for a new version of the game.
 
 ## The digging speed
 

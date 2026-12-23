@@ -125,8 +125,8 @@ impl Coats {
     pub fn runs(self) -> List<(i32, i32)> { return self.blocks.map(|b| (b.first, i32.wrap(self.patterns[b.pattern].len()))) }
 }
 
-/// The IDs of what shows coats, which no server gives out. `s776_777` and `s761_762` have others of their own.
-pub const COAT_IDS: (i32, i32) = (-805306368, -536870913)
+/// The IDs of what shows coats, which no server gives out. `s776_777`, `steps.s777_778.shelved` and `s761_762` have others of their own.
+pub const COAT_IDS: (i32, i32) = (-805306368, -537919489)
 
 /// One model of a coat.
 pub struct Model {

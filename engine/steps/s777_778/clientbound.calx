@@ -3,7 +3,9 @@
 /// their sources; where a layout comes from somewhere else, the handler says so.
 module steps.s777_778.clientbound
 
+import nbt.tag.{Form, read}
 import session.{Seen}
+import std.nbt.{Tag}
 import step.{Ctx, Handler, Quick, Through}
 import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, open, sections}
@@ -15,6 +17,8 @@ import steps.s777_778.maps.{FALLING_BLOCK, MENU_JUKEBOX, Maps, PLAYER_778, SILEN
 import steps.s777_778.laid.{Coated}
 import steps.s777_778.obstacles.{Found, set_in}
 import steps.s777_778.packs.{joined}
+import steps.s777_778.shelved.{SHELF}
+import steps.s777_778.shelves.{lay_out}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END, next, particle, recipe_display, slot_display, value}
 import textures.alike.{sent_as}
@@ -341,12 +345,14 @@ impl Handler<Store> for BlockChange {
         let state = try ctx.r.varint()
         ctx.store.obstacles.set(at, state)
         ctx.store.coats.set(at, state)
+        ctx.store.shelves.set(at, state)
         if ctx.store.changed(at, is_fire(state)) {
             fire_out(mut ctx, at)
         }
         ctx.w.position(at, ctx.to)
         ctx.w.varint(try ctx.store.down.maps.state(state))
         try lay(mut ctx)
+        try lay_out(mut ctx)
     }
 }
 
@@ -406,6 +412,7 @@ impl Handler<Store> for MultiBlockChange {
             let shape = ctx.store.obstacles.shape(state)
             if shape >= 0 or not obstacles.is_empty() { set_in(mut obstacles, y, within, shape) }
             ctx.store.coats.set(at, state)
+            ctx.store.shelves.set(at, state)
             if ctx.store.changed(at, is_fire(state)) {
                 fire_out(mut ctx, at)
             }
@@ -413,6 +420,7 @@ impl Handler<Store> for MultiBlockChange {
         }
         ctx.store.obstacles.load(x, z, obstacles)
         try lay(mut ctx)
+        try lay_out(mut ctx)
     }
 }
 
@@ -423,6 +431,7 @@ pub struct Chunk {}
 
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        let packet = ctx.r.mark()
         let x = try ctx.r.i32()
         let z = try ctx.r.i32()
         ctx.w.i32(x)
@@ -444,7 +453,8 @@ impl Handler<Store> for Chunk {
         remember(mut ctx.store, x, z, fires, obstacles, coated)
         let entities = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(entities))
-        try copy_entities(entities, mut ctx.r, mut ctx.w, mut ctx.words)
+        let shelves = try copy_entities(entities, x, z, ctx.store.shelves.wants(), mut ctx.r, mut ctx.w, mut ctx.words)
+        try stock(mut ctx.store, x, z, shelves, packet, mut ctx.r)
         ctx.r.copy_rest_to(mut ctx.w)
     }
 }
@@ -471,28 +481,64 @@ fn remember(store: mut Store, x: i32, z: i32, fires: own List<Burning>, obstacle
     store.coats.load(x, z, coated)
 }
 
-// The `n` block entities of a chunk: packed x and z, y, type and data.
-fn copy_entities(n: usize, r: mut Reader, w: mut Writer, words: mut Words) ! Error {
+// The `n` block entities of the chunk at `x` and `z`: packed x and z, y, type and data. Gives its shelves with what is on them, if `wanted`.
+fn copy_entities(n: usize, x: i32, z: i32, wanted: bool, r: mut Reader, w: mut Writer, words: mut Words) -> List<(Position, Tag)> ! Error {
+    var shelves = List<(Position, Tag)>()
     for _ in 0usize..n {
-        try r.copy_to(mut w, 3usize)
-        w.varint(try r.varint())
+        let within = i32(try r.u8())
+        let y = try r.i16()
+        w.u8(u8.wrap(within))
+        w.i16(y)
+        let kind = try r.varint()
+        w.varint(kind)
+        if kind == SHELF and wanted {
+            let start = r.mark()
+            if let data = try read(mut r, Form.Nameless) { shelves.push((Position { x: x * 16 + (within >> 4), y: i32(y), z: z * 16 + (within & 15) }, data)) }
+            r.seek(start)
+        }
         try copy_newest(mut r, mut w, mut words)
     }
+    return shelves
+}
+
+// Remembers the shelves of the chunk at `x` and `z`. Which way they face is in its blocks, which `r` reads again: `packet` is where it begins.
+fn stock(store: mut Store, x: i32, z: i32, shelves: List<(Position, Tag)>, packet: usize, r: mut Reader) ! Error {
+    let bottom = store.min_y() else return
+    if shelves.is_empty() {
+        store.shelves.unload(x, z)
+        return
+    }
+    let after = r.mark()
+    r.seek(packet)
+    try r.skip(8usize)
+    for _ in 0usize..(try r.count(MAX_LIST)) {
+        _ = try r.varint()
+        let longs = try r.count(MAX_LIST)
+        try r.skip(longs * 8usize)
+    }
+    let size = try r.count(MAX_LIST * 8usize)
+    let end = try r.narrow(size)
+    try store.shelves.load(x, z, bottom, mut r, shelves)
+    r.widen(end)
+    r.seek(after)
 }
 
 impl Through<Store> for Chunk {
     fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        let packet = column.r.mark()
         let (fires, obstacles, coated) = (try open(words.client, store.coats.coats, mut column)) else return false
         if not column.map_states(store.down.maps.ids.maps.value.states) { return false }
         let entities = try column.r.count(MAX_LIST)
+        var shelves = List<(Position, Tag)>()
         if entities > 0 {
             var w = Writer.new()
-            try copy_entities(entities, mut column.r, mut w, mut words)
+            shelves = try copy_entities(entities, column.x, column.z, store.shelves.wants(), mut column.r, mut w, mut words)
             column.count = i32.wrap(entities)
             column.entities = Reader.new(w.into_bytes())
         }
         column.light = column.r.mark()
         remember(mut store, column.x, column.z, fires, obstacles, coated)
+        try stock(mut store, column.x, column.z, shelves, packet, mut column.r)
         return true
     }
 }
@@ -502,9 +548,17 @@ pub struct BlockEntityData {}
 
 impl Handler<Store> for BlockEntityData {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        try ctx.r.copy_to(mut ctx.w, 8usize)
-        ctx.w.varint(try ctx.r.varint())
+        let at = try ctx.r.position(ctx.from)
+        ctx.w.position(at, ctx.to)
+        let kind = try ctx.r.varint()
+        ctx.w.varint(kind)
+        if kind == SHELF and ctx.store.shelves.wants() {
+            let start = ctx.r.mark()
+            if let data = try read(mut ctx.r, Form.Nameless) { ctx.store.shelves.fill(at, data) }
+            ctx.r.seek(start)
+        }
         try copy_newest(mut ctx.r, mut ctx.w, mut ctx.words)
+        try lay_out(mut ctx)
     }
 }
 
@@ -582,6 +636,7 @@ impl Handler<Store> for UnloadChunk {
         ctx.store.fires.unload(x, z)
         ctx.store.obstacles.unload(x, z)
         ctx.store.coats.unload(x, z)
+        ctx.store.shelves.unload(x, z)
         ctx.pass()
     }
 }
@@ -593,6 +648,7 @@ impl Handler<Store> for ChunksDone {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.pass()
         try lay(mut ctx)
+        try lay_out(mut ctx)
     }
 }
 
@@ -607,7 +663,9 @@ impl Handler<Store> for ViewCenter {
         ctx.w.varint(x)
         ctx.w.varint(z)
         ctx.store.coats.went_with(x, z)
+        ctx.store.shelves.went(x, z)
         try lay(mut ctx)
+        try lay_out(mut ctx)
     }
 }
 

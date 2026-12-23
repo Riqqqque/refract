@@ -159,6 +159,15 @@ fn says(state: i32) -> i32 {
 /// The item that a middle click on the server's block `state` gives, or 0 for none.
 pub fn given(state: i32) -> i32 { return says(state) >> 1 }
 
+/// Whether `item` is one that a block gives, and so one that places it.
+pub fn is_block(item: i32) -> bool {
+    if item <= 0 { return false }
+    for run in PICKS {
+        if i32.wrap(run & 0xFFFF) >> 1 == item { return true }
+    }
+    return false
+}
+
 /// Whether nobody can aim past the server's block `state`.
 pub fn fills(state: i32) -> bool { return says(state) & 1 == 1 }
 
