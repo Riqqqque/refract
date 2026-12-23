@@ -83,6 +83,11 @@ there, and a newer item would look like the owner's number 50. So the plugin rea
   example behind a router at home. So Refract asks this machine first, on the same port, and only then that address. Players join on different names, so it knows such a pack by the SHA-1.
 - **A pack that comes while the player is in the world** is read first, and until then the looks stay. Then the blocks and items that it changes become stand-ins.
 - After a pack that can't be read Refract takes its look back, because that one may change anything.
+- **A pack whose format the game can't read takes all others with it.** 1.20.3 to 1.21.8 want a `pack_format` in a pack's `pack.mcmeta`. If one of the server's packs has none, the game
+  says "ignoring all" in its log and loads none of them, Refract's neither (seen in Mojang's own 1.20.4 and 1.21.1, run 51206997456). A pack for 1.21.9 and newer only says `min_format` and
+  `max_format`, and the one Calcite makes of its plugins' files is such a pack. So those games get a copy of it with a `pack.mcmeta` they can read, made in the same way as
+  [one pack out of the two](#one-pack-out-of-the-servers-and-ours) and with nothing else changed. One copy does for all of them. The first player of these versions joins before there is
+  one, and sees stand-ins. After a restart it is there from the start.
 
 | Client | The question | A no | A failed download |
 |---|---|---|---|
@@ -689,7 +694,8 @@ player (`engine/steps/s777_778/packs.calx`). The player is asked once, and the a
 **What is in it.** The server's zip byte for byte up to its list of files, then those of Refract's files whose path the server's pack doesn't have, then one list for both. No file is
 unpacked, changed or mixed: on the same path the server's stands. So a newer item or block keeps its stand-in where the server's pack has a file it needs, by the same rule as
 beneath a server's pack (`Search`). On 1.9 to 1.13.2, where how worn an item is tells its look, that is every look on an item whose model the server's pack has.
-The one exception is a `pack.mcmeta` written for newer games only, which an older one can't read: Refract's goes in its place.
+The one exception is a `pack.mcmeta` written for newer games only, which an older one can't read: Refract's goes in its place. That is all there is to
+the copy that 1.20.3 to 1.21.8 get of such a pack, which has none of Refract's other files: those stay in the pack beneath it.
 Only a plain zip is taken. One that is encrypted, in several parts or in the 64-bit form, or has no `pack.mcmeta` or two, goes out alone as it is.
 
 **When.** The first player of a version gets the server's pack alone and starts the work, and the next one gets both. What it was made of is kept in `textures/joined`: `known.txt` has the address of each such pack, and for each version
@@ -724,6 +730,8 @@ What was looked at, all on Calcite's nightly of 2026-12-22:
 | **Bots** on 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.18.2 and 1.20.2 (`textures.js`, runs 51080892643 and 51080902238), on a server whose pack changes an item that lends its look and from 1.13 on the block leaf litter borrows: the first player, then a yes, a no and a download that fails, then a restart | Verified end to end. The first gets the server's pack alone, a yes shows both, a no and a failed download the stand-ins, and after the failed one the server's own is offered. The server's files are in the joined pack as they were. Its web server is asked for each byte once, but for the 22 at the end, and for the end again after the restart |
 | **Mojang's own client** on 1.8.9, 1.12.2, 1.16.5, 1.20.1 (run 51079436496), 1.20.2 (run 51080371582) and 1.13.2 (run 51081175096), on a server whose pack paints a diamond, the saddle, the poppy and TNT pink (scene `beneath-own.json`, each picture of the blocks, the chest and the hand read) | Verified end to end. One question, one download, and nothing said twice. What the server painted is pink. What stands on it is a stand-in: from 1.14 on harnesses on the saddle, everywhere red shrubs on the poppy, resin on 1.20.1 and pale moss on 1.16.5 on the TNT. The rest shows its own look |
 | **A real block that lends its state**, in Mojang's own 1.12.2, 1.13.2, 1.18.2 and 1.20.4, on a server whose pack changes `note_block.json` and `tripwire.json` (scene `own-block-file.json`, before the search went by the lender's file in run 51183994466 and after in run 51184000031, all 21 blocks read on each) | Before, on all but 1.12.2, each of the 14 real blocks showed as a newer one: two cobblestone slabs on each other as basalt, a creaking heart or polished cinnabar. After, each shows as itself, the newer blocks beside them keep their looks, and the note block is what the server's pack makes of it. 1.12.2 shares neither file with Refract's pack and was right before |
+| **The pack Calcite makes of another plugin's files**: bots on 1.16.5, 1.20.1, 1.20.4, 1.21.1, 1.21.8 and 1.21.11 (`textures.js --pack-plugin`), on Calcite `c3d1d5cf` with #1598 | Verified end to end. From 1.20.3 on Refract's goes beneath it, and up to 1.21.8 the plugin's goes as the copy. The older ones get it alone the first time, then one pack out of the two, and the same one at once after a restart. What the plugin changes stays a stand-in |
+| **The same in Mojang's own client** on 1.16.5, 1.20.1, 1.21.11 (run 51206997456), 1.20.4, 1.21.1, 1.21.4 and 1.21.8 (run 51209841304), with a plugin that paints the diamond, the saddle, the poppy and TNT pink (`pack=plugin`, the pictures of the items and blocks read on each) | Verified end to end. What the plugin painted is pink, what stands on it is a stand-in, the rest shows its own look. In the first run 1.20.4 and 1.21.1 showed neither pack, because of the format, and every check had passed all the same. The checks look for the game's "ignoring all" since |
 | **A player who takes 35 seconds to say yes** on 1.12.2, 1.20.1, 1.20.2 and 1.21.1 (`textures.js --slow-answer`, run 51080371582) | Let in, and never without a word for longer than 15 seconds |
 
 ## What comes next

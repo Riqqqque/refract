@@ -989,8 +989,8 @@ node tests/harness/bin/textures.js --task <name> --clients 1.16.5,1.21.4 --fresh
 ```
 
 `--pack-plugin` puts a second plugin on one more server, which does nothing but bring files for the game. The test puts the files into it, so that each version finds changed what it needs: the model of an item that
-lends its look, and the block states of a block that lends one. Calcite makes a pack of them and offers it to everyone. From 1.20.3 on the bots must get Refract's beneath it. The older ones must get it alone the
-first time, one pack out of the two after that, and the same one at once after a restart. What the plugin changed must stay a stand-in, and the rest must have its look.
+lends its look, and the block states of a block that lends one. Calcite makes a pack of them and offers it to everyone. From 1.20.3 on the bots must get Refract's beneath it, and up to 1.21.8 a copy of it with a `pack_format`, which
+Calcite's lacks. The older ones must get it alone the first time, one pack out of the two after that, and the same one at once after a restart. What the plugin changed must stay a stand-in, and the rest must have its look.
 
 ```sh
 gh workflow run real-client.yml -f versions=none -f bots='own-pack.js --clients 1.20.4,1.21.1 --files 100,40000'
