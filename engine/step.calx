@@ -317,12 +317,13 @@ impl<S> Ctx<S> {
         return if s.value.flag("newer_sounds") { s.value.sounds.copy() } else { none }
     }
 
-    /// The pack made of the server's own at `url` and Refract's for this client, if the host has it.
-    pub fn joined_pack(self, url: String) -> Joined? {
+    /// The pack made of the server's own at `url` with the SHA-1 `sha1` and Refract's for this client, if the host has it, or
+    /// the client from before a restart (`kept_packs`).
+    pub fn joined_pack(self, url: String, sha1: String) -> Joined? {
         if let s = self.settings {
             let mark = mark_of(url)
             for j in s.value.joined {
-                if j.mark == mark { return some(j.copy()) }
+                if j.mark == mark and (j.of.is_empty() or j.of == sha1) { return some(j.copy()) }
             }
         }
         return none

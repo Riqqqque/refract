@@ -705,7 +705,7 @@ impl Atlas {
             }
         }
         let (set_up, setting_up) = (table_index(State.Configuration, Bound.Clientbound), table_index(State.Configuration, Bound.Serverbound))
-        let packed = pack_packets(client, nodes[0].value.names[play], nodes[0].value.names[back], nodes[0].value.names[set_up], nodes[0].value.names[setting_up])
+        let packed = pack_packets(client, nodes[0].value.names[play], nodes[0].value.names[back], nodes[0].value.names[set_up], nodes[0].value.names[setting_up], nodes[top].value.names[play], nodes[top].value.names[set_up])
         if packed != none {
             for name in OFFERS {
                 for table in [play, set_up] {
@@ -1223,7 +1223,7 @@ impl Translator {
         } else if let Heard.Ours = heard {
             self.recycle(body)
         } else {
-            if way == Bound.Serverbound { self.hear_packs(id, body) }
+            self.hear_packs(way, id, body)
             let told = if way == Bound.Serverbound { self.read_checksums(id, body) } else { body }
             self.enter(way, id, told, mut out)
             if way == Bound.Serverbound {
@@ -1250,15 +1250,24 @@ impl Translator {
     }
 
     /// The client was here before the server restarted, with the packs `kept` (`packs_kept`). It hears nothing of those when
-    /// they are offered again.
+    /// they are offered again. Call this after `configure`.
     pub fn keep_packs(mut self, kept: List<u8>) {
         self.packs.go_on(kept)
-    }
-
-    fn hear_packs(mut self, id: i32, body: List<u8>) {
         let routes = self.routes.copy()
         let packets = routes.value.packs else return
-        if packets.answers(self.client_state(Bound.Serverbound) == State.Play, id) { self.packs.answered(packets, body) }
+        let joined = self.packs.joined(packets)
+        if joined.is_empty() { return }
+        // Behind the host's own, which it has looked at since.
+        var settings = self.session.settings.value.copy()
+        settings.joined.extend(joined)
+        self.session.configure(settings)
+    }
+
+    fn hear_packs(mut self, way: Bound, id: i32, body: List<u8>) {
+        let routes = self.routes.copy()
+        let packets = routes.value.packs else return
+        self.packs.comes(packets, way == Bound.Clientbound, self.server_state(Bound.Clientbound) == State.Play, id, body)
+        if way == Bound.Serverbound and packets.answers(self.client_state(way) == State.Play, id) { self.packs.answered(packets, body) }
     }
 
     // Takes the resource packs the client has from before a restart out of what goes to it, from the packet at `from` on,
