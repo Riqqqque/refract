@@ -78,6 +78,7 @@ import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
 import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
+import spyglass.{Eye, Spyglass, flown, spyglass}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
@@ -255,6 +256,8 @@ struct Routes {
     picks: Picks?
     // What the client pours by itself, or none if it takes that back.
     pours: Pours?
+    // What a client without a spyglass needs to look through one.
+    spyglass: Spyglass?
     // What the client shows after a click, or none if it says so itself (`steady`).
     steady: Steady?
     // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
@@ -670,6 +673,11 @@ impl Atlas {
             fast[play][usize.wrap(p.done)] = -1
             if let at = nodes[0].value.names[back].position(|n| n == "use_item") { fast[back][at] = -1 }
         }
+        let looked = spyglass(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let s = looked {
+            for id in s.watched() { fast[play][usize.wrap(id)] = -1 }
+            if let at = nodes[0].value.names[back].position(|n| n == "abilities") { fast[back][at] = -1 }
+        }
         let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
         if steadied != none {
             for name in WATCHED {
@@ -706,10 +714,11 @@ impl Atlas {
             if let m = mobs { looks = looks or m.watches(id) }
             if let p = picked { looks = looks or p.watches(id) }
             if let p = poured { looks = looks or p.watches(id) }
+            if let s = looked { looks = looks or s.watches(id) }
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, steady: steadied, checksums: summed, sounds: sounds, events: events, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -987,12 +996,14 @@ pub struct Translator {
     newer: Newer? = none
     // What the sounds of `events` are drawn from.
     chance: Chance = Chance {}
-    // What the player holds, for `clicks`, `picks` and `pours`.
+    // What the player holds, for `clicks`, `picks`, `pours` and `spyglass`.
     hands: Hands
     // What the player picks, for `picks`.
     picker: Picker = Picker {}
     // The buckets the player has used, for `pours`.
     poured: Poured = Poured {}
+    // What the player looks through, for `spyglass`.
+    eye: Eye = Eye {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1193,6 +1204,7 @@ impl Translator {
                 self.follow_digs(mut out)
                 self.follow_picks(mut out)
                 self.follow_pours(out)
+                self.follow_flight(out)
                 self.follow_clicks(mut out)
             }
         }
@@ -1332,6 +1344,18 @@ impl Translator {
         }
     }
 
+    // Looks for the client's word that it flies among the packets that go to the server (`spyglass`).
+    fn follow_flight(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let glass = routes.value.spyglass else return
+        for packet in out.to_server {
+            if packet.id != glass.flies or self.server_state(Bound.Serverbound) != State.Play { continue }
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            if let err(_) = flown(mut self.eye, mut r) { continue }
+        }
+    }
+
     // Looks for clicks on mobs among the packets that go to the server, and gives the client back what its
     // own game took (`mob_clicks`).
     fn follow_clicks(mut self, out: mut Output) {
@@ -1411,7 +1435,9 @@ impl Translator {
             let watched = self.watch_hands(id, named)
             let sent = self.note_stacks(entry, id, watched)
             let same = self.follow_ride(id, sent, mut out)
-            self.deliver_watched(entry, id, same, mut out)
+            let (seen, view) = self.follow_eye(id, same)
+            self.deliver_watched(entry, id, seen, mut out)
+            if let v = view { self.send_all([v], mut out) }
         } else {
             let first = out.to_server.len()
             self.deliver(entry, way, id, body, 0, mut out)
@@ -1684,6 +1710,20 @@ impl Translator {
             out.steers = found ?? out.steers
         }
         return r.into_bytes()
+    }
+
+    // Looks at the server's packet `id` for `spyglass`. Gives it back, with what the client gets behind it.
+    fn follow_eye(mut self, id: i32, body: own List<u8>) -> (List<u8>, Sent?) {
+        let routes = self.routes.copy()
+        let glass = routes.value.spyglass else return (body, none)
+        if not glass.watches(id) { return (body, none) }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let view = match glass.watch(mut self.eye, self.hands, id, mut r) {
+            ok(v) => v,
+            err(_) => none,
+        }
+        return (r.into_bytes(), view)
     }
 
     // Delivers a play packet from the server, and after it the name of the mob it spawns if the

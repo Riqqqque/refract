@@ -39,18 +39,20 @@ fn chunk(s: Store, r: mut Reader, w: mut Writer) ! Error {
     if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
     w.bool(full)
     w.varint(mask)
-    var data = Reader.new(try r.byte_array(2097152usize))
-    var result = Writer.room(data.left())
+    let size = try r.length(2097152usize)
+    let after = try r.narrow(size)
+    let part = w.measure(size)
     var tiles = Map<i32, i32>()
     for y in 0..16 {
         if mask & (1 << y) == 0 { continue }
-        try section(s.ids, mut data, mut result, y * 4096, mut tiles)
-        try data.copy_to(mut result, if s.sky { 4096usize } else { 2048usize })
+        try section(s.ids, mut r, mut w, y * 4096, mut tiles)
+        try r.copy_to(mut w, if s.sky { 4096usize } else { 2048usize })
     }
     // The 256 byte biome IDs do not change across these four boundaries.
-    if full { try data.copy_to(mut result, 256usize) }
-    if data.left() != 0usize { fail "unexpected trailing chunk data" }
-    w.byte_array(result.into_bytes())
+    if full { try r.copy_to(mut w, 256usize) }
+    if r.left() != 0usize { fail "unexpected trailing chunk data" }
+    w.measured(part)
+    r.widen(after)
     let n = try r.count(65536usize)
     var count = 0usize
     var entities = Writer.new()
