@@ -29,8 +29,8 @@ This page says what Refract sends. What was seen in Mojang's own game is in
 | 1.13.1 to 1.13.2 | 713 | **250** | 0 | 83 | 1 | 1 | 203 | 8 | 41 | 126 | 1068 of 1388 |
 | 1.14 to 1.14.4 | 635 | **248** | 1 | 73 | 1 | 1 | 177 | 6 | 29 | 99 | 1340 of 1709 |
 | 1.15 to 1.15.2 | 631 | **245** | 1 | 73 | 1 | 1 | 177 | 5 | 29 | 99 | 1322 of 1741 |
-| 1.16 to 1.16.1 | 548 | **213** | 1 | 69 | 1 | 1 | 155 | 4 | 26 | 78 | 1377 of 1971 |
-| 1.16.2 to 1.16.5 | 548 | **213** | 1 | 69 | 1 | 1 | 155 | 4 | 26 | 78 | 1377 of 1971 |
+| 1.16 to 1.16.1 | 548 | **213** | 1 | 69 | 1 | 1 | 155 | 4 | 26 | 78 | 1378 of 1971 |
+| 1.16.2 to 1.16.5 | 548 | **213** | 1 | 69 | 1 | 1 | 155 | 4 | 26 | 78 | 1378 of 1971 |
 | 1.17 to 1.17.1 | 413 | **164** | 1 | 69 | 0 | 1 | 62 | 1 | 9 | 106 | 1523 of 2465 |
 | 1.18 to 1.18.2 | 413 | **164** | 1 | 69 | 0 | 1 | 62 | 1 | 9 | 106 | 1523 of 2465 |
 | 1.19 to 1.19.2 | 378 | **144** | 1 | 67 | 0 | 1 | 59 | 1 | 6 | 99 | 1530 of 2704 |
@@ -75,7 +75,7 @@ What tells the states of a row apart shows nowhere in the game. Each cell is how
 | How far cherry and pale oak leaves are from a log, and that a player placed them |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 0 of 104 | 0 of 104 | 0 of 104 | 0 of 104 | 0 of 104 | 0 of 104 | 0 of 104 | 0 of 182 |
 | How heavy what is on a gold or iron plate is | 27 of 28 | 28 of 28 | 28 of 28 | 28 of 28 | 28 of 28 | 16 of 28 | 16 of 28 | 16 of 28 | 16 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 8 of 28 | 4 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 10 of 28 | 0 of 28 |
 | How much honey a hive or a nest has, but for a full one |  |  |  |  |  |  |  |  | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 32 of 32 | 2 of 32 | 2 of 32 | 2 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 | 0 of 32 |
-| The age of kelp |  |  |  |  |  | 21 of 25 | 16 of 25 | 20 of 25 | 20 of 25 | 19 of 25 | 19 of 25 | 4 of 25 | 4 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 25 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 |
+| The age of kelp |  |  |  |  |  | 21 of 25 | 16 of 25 | 20 of 25 | 20 of 25 | 20 of 25 | 20 of 25 | 4 of 25 | 4 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 25 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 |
 | The age of weeping vines |  |  |  |  |  |  |  |  |  | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 |
 | The age of twisting vines |  |  |  |  |  |  |  |  |  | 4 of 25 | 4 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 |
 | That a planted propagule is about to grow, and its age |  |  |  |  |  |  |  |  |  |  |  |  |  | 3 of 28 | 3 of 28 | 2 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 | 0 of 28 |
