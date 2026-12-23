@@ -16,7 +16,7 @@ import java.util.function.Function;
  * One packet a line: `c` for the configuration state or `p` for play, a space, and the packet with its number, uncompressed, in
  * hexadecimal, in the order they are sent. One line for each comes back: `ok`, or what the game says is wrong. A client that gets an error
  * there closes the connection. `u` is for a packet of play on its way up, which the game's own server reads the same way, and closes the
- * connection over.
+ * connection over, and `k` for one of the configuration.
  *
  * From 1.20.5 on what a packet names is looked up in the registries the server sent, so the packets of the
  * configuration come first. The last of them, `finish_configuration`, has the client load all of it at once, and its answer is
@@ -42,6 +42,8 @@ public final class ReadPackets {
   private static Reader configuration;
   private static Reader play;
   private static Reader up;
+  /** The same for the configuration. */
+  private static Reader replies;
   /** The bytes of a packet, as the game writes it. */
   private static Reader writer = ReadPackets::encoded;
   private static Object collector;
@@ -61,7 +63,7 @@ public final class ReadPackets {
         try {
           byte[] packet = HexFormat.of().parseHex(line.substring(2).trim());
           Object bytes = Class.forName("io.netty.buffer.Unpooled").getMethod("wrappedBuffer", byte[].class).invoke(null, (Object) packet);
-          Object read = (line.charAt(0) == 'c' ? configuration : line.charAt(0) == 'u' ? up : play).read(bytes);
+          Object read = readerOf(line.charAt(0)).read(bytes);
           int left = (int) Class.forName("io.netty.buffer.ByteBuf").getMethod("readableBytes").invoke(bytes);
           if (left > 0) throw new IllegalStateException(left + " bytes more than " + Game.named(read.getClass()) + " takes");
           if (line.charAt(0) == 'c') configured(read);
@@ -74,6 +76,10 @@ public final class ReadPackets {
     });
   }
 
+  private static Reader readerOf(char where) {
+    return switch (where) { case 'c' -> configuration; case 'k' -> replies; case 'u' -> up; default -> play; };
+  }
+
   private static Object frozen() throws Exception {
     String layered = "net.minecraft.core.LayeredRegistryAccess";
     return Game.call(layered, Game.call("net.minecraft.client.multiplayer.ClientRegistryLayer", null, "createRegistryAccess"), "compositeAccess");
@@ -82,6 +88,7 @@ public final class ReadPackets {
   /** 1.20.5: every state has a `ProtocolInfo`, and play's is made with the registries. */
   private static void since766() throws Exception {
     configuration = reader(Game.field(CONFIGURATION, "CLIENTBOUND"));
+    replies = reader(Game.field(CONFIGURATION, "SERVERBOUND"));
     Constructor<?> made = Game.cls(COLLECTOR).getDeclaredConstructor();
     made.setAccessible(true);
     collector = made.newInstance();
@@ -170,6 +177,7 @@ public final class ReadPackets {
       return packet;
     };
     configuration = states ? of.apply("CONFIGURATION", "CLIENTBOUND") : null;
+    replies = states ? of.apply("CONFIGURATION", "SERVERBOUND") : null;
     play = of.apply("PLAY", "CLIENTBOUND");
     up = of.apply("PLAY", "SERVERBOUND");
   }

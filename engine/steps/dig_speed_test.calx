@@ -118,7 +118,7 @@ impl Player {
     // The client reads what concerns its digging.
     fn hear(mut self, id: i32, body: List<u8>) ! Error {
         self.got += 1
-        let name = packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(id)].copy()
+        let name = String(packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(id)])
         var r = Reader.new(body.copy())
         // Effects are numbered from 1 up to 1.20.1.
         let first = if self.client < 764 { 1 } else { 0 }

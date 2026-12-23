@@ -35,7 +35,7 @@ fn down(t: mut Translator, client: i32, packet: str, body: own Writer) -> List<P
     assert(out.problems.len() == 0usize, "{client}: {packet}: {out.problems.len()} problems")
     var got = List<Packet>()
     for p in out.to_client {
-        got.push(Packet { name: packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy(), hex: to_hex(out.body(p)) })
+        got.push(Packet { name: String(packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)]), hex: to_hex(out.body(p)) })
     }
     return got
 }

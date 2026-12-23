@@ -158,10 +158,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
-- **A call that took too long on 1.13.2**, *seen once*: 21.9 ms of 20 for the game's answer that it has the pack, behind a Velocity, with 41 players who came back at once
-  after a restart on a machine with four processors. With that answer the first 16 packets go that were kept back for it. By loop turns it is the dearest call of a join with the
-  pack: 1.7 million on 1.13.2, 1.5 on 1.12.2, 1.1 on 1.20.1 and 0.4 on 1.21.5, *counted* with `xlate`. Nearly all of it is the list of recipes, which takes 1.5 million with the pack and
-  0.6 without. `slowest.js` doesn't see it, as nobody there has a pack.
 - **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
   connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
   known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,

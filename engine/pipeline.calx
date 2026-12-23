@@ -54,7 +54,7 @@
 ///
 /// **Later.** A large packet that can wait goes down a few steps in each call
 /// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it. So does what
-/// the server tells of its commands, the recipe book and advancements (`IN_STAGES`).
+/// the server tells of its commands, the recipes, the recipe book and advancements (`IN_STAGES`).
 ///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
@@ -74,6 +74,7 @@ import hold.{Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
+import moods.{Moods, Moody, moods}
 import mounts.{Mounts, Ride, mounts}
 import own_hands.{Doings, OwnHands, own_hands, used}
 import picks.{PICKED, Picker, Picks, Told, picks}
@@ -199,7 +200,12 @@ struct StepHops {
 // joins, which took over 20 ms through a long chain before s772_773 left out the hidden ones. A data pack's can
 // be as large. An operator's `declare_commands` is 35 KB and took 4 ms on the way to 1.8. The others must not
 // pass these.
-const IN_STAGES: [str; 6] = ["declare_commands", "recipe_book_add", "recipe_book_remove", "recipe_book_settings", "advancements", "select_advancement_tab"]
+const IN_STAGES: [str; 7] = [DEAR, "declare_commands", "recipe_book_add", "recipe_book_remove", "recipe_book_settings", "advancements", "select_advancement_tab"]
+
+// The list of recipes has only 4 KB, but what each one makes is a stack that every step reads and writes anew. All at once that took 0.6
+// million loop turns on the way to 1.13.2, and 1.5 million for a client with the pack of newer textures. So one byte of it counts for `DEAR_WEIGHT`.
+const DEAR: str = "declare_recipes"
+const DEAR_WEIGHT: i64 = 12
 
 struct Routes {
     dir: Dir
@@ -243,11 +249,15 @@ struct Routes {
     own_hands: OwnHands?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
+    // The one of them that is `DEAR`, or -1.
+    dear: i32
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
     // Whatever `enter` hands a packet to has to say so in `routes_for`, or it never sees it.
     looked_at: List<bool>
     // The mounts the client can't move, if there are any.
     mounts: Mounts?
+    // The hearts and the smoke of mobs the client has a stand-in for, or none if its game shows them all (`moods`).
+    moods: Moods?
     // The mobs that have to wait for their chunk, or none if the client takes them before it.
     early: Early?
     unhandled: List<Unhandled>
@@ -582,10 +592,12 @@ impl Atlas {
         let play = table_index(State.Play, Bound.Clientbound)
         let mobs = stand_ins(client, server, nodes[nodes.len() - 1usize].value.tables[play].names)
         var in_stages = List<i32>()
+        var dear = -1
         for (id, name) in nodes[nodes.len() - 1usize].value.tables[play].names.enumerate() {
             for staged in IN_STAGES {
                 if name == staged { in_stages.push(i32.wrap(id)) }
             }
+            if name == DEAR { dear = i32.wrap(id) }
         }
         if let m = mobs {
             // The packets the names hang on must not pass the translator by.
@@ -685,6 +697,15 @@ impl Atlas {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
+        let moody = moods(client, server, nodes[top].value.tables[play].names)
+        if let m = moody {
+            for id in m.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            for id in m.moving() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+        }
         let (set_up, setting_up) = (table_index(State.Configuration, Bound.Clientbound), table_index(State.Configuration, Bound.Serverbound))
         let packed = pack_packets(client, nodes[0].value.tables[play].names, nodes[0].value.tables[back].names, nodes[0].value.tables[set_up].names, nodes[0].value.tables[setting_up].names, nodes[top].value.tables[play].names, nodes[top].value.tables[set_up].names)
         if packed != none {
@@ -721,9 +742,10 @@ impl Atlas {
             if let p = poured { looks = looks or p.watches(id) }
             if let s = looked { looks = looks or s.watches(id) }
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
+            if let m = moody { looks = looks or m.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, moods: moody, early: first_chunks, in_stages: in_stages, dear: dear, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -990,6 +1012,8 @@ pub struct Translator {
     later: Later
     alike: Alike
     late_work: i64? = none
+    // `Late.weight` of the one in hand.
+    late_weight: i64 = 1
     // The stacks the client couldn't give back whole. Made when the first one that may be such is sent.
     whole: Whole? = none
     // The chunks the client has and the mobs that wait for theirs, for `early`.
@@ -1009,6 +1033,8 @@ pub struct Translator {
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
     ear: Ear = Ear {}
+    // The mobs followed for `moods`.
+    moody: Moody
     doings: Doings = Doings {}
     // What the client shows, for `steady`.
     shown: Shown
@@ -1038,7 +1064,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), alike: Alike.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), alike: Alike.new(), arrivals: Arrivals.new(), moody: Moody.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -1466,6 +1492,7 @@ impl Translator {
                 continue
             }
             self.hops_left = MAX_HOPS
+            self.late_weight = late.weight
             if late.kind > 0 {
                 self.send_alike(late, mut out)
             } else {
@@ -1511,7 +1538,7 @@ impl Translator {
     // its share.
     fn rests(mut self, size: usize) -> bool {
         let left = self.late_work else return false
-        self.late_work = some(left - i64.wrap(size))
+        self.late_work = some(left - i64.wrap(size) * self.late_weight)
         return left <= 0
     }
 
@@ -1519,13 +1546,13 @@ impl Translator {
     fn enter(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
-            // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`).
-            if not self.arrivals.waits() and not self.ear.waits() and not self.doings.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
+            // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`) or is followed (`moods`).
+            if not self.arrivals.waits() and not self.ear.waits() and not self.feels(id) and not self.doings.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
                 self.deliver(entry, way, id, body, 0, mut out)
                 return
             }
             if self.routes.value.in_stages.contains(id) {
-                self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
+                self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false, weight: if id == self.routes.value.dear { DEAR_WEIGHT } else { 1 } }, false)
                 return
             }
             let known = self.keep_early(id, body) else return
@@ -1539,8 +1566,10 @@ impl Translator {
             let sent = self.note_stacks(entry, id, watched)
             let same = self.follow_ride(id, sent, mut out)
             let (seen, view) = self.follow_eye(id, same)
-            self.deliver_watched(entry, id, seen, mut out)
+            let (felt, mood) = self.follow_mood(id, seen)
+            self.deliver_watched(entry, id, felt, mut out)
             if let v = view { self.send_all([v], mut out) }
+            if let v = mood { self.send_all([v], mut out) }
         } else {
             let first = out.to_server.len()
             self.deliver(entry, way, id, body, 0, mut out)
@@ -1550,6 +1579,7 @@ impl Translator {
                 // A server that leaves Play sends everything anew when it is back.
                 self.whole = none
                 self.arrivals.clear()
+                self.moody.clear()
                 self.ear = Ear {}
                 self.doings.clear()
             }
@@ -1845,6 +1875,26 @@ impl Translator {
             out.steers = found ?? out.steers
         }
         return r.into_bytes()
+    }
+
+    // Whether `follow_mood` has to see the server's packet `id`.
+    fn feels(self, id: i32) -> bool {
+        let m = self.routes.value.moods else return false
+        return m.watches(self.moody, id)
+    }
+
+    // Looks at the server's packet `id` for `moods`. Gives it back, with what the client gets behind it.
+    fn follow_mood(mut self, id: i32, body: own List<u8>) -> (List<u8>, Sent?) {
+        let routes = self.routes.copy()
+        let m = routes.value.moods else return (body, none)
+        if not m.watches(self.moody, id) { return (body, none) }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let mood = match m.follow(mut self.moody, id, mut r) {
+            ok(v) => v,
+            err(_) => none,
+        }
+        return (r.into_bytes(), mood)
     }
 
     // Looks at the server's packet `id` for `spyglass`. Gives it back, with what the client gets behind it.
@@ -2162,7 +2212,7 @@ impl Translator {
                 },
                 Action.Rewrite => {
                     if clientbound and self.late_work != none and self.rests(packet.len()) {
-                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false })
+                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false, weight: self.late_weight })
                         return
                     }
                     if hop.login_codec {
@@ -2177,7 +2227,7 @@ impl Translator {
                 },
                 Action.Custom => {
                     if clientbound and self.late_work != none and self.rests(packet.len()) {
-                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false })
+                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false, weight: self.late_weight })
                         return
                     }
                     self.handle(k, node, next, way, state, id, hop, packet, depth, mut out)

@@ -33,7 +33,10 @@ jobs:
       # ci.yml is the one place that names the Calx release.
       - run: |
           echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+      # The translator says what each client hears, for the table of how loud that is.
       - uses: ./.github/actions/calx
+        with:
+          xlate: ${{ runner.temp }}/xlate
       # The games say themselves what their blocks are, and the newest need Java 25.
       - uses: actions/setup-java@v4
         with:
@@ -61,6 +64,9 @@ jobs:
       - name: Compare the list of sounds with Mojang's
         env: { REFRACT_TEXTURES: "${{ runner.temp }}/textures" }
         run: node tools/textures/sounds.js --check
+      - name: Compare how loud they are with Mojang's lists
+        env: { REFRACT_TEXTURES: "${{ runner.temp }}/textures" }
+        run: node tools/textures/loudness.js "$RUNNER_TEMP/xlate" --check
       - name: Compare with what is in the repository
         run: |
           git diff --exit-code -- . ':!*.bin' && git diff --exit-code --stat && exit
