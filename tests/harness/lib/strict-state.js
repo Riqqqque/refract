@@ -20,6 +20,8 @@ const LISTS = 477
 /** How many numbers a window shows, such as how far a furnace is, counted in the games of 1.14 to 26.4.1. Two have more since the version in `MORE`. */
 const NUMBERS = { furnace: 4, blast_furnace: 4, smoker: 4, brewing_stand: 2, enchantment: 10, beacon: 3, anvil: 1, stonecutter: 1, loom: 1, lectern: 1, crafter_3x3: 10, jukebox: 1 }
 const MORE = { brewing_stand: { since: 777, numbers: 4 }, smithing: { since: 768, numbers: 1 } }
+/** 1.9 to 1.9.4 have a dropped item's stack at one of these places and a thrown potion's at the other, whichever the game saw first, and pass over the one an entity lacks. */
+const STACK = { from: 107, to: 110, of: ['item', 'potion'], places: [5, 6], field: { name: 'item', serializer: 'item_stack', type: 5 } }
 const TEAM_MODES = ['add', 'remove', 'change', 'join', 'leave']
 
 /** The names minecraft-data gives the kinds of an entity's values, in their order, or null where it leaves them numbers. */
@@ -74,8 +76,9 @@ export class Known {
     const type = this.entities.get(id)
     const fields = entityFields(type, this.protocol)
     if (!fields) return []
+    const either = this.protocol >= STACK.from && this.protocol <= STACK.to && STACK.of.includes(type) ? STACK.places : []
     return list.flatMap(({ key, type: kind }) => {
-      const field = fields.find(f => f.index === key)
+      const field = either.includes(key) ? STACK.field : fields.find(f => f.index === key)
       if (!field) return [`value ${key} for entity ${id}, but a ${type} has none after ${fields.at(-1).index}`]
       const number = typeof kind === 'string' ? this.kinds?.indexOf(kind) : kind
       return number === field.type ? [] : [`value ${key} of entity ${id}, a ${type}, is its ${field.name} (${field.serializer}), and came as ${kind}`]

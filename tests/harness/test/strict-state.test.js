@@ -56,6 +56,21 @@ test('an entity keeps a value of its own kind in each place', () => {
   }
 })
 
+test('a potion and a dropped item have their stack at either of two places on 1.9 to 1.9.4', () => {
+  for (const [protocol, places] of [[107, [5, 6]], [110, [5, 6]], [210, [6]]]) {
+    const k = known(protocol)
+    fine(k, 'spawn_entity', { entityId: 5, type: 73 })
+    fine(k, 'spawn_entity', { entityId: 6, type: 2 })
+    for (const entityId of [5, 6]) {
+      for (const key of places) {
+        fine(k, 'entity_metadata', { entityId, metadata: [{ key, type: 5, value: {} }] })
+        wrong(k, 'entity_metadata', { entityId, metadata: [{ key, type: 0, value: 0 }] }, /is its item/)
+      }
+      wrong(k, 'entity_metadata', { entityId, metadata: [{ key: 7, type: 5, value: {} }] }, /has none after/)
+    }
+  }
+})
+
 test('only what is alive swings, picks up and has attributes', () => {
   const k = known(766)
   fine(k, 'spawn_entity', { entityId: 5, type: typeOf(766, 'item_display') })
