@@ -13,7 +13,7 @@
 /// beyond the player's reach the whole coat is moved a little toward them (`RINGS`): on each side they can see it is in front then.
 module steps.s777_778.laid
 
-import textures.looks.{Coats, How, Model, looks_for}
+import textures.looks.{COAT_IDS, Coats, How, Model, looks_for}
 import wire.{Position}
 
 /// Where the middle of the player's feet is.
@@ -34,10 +34,6 @@ const EYES: f64 = 1.62
 /// (`GROW` in tools/textures/coats.js) each of these is twice that at its far end. They can't be more: where one ends, the coat farther off
 /// stands out by the difference, and its dark side shows as a row of dots.
 pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.0002), (17.0, 0.0005), (24.0, 0.0012), (34.0, 0.0026)]
-
-/// The first of our own IDs, of which `s776_777` and `s761_762` have others: from this one up to `LAST_ID`.
-const FIRST_ID: i32 = -805306368
-const LAST_ID: i32 = -536870913
 
 /// What is in a section: each block's place in the order chunk data has them, `(y * 16 + z) * 16 + x`, over 16 bits of its state and 3 of
 /// how many models it has. They are in that order here too.
@@ -161,7 +157,7 @@ impl Laid {
     pub fn new() -> Laid {
         return Laid {
             coats: Coats.none_at_all(), how: How.Number, chunks: Map<i64, List<Coated>>(), shown: Map<i64, Shown>(), at: none, looked: none, left: [],
-            turn: 0, next: FIRST_ID,
+            turn: 0, next: COAT_IDS.0,
         }
     }
 
@@ -321,7 +317,7 @@ impl Laid {
     }
 
     fn numbers(mut self, count: usize) -> i32 {
-        if self.next > LAST_ID - i32.wrap(count) { self.next = FIRST_ID }
+        if self.next > COAT_IDS.1 - i32.wrap(count) { self.next = COAT_IDS.0 }
         let first = self.next
         self.next += i32.wrap(count)
         return first

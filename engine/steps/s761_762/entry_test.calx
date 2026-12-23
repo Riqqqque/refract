@@ -13,6 +13,7 @@ import step.{Step, expect_complete}
 import steps.all.{step_between}
 import steps.s761_762.display.{FIRST_ID}
 import steps.s761_762.entry.{step}
+import textures.looks.{COAT_IDS}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 @test
@@ -496,6 +497,29 @@ fn a_block_display_is_a_block_on_the_head_of_an_invisible_stand() {
     assert(down(mut t, "entity_metadata", data_of(8, "0b1a{"3f800000".repeat(3usize)}")).contains(worn(8, 73)))
     // Air is nothing.
     assert(down(mut t, "entity_metadata", data_of(8, "160e00")) == [worn(8, 0), moved_to(8, 70.0)])
+}
+
+@test
+fn what_lies_over_a_newer_block_is_worn_by_a_small_stand_in_its_place() {
+    var t = translator()
+    let id = COAT_IDS.0
+    let moved = |x: f32, y: f32, z: f32| {
+        var w = Writer.new()
+        for n in [x, y, z] { w.f32(n) }
+        "0a1a{hex_of(w)}"
+    }
+    assert(down(mut t, "spawn_entity", spawned(id, "11".repeat(16usize), "37", 70.0)).is_empty())
+    // The block is the one to the west of where this is shown from, and it comes a hair nearer to a player above it.
+    let hair = 0.000244140625f32
+    let shown = down(mut t, "entity_metadata", data_of(id, "{moved(-1.0f32, 0.5f32 + hair, 0.0f32)}160701{varint(1)}0100"))
+    let at = spawned(id, "5e7a0c1b6f2d4e84ffffffffd0000000", "02", 70.005 + f64(hair))
+    assert(shown.len() == 3usize and shown[0] == cb("spawn_entity", "{at[0usize..(at.len() - 20usize)]}00808000000000000000"), "{shown}")
+    // Invisible, a small stand and a marker.
+    assert(shown[1] == cb("entity_metadata", "{varint(id)}0000200f0011ff") and shown[2] == worn(id, 1), "{shown}")
+    // The player is to the west of it now.
+    assert(down(mut t, "entity_metadata", data_of(id, moved(-1.0f32 - hair, 0.5f32, 0.0f32))) == [went(id, 10.0 - f64(hair), 70.005, 5.0)])
+    assert(down(mut t, "entity_destroy", "01{varint(id)}") == [cb("entity_destroy", "01{varint(id)}")])
+    assert(down(mut t, "entity_metadata", data_of(id, moved(0.0f32, 0.5f32, 0.0f32))).is_empty())
 }
 
 @test

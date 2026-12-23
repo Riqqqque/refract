@@ -136,6 +136,20 @@ pub fn posture(ctx: mut Ctx<Store>, entity: i32, small: bool, pose: Vec3) {
     ctx.to_client("entity_metadata", w)
 }
 
+/// A small stand nobody sees or touches.
+pub fn unseen(ctx: mut Ctx<Store>, entity: i32) {
+    var w = Writer.new()
+    w.varint(entity)
+    w.u8(FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(INVISIBLE)
+    w.u8(STAND_FLAGS)
+    w.varint(v120.S_BYTE)
+    w.u8(MARKER | SMALL)
+    w.u8(v120.END)
+    ctx.to_client("entity_metadata", w)
+}
+
 /// A stand's name, and what makes it one to show things with if the client doesn't know yet (`fresh`).
 pub fn line(ctx: mut Ctx<Store>, entity: i32, words: String, fresh: bool) {
     var w = Writer.new()
