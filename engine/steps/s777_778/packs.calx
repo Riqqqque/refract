@@ -262,6 +262,7 @@ fn remembered(ctx: mut Ctx<Store>) ! Error {
         return
     }
     if said == YES {
+        ctx.hold_on()
         offer(mut ctx)
         return
     }

@@ -62,6 +62,8 @@ Every single version, how each number is counted, and what was played in Mojang'
 - **1.16.5 and older see 256 blocks of height**, from the bottom of the world up, or [from y 0](#true-heights).
 - **1.8** shows one rider on a mount, and can't steer with elytra.
 - **On a server in online mode, players on 1.19.2 and older can't chat** until you [change one setting](#chat-on-a-server-in-online-mode).
+- **On a busy server a player on 1.8 to 1.8.9 who joins may see no world for half a minute or longer**, with 0.2.0. The version after it has that mended. Until then
+  `newer_textures_1_8_message = false` [among the settings](#settings) helps, but then nobody on 1.8 is told of the newer textures or can turn them on.
 - **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2, or a candle up to 1.16.5: one click
   is enough to break it, and it is gone when the server is through. A slow one is in sight again until then, with 0.2.0 only after two to four seconds. With 0.2.0
   players who walk into one are put back too. The version after 0.2.0 lets them through.

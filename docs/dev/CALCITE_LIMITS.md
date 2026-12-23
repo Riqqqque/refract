@@ -54,6 +54,9 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   ([how it's tested](TESTING.md#drag-and-drop-and-the-resource-packs)). Windows has no hot restart: the server tells
   everyone to join again and ends, unless `restart-transfer-address` names another server, and whatever runs it has
   to start it again.
+- **What a plugin sends to a region arrives late on a busy server.** Calcite hands such messages over in a tick that has time left for plugins, and the rest wait for the next. With
+  twenty players on one of GitHub's machines an answer took over 20 seconds. So nothing a player waits for may hang on one: what Refract remembers about a player
+  (`ctx.recall`) keeps their world back for a second at most, and counts also when it comes later.
 - **A list that grows anew each time takes more and more of a player's heap.** The runtime lets a block at the end of
   the heap grow where it lies, and doesn't look for a freed one of the new size. When something small lands behind it, it
   moves on, and what it leaves is never taken again. The lists of the nearest blocks with a display did this: three players

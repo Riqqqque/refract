@@ -185,9 +185,14 @@ impl<S> Ctx<S> {
     /// Keeps back every clientbound play packet the server sends from now on, in order and
     /// untranslated, until `release`. `through` are the names, in the server's protocol and
     /// separated by spaces, of those that go on as usual. The engine lets go by itself after
-    /// `pipeline.HOLD_TICKS`, or when it has kept too much.
+    /// `hold.HOLD_TICKS`, or when it has kept too much.
     pub fn hold(mut self, through: str) {
         self.effects.push(Effect.Hold(String(through)))
+    }
+
+    /// Keeps back what `hold` keeps for as long again, if it hasn't been let go. `recall` leaves it a second.
+    pub fn hold_on(mut self) {
+        self.effects.push(Effect.HoldOn)
     }
 
     /// Lets go of what `hold` kept back: the engine translates it as if it came now, a few packets
@@ -224,7 +229,8 @@ impl<S> Ctx<S> {
 
     /// Asks the host for what it remembers about this player (`remember`). The answer comes later, as a
     /// `custom_payload` of the server's on the channel `MEMORY` with one string: what was remembered, nothing
-    /// if nothing was, or `NO_MEMORY` if the host can't remember. A host without players never answers.
+    /// if nothing was, or `NO_MEMORY` if the host can't remember. A host without players never answers, and a busy
+    /// one may take long, so what `hold` keeps is let go after `hold.ANSWER_TICKS`. An answer after that still comes.
     pub fn recall(mut self) {
         self.effects.push(Effect.Recall)
     }

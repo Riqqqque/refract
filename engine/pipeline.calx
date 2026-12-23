@@ -71,7 +71,7 @@ import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import halves.{Halves, Placing, Tried, halves}
-import hold.{Held, Kept}
+import hold.{ANSWER_TICKS, HOLD_TICKS, Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
@@ -2631,7 +2631,11 @@ impl Translator {
                     }
                 },
                 Effect.AskBlock(place) => out.asks.push(place),
-                Effect.Recall => out.recall = true,
+                Effect.Recall => {
+                    out.recall = true
+                    if let h = mut self.held { h.wait(ANSWER_TICKS) }
+                },
+                Effect.HoldOn => if let h = mut self.held { h.wait(HOLD_TICKS) },
                 Effect.Remember(what) => out.remember = some(what.copy()),
                 Effect.AskAround(place) => out.around.push(place),
                 Effect.AskPack(url) => out.packs.push(url.copy()),
