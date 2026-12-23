@@ -96,11 +96,12 @@ export const asksWhatIsHeard = (scene) => Boolean(scene.sounds) || (scene.steps 
 
 /**
  * Waits until the game has played `sound`, or one of a list, as the newest one does, in its log after line `from`. Returns the recording.
- * With `times` it listens for a second more, and fails if the game has played it more or less often than that.
+ * With `times` it listens for a second more, and fails if the game has played it more or less often than that. With `own` the game's own
+ * recording of the same sound will do, where Mojang has made a new one since.
  */
-export async function hears (t, sound, from, withinMs = 5000, times = null, moreMs = 1000) {
+export async function hears (t, sound, from, withinMs = 5000, { times = null, own = false, moreMs = 1000 } = {}) {
   const played = () => t.client.lines.slice(from).map(playedIn).filter(Boolean)
-  const right = () => played().filter(p => [sound].flat().some(s => t.ears.judge(s, p) === 'right'))
+  const right = () => played().filter(p => [sound].flat().some(s => ['right', own && 'own'].includes(t.ears.judge(s, p))))
   const said = () => `the game played ${played().map(p => `${p.file} for ${p.event}`).join(', ') || 'nothing'}`
   const end = Date.now() + withinMs
   while (right().length < (times ?? 1)) {
