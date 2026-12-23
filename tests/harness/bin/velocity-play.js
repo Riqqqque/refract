@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { anyone, MINEFLAYER } from '../lib/anyone.js'
 import { chatKeyService } from '../lib/chat-keys.js'
 import { cli, run, writeJson } from '../lib/cli.js'
 import { FLAT_LAYERS, startCalcite } from '../lib/backend.js'
@@ -12,7 +13,6 @@ import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { startSessionServer } from '../lib/session-server.js'
 import { MineflayerDriver } from '../lib/survival/driver-mineflayer.js'
-import { ModernDriver } from '../lib/survival/driver-modern.js'
 import { ServerView } from '../lib/survival/server.js'
 import { STACK, byWear, stackLook, takePacks, until } from '../lib/textures.js'
 import { relay, startVelocity, VELOCITY } from '../lib/velocity.js'
@@ -22,7 +22,7 @@ import { gameVersionOf, PROTOCOLS, toProtocol } from '../lib/versions.js'
 const FIRST = 393
 const PLAYER_ADDRESS = '127.0.0.2'
 // The newest version whose bot can log in online.
-const ONLINE = 775
+const ONLINE = MINEFLAYER
 // The newest one that signs in a way 26.4.1 can't check.
 const UNSIGNED = 760
 const SHARD = 1039 // amethyst_shard in 26.4, the engine's own number for its look
@@ -109,11 +109,10 @@ run(async () => {
     log('both servers and Velocity are up')
 
     const visit = async protocol => {
-      const modern = protocol > ONLINE
       const username = `V${protocol}`
       const pack = values['no-pack-url'] ? undefined : packs.find(p => p.protocols.includes(protocol))
       const r = { client: gameVersionOf(protocol), protocol, stages: [], problems: [], parseErrors: [], handlerErrors: [], packs: [] }
-      const client = new (modern ? ModernDriver : MineflayerDriver)({ port: modern ? playerOffline : player, protocol, username, trace: path.join(logDir, `${username}.txt`), report: r, log, account: signed && protocol > UNSIGNED ? { id: profile(username).id, keys: keys.certify(profile(username).id) } : null })
+      const { client, modern, heard, at, ground, say, listen: hears } = anyone({ port: protocol > ONLINE ? playerOffline : player, protocol, username, trace: path.join(logDir, `${username}.txt`), report: r, log, account: signed && protocol > UNSIGNED ? { id: profile(username).id, keys: keys.certify(profile(username).id) } : null })
       const listen = takePacks(client, async taken => { try { r.packs.push(await taken) } catch (e) { r.problems.push(`fetching the pack: ${e.message}`) } })
       const stage = async (name, work) => {
         const began = Date.now()
@@ -121,20 +120,6 @@ run(async () => {
         client.alive()
         r.stages.push(`${name}:${Date.now() - began}`)
         if (problem) r.problems.push(`${name}: ${problem}`)
-      }
-      const say = text => {
-        if (!modern) return client.bot.chat(text)
-        if (text.startsWith('/')) return client.send('chat_command', { command: text.slice(1) })
-        client.send('chat_message', { message: text, timestamp: BigInt(Date.now()), salt: 0n, offset: 0, acknowledged: Buffer.alloc(3), checksum: 1 })
-      }
-      const heard = []
-      const hears = (name, p) => { if (/chat/.test(name)) heard.push(JSON.stringify(p, (_, v) => typeof v === 'bigint' ? String(v) : v)) }
-      const at = () => modern ? client.at : client.bot.entity?.position
-      const ground = () => {
-        const p = at()
-        if (!p) return null
-        const b = modern ? client.block({ x: Math.floor(p.x), y: Math.floor(p.y) - 1, z: Math.floor(p.z) }) : client.bot.blockAt(p.offset(0, -1, 0))
-        return b?.name?.replace('minecraft:', '') ?? null
       }
       const held = () => {
         if (!modern) return stackLook(client, 36)
@@ -182,13 +167,9 @@ run(async () => {
       }
       const properties = []
       try {
-        if (modern) {
-          const observe = client.observe
-          client.observe = function (name, p) { hears(name, p); return observe.call(this, name, p) }
-        }
         const joining = client.connect(60000)
         listen()
-        client.wire?.on('packet', (p, { name }) => hears(name, p))
+        hears()
         client.wire?.on('player_info', p => properties.push(p))
         await stage('login', async () => {
           await joining

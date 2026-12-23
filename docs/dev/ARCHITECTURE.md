@@ -457,6 +457,12 @@ protocol alone, and claims a known older protocol with `TRANSLATE_FLAG_CONNECTIO
 Two bytes pass the announced protocol from the handshake to the first frame. That frame
 clears the byte buffer. The SDK then retains an ordinary Calx session in the connection heap.
 
+The claim also says that the connection can be taken up again (`TRANSLATE_FLAG_RESUME`, plugin API 1.20;
+an older Calcite refuses the flag, and Refract then claims without it). After a hot restart Calcite shows the
+new process's Refract the same handshake, and the first frame is then one of play: the chain starts there with
+nothing known of the client. Calcite has the client configured again next, which starts its game over, so
+nothing of the old chain is missed.
+
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and

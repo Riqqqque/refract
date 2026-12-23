@@ -60,9 +60,12 @@ port = ${port}
 `
 }
 
+/** Velocity needs Java 25, which GitHub's machines have beside their usual one. */
+const JAVA = process.env.REFRACT_JAVA || (process.env.JAVA_HOME_25_X64 ? path.join(process.env.JAVA_HOME_25_X64, 'bin', 'java') : 'java')
+
 /** Starts Velocity in a throwaway folder. `forwarding` is `modern`, `legacy` or `none`. With `sessionServer`, the address
  * of a stand-in for Mojang's session service, it is in online mode and asks that one who a player is. */
-export async function startVelocity ({ port, backendPort, servers = { calcite: backendPort }, sessionServer, secret, forwarding = 'modern', java = process.env.REFRACT_JAVA || 'java', copyLogTo }) {
+export async function startVelocity ({ port, backendPort, servers = { calcite: backendPort }, sessionServer, secret, forwarding = 'modern', java = JAVA, copyLogTo }) {
   const jar = await velocityJar()
   await assertFree([port])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-velocity-'))

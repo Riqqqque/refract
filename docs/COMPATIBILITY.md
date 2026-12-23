@@ -19,14 +19,14 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds (1.20.5 to 1.21.10); the game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
+| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds (1.20.5 to 1.21.10); the game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held; with Refract 0.2.0 an enchantment the game lacks, such as Lunge or Density, isn't on the item; an enchanting table gives no hint of an enchantment the game lacks |
 | 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 97 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 blocks that are blown up don't smoke; the line below a mannequin's name doesn't show; with Refract 0.2.0 a mannequin is an armor stand |
 | 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 97 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
 | 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In survival, a middle click on a newer block doesn't take it in hand; with Refract 0.2.0 a middle click on a newer block in creative gives another one |
 | 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟩 96 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; with Refract 0.2.0 a horse's copper armor looks like iron armor (1.14 to 1.21.1); a horse's copper armor looks like leather armor dyed like copper (1.14 to 1.21.1); with Refract 0.2.0 worn copper armor looks like iron armor (1.20 to 1.21.1); copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself (1.20 to 1.21.1); with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
-| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟩 96 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory |
+| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟩 96 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory; with Refract 0.2.0 the enchantments of the server's data pack aren't on the item |
 | 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟩 96 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should; with Refract 0.2.0 nobody can join a server whose data pack has a world where mobs need light chosen by weight (1.19 to 1.20.4); who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4); with Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used |
 | 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | With Refract 0.2.0 a wind charge bursts with the bang and the cloud of TNT, and a ghast's fireball has a cloud that is too large; a crafter opens as a dispenser that doesn't show what it would make |
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
@@ -101,6 +101,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds | 1.20.5 to 1.21.10 | measured |
 | The game doesn't show a spear being charged | 1.8 to 1.21.10 | read in code |
 | A nautilus opens its window only with the sneak key held | 1.8 to 1.21.10 | measured |
+| With Refract 0.2.0 an enchantment the game lacks, such as Lunge or Density, isn't on the item | 1.8 to 1.21.10 | measured |
+| An enchanting table gives no hint of an enchantment the game lacks | 1.8 to 1.21.10 | read in code |
 | With Refract 0.2.0 blocks that are blown up don't smoke | 1.8 to 1.21.8 | read in code |
 | The line below a mannequin's name doesn't show | 1.8 to 1.21.8 | read in code |
 | With Refract 0.2.0 a mannequin is an armor stand | 1.8 to 1.21.8 | measured |
@@ -115,6 +117,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | Copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself | 1.20 to 1.21.1 | measured |
 | With Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out | 1.21 to 1.21.1 | measured |
 | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory | 1.8 to 1.20.6 | measured |
+| With Refract 0.2.0 the enchantments of the server's data pack aren't on the item | 1.8 to 1.20.6 | measured |
 | A few newer items stack higher or lower than they should | 1.8 to 1.20.4 | measured |
 | With Refract 0.2.0 nobody can join a server whose data pack has a world where mobs need light chosen by weight | 1.19 to 1.20.4 | measured |
 | Who blows a goat horn with a melody of the server's data pack hears one of the game's own | 1.19 to 1.20.4 | read in code |

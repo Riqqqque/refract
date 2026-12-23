@@ -10,7 +10,7 @@ import step.{Ctx, Handler}
 import steps.s316_335.store.{Store, make}
 import steps.s340_393.items.{durable, egg_label}
 import types.window.{NOWHERE}
-import types.substitute.{add_name, rarity_color, has_enchantments, fields_of, legacy_name, mark, mark_key, numeric_name, numeric_rarity, remove_name, tag_of, unmark}
+import types.substitute.{add_name, rarity_color, has_enchantments, fields_of, legacy_name, mark, mark_key, numeric_name, numeric_rarity, remove_name, still_shining, tag_of, unmark}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 // The 1.11 name changes (pk and pu) matched to the IDs 1.10 registers.
@@ -178,7 +178,7 @@ fn filter(fields: mut LinkedMap<String, Tag>, field: str, hi: i32) {
         if hi == 315 and (id == 10i64 or id == 71i64) { continue }
         out.push(entry.copy())
     }
-    fields.insert(String(field), Tag.List(out))
+    fields.insert(String(field), Tag.List(if field == "ench" { still_shining(entries, out) } else { out }))
 }
 
 /// Item ID and damage in a legacy stack or an item particle.
@@ -514,6 +514,13 @@ fn old_egg_subtypes_recover_their_names_and_enchantments_filter_by_release() {
     filter(mut book, "StoredEnchantments", 315)
     let Tag.List(kept) = book.remove(String("StoredEnchantments")) ?? Tag.End else panic("missing stored enchantment")
     assert(kept.len() == 1usize and kept[0].get(String("id")) == some(Tag.Short(16)))
+    // A sword with nothing but Sweeping Edge still has its glint in 1.11.
+    var sweeping = Tag.Compound(LinkedMap<String, Tag>())
+    _ = sweeping.insert(String("id"), Tag.Short(22))
+    book.insert(String("ench"), Tag.List([sweeping]))
+    filter(mut book, "ench", 316)
+    let Tag.List(shining) = book.remove(String("ench")) ?? Tag.End else panic("no glint")
+    assert(shining.len() == 1usize and shining[0].get(String("id")) == some(Tag.Short(-1)))
 }
 
 // Takes a slot down a step and returns it with its display name and its bytes on the way back.

@@ -40,6 +40,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         1.21.11, but for 1.19.3 and 1.19.4.
                         Or velocity, alone: two servers behind a Velocity, with the pack accepted. The player goes
                         from one to the other and back. From 1.13.2
+                        Or restart, alone and with --no-control: the server restarts twice under the player, who
+                        stays on. Takes a Calcite that hands on players a plugin translates for
                         Or together, alone: --version is then several, separated by commas, on one server, and
                         their players leave it and join it again in the same second
   --no-control          skip the first run, on Mojang's own server of that version without
@@ -317,6 +319,26 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await sleep(1500)
       return took
     }
+    // On while the server goes on in a new process. Gives back how long the player was away from the game, in ms.
+    player.throughRestart = async () => {
+      const from = server.lines.length
+      since = { client: client.lines.length, server: from }
+      server.command('restart')
+      const asked = Date.now()
+      await server.waitFor(/Took over \d+ players?/, 60000, from)
+      const back = hears().then(() => true)
+      // Some games ask again about the pack they have.
+      if (!await Promise.race([back, sleep(10000)]) && pack) {
+        picture(`00-question-after-the-restart-${from}.png`)
+        await answerPack({ client, display, version, answer: 'yes' })
+      }
+      await back
+      const took = Date.now() - asked
+      player.worldChanged()
+      await player.seesGame()
+      await sleep(1500)
+      return took
+    }
     // In again after the game has given up: whether that works, or the player is thrown out once more.
     player.returnAndSee = async () => {
       if (!usesList) writeList()
@@ -472,6 +494,7 @@ run(async () => {
   if (!untouched && values.scenario.split(',').some(s => s.trim() === 'tour')) throw new Error('the tour goes alone: it is about a server with nothing set up')
   if (untouched && (values.settings || values.pack)) throw new Error('the tour takes no --settings and no --pack')
   if (values.budget && !untouched) throw new Error('--budget is for the tour')
+  if (values.scenario.split(',').some(s => s.trim() === 'restart') && (values.scenario.trim() !== 'restart' || !values['no-control'])) throw new Error("restart goes alone and with --no-control: Mojang's own server has no such command")
   const behindVelocity = values.scenario.trim() === 'velocity'
   if (!behindVelocity && values.scenario.split(',').some(s => s.trim() === 'velocity')) throw new Error('velocity goes alone: it is about two servers behind a proxy')
   if (behindVelocity && toProtocol(version) < 393) throw new Error('Velocity itself turns away players before 1.13')

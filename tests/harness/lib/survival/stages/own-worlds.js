@@ -1,12 +1,17 @@
 // Through the worlds of a server's own data pack and back. Each has a kind, a height and a biome no game knows. The player is let
-// in at all, although another pack there names something no older game has in every place where it can.
+// in at all, although another pack there names something no older game has in every place where it can. An enchantment of the
+// pack is on the item, for a game that gets them from the server, or a line on it.
 import { WORLDS } from '../../data-pack.js'
 import { HOME } from '../context.js'
+import { clientStack, glints, spoken } from '../items.js'
 import { Mirror, agree } from '../player.js'
 
 const OVER = 'minecraft:overworld'
 /** What a client up to 1.15.2 is told each is, as it has only the game's own three: by the sky light and the roof (s578_735), and a world with the End's sky has no light from it (s772_773). */
 const TAKEN_FOR = { 'my:cellar': 'minecraft:the_nether', 'my:island': 'minecraft:the_end' }
+
+// Items with an enchantment of the pack, and the line of it on one from before 1.21.
+const ENCHANTED = [['iron_sword[enchantments={"my:lumber":2}]', 'Lumberjack II'], ['stick[enchantments={"my:quiet":1}]', 'Quiet']]
 
 export default {
   name: 'own-worlds',
@@ -61,6 +66,15 @@ export default {
       rows.push(row, after)
       await ctx.compare(300)
     }
+
+    for (const [i, [item, line]] of ENCHANTED.entries()) {
+      if (!await ctx.give(36 + i, item, 1)) continue
+      const raw = client.slots()[36 + i]
+      const [want, got] = [protocol < 767 ? line : '', clientStack(protocol, raw).lore.map(spoken).join('\n')]
+      if (got !== want) ctx.problem(`${item}: the lines on it are ${JSON.stringify(got)}, not ${JSON.stringify(want)}`)
+      if (protocol < 767 && !glints(protocol, raw)) ctx.problem(`${item}: it has no glint`)
+    }
+    await server.order(`clear ${me}`)
 
     try {
       for (const [world, { feet }] of Object.entries(WORLDS)) await visit(world, feet)
