@@ -92,11 +92,13 @@ async function measure (protocol) {
   const client = largeClient(xlate, protocol)
   const taken = await spentOn(protocol, 'both', client.input)
   const theirs = client.cases.map(({ name, often, at: nr }) => ({ name: `from the player: ${name}`, often, spent: taken[nr] }))
-  return [...await login(protocol), await dressed(protocol), { name: 'the join itself', often: false, spent: Math.max(...spent.slice(0, join.length)) }, ...rows, ...theirs]
+  return [...await login(protocol), ...await dressed(protocol), { name: 'the join itself', often: false, spent: Math.max(...spent.slice(0, join.length)) }, ...rows, ...theirs]
 }
 
-// The join of a player whose game takes the pack. The world is kept back until it says that it has it, and what waits goes a few packets at a time.
+// The join of a player whose game takes the pack. The world is kept back until it says that it has it, and what waits goes a few packets at a time. 26.4 knows
+// every block of 26.4.1 and gets none.
 async function dressed (protocol) {
+  if (protocol === 778) return []
   const [newest, own] = [loadVersion(779), loadVersion(protocol)]
   const down = (name, fields) => [0, serializePacket(newest, 'play', 'toClient', name, fields)]
   const packets = splitFrames(Buffer.concat(join)).map(f => [0, f.payload])
@@ -109,7 +111,7 @@ async function dressed (protocol) {
   for (let i = 0; i < 200; i++) packets.push(down('keep_alive', { keepAliveId: [0, i] }))
   const spent = await spentOn(protocol, 'both', Buffer.concat(packets.map(([way, p]) => both(way, p))), ['--pack', PACK_URL, '--settings', 'newer_textures_1_8 = true'])
   if (!ms && Math.max(...spent.slice(answer)) < 50) throw new Error(`${protocol}: nothing waited for the answer about the pack`)
-  return { name: 'the join of a player who takes the pack', dressed: true, spent: Math.max(...spent.slice(answer)) }
+  return [{ name: 'the join of a player who takes the pack', dressed: true, spent: Math.max(...spent.slice(answer)) }]
 }
 
 // The calls of a player who comes to a town and walks through it, and what the walk takes for each tick. Nothing where no block has displays.
