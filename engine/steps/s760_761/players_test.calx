@@ -1,0 +1,219 @@
+/// The list of players of step s760_761 through the engine: who the server leaves out of it, and when their entry is there.
+module steps.s760_761.players_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Translator}
+import settings.{Settings}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Uuid, Writer, to_hex}
+
+const SERVER: i32 = 761
+const ANNA: i64 = 0xA1
+const BEN: i64 = 0xB2
+
+/// All actions but a chat session.
+const ALL: u8 = 0x3D
+const LISTED: u8 = 0x08
+
+struct Rig {
+    t: Translator
+    client: i32
+}
+
+fn rig(client: i32, me: Uuid?) -> Rig {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = Translator.new(mut atlas, client, SERVER, Mode.Strict)!
+    var settings = Settings.defaults()
+    settings.me = me
+    t.configure(settings)
+    t.set_state(State.Play)
+    return Rig { t: t, client: client }
+}
+
+impl Rig {
+    /// What the client gets for the server's packet, as "name:hex".
+    fn down(mut self, packet: str, body: own Writer) -> List<String> {
+        let id = packet_names(SERVER, State.Play, Bound.Clientbound).position(|p| p == packet)!
+        var out = Output.new()
+        _ = self.t.clientbound(i32.wrap(id), body.into_bytes(), mut out)
+        assert(out.problems.is_empty(), "{self.client}: {packet}: {out.problems.len()} problems")
+        var got = List<String>()
+        for p in out.to_client {
+            got.push("{packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)]}:{to_hex(out.body(p))}")
+        }
+        return got
+    }
+
+    /// What the client is told of the list: "+" for somebody who comes, "-" for one who goes and the action for the rest.
+    fn list(mut self, packet: str, body: own Writer) -> String {
+        var out = String()
+        for p in self.down(packet, body) {
+            if not p.starts_with("player_info:") { continue }
+            let hex = p["player_info:".len()..]
+            if hex.starts_with("00") { out.push_str("+") } else if hex.starts_with("04") { out.push_str("-") } else { out.push_str(hex[1usize..2usize]) }
+            out.push_str(if hex.contains(to_hex(uuid(ANNA))) { "a" } else { "" })
+            out.push_str(if hex.contains(to_hex(uuid(BEN))) { "b" } else { "" })
+        }
+        return out
+    }
+
+    fn second(mut self) -> String {
+        var w = Writer.new()
+        w.i64(20)
+        w.i64(20)
+        return self.list("update_time", w)
+    }
+
+    /// The client's player stands at 0, 64 and `z`, and looks along `yaw`.
+    fn stand(mut self, z: f64, yaw: f32) {
+        var w = Writer.new()
+        w.f64(0.0)
+        w.f64(64.0)
+        w.f64(z)
+        w.f32(yaw)
+        w.f32(0.0)
+        w.bool(true)
+        let id = packet_names(self.client, State.Play, Bound.Serverbound).position(|p| p == "position_look")!
+        var out = Output.new()
+        _ = self.t.serverbound(i32.wrap(id), w.into_bytes(), mut out)
+        assert(out.problems.is_empty(), "{self.client}")
+    }
+}
+
+fn uuid(who: i64) -> List<u8> {
+    var w = Writer.new()
+    w.i64(1)
+    w.i64(who)
+    return w.into_bytes()
+}
+
+fn joins(who: i64, listed: bool) -> Writer {
+    var w = Writer.new()
+    w.raw([ALL, 1])
+    w.raw(uuid(who))
+    // "x", with a skin that isn't signed; creative, 5 ms, no name of its own.
+    w.raw([1, 0x78, 1, 1, 0x73, 1, 0x76, 0, 1, if listed { 1 } else { 0 }, 5, 0])
+    return w
+}
+
+fn lists(who: i64, listed: bool) -> Writer {
+    var w = Writer.new()
+    w.raw([LISTED, 1])
+    w.raw(uuid(who))
+    w.bool(listed)
+    return w
+}
+
+fn spawns(who: i64, entity: i32, z: f64) -> Writer {
+    var w = Writer.new()
+    w.varint(entity)
+    w.raw(uuid(who))
+    w.f64(0.0)
+    w.f64(64.0)
+    w.f64(z)
+    w.raw([0, 0])
+    return w
+}
+
+fn leaves(entity: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(entity)
+    return w
+}
+
+fn quits(who: i64) -> Writer {
+    var w = Writer.new()
+    w.varint(1)
+    w.raw(uuid(who))
+    return w
+}
+
+const CLIENTS: [i32; 6] = [47, 340, 404, 578, 754, 760]
+
+@test
+fn who_is_hidden_and_not_in_sight_leaves_the_list() {
+    for client in CLIENTS {
+        var r = rig(client, none)
+        assert(r.list("player_info", joins(ANNA, true)) == "+a", "{client}")
+        assert(r.list("player_info", lists(ANNA, false)) == "-a", "{client}")
+        // Nothing of them until they are back, with what they have then.
+        var ping = Writer.new()
+        ping.raw([0x10, 1])
+        ping.raw(uuid(ANNA))
+        ping.varint(77)
+        assert(r.list("player_info", ping) == "", "{client}")
+        assert(r.list("player_info", lists(ANNA, false)) == "", "{client}")
+        let back = r.down("player_info", lists(ANNA, true))
+        assert(back.len() == 1usize and back[0].contains("017801017301760001{to_hex([77u8])}00"), "{client}: {back}")
+        assert(r.list("player_info", lists(ANNA, true)) == "", "{client}")
+        assert(r.list("player_remove", quits(ANNA)) == "-a", "{client}")
+        // One who was never listed comes and goes without a word.
+        assert(r.list("player_info", joins(BEN, false)) == "", "{client}")
+        assert(r.list("player_remove", quits(BEN)) == "", "{client}")
+        assert(r.list("player_info", lists(BEN, true)) == "", "{client}")
+    }
+}
+
+@test
+fn who_is_hidden_and_in_the_world_has_an_entry_until_they_were_seen() {
+    for client in CLIENTS {
+        var r = rig(client, none)
+        r.stand(0.0, 0.0)
+        assert(r.list("player_info", joins(ANNA, false)) == "", "{client}")
+        // The entry is there before they are.
+        let came = r.down("named_entity_spawn", spawns(ANNA, 7, 5.0))
+        assert(came.len() >= 2usize and came[0].starts_with("player_info:00") and came[1].starts_with("named_entity_spawn"), "{client}: {came}")
+        assert(r.second() == "" and r.second() == "-a", "{client}")
+        for _ in 0..12 { assert(r.second() == "", "{client}") }
+        // One who is in the list already, and is taken off it.
+        assert(r.list("player_info", joins(BEN, true)) == "+b" and r.list("named_entity_spawn", spawns(BEN, 8, 6.0)) == "", "{client}")
+        assert(r.second() == "" and r.list("player_info", lists(BEN, false)) == "", "{client}")
+        assert(r.second() == "" and r.second() == "-b", "{client}")
+        // Back on it, and off again after they went away.
+        assert(r.list("player_info", lists(BEN, true)) == "+b" and r.list("entity_destroy", leaves(8)) == "", "{client}")
+        assert(r.list("player_info", lists(BEN, false)) == "-b", "{client}")
+        // Who goes away before they were seen takes the entry along.
+        assert(r.list("named_entity_spawn", spawns(BEN, 9, 6.0)) == "+b" and r.list("entity_destroy", leaves(9)) == "-b", "{client}")
+    }
+}
+
+@test
+fn who_walks_into_view_gets_their_skin() {
+    for client in CLIENTS {
+        var r = rig(client, none)
+        r.stand(0.0, 0.0)
+        // Behind the player's back.
+        assert(r.list("player_info", joins(ANNA, false)) == "" and r.list("named_entity_spawn", spawns(ANNA, 7, -20.0)) == "+a", "{client}")
+        for _ in 0..9 { assert(r.second() == "", "{client}") }
+        assert(r.second() == "-a" and r.second() == "", "{client}")
+        var w = Writer.new()
+        w.varint(7)
+        w.f64(0.0)
+        w.f64(64.0)
+        w.f64(20.0)
+        w.raw([0, 0, 1])
+        assert(r.list("entity_teleport", w) == "", "{client}")
+        assert(r.second() == "+a" and r.second() == "" and r.second() == "-a" and r.second() == "", "{client}")
+        // From nearby once more, as there may have been a wall between.
+        r.stand(14.0, 0.0)
+        assert(r.second() == "+a" and r.second() == "" and r.second() == "-a", "{client}")
+        for _ in 0..12 { assert(r.second() == "", "{client}") }
+    }
+}
+
+@test
+fn the_players_own_entry_stays() {
+    for client in CLIENTS {
+        var r = rig(client, some(Uuid { most: 1, least: ANNA }))
+        assert(r.list("player_info", joins(ANNA, false)) == "+a", "{client}")
+        assert(r.list("player_info", lists(ANNA, false)) == "", "{client}")
+        var mode = Writer.new()
+        mode.raw([4, 1])
+        mode.raw(uuid(ANNA))
+        mode.varint(3)
+        assert(r.list("player_info", mode) == "1a", "{client}")
+    }
+}

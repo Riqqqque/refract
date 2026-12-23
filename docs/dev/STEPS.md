@@ -92,6 +92,8 @@ What `ctx` gives a handler:
 | `ctx.dir`, `ctx.bound`, `ctx.state` | The direction, the bound and the state the packet was sent in. |
 | `ctx.to_client(name, writer)` | Sends a packet toward the client. |
 | `ctx.to_client_later(name, writer, replaces)` | The same for a large packet that can wait, such as every recipe a player knows. It goes through a few steps in each call, and other packets pass it (`engine/later.calx`). Packets sent this way keep their order. With `replaces` it takes the place of the last one of that name if that one still waits here. |
+| `ctx.to_client_alike(kind, name, writer, places)` | The same for a packet you send hundreds of that differ only in their ID, their place or the like. Only the first of each `kind` goes through the steps (ARCHITECTURE.md, "The engine"). `places` are up to three of `alike.number(at)`, `alike.half(at)`, `alike.doubles(at)`, `alike.floats(at)` and `alike.ids(at)`, with where each begins. Everything else has to be the same in all of a kind. |
+| `ctx.forget_alike()` | What the steps below make of those kinds may be another from now on, as after a respawn, when they forget the entities there were. |
 | `ctx.ask_block(at)` | Asks the host to send the client the block that is at `at` in the server's world. The answer comes later as a `block_change` from the server, or not at all. |
 | `ctx.remember(what)` | Has the host remember a short text about this player, also until another day. |
 | `ctx.recall()` | Asks the host for that text. The answer comes later as a `custom_payload` from the server on the channel `step.MEMORY`, or not at all. |

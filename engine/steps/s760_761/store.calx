@@ -69,6 +69,45 @@ pub struct Store {
     pub dimensions: Map<String, i32>
     /// The section count of the player's dimension, or -1 before the `login`.
     pub sections: i32
+    pub players: Players = Players {}
+}
+
+/// The players the server has told of, for `steps.s760_761.players`, and where the client's own is.
+pub struct Players {
+    /// By the two halves of their UUID, in the order they came.
+    pub all: LinkedMap<(i64, i64), Listing> = LinkedMap<(i64, i64), Listing>()
+    /// Whose entity each of these is.
+    pub bodies: Map<i32, (i64, i64)> = Map<i32, (i64, i64)>()
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub yaw: f32 = 0.0
+    pub pitch: f32 = 0.0
+}
+
+/// One of them.
+pub struct Listing {
+    pub who: (i64, i64)
+    /// The name and the properties, as an entry has them.
+    pub profile: List<u8>
+    pub mode: i32 = 0
+    pub ping: i32 = 0
+    /// The name they have in the list: whether there is one, then the text.
+    pub name: List<u8> = [0]
+    /// Whether the server has them in the list, and whether the client has their entry.
+    pub wanted: bool = false
+    pub shown: bool = false
+    /// Their entity in the client's world, and where that is.
+    pub body: i32? = none
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    /// The seconds since the entry came for a while, and those with them in view.
+    pub age: i32 = 0
+    pub seen: i32 = 0
+    /// Whether they have been in view with their entry there, and whether that was from nearby.
+    pub met: bool = false
+    pub met_near: bool = false
 }
 
 impl Store {

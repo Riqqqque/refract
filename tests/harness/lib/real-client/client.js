@@ -61,11 +61,12 @@ export function serverList (name, address) {
 /**
  * Starts the client `installed` describes and lets it join `server` ("host", "port") by itself.
  * Returns a handle with its log lines and the player's hands. With `sounds` its log says what it plays (heard.js).
+ * With `byMenu` it isn't told of the server, and joins once it has loaded and `joinByMenu` is called.
  */
-export function startClient (installed, { display, dir, logFile, name, server, account, options = {}, memory = '2G', sounds = false }) {
+export function startClient (installed, { display, dir, logFile, name, server, account, options = {}, memory = '2G', sounds = false, byMenu = false }) {
   // 1.17, told to join at start, draws the connect screen before it has the shaders for it and
   // crashes, on Mojang's server too. It joins through its menu, as a player does.
-  const byMenu = installed.values.version_name === '1.17'
+  byMenu ||= installed.values.version_name === '1.17'
   const game = path.join(dir, 'game')
   fs.mkdirSync(game, { recursive: true })
   const settings = { ...OPTIONS, ...(byMenu ? { lastServer: `${server.host}:${server.port}` } : {}), ...options }
@@ -134,10 +135,11 @@ export function startClient (installed, { display, dir, logFile, name, server, a
     name,
     version: installed.values.version_name,
     startLine: line,
-    /** Multiplayer, Direct Connection, Join Server, for a client that was not told to join at start. */
-    async joinByMenu () {
+    /** Multiplayer, Direct Connection, Join Server, for a client that was not told to join at start. `seen` waits until the menu shows. */
+    async joinByMenu (seen = async () => {}) {
       if (!byMenu) return
       await this.waitFor(LOADED, 120000)
+      await seen()
       await sleep(4000)
       // The buttons sit at these heights, in the interface's own pixels, in the middle of the screen.
       const w = display.width / GUI_SCALE / 2

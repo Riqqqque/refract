@@ -113,13 +113,13 @@ impl Handler<Store> for Respawn {
     }
 }
 
-/// `update_time`, which comes once a second: watched for the figures.
+/// `update_time`, which comes once a second: a figure that still waits for its data gets none.
 pub struct Second {}
 
 impl Handler<Store> for Second {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.pass()
-        figures.second(mut ctx)
+        figures.go_on(mut ctx)
     }
 }
 
@@ -140,10 +140,7 @@ impl Handler<Store> for SpawnEntity {
         ctx.store.entities.insert(id, kind)
         let mapped = try ctx.store.down.ids.entity(kind)
         w.varint(if kind == COPPER_GOLEM { golems.shown_as(ctx.words.client, mapped) } else if kind == MANNEQUIN { figures.shown_as() } else { mapped })
-        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
-        w.f64(at.0)
-        w.f64(at.1)
-        w.f64(at.2)
+        try ctx.r.copy_to(mut w, 24usize)
         var moving = Writer.new()
         try velocity(mut ctx.r, mut moving)
         // Pitch, yaw, head yaw.
@@ -152,7 +149,7 @@ impl Handler<Store> for SpawnEntity {
         w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
         w.raw(moving.into_bytes())
         if kind == MANNEQUIN {
-            figures.come(mut ctx, id, uuid, at, w.into_bytes())
+            figures.come(mut ctx, id, uuid, w.into_bytes())
             return
         }
         ctx.to_client("spawn_entity", w)

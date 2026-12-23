@@ -93,6 +93,8 @@ impl Handler<Store> for Login {
         ctx.w.varint(try ctx.r.varint())
         try ctx.r.copy_to(mut ctx.w, 3usize)
         ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
+        // The steps forget what entities there were.
+        ctx.forget_alike()
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
         send_alike(mut ctx.store.down.maps.ids.maps.value.states, sent_as(ctx.words.client))
@@ -106,6 +108,8 @@ pub struct Respawn {}
 impl Handler<Store> for Respawn {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
+        // The steps forget what entities there were.
+        ctx.forget_alike()
         try ctx.r.copy_to(mut ctx.w, 1usize)
     }
 }

@@ -1,11 +1,12 @@
 /// Shows the client what `laid` finds: a display for each model that lies over a newer block's stand-in.
 module steps.s777_778.coats
 
+import alike
 import step.{Ctx}
 import steps.s777_778.laid.{RINGS, Said}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END}
-import textures.looks.{How}
+import textures.looks.{COAT_BASE, How}
 import types.lpvec
 import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
 import wire.{MAX_STRING, Uuid, Writer}
@@ -29,6 +30,16 @@ const QUATERNION: i32 = 40
 // The place beside a block that a model is shown from.
 const BESIDE: [(i32, i32, i32); 7] = [(0, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]
 
+/// The kinds of packets there are (`Ctx.to_client_alike`): a display, one that moves, those that are gone, and from `DRESSED` on
+/// what a new one shows, by its model and item.
+const SPAWNED: i32 = 1
+const MOVED: i32 = 2
+const GONE: i32 = 3
+const DRESSED: i32 = 16
+
+/// How long an ID of ours is, as a VarInt: they are all negative.
+const ID: usize = 5
+
 /// Shows the client the coats nearest to it, if those are others than before.
 pub fn lay(ctx: mut Ctx<Store>) ! Error {
     if not ctx.store.coats.due() { return }
@@ -40,6 +51,7 @@ pub fn lay(ctx: mut Ctx<Store>) ! Error {
 pub fn undress(ctx: mut Ctx<Store>) {
     let said = ctx.store.coats.undress()
     destroy(mut ctx, said)
+    ctx.forget_alike()
 }
 
 // All of this can wait, and stays in order among itself: a display never comes after the word that it is gone.
@@ -50,26 +62,26 @@ fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
     var w = Writer.new()
     w.varint(i32.wrap(left.len()))
     for id in left { w.varint(id) }
-    ctx.to_client_later("entity_destroy", w, false)
+    ctx.to_client_alike(GONE, "entity_destroy", w, [alike.ids(0usize), alike.NONE, alike.NONE])
 }
 
 fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
     destroy(mut ctx, said)
+    var w = Writer.new()
     for one in said {
+        w.clear()
         match one {
             Said.Goes(_) => {},
             Said.Moves(id, side, way) => {
-                var w = Writer.new()
                 w.varint(id)
                 translation(mut w, side, way)
                 w.u8(END)
-                ctx.to_client_later("entity_metadata", w, false)
+                ctx.to_client_alike(MOVED, "entity_metadata", w, [alike.number(0usize), alike.floats(ID + 2), alike.NONE])
             },
             Said.Shows(id, at, item, model, way) => {
                 let stack = try ctx.store.down.maps.item(ctx.store.coats.coats.items[item])
                 let how = ctx.store.coats.how
                 let (x, y, z) = BESIDE[usize.wrap(model.side)]
-                var w = Writer.new()
                 w.varint(id)
                 w.uuid(Uuid { most: UUIDS, least: i64(id) })
                 w.varint(ITEM_DISPLAY)
@@ -80,8 +92,9 @@ fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
                 lpvec.write(mut w, 0.0, 0.0, 0.0)
                 for _ in 0..3 { w.u8(0) }
                 w.varint(0)
-                ctx.to_client_later("spawn_entity", w, false)
-                w = Writer.new()
+                // Behind the ID a UUID and the type, a byte.
+                ctx.to_client_alike(SPAWNED, "spawn_entity", w, [alike.number(0usize), alike.half(ID + 8), alike.doubles(ID + 16 + 1)])
+                w.clear()
                 w.varint(id)
                 translation(mut w, model.side, way)
                 // A game turns an item on display by half around y, and a block has to stay as it is.
@@ -97,7 +110,7 @@ fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
                 w.varint(STACK)
                 worn(mut w, stack, item, model.number, how)
                 w.u8(END)
-                ctx.to_client_later("entity_metadata", w, false)
+                ctx.to_client_alike(DRESSED + ((model.number - COAT_BASE) << 8) + i32.wrap(item), "entity_metadata", w, [alike.number(0usize), alike.floats(ID + 2), alike.NONE])
             },
         }
     }

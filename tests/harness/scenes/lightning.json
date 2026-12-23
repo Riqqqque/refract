@@ -1,0 +1,30 @@
+{
+  "commands": [
+    "difficulty normal",
+    "gamerule advance_time false",
+    "time set 6000",
+    "gamerule spawn_mobs false",
+    "gamerule fire_spread_radius_around_player 0",
+    "kill @e[type=!player]",
+    "effect give {player} minecraft:fire_resistance infinite 0 true",
+    "effect give {player} minecraft:resistance infinite 2 true"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.0, 11.5]},
+    {"wait": 1500},
+    {"command": "summon minecraft:lightning_bolt 0.5 -60 12.5"},
+    {"hears": "entity.lightning_bolt.thunder"},
+    {"hears": "entity.lightning_bolt.impact"},
+    {"wait": 2500},
+    {"command": "summon minecraft:zombie 0.5 -60 5.5 {NoAI:1b,Rotation:[180f,0f],equipment:{head:{id:\"minecraft:leather_helmet\",count:1,components:{\"minecraft:damage\":54}}}}"},
+    {"wait": 300},
+    {"shot": "a zombie with a worn helmet in the sun"},
+    {"hears": "entity.item.break", "within": 30000},
+    {"wait": 1000},
+    {"shot": "the zombie without it"},
+    {"command": "item replace entity {player} armor.head with minecraft:leather_helmet[damage=54]"},
+    {"wait": 1000},
+    {"command": "damage {player} 4 minecraft:cactus"},
+    {"hears": "entity.item.break"}
+  ]
+}

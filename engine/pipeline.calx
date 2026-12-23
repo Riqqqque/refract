@@ -62,6 +62,7 @@
 /// `MAX_HOPS` hops, and a packet from the client that holds more than `CLIENT_WORK` is dropped.
 module pipeline
 
+import alike.{Alike, HEAD, marked}
 import checksums.{Checksums, Sent as Summed, checksums}
 import diag.{Diagnostics, Loss}
 import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
@@ -71,7 +72,7 @@ import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
-import later.{Late, Later, WORK}
+import later.{FORGET, Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
 import picks.{PICKED, Picker, Picks, Told, picks}
@@ -89,6 +90,7 @@ import textures.sounds.{Newer, newer_for}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
+import unheard.{Ear, Unheard, unheard}
 import world_events.{Chance, WorldEvents, world_events}
 
 /// What a translator does about packets its chain doesn't handle.
@@ -272,6 +274,8 @@ struct Routes {
     events: WorldEvents?
     // What it shows its own way of an explosion, or none if it shows all of it as the newest game does.
     blasts: Explosions?
+    /// What the client's game leaves to the server and today's server to the game.
+    unheard: Unheard?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
@@ -654,6 +658,12 @@ impl Atlas {
         if let b = blasts {
             if b.explosion >= 0 { fast[play][usize.wrap(b.explosion)] = -1 }
         }
+        let quiet = unheard(client, server, nodes[top].value.names[play])
+        if let q = quiet {
+            for id in q.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -731,6 +741,7 @@ impl Atlas {
             if let s = sounds { looks = looks or s.watched().contains(id) }
             if let e = events { looks = looks or id == e.event }
             if let b = blasts { looks = looks or id == b.explosion }
+            if let q = quiet { looks = looks or q.watched().contains(id) }
             if let c = clicks { looks = looks or c.watched().contains(id) }
             if let p = stacks { looks = looks or p.carries(id) }
             if let m = ridden { looks = looks or m.watches(id) }
@@ -742,7 +753,7 @@ impl Atlas {
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -928,6 +939,12 @@ impl Output {
     }
 }
 
+// What `alike` calls a kind of packet: a number of the step's own, and which step that is.
+fn kind_of(late: Late) -> i64 { return (i64.wrap(late.node) << 32) | i64(late.kind) }
+
+// What a packet of a known kind counts for among those of a call, besides its bytes (`later.WORK`): 600 of them are a call's share.
+const FILLED: usize = 128
+
 /// What a call did with a packet.
 pub enum Routed {
     /// Send the packet on with this ID and the body it came with. The `Output` is empty.
@@ -1009,6 +1026,7 @@ pub struct Translator {
     held: Held? = none
     // Large packets on their way to the client, and the work left for them while one is in hand.
     later: Later
+    alike: Alike
     late_work: i64? = none
     // The stacks the client couldn't give back whole. Made when the first one that may be such is sent.
     whole: Whole? = none
@@ -1028,6 +1046,7 @@ pub struct Translator {
     poured: Poured = Poured {}
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
+    ear: Ear = Ear {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1056,7 +1075,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), alike: Alike.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -1464,16 +1483,55 @@ impl Translator {
         self.late_work = some(WORK)
         while (self.late_work ?? 0) > 0 {
             let late = self.later.next() else break
+            if late.kind == FORGET {
+                self.alike.forget()
+                continue
+            }
             // The server sends everything anew after a state change, so what is left of the old goes.
             if self.session.state(late.node, Bound.Clientbound) != late.state {
                 self.recycle(late.body)
                 continue
             }
             self.hops_left = MAX_HOPS
-            self.deliver(late.node, Bound.Clientbound, late.id, late.body, 0, mut out)
+            if late.kind > 0 {
+                self.send_alike(late, mut out)
+            } else {
+                self.deliver(late.node, Bound.Clientbound, late.id, late.body, 0, mut out)
+            }
             self.later.settle()
         }
         self.late_work = none
+    }
+
+    // Sends the client one of the many packets that are alike (`alike.calx`).
+    fn send_alike(mut self, late: own Late, out: mut Output) {
+        if self.session.aligned(Bound.Clientbound) {
+            let kind = kind_of(late)
+            if not self.alike.knows(kind) { self.learn(kind, late) }
+            var start = out.bytes.len()
+            if let made = self.alike.fill(kind, late.body, mut out.bytes) {
+                for (id, end) in made {
+                    out.to_client.push(Packet { id: id, start: start, end: end })
+                    start = end
+                }
+                _ = self.rests(late.body.len() + FILLED)
+                return
+            }
+        }
+        self.deliver(late.node, Bound.Clientbound, late.id, late.body[HEAD..], 0, mut out)
+    }
+
+    // Has the steps show what they make of a kind of packet.
+    fn learn(mut self, kind: i64, late: Late) {
+        let left = self.late_work
+        // It goes all the way at once.
+        self.late_work = none
+        var seen = Output.new()
+        self.deliver(late.node, Bound.Clientbound, late.id, marked(late.body), 0, mut seen)
+        self.late_work = left
+        _ = self.rests(late.body.len() * (late.node + 1))
+        let made = if seen.to_server.is_empty() and seen.problems.is_empty() { some(seen.to_client.map(|p| (p.id, seen.body(p)))) } else { none }
+        self.alike.learn(kind, late.body, made)
     }
 
     // Whether the packet at `node` waits there for the next call: it can wait, and this call has done
@@ -1489,7 +1547,7 @@ impl Translator {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
             // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`).
-            if not self.arrivals.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
+            if not self.arrivals.waits() and not self.ear.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
                 self.deliver(entry, way, id, body, 0, mut out)
                 return
             }
@@ -1498,6 +1556,7 @@ impl Translator {
                 return
             }
             let known = self.keep_early(id, body) else return
+            for p in self.add_sounds(id, known) { self.enter(way, p.id, p.body.copy(), mut out) }
             if let instead = self.tell_event(id, known) {
                 for p in instead { self.enter(way, p.id, p.body.copy(), mut out) }
                 return
@@ -1518,6 +1577,7 @@ impl Translator {
                 // A server that leaves Play sends everything anew when it is back.
                 self.whole = none
                 self.arrivals.clear()
+                self.ear = Ear {}
             }
         }
     }
@@ -1544,6 +1604,14 @@ impl Translator {
                 self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
             }
         }
+    }
+
+    // What the client hears ahead of the server's packet `id` that its game would wait for.
+    fn add_sounds(mut self, id: i32, body: List<u8>) -> List<Sent> {
+        let routes = self.routes.copy()
+        let quiet = routes.value.unheard else return []
+        if not self.ear.waits() and not quiet.watched().contains(id) { return [] }
+        return quiet.hears(mut self.ear, self.hands, id, body, mut self.chance)
     }
 
     // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know, or an explosion it would
@@ -2293,6 +2361,16 @@ impl Translator {
                         self.later.add(Late { node: k, state: there, id: far, body: bytes[start..end], fresh: true }, replaces)
                     }
                 },
+                Effect.ToClientAlike { name, start, end, kind } => {
+                    let there = self.session.state(k, Bound.Clientbound)
+                    let far = id_of(self.routes.value, k, table_index(there, Bound.Clientbound), name)
+                    if far < 0 {
+                        self.send(k, Bound.Clientbound, name, bytes, start + HEAD, end, depth, mut out)
+                    } else {
+                        self.later.add(Late { node: k, state: there, id: far, body: bytes[start..end], fresh: true, kind: kind }, false)
+                    }
+                },
+                Effect.ForgetAlike => self.later.add(Late { node: k, state: self.session.state(k, Bound.Clientbound), id: 0, body: [], fresh: true, kind: FORGET }, false),
                 Effect.Pass => {
                     let far = self.far_id(k, id, hop.dest_id, next, way, state)
                     if far < 0 {
@@ -2377,6 +2455,7 @@ fn sends(effects: List<Effect>) -> bool {
             Effect.ToClient { .. } => return true,
             Effect.ToServer { .. } => return true,
             Effect.ToClientLater { .. } => return true,
+            Effect.ToClientAlike { .. } => return true,
             Effect.Pass => return true,
             _ => {},
         }

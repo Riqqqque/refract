@@ -1,12 +1,13 @@
 /// Clientbound play handlers of step s760_761, going down: 1.19.3 (761) bodies rewritten for a
 /// 1.19.2 (760) client. Names are minecraft-data's; `docs/steps/notes/s760_761.md` has the
-/// facts. Chat and the player list are in `chat`, commands in `commands`.
+/// facts. Chat is in `chat`, the player list in `players`, commands in `commands`.
 module steps.s760_761.clientbound
 
 import nbt.tag.{Form, copy, skip}
 import std.nbt.{Tag}
 import session.{Codec}
 import step.{LoginHandler, Ctx, Handler}
+import steps.s760_761.players
 import steps.s760_761.store.{BAMBOO_WOOD, BOAT, BOAT_WOOD, CAMEL, CAMEL_COAT, CAMEL_FIRST, CHEST_BOAT, CLOUD_RADIUS, EFFECT_CLOUD, FALLING_BLOCK, OAK_WOOD, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
 import types.stats
@@ -105,6 +106,7 @@ impl Handler<Store> for Respawn {
         out.u8(keep)
         ctx.r.copy_rest_to(mut out)
         ctx.to_client("respawn", out)
+        players.clear(mut ctx)
         if keep & KEEP_ENTITY_DATA == 0 {
             let data = new_player(ctx.store.me)
             ctx.to_client("entity_metadata", data)
@@ -238,18 +240,21 @@ impl Handler<Store> for SpawnEntity {
     }
 }
 
-/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the camels and boats.
+/// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the camels, the boats and where players are.
 pub struct RemoveEntities {}
 
 impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
+        var all: List<i32> = []
         for _ in 0usize..n {
             let entity = try ctx.r.varint()
             _ = ctx.store.camels.remove(entity)
             _ = ctx.store.boats.remove(entity)
+            all.push(entity)
         }
         ctx.pass()
+        players.leave(mut ctx, all)
     }
 }
 
