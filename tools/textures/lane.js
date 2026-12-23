@@ -6,7 +6,7 @@ import { factsOf } from './facts.js'
 import { NAMED } from './items.js'
 import { Jar, VERSION, fetchJar } from './jar.js'
 import { counts } from './report.js'
-import { Layers, faults, oldStrangers, strangers } from './verify.js'
+import { Layers, clouds, faults, oldStrangers, strangers } from './verify.js'
 import { make } from './version.js'
 
 const { minecraftData, often } = workerData
@@ -49,7 +49,7 @@ async function check (entry, bytes) {
   // From 1.21.2 an item names a model of its own, so looks for items alone change nothing the game has.
   const hides = p.protocols[0] >= NAMED && !p.states.length ? [...zip.files.keys()].filter(f => f.startsWith('assets/') && p.client.files.has(f)) : []
   if (p.coats) seen.push(...torn(new Layers(zip, p.client), newest, p.coats.all, p.coats, p.protocols[0]))
-  return [...faults(zip, p.client, p.protocols[0]), ...seen, ...hides.map(f => `${f} is the game's own`)].map(f => `${p.version}: ${f}`)
+  return [...faults(zip, p.client, p.protocols[0]), ...clouds(zip, p.protocols.at(-1)), ...seen, ...hides.map(f => `${f} is the game's own`)].map(f => `${p.version}: ${f}`)
 }
 
 parentPort.on('message', async message => {

@@ -746,6 +746,7 @@ fallback sound item.brush.brushing.sand.complete | item.brush.brushing.gravel.co
 fallback sound item.brush.brush_sand_completed -> block.sand.break
 fallback sound item.brush.brushing.* -> item.brush.brushing
 fallback sound item.brush.brushing -> block.sand.hit
+fallback sound item.axe.strip -> block.wood.hit
 fallback sound entity.sniffer.drop_seed -> entity.chicken.egg
 fallback sound entity.sniffer.digging | entity.sniffer.digging_stop -> block.rooted_dirt.hit
 fallback sound entity.sniffer.idle | entity.sniffer.scenting | entity.sniffer.sniffing -> entity.sniffer.ambient -- as the mob it is shown as

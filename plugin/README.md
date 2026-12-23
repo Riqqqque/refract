@@ -42,7 +42,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 TNT, creepers and all other explosions make no sound (up to 1.14.4) |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
 | 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
-| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and with Refract 0.2.0 blocks the player puts down make no sound; the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
 
@@ -105,6 +105,7 @@ Players get the pack from your server, on the address and port they play on.
   a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits for the answer, 30 seconds at most.
 - The game remembers a no for your server, for every later pack too. The player changes it by editing the server in their list.
+- On 1.16.5 and older the pack also takes the clouds away. These games draw them [right above the sea](#true-heights), as white boxes on every beach.
 
 To turn the pack off, set `newer_textures = false` in [the settings](#settings). How it works, and what can't be shown and why, is in
 [Newer textures on older clients](../docs/dev/LEGACY_TEXTURES.md).
@@ -239,7 +240,7 @@ has 384, from y -64 to 319, so these players only see a part of it. `true_height
 |---|---|---|
 | See the overworld | from y -64 to 191 | from y 0 to 255 |
 | Read heights (F3, minimaps and other client mods) | 64 too high: the sea is at 127 | as on the server: the sea is at 63 |
-| See the clouds | at server y 64, right above the sea | at y 128, as on an old server |
+| See the clouds | at server y 64, right above the sea, and none with [the pack](#newer-textures) | at y 128, as on an old server, and none with the pack |
 | Dig and explore below y 0 | yes, down to the bedrock | no |
 | See builds and mountains above y 191 | no | yes, up to y 255 |
 | Work with `/tp`, command blocks and coordinates in chat or on signs | only after taking 64 off the height they read | yes, the heights agree |

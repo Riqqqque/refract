@@ -1,5 +1,6 @@
 // What every client hears where today's server leaves a sound to the game (`engine/unheard.calx`): lightning, and gear that breaks. It must
-// be what the game plays, as that client hears it when it comes by itself, once, and only where its game doesn't make it itself.
+// be what the game plays, as that client hears it when it comes by itself, once, and only where its game doesn't make it itself. What the
+// player's own hands do (`engine/own_hands.calx`) needs a server that answers, so here only its numbers are checked; the stage `own-sounds` does the rest.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,9 +32,30 @@ export function numbers (text = fs.readFileSync(path.join(repoRoot(), 'engine', 
   })
 }
 
+/** What kind of block belongs to each sound a hand makes of one, by the names of its states. */
+const TURNED = { 'block.stone_button.click_on': /_button$/, 'block.comparator.click': /^comparator$/, 'item.hoe.till': /^farmland$/, 'item.shovel.flatten': /^dirt_path$/, 'item.axe.strip': /^stripped_/ }
+
+/**
+ * What is wrong with what `own_hands.calx` says blocks turn into under a hand: a list of texts. Every state of these blocks has to be in one of its
+ * rows, and no other block's, and each number of a sound has to be the one of its name.
+ */
+export function turned (text = fs.readFileSync(path.join(repoRoot(), 'engine', 'own_hands.calx'), 'utf8')) {
+  const rows = [...text.matchAll(/^ {4}\((\d+), (\d+), \d, (\d+), "([a-z0-9_.]+)",/gm)].map(([, first, last, number, name]) => ({ first: Number(first), last: Number(last), number: Number(number), name }))
+  const blocks = JSON.parse(fs.readFileSync(path.join(loadVersion(NEWEST).dataDir, 'blocks.json'), 'utf8'))
+  const out = rows.filter(r => soundsOf(NEWEST)[r.number] !== r.name).map(r => `${r.name} is ${soundsOf(NEWEST).indexOf(r.name)}, not ${r.number}`)
+  for (const [sound, kind] of Object.entries(TURNED)) {
+    const mine = rows.filter(r => r.name === sound)
+    for (const { name, minStateId, maxStateId } of blocks) {
+      const within = mine.some(r => r.first <= minStateId && maxStateId <= r.last); const touches = mine.some(r => r.first <= maxStateId && minStateId <= r.last)
+      if (kind.test(name) ? !within : touches) out.push(`${sound}: ${name} (${minStateId} to ${maxStateId}) is ${kind.test(name) ? 'left out' : 'in a row of it'}`)
+    }
+  }
+  return out
+}
+
 /** What is wrong for every client: a list of texts. */
 export const unheardFaults = async (xlate, protocols = PROTOCOLS.slice(0, -1)) =>
-  [...numbers(), ...[...(await eachClient(import.meta.url, 'clientUnheard', xlate, protocols)).values()].flat()]
+  [...numbers(), ...turned(), ...[...(await eachClient(import.meta.url, 'clientUnheard', xlate, protocols)).values()].flat()]
 
 export async function clientUnheard (xlate, protocol) {
   const ids = packetTable(loadVersion(NEWEST), 'play', 'toClient').byName

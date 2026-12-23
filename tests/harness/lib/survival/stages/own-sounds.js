@@ -1,5 +1,6 @@
-// What a player hears that today's server leaves to the game (`engine/unheard.calx`): lightning, and gear that breaks. An older game
-// waits for the server to say so. A newer one makes the sound itself, and must not be told as well.
+// What a player hears that today's server leaves to the game: lightning, and gear that breaks (`engine/unheard.calx`), and what the player's
+// own hands do (`engine/own_hands.calx`). An older game waits for the server to say so. A newer one makes the sound itself, and must not be
+// told as well.
 import { load } from '../../../../../tools/registries/lists.mjs'
 import { at } from '../context.js'
 import { listen, watcher } from '../player.js'
@@ -9,6 +10,19 @@ import { played } from './sounds.js'
 const THUNDER = { by: 755, names: { 393: ['entity.lightning_bolt.thunder', 'entity.lightning_bolt.impact'], 107: ['entity.lightning.thunder', 'entity.lightning.impact'], 47: ['ambient.weather.thunder', 'random.explode'] } }
 const BREAKS = { by: 477, names: { 107: ['entity.item.break'], 47: ['random.break'] } }
 const WATCHED = /thunder|impact|explode|break$/
+const HANDS = /^dig\.|^step\.|^random\.click|(place|click_on|click|till|flatten|strip|hit)$/
+/** What the hands do: what is in them, the block they use, and what 1.8 and 1.12.2 hear of it. From 1.9 on the game plays the rest itself. */
+const DEEDS = [
+  { what: 'a block put down', item: 'birch_planks', on: null, turns: 'birch_planks', 47: 'dig.wood' },
+  { what: 'a pane beside the last block', item: 'glass_pane', on: null, turns: 'glass_pane', 47: 'dig.stone' },
+  { what: 'a comparator', item: 'stick', on: 'comparator[facing=north]', 47: 'random.click' },
+  { what: 'a hoe on grass', item: 'iron_hoe', on: 'grass_block', turns: 'farmland', 47: 'dig.gravel' },
+  { what: 'a shovel on grass', item: 'iron_shovel', on: 'grass_block', turns: 'dirt_path', 47: 'dig.gravel' },
+  { what: 'an axe on a log', item: 'iron_axe', on: 'birch_log', turns: 'stripped_birch_log', 47: 'step.wood', 107: 'block.wood.hit' },
+  { what: 'a stick on a log', item: 'stick', on: 'birch_log' },
+  // It comes out again after a second, which every game is told of.
+  { what: 'a button', item: 'birch_planks', on: 'stone_button[face=floor,facing=north]', 47: 'random.click' }
+]
 
 const wanted = ({ by, names }, protocol) => protocol >= by ? [] : names[Math.max(...Object.keys(names).map(Number).filter(p => p <= protocol))]
 
@@ -18,8 +32,8 @@ export default {
   async run (ctx) {
     const { server, client, protocol } = ctx
     const list = load('sound').get(protocol)?.list ?? []
-    const heard = []
-    const stop = listen(client, (name, p) => { const sound = played(list, name, p); if (sound && WATCHED.test(sound)) heard.push(sound) })
+    const heard = []; let watched = WATCHED
+    const stop = listen(client, (name, p) => { const sound = played(list, name, p); if (sound && watched.test(sound)) heard.push(sound) })
     const hears = async (what, want, act) => {
       heard.length = 0
       await act()
@@ -49,7 +63,24 @@ export default {
       await ctx.put(pos, 'stone')
       // 1.8 wears the tool out by itself and plays it.
       await hears('the player\'s own pickaxe that breaks', protocol === 47 ? [] : breaks, () => client.dig(pos, { ms: client.digMs(pos) }))
-      return { thunder: wanted(THUNDER, protocol), breaks }
+      watched = HANDS
+      const did = {}
+      for (const [i, deed] of DEEDS.entries()) {
+        const spot = at(-2 + i % 3 * 2, 0, i < 3 ? -2 : i < 6 ? 2 : 3)
+        await ctx.give(36, deed.item)
+        await client.select(0)
+        if (deed.on) await ctx.put(spot, deed.on)
+        if (deed.turns) ctx.touch(spot, deed.turns)
+        const want = protocol < 107 ? deed[47] : protocol < 393 ? deed[107] : undefined
+        await hears(deed.what, want ? [want] : [], async () => {
+          if (!deed.on) return client.place({ ...spot, y: spot.y - 1 }, 1)
+          await client.use(spot, 1)
+          // These games know no use of an axe on a log, and so go on with the other hand at once.
+          if (protocol >= 107 && protocol < 393 && deed.on.endsWith('_log')) client.useOtherHand(spot, 1)
+        })
+        did[deed.what] = [...heard]
+      }
+      return { did, thunder: wanted(THUNDER, protocol), breaks }
     } finally {
       stop()
       await server.ask('kill @e[type=!player]')

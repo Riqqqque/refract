@@ -12,7 +12,7 @@ import { givenTwice } from '../lib/entity-ids.js'
 import { creativeStacks, sentBack } from '../lib/creative-stacks.js'
 import { everyValue, isSent } from '../lib/every-value.js'
 import { readVarInt } from '../lib/framing.js'
-import { channelPackets } from '../lib/old-channels.js'
+import { channelPackets, clickPackets } from '../lib/channels.js'
 import { repoRoot } from '../lib/paths.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { fetchGame } from '../lib/real-client/mojang.js'
@@ -25,6 +25,10 @@ const tool = name => import(pathToFileURL(path.join(repoRoot(), 'tools', 'texts'
 const { games, VERSIONS } = await tool('games.mjs')
 
 const NEWEST = 779
+/** The first version that is configured before it is in the world. */
+const CONFIGURES = 764
+/** How `ReadPackets.java` is told where a packet to the server belongs. */
+const letter = state => state === 'configuration' ? 'k' : 'u'
 const USAGE = `usage: node bin/every-value.js <xlate> [<version> ...] [options]
 
 Makes a packet for every value a server of 26.4.1 can send, sends them through Refract, and has the code of each older game read
@@ -66,13 +70,16 @@ async function each (list, fn) {
   await Promise.all(Array.from({ length: Number(values.jobs) }, async () => { while (todo.length) await fn(todo.shift()) }))
 }
 
-/** The packets of a session, as `ReadPackets.java` takes them, and as a client of `protocol` answers them. */
-function joining (session, protocol) {
+/**
+ * The packets of a session, as `ReadPackets.java` takes them, and as a client of `protocol` answers them. It says `greeting` as the
+ * server configures it.
+ */
+function joining (session, protocol, greeting = []) {
   const last = session.findLastIndex(l => l[0] === 'c')
   return session.flatMap((line, i) => {
     const packet = { way: TO_CLIENT, payload: Buffer.from(line.slice(2), 'hex') }
     if (i !== last || protocol < 764) return [packet]
-    return [packet, { way: TO_SERVER, payload: serializePacket(loadVersion(protocol), 'configuration', 'toServer', 'finish_configuration', {}) }]
+    return [...greeting, packet, { way: TO_SERVER, payload: serializePacket(loadVersion(protocol), 'configuration', 'toServer', 'finish_configuration', {}) }]
   })
 }
 
@@ -169,30 +176,36 @@ try {
   } else if (values.up) {
     await each(protocols, async p => {
       const version = loadVersion(p)
-      const { cases: single, unmade } = everyValue(version, { only, direction: 'toServer' })
+      const states = p >= CONFIGURES ? ['configuration', 'play'] : ['play']
+      const made = states.map(state => everyValue(version, { only, direction: 'toServer', state }))
+      const [single, unmade] = ['cases', 'unmade'].map(what => made.flatMap(m => m[what]))
       const stacks = !only || only.test('set_creative_slot') ? [...sentBack(version, everyValue(version, { only: /^set_slot$/ }).cases), ...creativeStacks(version)] : []
       for (const c of new Map(stacks.filter(c => c.failed).map(c => [c.at, c])).values()) console.log(`${VERSIONS[p]}, not made: ${c.packet} ${c.at}: ${c.failed}`)
+      const clicks = !only || only.test('custom_click_action') ? clickPackets(version) : []
       const channels = !only || only.test('custom_payload') ? channelPackets(version) : []
-      const cases = [...single, ...channels, ...stacks.filter(c => !c.failed)].filter(isSent)
+      const cases = [...single, ...channels, ...clicks, ...stacks.filter(c => !c.failed)].filter(isSent)
       for (const u of unmade) console.log(`${VERSIONS[p]}, not made: ${u.packet} ${u.where}: ${u.why}`)
       // What the game's own server can't read, no player of it sends.
       const start = await translated(session, p, [])
-      const own = (await ask(VERSIONS[p], 'ReadPackets.java', [...start.lines, ...cases.map(c => `u ${hex(c)}`)])).slice(start.lines.length)
+      const own = (await ask(VERSIONS[p], 'ReadPackets.java', [...start.lines, ...cases.map(c => `${letter(c.state)} ${hex(c)}`)])).slice(start.lines.length)
       const good = cases.filter((_, i) => own[i] === 'ok')
       const places = new Set(good.map(form))
       for (const [place, why] of new Map(cases.map((c, i) => [form(c), own[i]]))) if (!places.has(place)) console.log(`${VERSIONS[p]}, none of it read by itself: ${place}: ${why.slice(0, 160)}`)
-      const join = joining(session, p)
-      const results = (await runBoth(xlate, NEWEST, p, 'join', [...join, ...good.map(c => ({ way: TO_SERVER, payload: c.payload }))])).slice(join.length)
+      const [early, late] = [true, false].map(first => good.filter(c => (c.state === 'configuration') === first).map(c => ({ way: TO_SERVER, payload: c.payload, case: c })))
+      const all = [...joining(session, p, early), ...late]
+      const results = await runBoth(xlate, NEWEST, p, 'join', all)
       const faults = []
       const lines = []
       const from = []
       results.forEach((r, i) => {
-        for (const f of r.problems) faults.push([good[i], `Refract: ${f.kind} ${f.message}`])
-        for (const o of r.out) if (o.way === TO_SERVER) { lines.push(`u ${o.payload.toString('hex')}`); from.push(good[i]) }
+        const own = all[i].case
+        if (!own) return
+        for (const f of r.problems) faults.push([own, `Refract: ${f.kind} ${f.message}`])
+        for (const o of r.out) if (o.way === TO_SERVER) { lines.push(`${letter(own.state)} ${o.payload.toString('hex')}`); from.push(own) }
       })
       const answers = (await ask(VERSIONS[NEWEST], 'ReadPackets.java', [...session, ...lines])).slice(session.length)
-      const names = packetTable(loadVersion(NEWEST, { prefer: 'supplement' }), 'play', 'toServer').byId
-      answers.forEach((a, i) => { if (a !== 'ok') faults.push([from[i], `${names.get(readVarInt(Buffer.from(lines[i].slice(2, 14), 'hex')).value)} ${a}`]) })
+      const names = Object.fromEntries(['configuration', 'play'].map(state => [state, packetTable(loadVersion(NEWEST, { prefer: 'supplement' }), state, 'toServer').byId]))
+      answers.forEach((a, i) => { if (a !== 'ok') faults.push([from[i], `${names[from[i].state].get(readVarInt(Buffer.from(lines[i].slice(2, 14), 'hex')).value)} ${a}`]) })
       report[p] = byPlace(faults)
       console.log(`${VERSIONS[p]}: ${good.length} of ${cases.length} packets are its own, ${lines.length} come out, ${faults.length ? `${faults.length} REFUSED` : 'all read'}, after ${passed()}`)
     })
