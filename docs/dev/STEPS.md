@@ -31,6 +31,9 @@ packet name **on the side the packet comes from**, which of five things happens:
 | drop | `t.discard(dir, state, bound, name)` | nothing: the packet ends here | none |
 | custom | `t.custom<H>(dir, state, bound, name)` | runs handler `H` and sends only what it asks for | whatever it does |
 
+A small packet that comes hundreds of times a second can have a leaner handler as well: `t.quick<Q>(dir, state, bound, name)`
+(see "Quick handlers").
+
 **Same is the default** for a packet whose name exists on both sides. You only write down what
 differs. A packet that exists on the source side only and has no row is **unhandled**: your
 step's test fails until it has one.
@@ -119,6 +122,31 @@ Rules that are easy to get wrong:
   count you haven't checked (`ctx.r.count(max)` checks one for you). A handler must not panic:
   no `!` on optionals, no indexing with numbers from the packet, no division by them.
 - A handler does no I/O, doesn't block and keeps nothing of `ctx` after it returns.
+
+### Quick handlers
+
+An entity's step is a dozen bytes, and an evening with twenty older players has tens of thousands of them a minute. Making a
+`Ctx` and taking the storage in and out costs more than such a packet's handler does, at each of the dozens of steps it passes.
+A `Quick` handler gets the storage where it is, the packet and an empty writer, and says what goes on:
+
+```calx
+impl Quick<Store> for StepBy {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if store.stands.contains(id) { return Seen.Full }   // the packet's own handler does it
+        return Seen.Same                                    // it goes on as it is
+    }
+}
+```
+
+- `Seen.Same` sends the packet on as it came, `Seen.Written` what is in `w`, and `Seen.Full` runs the packet's own handler, from
+  the start of the packet.
+- Declare it after that handler: `t.custom<Moved>(…)`, then `t.quick<StepBy>(…)`. Without a handler of its own the quick one is
+  a rewrite and has to manage every packet.
+- Look before you change anything in the storage: after `Full`, and after a failure, the full handler does it again. The full
+  handler also has to manage what the quick one can. It runs alone while later chunks wait (`engine/later.calx`).
+- It can't send a second packet, write a text or read a setting. Use it only for what `node tests/harness/bin/slowest.js` or an
+  evening's report shows to come often.
 
 ### Storage
 

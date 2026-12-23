@@ -135,8 +135,22 @@ impl Codec {
     }
 }
 
+/// What a quick handler says of its packet (`step.Quick`).
+pub enum Seen {
+    /// It goes on as it is.
+    Same
+    /// What the handler wrote goes on in its place.
+    Written
+    /// The packet's full handler has to run. The quick one has changed nothing.
+    Full
+}
+
 /// One step's handlers together with its storage for one connection.
 pub interface Instance {
+    /// Has the quick handler `handler` look at the packet in `r`. One that fails says `Full`, and the full handler then
+    /// fails too and says why.
+    fn see(mut self, handler: usize, r: mut Reader, w: mut Writer) -> Seen
+
     /// Runs the handler `io.call.handler` and gives `io` back with what the handler did.
     fn run(mut self, io: own Io, codec: mut Codec) -> Io
 
@@ -257,6 +271,11 @@ impl Session {
         }
     }
 
+    /// Has a quick handler of step number `step` look at a packet.
+    pub fn see(mut self, step: usize, handler: usize, r: mut Reader, w: mut Writer) -> Seen {
+        return self.instances[step].see(handler, mut r, mut w)
+    }
+
     /// Runs a handler of step number `step`, with that step's storage.
     pub fn run(mut self, step: usize, io: own Io) -> Io {
         return self.instances[step].run(io, mut self.codec)
@@ -278,6 +297,8 @@ struct Echo {
 }
 
 impl Instance for Echo {
+    fn see(mut self, handler: usize, r: mut Reader, w: mut Writer) -> Seen { return Seen.Full }
+
     fn run(mut self, io: own Io, codec: mut Codec) -> Io {
         self.runs += 1
         var out = io

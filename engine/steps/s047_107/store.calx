@@ -88,7 +88,8 @@ fn packed_effects_and_chunk_states_use_opposite_orders() {
     let store = create()
     assert(state(store, 35 * 16 + 14) == 35 * 16 + 14)
     assert(packed(store, 35 | (14 << 12)) == (35 | (14 << 12)))
-    assert(state(store, 201 * 16) >> 4 == 121)
-    assert(packed(store, 201) == 121)
+    // Purpur is magenta terracotta there, 159:2.
+    assert(state(store, 201 * 16) == 159 * 16 + 2)
+    assert(packed(store, 201) == (159 | (2 << 12)))
     assert(store.items.get(443 * 16) == some(299 * 16))
 }

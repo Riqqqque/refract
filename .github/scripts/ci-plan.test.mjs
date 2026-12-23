@@ -131,3 +131,15 @@ test('ci passes on every output and uses it', () => {
   }
   for (const job of jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n    name: .*\\n    needs: reach\\n    if: needs\\.reach\\.outputs\\.${job} != '\\[\\]'\\n`))
 })
+
+test('what the night shares out between machines is played whole', () => {
+  const text = name => readFileSync(join(root, `.github/workflows/${name}.yml`), 'utf8')
+  const given = [...text('nightly').matchAll(/([a-z0-9-]+\.js)[^;\n]* --part (\d+)\/(\d+)/g)].map(([, program, part, parts]) => [program, Number(part), Number(parts)])
+  assert.ok(given.length)
+  for (const [program, , parts] of given) assert.deepEqual(given.filter(g => g[0] === program), Array.from({ length: parts }, (_, i) => [program, i + 1, parts]))
+
+  const reads = text('reads')
+  const parts = JSON.parse(/^ +part: (\[.*\])$/m.exec(reads)[1])
+  assert.deepEqual([...reads.matchAll(/matrix\.part \}\}\/(\d+)/g)].map(m => Number(m[1])), [parts.length, parts.length])
+  assert.deepEqual(parts, parts.map((_, i) => i + 1))
+})

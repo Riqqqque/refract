@@ -149,11 +149,14 @@ What to look for in a stand-in, in this order:
 
 1. **It keeps the shape and where it points**: stairs for stairs, with their half and facing. An item stays in
    the same slot, and a block stays a block.
-2. **It is dug with the same tool in about the same time.** A client that thinks a block takes longer has to be
-   waited for: stone stairs shown as oak ones take a pickaxe ten times too long. The other way round is
-   milder, because the server finishes a dig that ends too early by itself.
-3. **It is the material its whole block is shown as**, so that a wall and its stairs go together. Where that
-   has no such shape (concrete, wool), the nearest colour.
+2. **It has the same color.** The packs give stairs, slabs, walls and doors no look of their own, so there everybody sees the
+   stand-in, and of the other blocks those players do who have no pack. A wall in the wrong color is seen all the time, a wrong
+   pattern hardly. `node tools/blocks/colors.mjs` says how far each stand-in is off, and what would be closer on all the versions it goes for.
+   One choice goes for every version below the one that lacks the block, because each step passes on what the one above it made.
+3. **It is the material its whole block is shown as**, so that a wall and its stairs go together, unless that costs much color.
+
+How it is dug counts for little since `engine/dig_speed.calx` gives the client the server's speed: warped stairs go as dark prismarine ones, which
+have their color, and still go away as fast as wood does. It matters for blocks that break at one click, which no speed slows down.
 4. **It says what the block says.** A candle that is out goes as a redstone torch that is out, and one that burns as a torch. What nobody
    sees goes as air: a `light` block as a torch filled a builder's hall with torches.
 

@@ -75,7 +75,7 @@ import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
 import picks.{PICKED, Picker, Picks, Told, picks}
 import pours.{Look, Poured, Pours, pours}
-import session.{Call, Effect, Instance, Io, Session}
+import session.{Call, Effect, Instance, Io, Seen, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
 import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
@@ -358,6 +358,7 @@ struct Stop {
     // The ID at the next node while that is in the same state, or -1.
     dest_id: i32
     handler: i32
+    quick: i32
 }
 
 fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<Legs> {
@@ -374,7 +375,7 @@ fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
             }
             rows.push(size)
             var to: List<i32> = [0; usize.wrap(size)]
-            var stops: List<Stop> = [Stop { trigger: Trigger.None, action: Action.Same, login_codec: false, dest_id: -1, handler: 0 }; usize.wrap(size)]
+            var stops: List<Stop> = [Stop { trigger: Trigger.None, action: Action.Same, login_codec: false, dest_id: -1, handler: 0, quick: -1 }; usize.wrap(size)]
             // From the end the packets leave at, so that where the next node leads is known.
             for i in 0usize..nodes.len() {
                 let node = if clientbound { i } else { nodes.len() - 1usize - i }
@@ -387,7 +388,7 @@ fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
                     if i == 0usize { continue }
                     let k = if clientbound { next } else { node }
                     let far = steps[k].value.tables[t][id].dest_id
-                    stops[row + id] = Stop { trigger: trigger, action: steps[k].value.tables[t][id].action, login_codec: steps[k].value.tables[t][id].login_codec, dest_id: far, handler: i32.wrap(steps[k].value.tables[t][id].handler) }
+                    stops[row + id] = Stop { trigger: trigger, action: steps[k].value.tables[t][id].action, login_codec: steps[k].value.tables[t][id].login_codec, dest_id: far, handler: i32.wrap(steps[k].value.tables[t][id].handler), quick: steps[k].value.tables[t][id].quick }
                     if trigger != Trigger.None { continue }
                     if far >= 0 and is_forward(steps[k].value.tables[t][id].action) {
                         to[row + id] = to[usize.wrap(rows[next] + far)]
@@ -1959,13 +1960,14 @@ impl Translator {
         let exit = if clientbound { 0usize } else { self.session.nodes() - 1usize }
         var node = from
         var id = first_id
+        var packet = body
         loop {
             let state = self.session.state(node, way)
             let t = table_index(state, way)
             var at = self.routes.value.legs[t].place(node, id) else {
                 let protocol = self.routes.value.nodes[node].value.protocol
                 self.problem(mut out, ProblemKind.UnknownPacket, String(""), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet with ID {id} in state {state_name(state)}")
-                self.recycle(body)
+                self.recycle(packet)
                 return
             }
             // While all of the chain is in one state, the nodes where nothing happens can be passed over. Each still counts.
@@ -1983,19 +1985,25 @@ impl Translator {
             self.hops_left -= 1
             if self.hops_left < 0 {
                 self.problem(mut out, ProblemKind.Runaway, String(""), node, way, state, id, "more than {MAX_HOPS} step visits for one packet; the handlers keep answering each other")
-                self.recycle(body)
+                self.recycle(packet)
                 return
             }
             let hop = self.routes.value.legs[t].stops[at]
             if hop.trigger != Trigger.None { self.apply(node, way, hop.trigger) }
             if node == exit {
-                out.push(way, id, body)
-                self.recycle(body)
+                out.push(way, id, packet)
+                self.recycle(packet)
                 return
             }
             let k = if clientbound { node - 1usize } else { node }
             let next = if clientbound { node - 1usize } else { node + 1usize }
-            match hop.action {
+            var action = hop.action
+            if hop.quick >= 0 and self.late_work == none {
+                let (seen, after) = self.look(k, hop.quick, way, packet)
+                packet = after
+                if seen != Seen.Full { action = Action.Same }
+            }
+            match action {
                 Action.Same => {},
                 Action.Rename => {},
                 Action.Drop => {
@@ -2003,25 +2011,25 @@ impl Translator {
                     if self.diagnosing {
                         self.note(Loss.Dropped, k, node, way, state, id, "the other side has no such packet; the step drops it")
                     }
-                    self.recycle(body)
+                    self.recycle(packet)
                     return
                 },
                 Action.Unhandled => {
                     self.stats.unhandled += 1
                     let step = self.step_name_at(k)
                     self.problem(mut out, ProblemKind.Unhandled, step, node, way, state, id, String("no step handles this packet; it was dropped"))
-                    self.recycle(body)
+                    self.recycle(packet)
                     return
                 },
                 Action.Rewrite => {
-                    if clientbound and self.late_work != none and self.rests(body.len()) {
-                        self.later.rest(Late { node: node, state: state, id: id, body: body, fresh: false })
+                    if clientbound and self.late_work != none and self.rests(packet.len()) {
+                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false })
                         return
                     }
                     if hop.login_codec {
                         self.session.codec.defer_write = self.accepts_codec(next, hop.dest_id)
                     }
-                    self.handle(k, node, next, way, state, id, hop, body, depth, mut out)
+                    self.handle(k, node, next, way, state, id, hop, packet, depth, mut out)
                     if hop.login_codec {
                         // Always clear on unwind, including faults, failed routing or a depth limit.
                         self.session.codec.root = none
@@ -2029,23 +2037,43 @@ impl Translator {
                     return
                 },
                 Action.Custom => {
-                    if clientbound and self.late_work != none and self.rests(body.len()) {
-                        self.later.rest(Late { node: node, state: state, id: id, body: body, fresh: false })
+                    if clientbound and self.late_work != none and self.rests(packet.len()) {
+                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false })
                         return
                     }
-                    self.handle(k, node, next, way, state, id, hop, body, depth, mut out)
+                    self.handle(k, node, next, way, state, id, hop, packet, depth, mut out)
                     return
                 },
             }
             let far = self.far_id(k, id, hop.dest_id, next, way, state)
             if far < 0 {
                 self.unknown_name(mut out, k, node, next, way, state, id)
-                self.recycle(body)
+                self.recycle(packet)
                 return
             }
             id = far
             node = next
         }
+    }
+
+    // Has the quick handler `quick` of step `k` look at a packet. Gives the body that goes on, which is the packet's own if nothing
+    // is written for it.
+    fn look(mut self, k: usize, quick: i32, way: Bound, body: own List<u8>) -> (Seen, List<u8>) {
+        // Every step at least copies the packet, as in `handle`.
+        let work = if way == Bound.Serverbound { (self.work_left - i64.wrap(body.len()) / 4).max(0) } else { NO_LIMIT }
+        var r = Reader.within(body, work)
+        var w = Writer.on(self.buffer())
+        let seen = self.session.see(k, usize.wrap(quick), mut r, mut w)
+        if seen != Seen.Full {
+            self.stats.handlers += 1
+            if way == Bound.Serverbound { self.work_left = r.work_left() }
+        }
+        if seen == Seen.Written {
+            self.recycle(r.into_bytes())
+            return (seen, w.into_bytes())
+        }
+        self.recycle(w.into_bytes())
+        return (seen, r.into_bytes())
     }
 
     // The ID a forwarded packet has at node `next`: the one the table has if that node is in
