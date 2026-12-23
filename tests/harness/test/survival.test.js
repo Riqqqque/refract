@@ -142,6 +142,20 @@ test('metadata variants are told apart before 1.13', () => {
   assert.match(stackProblems(340, worn, noted(200, 1))[0], /the bar shows 200/)
 })
 
+test('an enchantment the version lacks is a line above the lore, and the glint stays', () => {
+  const boots = stack('golden_boots', 1, { 'minecraft:enchantments': { 'minecraft:soul_speed': 2 }, 'minecraft:lore': ['Mine'] })
+  const shown = (lore, ench) => {
+    const raw = legacy(317, 1, 0, { Lore: { type: 'list', value: { type: 'string', value: lore } } })
+    if (ench) raw.nbtData.value.ench = { type: 'list', value: { type: 'compound', value: ench } }
+    return raw
+  }
+  const glint = [{ id: { type: 'short', value: -1 } }]
+  assert.deepEqual(stackProblems(340, boots, shown(['§7Soul Speed II', 'Mine'], glint)), [])
+  assert.match(stackProblems(340, boots, shown(['§7Soul Speed II', 'Mine'], []))[0], /no glint/)
+  assert.match(stackProblems(340, boots, shown(['§cSoul Speed II', 'Mine'], glint))[0], /of an enchantment is red/)
+  assert.match(stackProblems(340, boots, shown(['Mine'], glint))[0], /should be the lines \["Soul Speed II"\]/)
+})
+
 test('names and lore must be in the form the version reads', () => {
   const named = stack('iron_sword', 1, { 'minecraft:custom_name': 'Excalibur', 'minecraft:lore': ['Forged'] })
   const name = value => ({ type: 'string', value })

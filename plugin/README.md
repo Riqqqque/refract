@@ -56,7 +56,8 @@ Every single version, how each number is counted, and what was played in Mojang'
 
 ## What doesn't work yet
 
-- **After a `restart` players on older versions have to join again.** Everyone on 26.4 and 26.4.1 stays on. On Windows Calcite can't restart by itself: it stops, and
+- **After a `restart` players on older versions have to join again.** Everyone on 26.4 and 26.4.1 stays on. Refract is ready to keep the others on too, and
+  waits for [Calcite](https://github.com/ellipog/calcite/pull/1603) to hand them on. On Windows Calcite can't restart by itself: it stops, and
   whatever runs your server has to start it again.
 - **1.16.5 and older see 256 blocks of height**, from the bottom of the world up, or [from y 0](#true-heights).
 - **1.8** shows one rider on a mount, and can't steer with elytra.

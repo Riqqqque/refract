@@ -547,6 +547,29 @@ change, without a question. No real account has been behind a Velocity.
 **One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
 server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.
 
+## Through a restart
+
+```sh
+node tests/harness/bin/bots.js restart.js --github                     # every version at once, two restarts
+node tests/harness/bin/bots.js restart.js --velocity --github          # the same behind a Velocity, from 1.13 on
+node bin/restart.js --task <name> --times 0                            # on Windows: the check alone, without a restart
+```
+
+Everyone stands on one server, each with diamonds in their hand, a number of their own, and a pig beside them. Then
+somebody types `restart`, and the server goes on in a new process, which knows nothing of what Refract knew. Each player must
+be on still, stand where the server has them, on grass, hold their diamonds, and see the pig, their neighbour, and in the
+tab list every name once and no other. They walk, say something, and a block changes before them. Then it all happens
+once more. The one on 26.4.1 goes through it without a new login.
+
+It takes a Calcite that hands translated players on ([limits](CALCITE_LIMITS.md#what-the-host-controls)). With any other, everybody on an
+older version is told to join again, and the check fails.
+
+*Verified end to end* on 23 December 2026 on Linux (run 51212114022), with Calcite as [#1603](https://github.com/ellipog/calcite/pull/1603) has it: all 52 versions from 1.8 to
+26.4.1 stayed through both restarts. The new process had their connections 0.9 seconds after the command, and the last of
+them was in the game again after 2.2.
+
+Behind a Velocity (run 51212569396) 40 of 41 stayed. The one on 1.13.2 was thrown out after the first restart, for [a call that took too long](ROADMAP.md#joining-and-tags).
+
 ## Proving the harness
 
 `npm run selftest` (or `node bin/selftest.js --task <name>`) runs, in order:
@@ -847,7 +870,7 @@ with the thirteen stages from `storage` on.
 | `pick-block` | Up to 1.21.3: a creative player middle clicks on eight newer blocks, among them a slab, a wall and a chest, which the game answers by putting the stand-in in the hotbar. The server has the real block there, and the client shows it as it shows any other of that kind. A second click on the same block takes the first one in hand and leaves the other slot empty. The stand-in itself, taken out of the creative window, stays what it is. Mojang's own client plays `tests/harness/scenes/pick-block.json`. |
 | `hoard` | A double chest of full shulker boxes with 27 more in the inventory opens five times in a row with every box in it. The player takes one out by hand, one with a shift click and one with a number key, and moves one in creative mode there and back: each is the same box with the same things in it. Then an ender chest of full boxes, a full box opened with boxes in the inventory, a hopper that fills an open chest, and a full box picked up from the ground. |
 | `husbandry` | Twenty newer mobs are fed, caught in a bucket, milked, saddled, dressed, sheared and hit, on every version by the mob it shows for them, and the server does what it does for a player of its own version. What the game takes for food, such as wheat for a strider shown as a cow, is still in the hand. |
-| `there-and-back` | The player is teleported 400 blocks away and back, for 50 ms to 1.5 s each time, with six cows at both places. The cows are there again each time. Up to 1.13.2 no mob comes before the chunk it is in (`engine/early.calx`), and no chunk with a mob in it comes twice. The report has how many the server sent early on newer versions. |
+| `there-and-back` | The player is teleported 400 blocks away and back, for 50 ms to 1.5 s each time, with six cows at both places. The cows are there again each time, and so is another player who goes away and comes back. Up to 1.13.2 no mob comes before the chunk it is in (`engine/early.calx`), and no chunk with a mob in it comes twice. The report has how many the server sent early on newer versions. |
 | `mounts` | Horse, camel, pig, strider, boat, raft, minecart, happy ghast and nautilus: got on with a right click, ridden ahead by that version's own rules, and got off with the sneak key. The distance is the one the game's formulas give, and server and client have the mount in the same place. On 1.8 a horse and a camel also go where the player looks, the horse jumps as high as its jump strength says, and the camel dashes. Where the server moves the mount, the row says how long after the key the client sees it move. |
 | `long-ride` | Only when asked for (`--stages long-ride`), as it takes over a minute. A player rides on with one key held for longer than the server's idle limit, on a mount the server moves: a horse on 1.8, a strider on newer games. They are still there after it. |
 
@@ -1025,7 +1048,8 @@ gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts
 players on, after a `restart transfer` with older players on, and after a stop and a start in the same folder. Each time
 each version must be offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS
 all three restarts must be hot: a new process takes over the packs from the old one, which must not take them with it as
-it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the one on 26.4.1 must stay on. Calcite doesn't
+it ends. The players on 1.16.5 and 1.20.1 must be told to join again, or stay on with a Calcite that [hands them on](#through-a-restart),
+and the one on 26.4.1 must stay on. Calcite doesn't
 restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 

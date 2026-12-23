@@ -26,7 +26,7 @@ gh run download <run id> -D out        # one folder per version
 | `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. The nightly run and the round before a release do so, because it is quicker for many versions ([CI](CI.md#the-round-before-a-release)). To look at how fast Refract is, leave it at 1. |
 | `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
-| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), `online-chat` or `online-chat-any` ([below](#on-a-server-in-online-mode)), `velocity` ([below](#between-two-servers-behind-velocity)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
+| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), `online-chat` or `online-chat-any` ([below](#on-a-server-in-online-mode)), `velocity` ([below](#between-two-servers-behind-velocity)), `restart` ([below](#through-a-restart)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
 | `together` | `true` to have all of `versions`, two to five, on one server and one machine, in place of the scenario ([below](#several-at-once)). |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
@@ -163,6 +163,21 @@ Both servers' logs are judged, and beside the pictures you get `server-second.lo
 
 From 1.16.5 to 1.21.11 Velocity is in online mode, with the made-up player and the login service of the section above. From 1.19 to 1.19.4 that player gets no chat key, because Velocity (1.19 to 1.19.2) or the game (1.19.3
 and 1.19.4) refuses one that Mojang hasn't signed. The other games can't be told of the service, so there Velocity is in offline mode.
+
+## Through a restart
+
+```sh
+gh workflow run real-client.yml -f versions=eras -f control=false -f scenario=restart -f pack=yes
+```
+
+The player looks at three newer blocks, holds a newer item, walks and says something. Then the server restarts under them, on Linux in place, and they do it all again. Then once more, and 35 seconds of standing about. Nobody gives them the
+item a second time. It needs a Calcite that [hands on players on older versions](CALCITE_LIMITS.md#what-the-host-controls), and [bots](TESTING.md#through-a-restart) do the same on all versions at once.
+
+On 23 December 2026 (run 51212114022) all twelve stayed connected through both restarts. Ten of them had everything as before. Look at the pictures too, since no check sees what a block looks like:
+
+- **1.18.2 lost its newer textures.** Each game is offered the pack once more after a restart and loads everything again, for 14 to 33 seconds up to 1.18.2 on these machines, which draw
+  without a graphics card and run two games at once. 1.18.2 answered after 32 seconds, and Refract waits for 30. Newer games took 3 to 6.
+- **1.15.2 walked 1.1 blocks** after the first restart in the time the others walk 5, and 5.2 after the second. Why isn't known.
 
 ## Scenes
 

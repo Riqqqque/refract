@@ -1,8 +1,10 @@
 // A player goes far away and comes back, and finds the mobs that stood at both places. The server sends a mob as soon as its chunk
 // is due. A game up to 1.13.2 has to have the chunk first: it can lose sight of a mob that comes before it, for good
-// (`engine/early.calx`). It also loses one whose chunk comes once more without going away.
+// (`engine/early.calx`). It also loses one whose chunk comes once more without going away. And another player goes away and
+// comes back, of whom the server can say that they are far away and, right after that, here.
 import { HOME } from '../context.js'
 import { listen, summon } from '../entities.js'
+import { watcher } from '../player.js'
 
 const FAR = { x: HOME.x + 400, z: HOME.z + 400 }
 /** How long the player is away, in milliseconds. */
@@ -72,6 +74,19 @@ export default {
         await ctx.idle(500 + latency)
         if (!all(HOME)) ctx.problem(`away for ${ms} ms: a cow at home never came back`)
         rows.push(`away for ${ms} ms: ${world.early.length - before.early} of ${world.spawned - before.spawned} mobs before their chunk`)
+      }
+      const eye = await watcher(ctx)
+      try {
+        const id = eye.client.selfId()
+        for (const ms of AWAY) {
+          await server.order(`tp RefractEye ${FAR.x} ${HOME.y} ${FAR.z}`)
+          await ctx.idle(ms)
+          await server.order(`tp RefractEye ${HOME.x + 0.5} ${HOME.y} ${HOME.z + 5.5} 180 0`)
+          await ctx.idle(300 + latency)
+          if (!await ctx.until(() => ctx.client.hasEntity(id), 3000)) ctx.problem(`another player was away for ${ms} ms and never came back`)
+        }
+      } finally {
+        await eye.quit()
       }
       if (old && world.early.length) ctx.problem(`${world.early.length} of ${world.spawned} mobs came before their chunk: ${world.early.slice(0, 4).join(', ')}`)
       if (old && world.again) ctx.problem(`a chunk with a mob in it came again ${world.again} times`)

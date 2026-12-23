@@ -2061,6 +2061,15 @@ impl Translator {
     fn unknown_name(mut self, out: mut Output, k: usize, node: usize, next: usize, way: Bound, state: State, id: i32) {
         let protocol = self.routes.value.nodes[next].value.protocol
         let next_state = self.session.state(next, way)
+        if way == Bound.Serverbound and state == State.Play and next_state == State.Configuration {
+            // A game without configuration plays on while its server configures: at a restart that
+            // keeps its players, it still sends where it is. The server is about to say that anew.
+            self.stats.dropped += 1
+            if self.diagnosing {
+                self.note(Loss.Dropped, k, node, way, state, id, "the server is in configuration, where it has no such packet")
+            }
+            return
+        }
         let dest = self.routes.value.steps[k].value.tables[table_index(state, way)][usize.wrap(id)].dest.copy()
         let step = self.step_name_at(k)
         self.problem(mut out, ProblemKind.UnknownName, step, node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet `{dest}` in state {state_name(next_state)}, which that side is in")

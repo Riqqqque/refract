@@ -41,6 +41,7 @@ import steps.s777_778.bundles.{NOTHING, kind_of}
 import steps.s777_778.copper.{DYED_COLOR, dye, leather_for}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
+import steps.s777_778.unseen.{ENCHANTMENTS, STORED_ENCHANTMENTS, Unseen, unshow}
 import types.hashed.{Hashed}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch, TRIM_778}
@@ -110,6 +111,8 @@ pub struct Items {
     pub maps: Maps
     /// Set for a client that has Refract's resource pack.
     pub looks: ItemLooks? = none
+    /// The server's enchantments that the client lacks.
+    pub unseen: Unseen = Unseen {}
 }
 
 impl Items {
@@ -174,6 +177,7 @@ impl Items {
     // Item `item` in the destination, as `types.item` does it: a stand-in's patch gets its mark
     // and name going down, and loses them going up.
     fn stand_in(self, item: i32, patch: mut Patch, named: bool, held: bool = false) -> i32 ! Error {
+        if self.maps.down() { try self.unseen.show(mut patch, self.maps, named) } else { try unshow(mut patch) }
         let mapped = try self.maps.item(item)
         let kinds = (CUSTOM_DATA, ITEM_NAME)
         let looks = self.looks else {
@@ -481,7 +485,10 @@ impl Items {
         let c = try self.maps.canon(kind)
         var one = Writer.new()
         try self.component(c, mut r, mut one, depth)
-        if self.maps.down() and SERVERS_OWN.contains(c) { return }
+        if self.maps.down() {
+            if SERVERS_OWN.contains(c) { return }
+            if c == ENCHANTMENTS or c == STORED_ENCHANTMENTS { try self.unseen.read(c, one, mut patch) }
+        }
         if let to = try self.maps.component(kind) {
             patch.add(c, to, one)
         }
@@ -520,7 +527,7 @@ impl Items {
                 }
             },
             // enchantments, stored_enchantments
-            13 | 46 => {
+            ENCHANTMENTS | STORED_ENCHANTMENTS => {
                 let n = try list(mut r, mut w)
                 for _ in 0usize..n {
                     _ = try varint(mut r, mut w)
