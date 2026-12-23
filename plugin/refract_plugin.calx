@@ -62,13 +62,29 @@ fn load(ctx: u64) -> i32 {
 }
 
 @export_c("calcite_v1_on_call")
+extern "C" fn getrusage(who: i32, usage: *u64) -> i32
+
+// Milliseconds on the CPU in the program and in the kernel, pages that were fetched, and how often the thread had to give its place away.
+fn usage() -> List<u64> {
+    var out: List<u64> = []
+    for _ in 0..18 { out.push(0) }
+    _ = unsafe { getrusage(1, out.as_mut_ptr()) }
+    return [out[0] * 1000000 + out[1], out[2] * 1000000 + out[3], out[8], out[9], out[14], out[15]]
+}
+
 fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_FRAME {
         return connection_frame(ctx, target, len, create)
     }
+    let before = usage()
     let from = unsafe { ThreadClock.now() }
     let out = called(ctx, kind, target)
     let took = unsafe { ThreadClock.now() }.nanos_since(from) / 1000
+    if took > 2500 and (kind == CALL_KIND_ASYNC or kind == CALL_KIND_TASK or kind == CALL_KIND_MESSAGE) {
+        let after = usage()
+        let asked = GlobalCtx { token: ctx }
+        if let err(_) = asked.log(LOG_LEVEL_INFO, "SLOW {took} us, module {u32.wrap(target) >> 24}, step {(u32.wrap(target) >> 20) & 0xF}, user {after[0] - before[0]}, kernel {after[1] - before[1]}, pages {after[2] - before[2]}, from the disk {after[3] - before[3]}, gave way {after[4] - before[4]}, was put aside {after[5] - before[5]}") { return out }
+    }
     if took > 100 and (kind == CALL_KIND_ASYNC or kind == CALL_KIND_TASK or kind == CALL_KIND_MESSAGE) {
         let g = GlobalCtx { token: ctx }
         let at_tick = match g.server_tick() { ok(t) => t, err(_) => -1 }
