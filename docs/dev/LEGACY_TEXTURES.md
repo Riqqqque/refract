@@ -540,7 +540,8 @@ What was looked at:
 | **Soul fire** in Mojang's own 1.13.2, 1.14.4 and 1.15.2 beside 1.16.5 and 26.4.1 (scene `soul-fire.json`, run 51189332319, all five pictures of each read) | Blue, on soul sand and on soul soil, and it stays so when the player puts a stone beside it. One lit with flint and steel is blue too, and a click puts it out. Real fire is orange, on the ground at ages 0 and 1 and on a wall. The light around it is fire's, a little brighter than in 26.4.1 |
 | **A chiseled bookshelf** in Mojang's own 1.14.4, 1.16.5 and 1.18.2 beside 26.4.1 (scene `chiseled-bookshelf.json`, run 51180011067, all 16 pictures of each read) | The same on all four: each of the six books alone, several and all of them, the four sides it can face, its back, and the item. A click on a spot puts a book in there or takes it out, one on an empty spot with an empty hand does nothing. It cracks while it is dug, comes loose with its books, and one the player puts down faces them |
 | **Playing with it**: bots on the same three (the same run, the first seven stages and `shelves`) | Verified end to end, with 4,398, 4,458 and 5,045 states in the chunks, none wrong. `shelves` puts a book in each of the six spots and takes it out again |
-| **Blocks the best axe breaks at a touch** in Mojang's own 1.19.2, 1.19.4 and 1.20.1 beside 26.4.1 (scene `one-touch.json`, run 51195532594, all 19 pictures of each read) | They look the same, but for the poplar button, which stays a stand-in. A stripped log, wood, a bookshelf and three logs behind each other break at the touch, and a sniffer egg cracks and breaks, all as in 26.4.1, and so do sand, a plate and the button by hand. A crafter, which an axe isn't meant for, flickers until its time is up and then comes loose |
+| **A middle click in creative** in Mojang's own 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.19.2, 1.20.4, 1.21.3 and 26.4.1 with the pack, and 1.8.9, 1.12.2, 1.16.5 and 1.21.1 without (scene `pick-block.json`, runs 51206008287 and 51206012433, each picture read, and the server asked what is in the hotbar) | Right on all: poplar planks, stairs and a slab, sulfur bricks, deepslate, a copper chest, a lantern and a cherry log come to the hotbar as themselves, and dirt as dirt. A second click on sulfur bricks takes the ones that are there, also when the hotbar is full, and they are put down as sulfur bricks |
+| **Blocks the best axe breaks at a touch** in Mojang's own 1.19.2, 1.19.4 and 1.20.1 beside 26.4.1 (scene `one-touch.json`, run 51195532594, all 19 pictures of each read) | They look the same, but for the poplar button, which stays a stand-in. A stripped log, wood, a bookshelf and three logs behind each other break at the touch, and a sniffer egg cracks and breaks, all as in 26.4.1, and so do sand, a plate and the button by hand. A crafter, which an axe isn't meant for, flickered until its time was up. Since the second try goes at the server's speed (run 51202341182, 1.19.2, 1.20.1 and 1.20.4) it cracks and comes loose |
 | **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908, 51074564254, 51075546029, 51076878183 and 51081581816) | Every click landed on it and on nothing else: 32 blocks on 1.8.9, 24 on 1.9.4, 1.10.2, 1.11.2 and 1.12.2, 89 on 1.13, 86 on 1.13.2, 75 on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11 |
 | **Moss, lichens, veins and what moved to make room for them**, in Mojang's own client | Pictures of 1.14.4 and 1.16.5 (run 51204836874, scene `new-blocks.json`, the pages with moss carpet, pale moss, glow lichen, sculk veins, resin, trapdoors and planks read): right. Clicks (scene `clicks-on-looks.json`) on 1.14.4, 1.16.5, 1.18.2 and 1.19.2 (run 51204836896), 1.20.1 and 1.21.1 (run 51203785055): each landed on the block and on nothing else |
 | **The same on 0.2.0's packs**, to see that the test finds a miss (run 51071200542) | It names three of four places of leaf litter and both ages of a torchflower crop on 1.19.2, and the spore blossom on 1.16.5. The same places in 26.4.1 all land, so the test points right |
@@ -733,7 +734,35 @@ What was looked at, all on Calcite's nightly of 2026-12-22:
 | **A real block that lends its state**, in Mojang's own 1.12.2, 1.13.2, 1.18.2 and 1.20.4, on a server whose pack changes `note_block.json` and `tripwire.json` (scene `own-block-file.json`, before the search went by the lender's file in run 51183994466 and after in run 51184000031, all 21 blocks read on each) | Before, on all but 1.12.2, each of the 14 real blocks showed as a newer one: two cobblestone slabs on each other as basalt, a creaking heart or polished cinnabar. After, each shows as itself, the newer blocks beside them keep their looks, and the note block is what the server's pack makes of it. 1.12.2 shares neither file with Refract's pack and was right before |
 | **A player who takes 35 seconds to say yes** on 1.12.2, 1.20.1, 1.20.2 and 1.21.1 (`textures.js --slow-answer`, run 51080371582) | Let in, and never without a word for longer than 15 seconds |
 
+## The newer sounds
+
+From 1.9 on a server can have a game play a sound by its name, and a pack can bring recordings under names of its own. So Refract has a second table
+beside the looks: `engine/gen/sounds.bin`, written by `tools/textures/sounds.js` from Mojang's own lists. It says for each group of versions which of 26.4.1's sounds
+they lack, which recordings those need, and under which SHA-1 Mojang hands each one out. Names, sizes and sums are all that is in Refract.
+
+**Which ones.** A player downloads 5 MB at most. What a recording is worth is how often its sound is heard (`tools/textures/sounds.txt`: steps, digging and a mob's own
+noise first, a disc last), and a second recording of the same sound is worth less than the first. What a game has itself is named in the list and not brought. Nothing else of
+`sounds.json` is changed: the pack has a namespace of its own, `refract`, so it stands in the way of no game's sound and no other pack's.
+
+| From | A player gets | How |
+|---|---|---|
+| 1.20.3 | two packs, asked about in one question | The sounds are a pack of their own with a UUID of their own. Two packs offered in the same tick are one question, one download and one reload (*read in 26.4.1's own classes*, and played on 1.20.4, 1.21.4 and 26.2) |
+| 1.9 to 1.20.2 | one pack | Such a game holds one. Refract's, with the sounds behind the textures. If its download fails, the one without the sounds is offered |
+
+**Making one** (`engine/textures/gathering.calx`, and `plugin/sounds.calx` for what it needs of Calcite). The first player who could use a pack has it made: 40 to 640
+recordings, each a file of its own at `resources.download.minecraft.net`, 16 at a time at most. Each is checked against its SHA-1 and goes behind the ones before in the
+file, then the list of sounds, then the zip's own list. Calcite gives all calls of a plugin in one tick 10 ms together, and what a call over that did has not happened, so what is remembered
+says which answers are still to come, and one that stays away is asked for again. On our machine a pack is there three seconds after the player. It stays in `textures/sounds`, and the next start only checks and serves it.
+
+**What a player is told.** Once the game says it has the pack, a sound the pack has goes out as `refract:block.deepslate.step` instead of its stand-in (`textures.sounds`, `types/sound.calx`), at
+once after the answer and never before. A no, a failed download or another plugin's pack in its place leaves everything as it was.
+
+**Subtitles** (`engine/textures/subtitles.calx`). A sound's subtitle is the game's own if it has those words, or else a short English one of ours, since a game shows a key it doesn't know as it is.
+
+**How sure.** Every sound for every version by the client's own schema, with and without the pack (`sounds.js`). Bots on eleven versions compare each recording they get with Mojang's SHA-1, and say no, lose
+the pack and come back after a restart (`textures.js --sounds`). Mojang's own games with the pack say in their logs which recording they play for each of the 2,049 sounds ([REAL_CLIENTS](REAL_CLIENTS.md#scenes), `pack=sounds`).
+Nobody has listened to them.
+
 ## What comes next
 
-1. After a yes in 1.8's chat, the chunks once more, so that the blocks in sight change too.
-2. A block picked with the middle mouse button in creative mode comes as the item of its carrier up to 1.21.3, a note block for deepslate, because the client works that out by itself.
+After a yes in 1.8's chat, the chunks once more, so that the blocks in sight change too.

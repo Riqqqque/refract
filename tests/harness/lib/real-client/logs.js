@@ -70,15 +70,20 @@ export function rawKeys (lines) {
 // stream to, and no packs from before to tidy.
 const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /realms/i, /twitch stream/, /narrator/i, /deleting old server resource pack/]
 
+/** What a game says as it goes to a server, so also when it has taken a click on one. */
+export const connects = line => /Connecting to /.test(line)
+
 /**
  * `lines` without what a game logs for the packets it had still to read when its player left. 1.8.9 logs an error for
- * each, as its world is gone. `gone` is the parts of the log from a leave to the next join, as [from, to].
+ * each, as its world is gone. `left` is where in the log the player left, and that lasts until the game goes to a server
+ * again. The list of servers on the screen isn't the end of it: 1.11 read them a moment after (run 51205788294).
  */
-export function withoutUnread (lines, gone) {
+export function withoutUnread (lines, left) {
+  const gone = left.map(from => [from, lines.findIndex((l, i) => i >= from && connects(l))])
   const kept = []
   let unread = false
   for (const [i, line] of lines.entries()) {
-    if (!more(line) && !/^[\w.$]+Exception\b/.test(line)) unread = /Error executing task/.test(line) && gone.some(([from, to]) => i >= from && i < to)
+    if (!more(line) && !/^[\w.$]+Exception\b/.test(line)) unread = /Error executing task/.test(line) && gone.some(([from, to]) => i >= from && (to < 0 || i < to))
     if (!unread) kept.push(line)
   }
   return kept

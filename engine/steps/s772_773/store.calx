@@ -29,9 +29,9 @@ fn names(list: str) -> List<String> {
 pub fn ids(from: i32, to: i32) -> Ids ! Error {
     var made = try Ids.between(from, to)
     let (a, b) = if from == 773 { (BLOCK_ENTITIES_773, BLOCK_ENTITIES_772) } else { (BLOCK_ENTITIES_772, BLOCK_ENTITIES_773) }
-    made.block_entities = some(by_name(names(a), names(b)))
-    made.entity_names = some(names(ENTITIES_772))
-    made.block_entity_names = some(names(BLOCK_ENTITIES_772))
+    made.maps.value.block_entities = some(by_name(names(a), names(b)))
+    made.maps.value.entity_names = some(names(ENTITIES_772))
+    made.maps.value.block_entity_names = some(names(BLOCK_ENTITIES_772))
     return made
 }
 

@@ -150,7 +150,7 @@ export function page (results, numbers, facts) {
     `- **Blocks**: of the ${count(of.blocks.of)} blocks, those the game has or [the pack shows](BLOCK_LOOKS.md). What was looked at in Mojang's own game is in [LEGACY_TEXTURES](dev/LEGACY_TEXTURES.md#how-it-works).`,
     `- **Items**: of the ${count(of.items.of)} items, those that look like themselves in a slot and in the hand. [Every item](ITEMS.md).`,
     `- **Mobs**: of the ${count(of.mobs.of)} kinds of mobs, boats, arrows and everything else that moves, those that are themselves. The pack changes none. [Every one](ENTITIES.md).`,
-    `- **Sounds**: of the ${count(of.sounds.of)} sounds, those that play the same recordings. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).`,
+    `- **Sounds**: of the ${count(of.sounds.of)} sounds, those a player hears with the same recordings, from their game or from the pack, which has them from a player's second visit on. A game plays the steps and the digging of its own player by itself, and there the block it shows decides. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).`,
     `- **Use: blocks**: of the ${count(of.use.blocks.of)} blocks, those a player bumps into, aims at and breaks just as the server does, to the pixel. [What the others do](BLOCKS.md).`,
     `- **Use: items**: of the ${count(of.use.items.of)} items, those that place, stack, wear out and are used like the real one. [What the others do](ITEMS.md#stand-ins-that-arent-like-the-real-thing).`,
     `- **Use: windows**: of the ${of.use.windows.of} kinds of window, such as a chest or an anvil, those that open as themselves. The others open as another one and work. ▸ means that bots also played`,

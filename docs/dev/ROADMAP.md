@@ -25,8 +25,10 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
   ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
   [BLOCK_LOOKS](../BLOCK_LOOKS.md).
-- **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
-  block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
+- **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
+  stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
+  right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
+  the eyes are lower than the plugin takes them to be.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
@@ -125,9 +127,12 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
-  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
-  misses 17 sounds that 1.8 has.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Since [the pack has newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) this is about
+  players who say no to it, about their first visit, about 1.8, and about a quarter of the sounds on 1.9 to 1.12.2 that the 5 MB have no room for. 1.8's own
+  table is made by hand and misses 17 sounds that 1.8 has.
+- **What the pack's sounds don't reach yet**: a block that breaks (`world_event` 2001, which a game turns into the sound of the block it shows), an explosion's own
+  sound, sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
+  *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags

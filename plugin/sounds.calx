@@ -1,0 +1,149 @@
+/// Lets this server make the packs with the newer sounds (`refract.textures.gathering`) when a player comes who can use one, and
+/// says where a player gets theirs. Here is what that needs of the server: files, the web, and a word that lasts from one call to the next.
+///
+/// Nobody waits for it. Who joins before the pack is there hears the sounds from the next join on, so nobody is asked about a pack twice
+/// in one visit.
+module sounds
+
+import calcite.{AbiError, AsyncOp, CAP_FILES, CAP_NET_HTTP, CAP_PERSISTENCE, Connection, FEATURE_ASYNC_IO, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, MESSAGE_TARGET_GLOBAL, NetCtx, RegionCtx, Task}
+import calcite.kit.{TaskOn, cancel_task, input, packs, recall as recall_number, remember as remember_number, result, schedule, u64_le}
+import joined
+import kept.{keep_as, kept_as}
+import refract.settings.{Settings}
+import refract.textures.gathering
+import refract.textures.gathering.{STEP, is_recording, name_for}
+import refract.textures.joining.{Answer, Ask, Host}
+import refract.textures.looks.{pack_for}
+import refract.textures.sounds.{Served, newer_for}
+import refract.wire.{Reader, Writer}
+import std.bytes.{hex}
+import std.hash.{sha1}
+
+/// The message of a connection whose client could use the newer sounds and has none: `textures`, `theirs`, `blocks` and `unsigned` have
+/// the numbers before it.
+pub const WANTED: u64 = 7
+
+/// The callback number of `watch`, and how many ticks lie between two looks.
+pub const WATCH: u32 = 0x5C000000
+const LOOK_EVERY: u32 = 20
+
+// Where all of it is remembered, and the task that looks.
+const JOBS: str = "sounds"
+const LOOKS: str = "sounds_task"
+
+struct Server {
+    g: GlobalCtx
+}
+
+impl Host for Server {
+    fn recall(self) -> List<u8> {
+        return kept_as(self.g, String(JOBS)) ?? []
+    }
+
+    fn remember(mut self, what: List<u8>) {
+        _ = keep_as(self.g, String(JOBS), what)
+    }
+
+    fn ask(mut self, what: own Ask, number: u32) ! String {
+        if let Ask.Fetch(_, _, _) = what {
+            let ok(true) = self.g.has_capability(CAP_NET_HTTP) else fail String("Refract isn't granted `net_http`")
+        }
+        if let err(e) = joined.does(self.g, what, number, "Refract newer sounds.zip") { fail "Calcite answered {e.name()}" }
+    }
+
+    fn withdraw(mut self, name: String) {
+        if let err(_) = self.g.resource_pack_withdraw(name) { return }
+    }
+
+    fn say(mut self, line: String) {
+        if let err(_) = self.g.log(LOG_LEVEL_INFO, line) { return }
+    }
+
+    fn warn(mut self, line: String) {
+        if let err(_) = self.g.log(LOG_LEVEL_WARN, line) { return }
+    }
+
+    fn watch(mut self, on: bool) {
+        let task = recall_number(self.g.token, String(LOOKS)) ?? 0
+        if on == (task != 0) {
+            return
+        }
+        var now: u64 = 0
+        if on {
+            let ok(made) = schedule(self.g, TaskOn.Global, LOOK_EVERY, LOOK_EVERY, WATCH, []) else return
+            now = made.raw
+        } else {
+            // One that is gone already is as good.
+            if let err(_) = cancel_task(self.g, Task { raw: task }) { now = 0 }
+        }
+        if let err(_) = remember_number(self.g.token, String(LOOKS), now) { return }
+    }
+}
+
+fn wanted_by(settings: Settings) -> bool {
+    return settings.flag("newer_textures") and settings.flag("newer_sounds")
+}
+
+/// As the server starts: puts up the packs that were made before.
+pub fn start(g: GlobalCtx, settings: Settings) ! AbiError {
+    if not wanted_by(settings) or not (try able(g)) { return }
+    var s = Server { g: g }
+    gathering.start(mut s)
+}
+
+// Without its files, or a word that lasts, no pack can be made. The log says so for the textures.
+fn able(g: GlobalCtx) -> bool ! AbiError {
+    return (try g.has_feature(FEATURE_ASYNC_IO)) and (try g.has_capability(CAP_FILES)) and (try g.has_capability(CAP_PERSISTENCE))
+}
+
+/// Takes the result of one of the operations and goes on from there. False if `target` isn't one of these callbacks.
+pub fn done(g: GlobalCtx, target: u64) -> bool ! AbiError {
+    let number = u32.wrap(target)
+    if number & 0xFF000000 != STEP {
+        return false
+    }
+    let r = try result(g, AsyncOp { raw: u64_le(try input(g)) })
+    var a = Answer { ok: r.ok, error: r.error, status: r.status, data: r.data }
+    if is_recording(number) {
+        a.sha1 = hex(sha1(a.data))
+    } else if let p = r.pack {
+        a.sha1 = p.sha1.copy()
+        a.size = usize.wrap(p.size)
+    }
+    var s = Server { g: g }
+    return gathering.took(mut s, number, a, try g.server_tick())
+}
+
+/// About a second has passed.
+pub fn watch(g: GlobalCtx) ! AbiError {
+    var s = Server { g: g }
+    gathering.look(mut s, try g.server_tick())
+}
+
+/// Puts in `settings` where the client of `connection`, on `protocol`, gets its newer sounds. If there is no such pack yet, the global part hears
+/// that somebody could use it.
+pub fn find(net: NetCtx, connection: Connection, protocol: i32, settings: mut Settings) {
+    if not wanted_by(settings) or newer_for(protocol) == none { return }
+    let pack = pack_for(protocol) else return
+    let name = name_for(pack.protocols[0])
+    if let ok(url) = net.resource_pack_url(connection, name) {
+        let ok(all) = packs(RegionCtx { token: net.token }) else return
+        for p in all {
+            if p.name == name { settings.sounds = some(Served { url: url.copy(), sha1: p.sha1.copy() }) }
+        }
+        return
+    }
+    var w = Writer.new()
+    w.varint(protocol)
+    // Without it nothing is made, and the player hears what they did before.
+    if let err(_) = net.message_send(MESSAGE_TARGET_GLOBAL, 0, u32.wrap(WANTED), w.into_bytes(), 0) { return }
+}
+
+/// A connection's word that its client could use them.
+pub fn asked(g: GlobalCtx) ! AbiError {
+    if not try able(g) { return }
+    var r = Reader.new(try g.invocation_input())
+    let ok(protocol) = r.varint() else return
+    var s = Server { g: g }
+    gathering.want(mut s, protocol, try g.server_tick())
+}

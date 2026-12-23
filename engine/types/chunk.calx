@@ -112,17 +112,17 @@ fn walk(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, count: i32) 
         if count < 0 and padded and r.left() == padding and (try zeros(mut r)) {
             break
         }
-        try r.copy_to(mut w, 2usize)
-        if fluids {
-            // New blocks that fall back to blocks without a fluid leave this count a little high;
-            // the client only uses it to skip sections without fluids.
-            try r.copy_to(mut w, 2usize)
-        } else if fluids_in {
-            _ = try r.i16()
+        // New blocks that fall back to blocks without a fluid leave the fluid count a little high;
+        // the client only uses it to skip sections without fluids.
+        try r.copy_to(mut w, if fluids { 4usize } else { 2usize })
+        if fluids_in and not fluids {
+            try r.skip(2usize)
         }
         let block_longs = try states(ids, mut r, mut w, marked, section, mut found, counted, lengths)
         let biome_longs = try container(mut r, mut w, BIOMES, BIOME_INDIRECT_MAX, counted, lengths)
-        padding += varint_size(block_longs) + varint_size(biome_longs)
+        if padded {
+            padding += varint_size(block_longs) + varint_size(biome_longs)
+        }
         section += 1
     }
     if count > 0 and section < count {
@@ -205,7 +205,7 @@ fn long_count(r: mut Reader, w: mut Writer, n: usize, to: usize, counted: bool, 
 fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i32, found: mut List<i32>, counted: bool, lengths: bool) -> usize ! Error {
     let bits = try r.u8()
     // A direct palette has as many bits as the version's states need: 16 in 26.3, 15 in 26.2.
-    let to_bits = if bits <= BLOCK_INDIRECT_MAX { bits } else { bits_for(ids.states.dst_len) }
+    let to_bits = if bits <= BLOCK_INDIRECT_MAX { bits } else { bits_for(ids.maps.value.states.dst_len) }
     w.u8(to_bits)
     if bits == 0 {
         let state = try r.varint()
@@ -221,32 +221,41 @@ fn states(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, section: i
     if bits <= BLOCK_INDIRECT_MAX {
         let n = try r.count(BLOCKS)
         w.varint(i32.wrap(n))
+        let words = longs(BLOCKS, bits)
         var hit = List<bool>()
         var any = false
-        for _ in 0usize..n {
-            let state = try r.varint()
-            let m = is_marked(marked, state)
-            hit.push(m)
-            any = any or m
-            w.varint(try ids.state(state))
+        if marked.is_empty() {
+            for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
+                w.varint(try ids.state(try r.varint()))
+            }
+        } else {
+            for _ in 0usize..n {
+                let state = try r.varint()
+                let m = is_marked(marked, state)
+                hit.push(m)
+                any = any or m
+                w.varint(try ids.state(state))
+            }
         }
-        try long_count(mut r, mut w, longs(BLOCKS, bits), longs(BLOCKS, bits), counted, lengths)
+        if counted or lengths {
+            try long_count(mut r, mut w, words, words, counted, lengths)
+        }
         if not any {
-            try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
-            return longs(BLOCKS, bits)
+            try r.copy_to(mut w, words * 8usize)
+            return words
         }
         var packed = List<i64>()
-        for _ in 0usize..longs(BLOCKS, bits) {
+        for _ in 0usize..words {
             let word = try r.i64()
             packed.push(word)
             w.i64(word)
         }
         mark_packed(packed, bits, hit, section, mut found)
-        return longs(BLOCKS, bits)
+        return words
     }
     // Direct: each entry is a global ID, so each one is mapped and packed again.
-    if bits != bits_for(ids.states.len()) {
-        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states"
+    if bits != bits_for(ids.maps.value.states.len()) {
+        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.maps.value.states.len()} states"
     }
     let (per, to_per) = (64usize / usize(bits), 64usize / usize(to_bits))
     let mask = (1i64 << i64(bits)) - 1
@@ -283,13 +292,14 @@ fn container(r: mut Reader, w: mut Writer, entries: usize, indirect_max: u8, cou
     if bits <= indirect_max {
         let n = try r.count(entries)
         w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            w.varint(try r.varint())
-        }
+        try r.copy_varints(mut w, n)
     }
-    try long_count(mut r, mut w, longs(entries, bits), longs(entries, bits), counted, lengths)
-    try r.copy_to(mut w, longs(entries, bits) * 8usize)
-    return longs(entries, bits)
+    let words = longs(entries, bits)
+    if counted or lengths {
+        try long_count(mut r, mut w, words, words, counted, lengths)
+    }
+    try r.copy_to(mut w, words * 8usize)
+    return words
 }
 
 fn run(hex: str) -> String ! Error {
@@ -341,7 +351,7 @@ fn an_indirect_palette_is_mapped_and_its_longs_kept() ! Error {
 @test
 fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
     let ids = try Ids.between(775, 774)
-    assert(bits_for(ids.states.len()) == 15 and bits_for(ids.states.dst_len) == 15)
+    assert(bits_for(ids.maps.value.states.len()) == 15 and bits_for(ids.maps.value.states.dst_len) == 15)
     var hi = Writer.new()
     hi.i16(4096)
     hi.i16(0)
@@ -366,10 +376,10 @@ fn a_direct_palette_is_unpacked_mapped_and_packed() ! Error {
 @test
 fn a_direct_palette_of_26_3_loses_a_bit() ! Error {
     let ids = try Ids.between(777, 776)
-    let (from, to) = (bits_for(ids.states.len()), bits_for(ids.states.dst_len))
+    let (from, to) = (bits_for(ids.maps.value.states.len()), bits_for(ids.maps.value.states.dst_len))
     assert(from == 16 and to == 15)
     // Every block of the section another state, the highest ones among them.
-    let first = i32.wrap(ids.states.len()) - 4096
+    let first = i32.wrap(ids.maps.value.states.len()) - 4096
     var hi = Writer.new()
     hi.i16(4096)
     hi.i16(7)
@@ -401,7 +411,7 @@ fn a_direct_palette_of_26_3_loses_a_bit() ! Error {
 @test
 fn sections_of_26_2_keep_their_fluid_count() ! Error {
     let ids = try Ids.between(776, 775)
-    assert(bits_for(ids.states.len()) == bits_for(ids.states.dst_len))
+    assert(bits_for(ids.maps.value.states.len()) == bits_for(ids.maps.value.states.dst_len))
     // One section: 4096 blocks, 5 fluids, all air, plains.
     var r = Reader.new(from_hex("1000000500000001"))
     var w = Writer.new()
@@ -604,7 +614,7 @@ fn unpadded_sections_of_1_21_5_all_reach_1_21_4() ! Error {
 @test
 fn sections_of_1_21_4_keep_their_long_counts() ! Error {
     let ids = try Ids.between(769, 768)
-    assert(bits_for(ids.states.len()) == 15 and bits_for(ids.states.dst_len) == 15)
+    assert(bits_for(ids.maps.value.states.len()) == 15 and bits_for(ids.maps.value.states.dst_len) == 15)
     // Two sections: air and plains, each with a long count of 0; then a palette of [1, 27000]
     // at 4 bits (256 longs, counted) and biomes at 1 bit (1 long, counted).
     var hi = Writer.new()

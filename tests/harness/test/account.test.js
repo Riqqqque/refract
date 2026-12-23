@@ -2,10 +2,9 @@ import assert from 'node:assert/strict'
 import { createPublicKey, createVerify } from 'node:crypto'
 import test from 'node:test'
 import { startAccount, takesAccount, takesChatKey } from '../lib/real-client/account.js'
-import { portsFor } from '../lib/ports.js'
 
 test('our login service knows one player, lets them in once for each join and certifies their chat key', async () => {
-  const account = await startAccount(portsFor('account-test').backend, 'Somebody')
+  const account = await startAccount(0, 'Somebody')
   const { origin, id, token } = account.client
   try {
     const post = (path, body) => fetch(origin + path, { method: 'POST', body: JSON.stringify(body) })

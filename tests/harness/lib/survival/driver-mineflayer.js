@@ -387,6 +387,17 @@ export class MineflayerDriver {
     clicks.forEach(([slot, b], n) => this.clickAs(slot, b, 5, screen, n === clicks.length - 1 ? next : { slots: {}, cursor: this.cursor() }))
   }
 
+  /** What the game puts in the hotbar for a middle click on its block at `pos`, or null if that has no item of its name. */
+  pick (pos) {
+    const block = this.bot.blockAt(this.toClient(pos))
+    const item = block && this.bot.registry.itemsByName[block.name]
+    if (!item) return null
+    // Up to 1.12.2 an item has the block's data, but for how it lies (`Block.damageDropped`).
+    const turns = /(?:log2?|slab\d?|leaves2?)$/.test(block.name)
+    const data = this.protocol >= 393 || /(?:stairs|fence|chest|furnace)$/.test(block.name) ? 0 : turns ? block.metadata & (/slab/.test(block.name) ? 7 : 3) : block.metadata
+    return this.Item.toNotch(new this.Item(item.id, 1, data))
+  }
+
   /** The result a client before 1.12 works out for the 2x2 grid whenever a slot of it is set. */
   recraft () {
     if (!craftsItself(this.protocol)) return

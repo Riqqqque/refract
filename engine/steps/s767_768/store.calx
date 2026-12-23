@@ -114,10 +114,10 @@ pub fn ids(from: i32, to: i32) -> Ids ! Error {
     let old = plain_names(ATTRIBUTES_767.split(" "))
     let new = ATTRIBUTES_768.split(" ")
     let (a, b) = if from == 768 { (new.copy(), old.copy()) } else { (old.copy(), new.copy()) }
-    made.attributes = some(by_name(a, b))
+    made.maps.value.attributes = some(by_name(a, b))
     let c = BLOCK_ENTITIES_767.split(" ")
     let d = BLOCK_ENTITIES_768.split(" ")
-    made.block_entities = some(if from == 768 { by_name(d, c) } else { by_name(c, d) })
+    made.maps.value.block_entities = some(if from == 768 { by_name(d, c) } else { by_name(c, d) })
     return made
 }
 
@@ -138,7 +138,7 @@ pub fn new_store() -> Store {
     var down_ids = ids(768, 767)!
     // `block_crumble` carries a block state, as `block` does; the mapping data's `item` would
     // need a stack.
-    down_ids.particles.map[BLOCK_CRUMBLE] = BLOCK
+    down_ids.maps.value.particles.map[BLOCK_CRUMBLE] = BLOCK
     let down = Items.new(down_ids)!
     let up = Items.new(ids(767, 768)!)!
     return Store { down: down, up: up, entities: Map<i32, Mob>(), sizes: Map<i32, Size>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, unsure: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0 }
@@ -171,9 +171,9 @@ impl Store {
             }
         }
         let n = names.len()
-        self.down.ids.instruments = some(IdMap { map: down, dst_len: 8usize })
-        self.up.ids.instruments = some(IdMap { map: up.to_list(), dst_len: n })
-        self.down.ids.own_instruments = values
+        self.down.ids.maps.value.instruments = some(IdMap { map: down, dst_len: 8usize })
+        self.up.ids.maps.value.instruments = some(IdMap { map: up.to_list(), dst_len: n })
+        self.down.ids.maps.value.own_instruments = values
     }
 
     /// The 1.21.1 item a cooldown group names (`minecraft:<item>`), if any.

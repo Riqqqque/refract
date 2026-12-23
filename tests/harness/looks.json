@@ -66,13 +66,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -80,7 +80,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bead77 bcac77 bdab75 bfae78 beae78 bcad76 bcab74 c1b27a c2b27c"
+   "top": "b9a874 b7a773 b8a672 bbab75 baab75 b8a973 b9a873 bfb079 bfb07a"
   }
  },
  "1.9.1": {
@@ -108,13 +108,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -122,7 +122,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bead77 bcac76 bdaa75 bfae78 beae78 bbac76 bcab74 c1b27a c2b27b"
+   "top": "b8a873 b7a773 b7a571 bbab75 baaa75 b7a973 b9a872 bfb079 bfb07a"
   }
  },
  "1.9.2": {
@@ -150,13 +150,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -164,7 +164,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfae77 bdad77 beab75 bfaf79 beae78 bcad76 bcab75 c2b27b c2b37c"
+   "top": "bcac76 bbaa75 bba974 bead77 bcad77 baab75 bbaa74 c1b17a c1b27b"
   }
  },
  "1.9.4": {
@@ -192,13 +192,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -206,7 +206,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfaf78 bdad77 beac76 c0af79 beaf78 bcad76 bcab75 c2b27b c2b37c"
+   "top": "b9a974 b7a773 b8a672 bbab76 baab76 b8a974 baa973 bfb079 bfb07a"
   }
  },
  "1.10.2": {
@@ -234,13 +234,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -248,7 +248,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfaf78 bdad77 bead76 c0af79 bfaf78 bdad77 bcab75 c2b27b c2b37c"
+   "top": "b9a874 b7a873 b8a672 bbab76 baab76 b8a974 baa973 bfb079 c0b07a"
   }
  },
  "1.11": {
@@ -276,13 +276,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -290,7 +290,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfae77 bdad77 beac75 c0af79 bfaf78 bcad76 bcab74 c2b27b c2b37c"
+   "top": "baa974 b8a874 b9a772 bcac76 bbac76 b9aa74 baa973 c0b079 c0b17a"
   }
  },
  "1.11.2": {
@@ -318,13 +318,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -332,7 +332,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfae77 bdad77 beac75 c0af79 bfaf78 bcad77 bcab75 c2b27b c2b37c"
+   "top": "baa974 b8a874 b9a772 bcac76 bbac76 b9aa74 baa973 c0b079 c0b17a"
   }
  },
  "1.12": {
@@ -360,13 +360,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -374,7 +374,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfad77 bdac77 bdab75 bfae78 beae78 bcad76 bcab74 c1b27b c2b37c"
+   "top": "b9a874 b7a873 b8a672 bbab76 bbab76 b8a974 baa973 c0b079 c0b07a"
   }
  },
  "1.12.1": {
@@ -402,13 +402,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -416,7 +416,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfae77 bdad77 beac75 c0af79 bfaf78 bcad76 bcab74 c1b27b c2b37c"
+   "top": "b9a874 b7a873 b8a672 bbab76 bbab76 b8a974 baa973 c0b079 c0b07a"
   }
  },
  "1.12.2": {
@@ -444,13 +444,13 @@
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -458,7 +458,7 @@
   },
   "played on": {
    "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bfae77 bdad77 beab75 bfaf78 beaf78 bcad76 bcab74 c1b27b c2b37c"
+   "top": "b8a773 b6a773 b7a571 bbaa75 baaa75 b8a973 b9a872 bfb079 bfb07a"
   }
  },
  "1.13": {
@@ -486,13 +486,13 @@
    "leaf litter": "465d44 4a6349 506a4e 4b573f 536146 53684c 465a42 58553b 566348"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -500,7 +500,7 @@
   },
   "played on": {
    "front": "7b7575 787271 797372 7a7675 787372 7a7675 6b6767 6b6766 6b6666",
-   "top": "e0d7d5 e2d9d8 e2d9d8 dcd1d0 ded5d4 d9cdcc e6dddc e4dbda e2d8d7"
+   "top": "d9d0cf dbd3d1 dbd3d2 d7cccb dad1cf d5c9c8 e3dad8 e1d8d7 dfd5d4"
   }
  },
  "1.13.1": {
@@ -528,13 +528,13 @@
    "leaf litter": "465d44 4a6349 506a4e 4b573f 536146 53684c 465a42 58553b 566348"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -542,7 +542,7 @@
   },
   "played on": {
    "front": "7b7575 787271 797372 7a7675 787372 7a7675 6b6767 6b6766 6b6666",
-   "top": "dfd6d4 e1d8d7 e1d8d7 dbd0cf ddd4d3 d8cccb e6dcdb e4dad9 e2d8d7"
+   "top": "d8cfce dad2d0 dad2d0 d6ccca d9d0cf d4c8c7 e3d9d8 e1d7d6 ded4d3"
   }
  },
  "1.13.2": {
@@ -570,13 +570,13 @@
    "leaf litter": "465d44 4a6349 506a4e 4b573f 536146 53684c 465a42 58553b 566348"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
    "sword": "8b8b8b 8e8784 a0776d 806a63 9f6c5f 898584 6b584a 756662 8b8b8b",
    "wildflowers": "9e9b80 9d957c 999e95 a5aca9 9d9476 a1a5a2 8d8d85 b5aa69 b5b5b5"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
+   "lower planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 6b6766 8c8989 7b7676 7c7a7a",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
@@ -584,7 +584,7 @@
   },
   "played on": {
    "front": "7b7575 787271 797372 7a7675 787372 7a7675 6b6767 6b6766 6b6666",
-   "top": "dfd6d4 e1d8d7 e1d8d7 dbd0cf ddd4d3 d8cccb e6dcdb e4dad9 e2d8d7"
+   "top": "d8cfce dad2d0 dad2d0 d6ccca d9d0cf d4c8c7 e3d9d8 e1d7d6 ded4d3"
   }
  },
  "1.14": {

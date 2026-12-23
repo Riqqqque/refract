@@ -10,6 +10,7 @@ import zlib from 'node:zlib'
 import { CLIENTS, meta } from '../../../../tools/textures/clients.js'
 import { items } from '../../../../tools/textures/data.js'
 import { above, below } from '../../../../tools/textures/mappings.js'
+import { read as soundPacks } from '../../../../tools/textures/sounds.js'
 import { toProtocol } from '../versions.js'
 import { GUI_SCALE, sleep } from './client.js'
 
@@ -17,6 +18,9 @@ import { GUI_SCALE, sleep } from './client.js'
 export const READY = /Newer textures are ready/
 /** What it logs when it has made one pack out of the server's own and its own, for a game that holds only one. */
 export const JOINED = /own resource pack and the newer textures in one/
+
+/** What it logs when it has made a pack with the newer sounds, for the first player who could use one. */
+export const SOUNDS_MADE = /who join from now on hear newer sounds as they are: (\d+) recordings/
 
 /** The server's own pack on its way to the game, in Refract's trace. */
 export const OWN_SENT = /S>C \w+ add_resource_pack/
@@ -27,13 +31,14 @@ export const OFFERED_LATE = /S>C play custom_payload .*=> .*(?:resource_pack_sen
  * What a run can be about. `yes` and `no`: what the player says. `broken`: yes, and the download is
  * not there. `own`: yes, on a server that has a pack of its own. `asked`, on 1.8: nothing at join, and yes
  * once the scene has clicked its way there in the chat. `by-hand`, on 1.8: the player has put the pack in themselves.
+ * `sounds`: yes, on a server where somebody with such a game has been before, so the newer sounds are there too. In the others they are off.
  */
-export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'asked', 'by-hand']
+export const ANSWERS = ['yes', 'no', 'broken', 'own', 'early', 'asked', 'by-hand', 'sounds']
 /** Those that begin with the message in 1.8's chat, on a server with the settings it comes with. */
 export const BY_CHAT = ['asked', 'by-hand']
 
 // 1.20.3 is the first that holds several server packs and is asked about each.
-const SEVERAL_PACKS = 765
+export const SEVERAL_PACKS = 765
 
 /**
  * How long the player thinks about the server's own pack. The server waits in its configuration phase for
@@ -52,6 +57,9 @@ export function packFor (version) {
   const made = JSON.parse(fs.readFileSync(new URL('../../../../tools/textures/made.json', import.meta.url), 'utf8'))
   return made.packs.find(p => p.protocols.includes(toProtocol(version)))
 }
+
+/** The newer sounds the game `version` gets with its pack, by their names, or none. */
+export const newerSounds = (version) => soundPacks().find(p => p.protocols.includes(toProtocol(version)))?.sounds ?? []
 
 /**
  * Whether Refract offers `pack`, one of made.json, on a server that has one of its own: wherever the game holds
@@ -78,6 +86,8 @@ export function expected (version, answer, { untouched = false } = {}) {
   const pack = untouched && toProtocol(version) === 47 ? undefined : packFor(version)
   const one = pack ? 1 : 0
   if (BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
+  // A game that holds several has the sounds in a pack beside it, and asks once about both.
+  if (answer === 'sounds') return { early: 0, late: one, unasked: 0, fetched: one && newerSounds(version).length && toProtocol(version) >= SEVERAL_PACKS ? 2 : one }
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
   // Every version is asked about the server's own before it is in the world. That yes counts for the server,
   // so where Refract offers its pack as well the game asks no more. Where Refract's lies beneath, both come

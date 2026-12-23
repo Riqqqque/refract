@@ -71,6 +71,7 @@ import hold.{Held, Kept}
 import later.{Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
+import picks.{PICKED, Picker, Picks, Told, picks}
 import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
@@ -79,6 +80,7 @@ import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, stat
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.parts.{Parts}
+import textures.sounds.{Newer, newer_for}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
@@ -221,6 +223,8 @@ struct Routes {
     dig_speeds: DigSpeeds?
     // What the client's game does by itself with a stand-in on a mob, or none if it has every item.
     clicks: MobClicks?
+    // What the client picks by itself with a middle click, or none if it asks the server.
+    picks: Picks?
     // What the client shows after a click, or none if it says so itself (`steady`).
     steady: Steady?
     // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
@@ -597,6 +601,13 @@ impl Atlas {
                 if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
             }
         }
+        let picked = picks(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if picked != none {
+            if let at = nodes[top].value.names[play].position(|n| n == "custom_payload") { fast[play][at] = -1 }
+            for name in PICKED {
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
+            }
+        }
         let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
         if steadied != none {
             for name in WATCHED {
@@ -614,7 +625,7 @@ impl Atlas {
             }
         }
         let legs = build_legs(nodes, steps)
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -726,6 +737,10 @@ pub struct Output {
     /// it was packed, the block state there (varint) and the name of the item in the player's hand. A
     /// host without a world leaves them, and need not answer for a player who doesn't dig in survival.
     pub digs: List<Position>
+    /// The numbers of the engine's questions what a player in creative looks at (`picks`): send the client a `custom_payload` on
+    /// `picks.CHANNEL`, as a packet of the server's, with the number (varint) and the block states in their line of sight, the
+    /// nearest first and up to the first that `picks.fills` (how many, then each, varints). A host without a world leaves them.
+    pub picks: List<i32>
     /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
@@ -746,7 +761,7 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], packs: [], awaits: false, chat_refused: false, steers: none, problems: [],
+            digs: [], picks: [], packs: [], awaits: false, chat_refused: false, steers: none, problems: [],
         }
     }
 
@@ -761,6 +776,7 @@ impl Output {
         self.remember = none
         self.around.clear()
         self.digs.clear()
+        self.picks.clear()
         self.packs.clear()
         self.awaits = false
         self.chat_refused = false
@@ -886,8 +902,12 @@ pub struct Translator {
     whole: Whole? = none
     // What the player digs with, for `dig_speeds`.
     digger: Digger = Digger {}
-    // What the player holds, for `clicks`.
+    // The newer sounds the client has from Refract's pack, for `sounds`.
+    newer: Newer? = none
+    // What the player holds, for `clicks` and `picks`.
     hands: Hands
+    // What the player picks, for `picks`.
+    picker: Picker = Picker {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -940,6 +960,11 @@ impl Translator {
     /// A translator nobody configures has the catalog's defaults.
     pub fn configure(mut self, settings: own Settings) {
         self.session.configure(settings)
+    }
+
+    /// Whether the client has the recordings of the newer sounds from its pack, and so is told to play them by their names there.
+    pub fn sounding(mut self, on: bool) {
+        self.newer = if on { newer_for(self.routes.value.nodes[0].value.protocol) } else { none }
     }
 
     /// The connection's settings.
@@ -1077,6 +1102,7 @@ impl Translator {
             self.enter(way, id, told, mut out)
             if way == Bound.Serverbound {
                 self.follow_digs(mut out)
+                self.follow_picks(mut out)
                 self.follow_clicks(mut out)
             }
         }
@@ -1182,6 +1208,25 @@ impl Translator {
         self.send_all(next.shown, mut out)
     }
 
+    // Looks for blocks the client has picked by itself among the packets that go to the server (`picks`).
+    fn follow_picks(mut self, out: mut Output) {
+        let routes = self.routes.copy()
+        let picked = routes.value.picks else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play or self.server_state(Bound.Clientbound) != State.Play {
+            return
+        }
+        for i in 0usize..out.to_server.len() {
+            let packet = out.to_server[i]
+            if not picked.follows(self.picker, packet.id) { continue }
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            let ok(told) = picked.follow(mut self.picker, self.hands, packet.id, mut r) else continue
+            if let question = told.ask { out.picks.push(question) }
+            for p in told.server { out.push(Bound.Serverbound, p.id, p.body) }
+            self.send_all(told.client, mut out)
+        }
+    }
+
     // Looks for clicks on mobs among the packets that go to the server, and gives the client back what its
     // own game took (`mob_clicks`).
     fn follow_clicks(mut self, out: mut Output) {
@@ -1272,7 +1317,7 @@ impl Translator {
         var r = Reader.new(body)
         var w = Writer.new()
         // A packet that can't be read is reported by the step that reads it.
-        return match sounds.turn(id, mut r, mut w) {
+        return match sounds.turn(id, mut r, mut w, newer: self.newer) {
             ok(true) => some(w.into_bytes()),
             ok(false) => none,
             err(_) => some(r.into_bytes()),
@@ -1439,6 +1484,15 @@ impl Translator {
     // Delivers a play packet from the server, with what it changes of the speed the client digs at.
     fn deliver_watched(mut self, entry: usize, id: i32, body: own List<u8>, out: mut Output) {
         let routes = self.routes.copy()
+        if let picked = routes.value.picks {
+            var told = Told {}
+            if picked.hears(mut self.picker, self.hands, self.digger.dressed, id, body, mut told) {
+                for p in told.server { out.push(Bound.Serverbound, p.id, p.body) }
+                self.send_all(told.client, mut out)
+                self.follow_clicks(mut out)
+                return
+            }
+        }
         let digs = routes.value.dig_speeds else {
             self.deliver_named(entry, id, body, mut out)
             return
@@ -1954,6 +2008,7 @@ impl Translator {
                     }
                 },
                 Effect.Dressed(on) => self.digger.dressed = on,
+                Effect.Sounding(on) => self.sounding(on),
                 Effect.Close(reason) => {
                     if out.close == none {
                         out.close = some(reason.copy())

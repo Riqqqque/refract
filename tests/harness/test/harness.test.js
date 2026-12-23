@@ -114,11 +114,11 @@ test('ports: stable per task, never 25565, and a taken port is named', async () 
   assert.equal(portsFor(3).base, BASE + 3 * SIZE)
   for (let s = 0; s < SLOTS; s++) assert.ok(!portsFor(s).all.includes(25565))
   assert.ok(BASE + SLOTS * SIZE <= 49152)
-  const { base } = portsFor('harness-unit-test')
   const srv = net.createServer()
-  await new Promise(resolve => srv.listen(base, '127.0.0.1', resolve))
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve))
+  const { port } = srv.address()
   try {
-    await assert.rejects(assertFree([base]), (e) => e instanceof PortInUseError && e.message.includes(String(base)))
+    await assert.rejects(assertFree([port]), (e) => e instanceof PortInUseError && e.message.includes(String(port)))
   } finally {
     await new Promise(resolve => srv.close(resolve))
   }

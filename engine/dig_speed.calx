@@ -267,8 +267,9 @@ pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbou
     return some(DigSpeeds { client: client, server: server, chain: chain, attribute: client >= ATTRIBUTE_FROM, login: place(clientbound, "login"), respawn: place(clientbound, "respawn"), attributes: place(clientbound, "entity_update_attributes"), effect: place(clientbound, "entity_effect"), effect_end: place(clientbound, "remove_entity_effect"), payload: place(clientbound, "custom_payload"), block: place(clientbound, "block_change"), section: place(clientbound, "multi_block_change"), dig: place(serverbound, "block_dig") })
 }
 
-// The state of the server's that a client of protocol `client` gets in place of its state `state`.
-fn sent_for(client: i32, dressed: bool, state: i32) -> i32 {
+/// The state of the server's that a client of protocol `client` gets in place of its state `state`. `dressed` says whether it has
+/// Refract's pack.
+pub fn sent_for(client: i32, dressed: bool, state: i32) -> i32 {
     var to = state
     if dressed {
         for run in looks_for(client).states {

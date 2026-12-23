@@ -107,9 +107,7 @@ impl Handler<Store> for Chunk {
         }
         w.raw(heightmaps.into_bytes())
         w.varint(i32.wrap(biomes.len()))
-        for b in biomes {
-            w.varint(b)
-        }
+        w.varints(biomes)
         let bytes = sections.into_bytes()
         w.varint(i32.wrap(bytes.len()))
         w.raw(bytes)

@@ -337,6 +337,13 @@ the checksum the client will make of them, and puts what they say in the place o
 What is in a bundle also goes up as a checksum, because the client works out by its own rules what a click puts in. The server mostly can't match it, and sends the bundle again. So the last step
 leaves it out where a click only moves the bundle (`engine/steps/s777_778/bundles.calx`).
 
+A fifth is a middle click in creative. Up to 1.21.3 the client picks by itself, from the block it is shown, and only says which item is in the hotbar now, so a
+newer block gave its stand-in, or the block that lends it its place in Refract's pack. When one plain item comes to the hotbar, `engine/picks.calx` asks the host for
+the blocks in the player's line of sight (`Output.picks`), up to the first that nobody can aim past. If one of them goes to this client as something that gives
+that very item, both sides get the real block's. If that is in the hotbar already, it is taken in hand, as 26.4.1 does. The creative window sends the
+same packet when a player takes the stand-in itself out of it, so what was changed is changed back if the window closes before the player has turned, hit or built.
+What each block gives is in `engine/gen/picks.calx` ([tools/blocks](../../tools/blocks/README.md)).
+
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from
 the client that holds more than `pipeline.CLIENT_WORK` is dropped like one that fails. The host

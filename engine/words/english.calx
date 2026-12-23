@@ -185,7 +185,7 @@ fn title(id: String) -> String {
 }
 
 // `maxEntity_cramming` as `Max entity cramming`.
-fn sentence(id: String) -> String {
+pub fn sentence(id: String) -> String {
     var out = String()
     for ch in id.runes() {
         let code = u32(ch)

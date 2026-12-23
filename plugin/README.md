@@ -33,15 +33,15 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
 |---|:---:|---:|---:|---:|---:|---:|---|
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
-| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
-| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
-| 1.21.2 to 1.21.8 | ✅ | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
-| 1.19.4 to 1.21.1 | ✅ | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
-| 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
-| 1.17 to 1.18.2 | ✅ | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
-| 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through |
-| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
-| 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
+| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | After a restart of the server players have to join again themselves |
+| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
+| 1.21.2 to 1.21.8 | ✅ | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
+| 1.19.4 to 1.21.1 | ✅ | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
+| 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through |
+| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
+| 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
 | 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
@@ -49,7 +49,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 <!-- End of the table of versions. -->
 
 **Red means that much looks different, not that it doesn't work.** From 1.9 to 1.13.2 the pack shows [nearly every newer item](../docs/ITEMS.md#with-the-pack-on-19-to-1132), but
-a block or food is an older one while the player holds it. Up to 1.12.2 it shows some fifty newer blocks. Players who say no to it get the closest old one everywhere, and have the same mobs and sounds.
+a block or food is an older one while the player holds it. Up to 1.12.2 it shows some fifty newer blocks. Players who say no to it get the closest old one everywhere, and the same mobs.
 
 What becomes what: [items](../docs/ITEMS.md), [blocks](../docs/BLOCK_LOOKS.md), [mobs](../docs/ENTITIES.md), [sounds](../docs/SOUNDS.md), [windows](../docs/WINDOWS.md), and [how each block acts](../docs/BLOCKS.md).
 Every single version, how each number is counted, and what was played in Mojang's own game: [compatibility](../docs/COMPATIBILITY.md). It is about the newest code, and 0.2.0 is a little behind.
@@ -107,6 +107,32 @@ Players get the pack from your server, on the address and port they play on.
 
 To turn the pack off, set `newer_textures = false` in [the settings](#settings). How it works, and what can't be shown and why, is in
 [Newer textures on older clients](../docs/dev/LEGACY_TEXTURES.md).
+
+### Newer sounds
+
+On 1.9 to 26.3 the pack has newer sounds too, with Minecraft's own recordings: deepslate, copper and tuff no longer sound like stone, and a warden or a sniffer sounds like
+one. When the first player of a version comes, the server fetches from Mojang what that version lacks and makes a pack with it, in a few seconds. **Players hear them from the next
+time they join**: nobody is asked about a pack twice in one visit, or waits for this one.
+
+A player downloads the sounds once, together with the textures (up to 1.5 MB), and the game keeps them:
+
+| Version | Sounds |
+|---|---:|
+| 1.9 to 1.18.2 | 5 MB |
+| 1.19 to 1.20.2 | 4 to 5 MB |
+| 1.20.3 to 1.21.4 | 3 to 3.5 MB |
+| 1.21.5 to 26.1.2 | 1 to 2.5 MB |
+| 26.2 and 26.3 | less than 0.5 MB |
+
+The server hands them out itself, and fetches as much from Mojang once for each version that comes by. They stay in `plugins/refract/files/textures/sounds`, a file of
+0.3 to 6.5 MB for each version that has been there, some 130 MB if it was every one. While it runs, Calcite keeps a copy of each beside them. An update of Refract that changes them makes them again.
+
+- **Your own steps, the blocks you dig and place, and a block that breaks** still sound like the block an older game shows. A game plays these by itself.
+- **[1.8](#newer-textures-on-18) gets none**: it calls its sounds something else altogether.
+- **On a server with [a pack of its own](#a-resource-pack-of-your-own)** players on 1.20.2 and older don't get them yet.
+- `newer_sounds = false` in [the settings](#settings) turns them off, for a server that pays for what it sends. The textures stay.
+
+Which sounds each version has, from its own game and from the pack: [every sound](../docs/SOUNDS.md).
 
 ### Newer textures on 1.8
 
@@ -190,6 +216,7 @@ startup. New settings are added to your file by themselves.
 | Key | Default | What it does |
 |---|---|---|
 | `newer_textures` | `true` | Offers players on older versions a resource pack that shows [newer blocks and items](#newer-textures) as themselves. |
+| `newer_sounds` | `true` | Gives them [the newer sounds](#newer-sounds) with that pack, up to 5 MB more for each player, once. Needs `newer_textures`. |
 | `newer_textures_1_8` | `false` | Offers the pack to everyone on 1.8 as they join. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_1_8_message` | `true` | While `newer_textures_1_8` is `false`, tells players on 1.8 about the pack in the chat and lets [each of them turn it on](#newer-textures-on-18). |
 | `newer_textures_joined_mb` | `10` | How large [your own resource pack](#a-resource-pack-of-your-own) may be, in MB, for players on 1.20.2 and older to get it and the newer textures in one file. 0 to 15, and 0 turns it off. |

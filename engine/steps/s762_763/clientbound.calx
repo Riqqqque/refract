@@ -22,6 +22,10 @@ const MAX_LIST: usize = 1048576
 /// state.
 const FALLING_BLOCK: i32 = 36
 
+/// `item_display`, the same type in both too, and the entry of its right rotation (`Display.DATA_RIGHT_ROTATION_ID`).
+const ITEM_DISPLAY: i32 = 55
+const RIGHT_ROTATION: u8 = 13
+
 /// `world_event` types (`LevelEvent`, both jars): 2001 (block broken) and 3008 (brushing
 /// finished) carry a block state, 1010 (a record starts) an item. 3009 (`PARTICLES_EGG_CRACK`)
 /// is new in 1.20.1, and a 1.19.4 client has no such event.
@@ -224,7 +228,8 @@ pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
         try ctx.r.copy_to(mut ctx.w, 16usize)
         let kind = try ctx.r.varint()
         ctx.w.varint(kind)
@@ -233,20 +238,54 @@ impl Handler<Store> for SpawnEntity {
         let data = try ctx.r.varint()
         ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.state(data) } else { data })
         ctx.r.copy_rest_to(mut ctx.w)
+        if kind != ITEM_DISPLAY {
+            ctx.store.displays.remove(entity)
+            return
+        }
+        ctx.store.displays.insert(entity)
+        var w = Writer.new()
+        w.varint(entity)
+        w.u8(RIGHT_ROTATION)
+        w.varint(v120.S_QUATERNION)
+        for n in turned((0.0f32, 0.0f32, 0.0f32, 1.0f32)) { w.f32(n) }
+        w.u8(v120.END)
+        ctx.to_client("entity_metadata", w)
+    }
+}
+
+/// An item display's right rotation `q` (x, y, z, w), and then half a turn about the vertical. 1.20's game gives every item such a turn of its own after the
+/// display's (`DisplayRenderer.ItemDisplayRenderer.renderInner`, 1.20.1 jar). 1.19.4's has none, and showed each one's back to who should see its front.
+fn turned(q: (f32, f32, f32, f32)) -> [f32; 4] { return [-q.2, q.3, q.0, -q.1] }
+
+/// `entity_destroy`, unchanged, for the item displays that are gone.
+pub struct RemoveEntities {}
+
+impl Handler<Store> for RemoveEntities {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        if ctx.store.displays.is_empty() { return }
+        for _ in 0usize..(try ctx.r.count(MAX_LIST)) { ctx.store.displays.remove(try ctx.r.varint()) }
     }
 }
 
 /// `entity_metadata` (vanilla `set_entity_data`): block states, items and particles. The
-/// entries of every entity are the same in both (every `EntityDataAccessor` of both jars).
+/// entries of every entity are the same in both (every `EntityDataAccessor` of both jars), but an item display's
+/// right rotation doesn't show it the same way (`turned`).
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
+        let entity = try ctx.r.varint()
+        ctx.w.varint(entity)
+        let turns = ctx.store.displays.contains(entity)
         loop {
             let entry = try v120.next(mut ctx.r) else break
             ctx.w.u8(entry.index)
             ctx.w.varint(entry.serializer)
+            if turns and entry.index == RIGHT_ROTATION and entry.serializer == v120.S_QUATERNION {
+                for n in turned((try ctx.r.f32(), try ctx.r.f32(), try ctx.r.f32(), try ctx.r.f32())) { ctx.w.f32(n) }
+                continue
+            }
             try v120.entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(v120.END)

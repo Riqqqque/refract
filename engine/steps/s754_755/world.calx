@@ -245,12 +245,8 @@ pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
     w.bool(true)
     let mask = try r.bitset(MAX_LIST)
     let heightmaps = try read(mut r, Form.Named)
-    let n = try r.count(MAX_LIST)
-    var biomes = List<i32>()
-    biomes.reserve(n)
-    for _ in 0usize..n {
-        biomes.push(try r.varint())
-    }
+    let cells = try r.count(MAX_LIST)
+    let biomes = try r.varints(cells)
     let size = try r.count(MAX_LIST * 8usize)
     var data = Reader.new(try r.bytes(size))
     var out = Writer.room(size)
@@ -326,9 +322,7 @@ fn empty_section(w: mut Writer) {
     w.varint(1)
     w.varint(0)
     w.varint(256)
-    for _ in 0..256 {
-        w.i64(0i64)
-    }
+    w.raw([0; 2048])
 }
 
 // Copies a 1.16.5 section with its lowest layer, its first 256 blocks, bedrock (`floored`).
@@ -453,9 +447,7 @@ fn write_biomes(store: Store, biomes: List<i32>, w: mut Writer) ! Error {
     }
     w.varint(1024)
     if plain(store) and rows == 64usize {
-        for b in biomes {
-            w.varint(b)
-        }
+        w.varints(biomes)
         return
     }
     for row in 0..64 {
@@ -465,9 +457,8 @@ fn write_biomes(store: Store, biomes: List<i32>, w: mut Writer) ! Error {
         } else if usize.wrap(from) >= rows {
             from = i32.wrap(rows) - 1
         }
-        for i in 0usize..16usize {
-            w.varint(biomes[usize.wrap(from) * 16usize + i])
-        }
+        let first = usize.wrap(from) * 16usize
+        w.varints(biomes[first..first + 16usize])
     }
 }
 

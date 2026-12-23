@@ -30,7 +30,7 @@ jobs:
       file_run: ""
       at_once: "26"
       per_machine: "2"
-      bots: online.js --every-way; refract-e2e.js --at-once 4
+      bots: online.js --every-way; refract-e2e.js --at-once 4; textures.js --sounds 1.9.4,1.12.2,1.16.5,1.20.4,26.3 --fresh none --clients none --fetch none --no-asked
 
   checks:
     name: Checks

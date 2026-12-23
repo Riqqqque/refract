@@ -68,6 +68,16 @@ export function calx (root = repoRoot()) {
 }
 
 /**
+ * The environment for tests that are to pass. On Windows a link makes 10 MB of line numbers beside each program, which is a third of
+ * its time and half of the cache, and takes as many threads as there are processors: sixteen links at once took eight times what
+ * each takes alone. Without those numbers a panic names no lines, so a test that fails runs again in the usual environment.
+ *
+ * Calx asks clang once how to link and keeps the answer, by its options and by variables such as `UCRTVersion`, which clang for
+ * mingw-w64 doesn't read. A value of our own there keeps ours apart from everybody else's.
+ */
+export const linkingLess = (env) => process.platform === 'win32' ? { ...env, _LINK_: '/threads:1', CCC_OVERRIDE_OPTIONS: '# x-Wl,--pdb=', UCRTVersion: 'no-line-numbers' } : env
+
+/**
  * The Calcite that `main` asks for, in plugin/get-sdk.sh: `$REFRACT_CALCITE` when that is set, or else built once from its source into
  * the shared folder, as on GitHub, which takes three minutes. `turn` is asked for before that.
  */

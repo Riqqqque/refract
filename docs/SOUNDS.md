@@ -9,46 +9,51 @@ client would. This is **schema-checked**. [TESTING.md](dev/TESTING.md#every-soun
 ## How many
 
 **The same recordings** also counts a sound that an older game has under another name, and one the client has among its files
-without a number for it, which is then played by its name. A **stand-in** is another sound, as near as there is one. The rest is
-silence: no sound is better than a wrong one.
+without a number for it, which is then played by its name. **From the pack** are those a player hears as they are who said yes to
+[the resource pack](../plugin/README.md#newer-sounds) and comes for the second time: the server fetches the recordings from Mojang, and the pack has them. The last
+column is what they weigh, which a player downloads once. A **stand-in** is another sound, as near as there is one. The rest is
+silence: no sound is better than a wrong one. Without the pack those it has are stand-ins or silence too.
 
-| Client | The same recordings | Stand-in | Nothing |
-|---|---|---|---|
-| 1.9 to 1.9.4 | 534 | 961 | 554 |
-| 1.10 to 1.10.2 | 551 | 947 | 551 |
-| 1.11 to 1.11.2 | 583 | 927 | 539 |
-| 1.12 to 1.12.2 | 612 | 918 | 519 |
-| 1.13 to 1.13.2 | 733 | 870 | 446 |
-| 1.14 to 1.14.4 | 868 | 814 | 367 |
-| 1.15 to 1.15.2 | 888 | 805 | 356 |
-| 1.16 to 1.16.5 | 1061 | 659 | 329 |
-| 1.17 to 1.17.1 | 1260 | 502 | 287 |
-| 1.18 to 1.18.2 | 1271 | 494 | 284 |
-| 1.19 to 1.19.2 | 1370 | 433 | 246 |
-| 1.19.3 | 1487 | 322 | 240 |
-| 1.19.4 | 1499 | 312 | 238 |
-| 1.20 to 1.20.1 | 1500 | 311 | 238 |
-| 1.20.2 | 1515 | 301 | 233 |
-| 1.20.3 to 1.20.4 | 1590 | 264 | 195 |
-| 1.20.5 to 1.20.6 | 1623 | 250 | 176 |
-| 1.21 to 1.21.1 | 1633 | 241 | 175 |
-| 1.21.2 to 1.21.3 | 1654 | 232 | 163 |
-| 1.21.4 | 1669 | 221 | 159 |
-| 1.21.5 | 1725 | 192 | 132 |
-| 1.21.6 to 1.21.8 | 1754 | 180 | 115 |
-| 1.21.9 to 1.21.10 | 1791 | 160 | 98 |
-| 1.21.11 | 1854 | 129 | 66 |
-| 26.1 to 26.1.2 | 1910 | 96 | 43 |
-| 26.2 | 1975 | 58 | 16 |
-| 26.3 | 1993 | 45 | 11 |
-| 26.4 | 2049 | 0 | 0 |
+| Client | The same recordings | From the pack | Stand-in | Nothing | The pack's sounds |
+|---|---|---|---|---|---|
+| 1.9 to 1.9.4 | 534 | 953 | 229 | 333 | 5.0 MB |
+| 1.10 to 1.10.2 | 551 | 945 | 224 | 329 | 5.0 MB |
+| 1.11 to 1.11.2 | 583 | 933 | 215 | 318 | 5.0 MB |
+| 1.12 to 1.12.2 | 612 | 923 | 213 | 301 | 5.0 MB |
+| 1.13 to 1.13.2 | 733 | 895 | 182 | 241 | 5.0 MB |
+| 1.14 to 1.14.4 | 868 | 828 | 160 | 195 | 5.0 MB |
+| 1.15 to 1.15.2 | 888 | 817 | 158 | 188 | 5.0 MB |
+| 1.16 to 1.16.5 | 1061 | 714 | 116 | 161 | 5.0 MB |
+| 1.17 to 1.17.1 | 1260 | 581 | 83 | 128 | 5.0 MB |
+| 1.18 to 1.18.2 | 1271 | 579 | 75 | 127 | 5.0 MB |
+| 1.19 to 1.19.2 | 1370 | 533 | 60 | 89 | 4.8 MB |
+| 1.19.3 | 1487 | 420 | 56 | 86 | 4.1 MB |
+| 1.19.4 | 1499 | 409 | 55 | 86 | 4.0 MB |
+| 1.20 to 1.20.1 | 1500 | 409 | 54 | 86 | 4.0 MB |
+| 1.20.2 | 1515 | 396 | 54 | 84 | 3.9 MB |
+| 1.20.3 to 1.20.4 | 1590 | 337 | 53 | 69 | 3.5 MB |
+| 1.20.5 to 1.20.6 | 1623 | 315 | 53 | 58 | 3.3 MB |
+| 1.21 to 1.21.1 | 1633 | 308 | 50 | 58 | 3.2 MB |
+| 1.21.2 to 1.21.3 | 1654 | 298 | 46 | 52 | 3.1 MB |
+| 1.21.4 | 1669 | 290 | 42 | 48 | 3.0 MB |
+| 1.21.5 | 1725 | 247 | 42 | 35 | 2.5 MB |
+| 1.21.6 to 1.21.8 | 1754 | 231 | 37 | 27 | 2.4 MB |
+| 1.21.9 to 1.21.10 | 1791 | 200 | 35 | 23 | 2.0 MB |
+| 1.21.11 | 1854 | 157 | 24 | 14 | 1.5 MB |
+| 26.1 to 26.1.2 | 1910 | 101 | 24 | 14 | 0.9 MB |
+| 26.2 | 1975 | 47 | 19 | 8 | 0.4 MB |
+| 26.3 | 1993 | 32 | 17 | 7 | 0.3 MB |
+| 26.4 | 2049 | 0 | 0 | 0 |  |
+
+**What a game plays by itself stays its own**, with or without the pack: your own steps, the blocks you dig and place, and a block that breaks. Your game takes these
+from the block it shows. So deepslate that looks like stone sounds like stone under your own feet, and like deepslate under everybody else's.
 
 1.8 calls its sounds something else altogether, and this tool can't tell its own from a stand-in. It plays something for
 1,494 of them.
 
 ## What is heard in place of what
 
-By whose sound it is, for the clients that lack it, from 1.9 on. A `*` is the same end as the sound's own: `block.wood.*` for
+Without the pack, or where it hasn't the sound. By whose sound it is, for the clients that lack it, from 1.9 on. A `*` is the same end as the sound's own: `block.wood.*` for
 `break` is `block.wood.break`.
 
 | Whose | Which | Heard as |

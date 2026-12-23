@@ -319,7 +319,7 @@ fn every_new_block_and_state_has_an_old_form() ! Error {
     for id in 0..37840 {
         _ = try d.state(id)
     }
-    assert(d.ids.states.dst_len == 35723usize)
+    assert(d.ids.maps.value.states.dst_len == 35723usize)
 }
 
 @test

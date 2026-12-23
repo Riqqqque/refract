@@ -1,0 +1,335 @@
+/// Gives a creative player the block they pick with a middle click, on a game that picks by itself.
+///
+/// Up to 1.21.3 the client looks at the block it is shown, puts that one's item in the hotbar and tells the server what is there
+/// now, with the same `set_creative_slot` as the creative window. From 1.21.4 on it names the block's place, and the server
+/// picks. So on an older one a middle click on deepslate gave the stand-in for deepslate, or the block whose look it borrows
+/// in Refract's pack.
+///
+/// So when one plain item comes to a slot of the hotbar, the engine asks the host what the player looks at (`Output.picks`), and
+/// the host answers with a packet of the plugin's own, which stops here (`answer`): the blocks in the player's line of sight, up to
+/// the first that fills its place. If one of them gives that very item on the client and another one on the server, the
+/// player has picked it: both sides get the real one. If that is in the hotbar already, it is taken in hand instead, as 26.4.1
+/// does (`ServerGamePacketListenerImpl.tryPickItem`).
+///
+/// A player in the creative window can do the same: look at deepslate, open the window and put the very stand-in in the hotbar.
+/// Nothing tells the two apart at first. But that player closes the window next, before they turn, hit or build, and then gets
+/// what they took (`Put`).
+///
+/// All this is at the server's end of the chain and in the server's format.
+module picks
+
+import dig_speed.{Sent, sent_for}
+import gen.picks.{PICKS}
+import mappings.lookup.{Registry, load}
+import mappings.mobs.{NEWEST}
+import mob_clicks.{Hands}
+import std.math.{PI, cos, sin}
+import types.parts.{Parts}
+import wire.{Position, Reader, Writer}
+
+/// The first protocol (1.21.4) that says which block it picks.
+const ASKS_FROM: i32 = 769
+
+/// The first protocol (1.13) without data values.
+const FLAT_FROM: i32 = 393
+
+/// The channel of the host's answer.
+pub const CHANNEL: str = "refract:pick"
+
+/// The first slot of the hotbar in the player's own window.
+const HOTBAR: i32 = 36
+
+/// How far a creative player reaches: 5 blocks up to 1.20.4 (`getPickRange`), and by `block_interaction_range` after that.
+pub const REACH: f64 = 5.0
+
+/// The host tells of no more blocks: a line of 5 blocks goes through 18 at most.
+const MAX_BLOCKS: usize = 32
+const MAX_STRING: i32 = 32767
+
+/// The names of the client's packets that `follow` has to see.
+pub const PICKED: [str; 10] = ["set_creative_slot", "close_window", "held_item_slot", "look", "position_look", "arm_animation", "block_dig", "block_place", "use_item", "use_entity"]
+
+/// What a (client, server) pair needs. Made once and shared by its connections.
+pub struct Picks {
+    client: i32
+    down: List<i32>
+    up: List<i32>
+    // The client's packets, as the server gets them.
+    creative: i32
+    close: i32
+    select: i32
+    /// Those that no player sends from a window.
+    outside: List<i32>
+    // The server's packets.
+    payload: i32
+    inventory: i32
+    held: i32
+}
+
+/// A plain item the client put in the hotbar.
+struct Asked {
+    number: i32
+    /// The slot, counted from the hotbar on, and the item.
+    slot: i32
+    item: i32
+    /// What was in the slot, if that is known, and which slot was in the hand.
+    had: Parts?
+    hand: i32
+}
+
+/// What was made of it.
+struct Put {
+    slot: i32
+    item: i32
+    hand: i32
+    /// The slot that was taken in hand instead.
+    instead: i32?
+}
+
+/// Where one connection's player is with their picks.
+pub struct Picker {
+    count: i32 = 0
+    asked: Asked? = none
+    /// Whether the player was seen outside of a window since.
+    outside: bool = false
+    /// What may have to be taken back.
+    put: Put? = none
+}
+
+/// What is to be done: the host to be asked for the player's line of sight, and packets for both sides.
+pub struct Told {
+    pub ask: i32? = none
+    pub server: List<Sent> = []
+    pub client: List<Sent> = []
+}
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+/// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are
+/// `clientbound` and `serverbound`. None if it doesn't pick by itself.
+pub fn picks(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Picks? {
+    if client >= ASKS_FROM or server != NEWEST { return none }
+    let maps = load()
+    let down = maps.chain(server, client) else return none
+    let up = maps.chain(client, server) else return none
+    var outside: List<i32> = []
+    for name in PICKED {
+        if name != "set_creative_slot" and name != "close_window" and name != "held_item_slot" { outside.push(place(serverbound, name)) }
+    }
+    return some(Picks {
+        client: client,
+        down: down,
+        up: up,
+        creative: place(serverbound, "set_creative_slot"),
+        close: place(serverbound, "close_window"),
+        select: place(serverbound, "held_item_slot"),
+        outside: outside,
+        payload: place(clientbound, "custom_payload"),
+        inventory: place(clientbound, "set_player_inventory"),
+        held: place(clientbound, "held_item_slot"),
+    })
+}
+
+// The item, times 16 and with its damage, that a client up to 1.12.2 makes of its block state `state`, for the few whose data says
+// more than the item keeps and whose name here is another block's: how a log lies, which half a slab is, and dead grass
+// (`Block.damageDropped`).
+fn dropped(state: i32) -> i32? {
+    let (block, data) = (state >> 4, state & 15)
+    return match block {
+        17 | 162 => some(block * 16 + (data & 3)),
+        31 => some(state),
+        43 | 125 | 181 => some((block + 1) * 16 + (data & 7)),
+        44 | 126 | 182 => some(block * 16 + (data & 7)),
+        _ => none,
+    }
+}
+
+// What `gen.picks` says of the server's block `state`: the item twice, and 1 if it fills its place.
+fn says(state: i32) -> i32 {
+    var (low, high) = (0usize, PICKS.len())
+    while high - low > 1usize {
+        let middle = (low + high) / 2usize
+        if i32.wrap(PICKS[middle] >> 16) <= state { low = middle } else { high = middle }
+    }
+    return i32.wrap(PICKS[low] & 0xFFFF)
+}
+
+/// The item that a middle click on the server's block `state` gives, or 0 for none.
+pub fn given(state: i32) -> i32 { return says(state) >> 1 }
+
+/// Whether nobody can aim past the server's block `state`.
+pub fn fills(state: i32) -> bool { return says(state) & 1 == 1 }
+
+impl Picks {
+    /// Whether `follow` has to see packet `id` on its way to the server.
+    pub fn follows(self, p: Picker, id: i32) -> bool {
+        return id == self.creative or ((p.asked != none or p.put != none) and (id == self.close or id == self.select or self.outside.contains(id)))
+    }
+
+    /// Looks at such a packet, which `r` is at the start of.
+    pub fn follow(self, p: mut Picker, hands: Hands, id: i32, r: mut Reader) -> Told ! Error {
+        var told = Told {}
+        if id == self.creative {
+            let slot = i32(try r.i16()) - HOTBAR
+            if slot < 0 or slot > 8 { return told }
+            p.asked = none
+            if let had = p.put {
+                if had.slot == slot { p.put = none }
+            }
+            let stack = (try Parts.read_lengths(mut r)) else return told
+            if stack.count != 1 or not stack.plain() { return told }
+            p.count = p.count.wrapping_add(1)
+            p.outside = false
+            p.asked = some(Asked { number: p.count, slot: slot, item: stack.item, had: hands.stack(slot), hand: hands.hand() })
+            told.ask = some(p.count)
+        } else if id == self.close {
+            p.asked = none
+            if let put = p.put.take() {
+                self.put(mut told, put.slot, some(one(put.item)))
+                if put.instead != none { self.take(mut told, put.hand) }
+            }
+        } else if id == self.select {
+            // The client says after us which slot it was told to take.
+            let slot = i32(try r.i16())
+            if let put = p.put {
+                if put.instead != some(slot) { p.put = none }
+            }
+            p.outside = p.outside or p.asked != none
+        } else {
+            p.put = none
+            p.outside = true
+        }
+        return told
+    }
+
+    /// Whether the server's packet `id` with `body` is the host's answer. It goes no further then, and `told` has what to do.
+    pub fn hears(self, p: mut Picker, hands: Hands, dressed: bool, id: i32, body: List<u8>, told: mut Told) -> bool {
+        if id != self.payload { return false }
+        var r = Reader.new(body.copy())
+        let ok(channel) = r.string(MAX_STRING) else return false
+        if channel != CHANNEL { return false }
+        if let ok(more) = self.answer(mut p, hands, dressed, mut r) { told = more }
+        return true
+    }
+
+    // The host's answer: the number of the question, and the blocks the player looks at, the nearest first.
+    fn answer(self, p: mut Picker, hands: Hands, dressed: bool, r: mut Reader) -> Told ! Error {
+        var told = Told {}
+        let number = try r.varint()
+        var states: List<i32> = []
+        for _ in 0usize..(try r.count(MAX_BLOCKS)) { states.push(try r.varint()) }
+        let asked = p.asked.take() else return told
+        if asked.number != number {
+            // The client has put something else there since, and the answer for that is on its way.
+            p.asked = some(asked)
+            return told
+        }
+        let real = self.real(dressed, asked.item, states) else return told
+        let instead = hands.holding(real, asked.slot)
+        if let there = instead {
+            self.put(mut told, asked.slot, asked.had)
+            self.take(mut told, there)
+        } else {
+            self.put(mut told, asked.slot, some(one(real)))
+        }
+        if not p.outside { p.put = some(Put { slot: asked.slot, item: asked.item, hand: asked.hand, instead: instead }) }
+        return told
+    }
+
+    // The item of the block the player has picked, of `states` in their line of sight, if the client took `item` for it.
+    fn real(self, dressed: bool, item: i32, states: List<i32>) -> i32? {
+        for state in states {
+            let mine = given(state)
+            if mine == item { return none }
+            if mine > 0 and self.stands(dressed, item, state) { return some(mine) }
+        }
+        return none
+    }
+
+    // Whether the client gets `item` for what it has in place of the server's block `state`.
+    fn stands(self, dressed: bool, item: i32, state: i32) -> bool {
+        let sent = sent_for(self.client, dressed, state)
+        if sent != state and given(sent) == item { return true }
+        let maps = load()
+        let there = maps.trace(self.down, Registry.BlockState, sent) else return false
+        if self.client < FLAT_FROM {
+            if let old = dropped(there) { return maps.trace(self.up, Registry.Item, old) == some(item) }
+        }
+        let back = maps.trace(self.up, Registry.BlockState, there) else return false
+        return given(back) == item
+    }
+
+    // Both sides get `stack` in slot `slot` of the hotbar.
+    fn put(self, told: mut Told, slot: i32, stack: Parts?) {
+        var up = Writer.new()
+        up.i16(i16.wrap(slot + HOTBAR))
+        var down = Writer.new()
+        down.varint(slot)
+        if let held = stack {
+            held.write(mut up, true)
+            held.write(mut down, false)
+        } else {
+            up.varint(0)
+            down.varint(0)
+        }
+        told.server.push(Sent { id: self.creative, body: up.into_bytes() })
+        told.client.push(Sent { id: self.inventory, body: down.into_bytes() })
+    }
+
+    // Both sides take slot `slot` in hand.
+    fn take(self, told: mut Told, slot: i32) {
+        var up = Writer.new()
+        up.i16(i16.wrap(slot))
+        told.server.push(Sent { id: self.select, body: up.into_bytes() })
+        var down = Writer.new()
+        down.varint(slot)
+        told.client.push(Sent { id: self.held, body: down.into_bytes() })
+    }
+}
+
+fn one(item: i32) -> Parts { return Parts { count: 1, item: item, added: [], removed: [] } }
+
+/// The places a line from `x`, `y`, `z` goes through within `REACH`, the nearest first. `yaw` and `pitch` are in degrees, as a
+/// player's (`Entity.calculateViewVector`).
+pub fn along(x: f64, y: f64, z: f64, yaw: f64, pitch: f64) -> List<Position> {
+    let (turn, tilt) = (yaw * PI / 180.0, pitch * PI / 180.0)
+    let from = [x, y, z]
+    let to = [0.0 - sin(turn) * cos(tilt), 0.0 - sin(tilt), cos(turn) * cos(tilt)]
+    var at = [i32.saturate(x.floor()), i32.saturate(y.floor()), i32.saturate(z.floor())]
+    var out: List<Position> = [Position { x: at[0], y: at[1], z: at[2] }]
+    while out.len() < MAX_BLOCKS {
+        // How far it is to the next side on each axis.
+        var axis = 3usize
+        var near = REACH
+        for i in 0usize..3usize {
+            if to[i] == 0.0 { continue }
+            let side = if to[i] > 0.0 { at[i] + 1 } else { at[i] }
+            let far = (f64(side) - from[i]) / to[i]
+            if far < near {
+                axis = i
+                near = far
+            }
+        }
+        if axis == 3usize { break }
+        at[axis] += if to[axis] > 0.0 { 1 } else { -1 }
+        out.push(Position { x: at[0], y: at[1], z: at[2] })
+    }
+    return out
+}
+
+@test
+fn a_line_goes_through_every_place_on_its_way() {
+    // Straight ahead at eye height, down, and up to the east.
+    let ahead = along(0.5, 65.62, 0.5, 0.0, 0.0)
+    assert(ahead.len() == 6usize and ahead[5].z == 5 and ahead[5].x == 0 and ahead[5].y == 65)
+    let down = along(0.5, 65.62, 0.5, 123.0, 90.0)
+    assert(down[1].y == 64 and down[2].y == 63 and down[down.len() - 1usize].y == 60)
+    let slanted = along(0.5, 65.62, 0.5, -90.0, -45.0)
+    for i in 1usize..slanted.len() {
+        let (a, b) = (slanted[i - 1usize], slanted[i])
+        assert((a.x - b.x).abs() + (a.y - b.y).abs() + (a.z - b.z).abs() == 1)
+    }
+    assert(slanted[slanted.len() - 1usize].x == 4 and slanted[slanted.len() - 1usize].y == 69)
+}

@@ -31,7 +31,7 @@ on:
         description: How many milliseconds late each way is
         default: "0"
       pack:
-        description: "yes, no, broken (yes, and the download fails), own (the server has a pack too) or early (yes, and the client joins while the packs are made): wait for Refract's resource packs and answer so"
+        description: "yes, no, broken (yes, and the download fails), own (the server has a pack too), sounds (yes, and somebody with that version was there before, so the newer sounds are ready) or early (yes, and the client joins while the packs are made): wait for Refract's resource packs and answer so"
         default: ""
       control:
         description: Also run each client on Mojang's own server, to tell its own warnings apart

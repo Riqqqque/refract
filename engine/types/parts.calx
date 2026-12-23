@@ -57,6 +57,9 @@ impl Parts {
         return Parts { count: self.count, item: self.item, added: self.added.copy(), removed: self.removed.copy() }
     }
 
+    /// Whether it is as its item comes.
+    pub fn plain(self) -> bool { return self.added.is_empty() and self.removed.is_empty() }
+
     /// The body of component `kind`, or none if the stack doesn't have it.
     pub fn body(self, kind: i32) -> List<u8>? {
         for (k, body) in self.added {

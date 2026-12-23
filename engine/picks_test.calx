@@ -1,0 +1,294 @@
+/// A middle click in creative on a game that picks by itself, through the real steps (`picks`).
+module picks_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.lookup.{Registry, load}
+import picks.{CHANNEL, given}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import types.parts.{Parts}
+import wire.{Reader, Writer, to_hex}
+
+const SERVER: i32 = 779
+
+/// The first protocol that says which block it picks.
+const ASKS_FROM: i32 = 769
+
+/// Blocks of 26.4.1 (`data/supplement/pc/26.4/blocks.json`): planks no older game has, and some of 1.20 and of all.
+const POPLAR_PLANKS: i32 = 27
+const CHERRY_PLANKS: i32 = 20
+const BIRCH_PLANKS: i32 = 17
+const STONE: i32 = 1
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    for (i, name) in packet_names(protocol, State.Play, bound).enumerate() {
+        if name == packet { return i32.wrap(i) }
+    }
+    panic("protocol {protocol} has no {packet}")
+}
+
+// A client in creative, and what the last packet made for either side: each packet's name and body.
+struct Player {
+    client: i32
+    t: Translator
+    asks: List<i32> = []
+    here: List<String> = []
+    there: List<String> = []
+}
+
+impl Player {
+    fn new(client: i32) -> Player ! Error {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        return Player { client: client, t: t }
+    }
+
+    fn take(mut self, out: Output) {
+        for p in out.problems { panic("{p.step}: {p.message}") }
+        self.asks = out.picks.copy()
+        self.here.clear()
+        self.there.clear()
+        let ours = packet_names(self.client, State.Play, Bound.Clientbound)
+        for p in out.to_client {
+            // What `steady` asks the client doesn't show.
+            if ours[usize.wrap(p.id)] != "transaction" { self.here.push("{ours[usize.wrap(p.id)]} {to_hex(out.body(p))}") }
+        }
+        let theirs = packet_names(SERVER, State.Play, Bound.Serverbound)
+        for p in out.to_server { self.there.push("{theirs[usize.wrap(p.id)]} {to_hex(out.body(p))}") }
+    }
+
+    fn server(mut self, packet: str, body: own Writer) {
+        var out = Output.new()
+        let bytes = body.into_bytes()
+        let id = id_of(SERVER, Bound.Clientbound, packet)
+        let went = self.t.clientbound(id, bytes, mut out)
+        self.take(out)
+        if let Routed.Forward(far) = went { self.here.push("{packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(far)]} {to_hex(bytes)}") }
+    }
+
+    fn send(mut self, packet: str, body: own Writer) {
+        var out = Output.new()
+        let bytes = body.into_bytes()
+        let went = self.t.serverbound(id_of(self.client, Bound.Serverbound, packet), bytes, mut out)
+        self.take(out)
+        if let Routed.Forward(far) = went { self.there.push("{packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(far)]} {to_hex(bytes)}") }
+    }
+
+    // The server puts `count` of `item` in slot `slot` of the hotbar.
+    fn give(mut self, slot: i32, item: i32, count: i32) {
+        var w = Writer.new()
+        w.varint(slot)
+        slot_of(mut w, item, count)
+        self.server("set_player_inventory", w)
+    }
+
+    // The client puts what the server calls `item` in slot `slot` of the hotbar.
+    fn put(mut self, slot: i32, item: i32) ! Error {
+        var w = Writer.new()
+        w.i16(i16.wrap(slot + 36))
+        w.raw(try self.stack(item))
+        self.send("set_creative_slot", w)
+    }
+
+    // A plain stack of one of the server's `item` in the client's format: what it gets for one is what it says of one.
+    fn stack(mut self, item: i32) -> List<u8> ! Error {
+        var out = Output.new()
+        var w = Writer.new()
+        w.varint(30)
+        slot_of(mut w, item, 1)
+        _ = self.t.clientbound(id_of(SERVER, Bound.Clientbound, "set_player_inventory"), w.into_bytes(), mut out)
+        for p in out.to_client {
+            var r = Reader.new(out.body(p))
+            // The window, and which change this is.
+            if self.client >= 768 {
+                _ = try r.varint()
+            } else {
+                _ = try r.u8()
+                if self.client >= 756 { _ = try r.varint() }
+                _ = try r.i16()
+            }
+            return r.rest()
+        }
+        panic("{self.client} gets no stack")
+    }
+
+    // The host says what the player looks at.
+    fn sees(mut self, number: i32, states: List<i32>) {
+        var w = Writer.new()
+        w.string(String(CHANNEL), 32767)
+        w.varint(number)
+        w.varint(i32.wrap(states.len()))
+        for state in states { w.varint(state) }
+        self.server("custom_payload", w)
+    }
+
+    // And answers the question that has just been asked.
+    fn looks_at(mut self, states: List<i32>) {
+        let asked = self.asks[0]
+        self.sees(asked, states)
+    }
+
+    fn holds(mut self, slot: i32) {
+        var w = Writer.new()
+        w.i16(i16.wrap(slot))
+        self.send("held_item_slot", w)
+    }
+
+    fn closes(mut self) {
+        var w = Writer.new()
+        w.u8(0)
+        self.send("close_window", w)
+    }
+
+    fn turns(mut self) {
+        var w = Writer.new()
+        w.f32(90.0f32)
+        w.f32(10.0f32)
+        w.u8(1)
+        self.send("look", w)
+    }
+}
+
+fn slot_of(w: mut Writer, item: i32, count: i32) {
+    w.varint(count)
+    if count > 0 {
+        w.varint(item)
+        w.varint(0)
+        w.varint(0)
+    }
+}
+
+// The server's `set_creative_slot` for one of `item`, or nothing, in slot `slot` of the hotbar.
+fn put_in(slot: i32, item: i32) -> String {
+    var w = Writer.new()
+    w.i16(i16.wrap(slot + 36))
+    if item == 0 { w.varint(0) } else { (Parts { count: 1, item: item, added: [], removed: [] }).write(mut w, true) }
+    return "set_creative_slot {to_hex(w.into_bytes())}"
+}
+
+// The item the client takes for the server's block `state`, as the server calls it.
+fn taken_for(client: i32, state: i32) -> i32 {
+    let maps = load()
+    let there = maps.trace(maps.chain(SERVER, client)!, Registry.BlockState, state)!
+    return given(maps.trace(maps.chain(client, SERVER)!, Registry.BlockState, there)!)
+}
+
+@test
+fn a_picked_block_is_the_servers_on_every_version() ! Error {
+    let poplar = given(POPLAR_PLANKS)
+    for client in protocols() {
+        if client >= ASKS_FROM { continue }
+        var p = try Player.new(client)
+        let other = taken_for(client, POPLAR_PLANKS)
+        assert(other != poplar, "{client}")
+        try p.put(3, other)
+        assert(p.there == [put_in(3, other)] and p.asks.len() == 1usize, "{client}: {p.there}, asks {p.asks}")
+        let number = p.asks[0]
+        // Past a flower, up to the planks.
+        p.sees(number, [0, POPLAR_PLANKS])
+        assert(p.there == [put_in(3, poplar)], "{client}: {p.there}")
+        assert(p.here.len() == 1usize, "{client}: {p.here}")
+        // The same answer again says nothing new.
+        p.sees(number, [POPLAR_PLANKS])
+        assert(p.there.is_empty() and p.here.is_empty())
+    }
+    assert(taken_for(340, CHERRY_PLANKS) == given(BIRCH_PLANKS) and taken_for(754, CHERRY_PLANKS) == given(BIRCH_PLANKS))
+}
+
+@test
+fn what_was_not_picked_stays() ! Error {
+    for client in [47, 340, 404, 754, 767] {
+        var p = try Player.new(client)
+        let other = taken_for(client, POPLAR_PLANKS)
+        // The player looks at that very block, at another one, at nothing.
+        let sights: [List<i32>; 3] = [[other_block(other), POPLAR_PLANKS], [STONE], []]
+        for states in sights {
+            try p.put(0, other)
+            p.looks_at(states)
+            assert(p.there.is_empty() and p.here.is_empty(), "{client}: {states} gives {p.there}")
+        }
+        // Something else has come to the slot since.
+        try p.put(0, other)
+        let old = p.asks[0]
+        try p.put(0, given(STONE))
+        p.sees(old, [POPLAR_PLANKS])
+        assert(p.there.is_empty() and p.here.is_empty())
+        // A slot outside the hotbar.
+        try p.put(-10, other)
+        assert(p.asks.is_empty())
+    }
+    // 1.21.4 asks the server.
+    var p = try Player.new(769)
+    try p.put(0, given(STONE))
+    assert(p.asks.is_empty() and p.there.len() == 1usize)
+}
+
+// The first block that gives `item`.
+fn other_block(item: i32) -> i32 {
+    for state in 0..30000 { if given(state) == item { return state } }
+    panic("nothing gives {item}")
+}
+
+@test
+fn a_block_in_the_hotbar_is_taken_in_hand() ! Error {
+    let poplar = given(POPLAR_PLANKS)
+    for client in [47, 340, 404, 754, 767, 768] {
+        var p = try Player.new(client)
+        let other = taken_for(client, POPLAR_PLANKS)
+        p.give(5, poplar, 10)
+        p.give(2, given(STONE), 1)
+        p.holds(2)
+        // The client takes the first empty slot, which is empty again.
+        try p.put(3, other)
+        p.looks_at([POPLAR_PLANKS])
+        assert(p.there == [put_in(3, 0), "held_item_slot 0005"], "{client}: {p.there}")
+        assert(p.here.len() == 2usize and p.here[1] == "held_item_slot 05", "{client}: {p.here}")
+        // Or, in a full hotbar, the one in the hand, which has its stone again.
+        p.holds(2)
+        try p.put(2, other)
+        p.looks_at([POPLAR_PLANKS])
+        assert(p.there == [put_in(2, given(STONE)), "held_item_slot 0005"], "{client}: {p.there}")
+        // The client says so too, and that is no sign that the player did something.
+        p.holds(5)
+        p.closes()
+        assert(p.there.len() == 3usize and p.there[1] == put_in(2, other) and p.there[2] == "held_item_slot 0002", "{client}: {p.there}")
+    }
+}
+
+@test
+fn what_came_out_of_the_window_is_given_back() ! Error {
+    let poplar = given(POPLAR_PLANKS)
+    for client in [47, 340, 404, 754, 767, 768] {
+        var p = try Player.new(client)
+        let other = taken_for(client, POPLAR_PLANKS)
+        try p.put(1, other)
+        p.looks_at([POPLAR_PLANKS])
+        assert(p.there == [put_in(1, poplar)])
+        p.closes()
+        assert(p.there.len() == 2usize and p.there[1] == put_in(1, other) and p.here.len() == 1usize, "{client}: {p.there}")
+        p.closes()
+        assert(p.there.len() == 1usize)
+        // Who has turned since was outside, and has picked it.
+        try p.put(1, other)
+        p.looks_at([POPLAR_PLANKS])
+        p.turns()
+        p.closes()
+        assert(p.there.len() == 1usize and p.here.is_empty(), "{client}: {p.there}")
+        // The same before the host has answered.
+        try p.put(1, other)
+        let number = p.asks[0]
+        p.turns()
+        p.sees(number, [POPLAR_PLANKS])
+        assert(p.there == [put_in(1, poplar)])
+        p.closes()
+        assert(p.there.len() == 1usize and p.here.is_empty())
+        try p.put(1, other)
+        let late = p.asks[0]
+        p.closes()
+        p.sees(late, [POPLAR_PLANKS])
+        assert(p.there.is_empty() and p.here.is_empty())
+    }
+}

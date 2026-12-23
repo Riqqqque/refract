@@ -92,11 +92,11 @@ pub fn new_store() -> Store {
 //   inactive heart is `dormant` (inferred: 1.21.3 calls a heart `dormant` by day and `disabled`
 //   when it isn't between two logs, which 1.21.4 doesn't tell apart). The axis stays.
 fn correct(ids: mut Ids) {
-    ids.particles.map[PALE_OAK_LEAVES] = CHERRY_LEAVES
+    ids.maps.value.particles.map[PALE_OAK_LEAVES] = CHERRY_LEAVES
     for k in 0..HEART_769_STATES {
         let active = k < 6
         let axis = (k % 6) / 2
-        ids.states.map[usize.wrap(HEART_769 + k)] = HEART_768 + axis * 3 + (if active { 2 } else { 1 })
+        ids.maps.value.states.map[usize.wrap(HEART_769 + k)] = HEART_768 + axis * 3 + (if active { 2 } else { 1 })
     }
 }
 

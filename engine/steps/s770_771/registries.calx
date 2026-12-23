@@ -66,8 +66,8 @@ impl Handler<Store> for RegistryData {
             count += 1
         }
         if songs {
-            ctx.store.down.ids.songs = some(by_name(names.copy(), kept.copy()))
-            ctx.store.up.ids.songs = some(by_name(kept, names))
+            ctx.store.down.ids.maps.value.songs = some(by_name(names.copy(), kept.copy()))
+            ctx.store.up.ids.maps.value.songs = some(by_name(kept, names))
         }
         var out = Writer.new()
         out.string(registry, MAX_STRING)

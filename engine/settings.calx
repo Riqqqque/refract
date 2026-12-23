@@ -14,6 +14,7 @@ module settings
 
 import std.toml.{Toml, parse}
 import textures.joined.{Joined}
+import textures.sounds.{Served}
 
 /// A setting's value.
 pub enum Value {
@@ -47,6 +48,7 @@ pub fn catalog() -> List<Setting> {
         Setting { key: "trace_lines_per_tick", default: Value.Number(40), min: 1, max: 1000, about: "The most trace lines one connection logs in one server tick. The rest are counted and\n# reported as skipped." },
         Setting { key: "true_heights", default: Value.Flag(false), about: "Players on 1.16.5 and older see 256 blocks of height, and an overworld is 384 high.\n# false: they see the lowest 256, moved up by 64. They can go everywhere up to y 191, but every\n# height they read is 64 too high (the sea is at 127) and clouds hang at ground level.\n# true: they see y 0 to 255 at the real heights. Below y 0 they see nothing and can't dig: y 0 is\n# bedrock to them. Also set allow-flight=true in server.properties, or they are kicked for\n# flying where a cave is open at y 0. Never use true for a world whose ground is below y 0, such\n# as a flat world: those players would be stuck under the bedrock.\n# See True heights in plugin/README.md." },
         Setting { key: "newer_textures", default: Value.Flag(true), about: "Show newer blocks and items to players on older versions as they really look, with a small\n# resource pack their game asks them about when they join. On its first start Refract fetches the\n# textures from Mojang and makes the packs in plugins/refract/files/textures. Players who say no,\n# or a server without them, get the closest old ones, as with false. Every item has its look on\n# 1.14 and newer, and few blocks so far. See Newer textures in plugin/README.md." },
+        Setting { key: "newer_sounds", default: Value.Flag(true), about: "Let players on 1.9 to 26.3 hear newer sounds as they really are, such as steps on deepslate, with\n# recordings in the same resource pack. Needs newer_textures. The first player of a version has Refract fetch\n# them from Mojang, once, and who joins after that gets them: up to 5 MB more for a player to\n# download, once. With false, or while they aren't there, players hear the closest old sound." },
         Setting { key: "newer_textures_1_8", default: Value.Flag(false), about: "The same for players on 1.8 to 1.8.9, by itself and off, because of a bug in Minecraft 1.8.7,\n# 1.8.8 and 1.8.9 that Mojang fixed in 1.9: the game crashes when a player accepts any server's\n# resource pack and the game folder has no folder named server-resource-packs. Making that empty\n# folder once prevents it. With true, everyone on 1.8 is offered the pack." },
         Setting { key: "newer_textures_1_8_message", default: Value.Flag(true), about: "While newer_textures_1_8 is false: a message in the chat that tells players on 1.8 of the pack and\n# of that bug, and lets each of them turn it on once they have made the folder, or download it\n# themselves. It comes at every join until they have answered, and /refract textures brings it\n# back. With false they are told nothing and see the closest old blocks and items." },
         Setting { key: "newer_textures_joined_mb", default: Value.Number(10), min: 0, max: 15, about: "Only for a server with a resource pack of its own (resource-pack in server.properties). Players on\n# 1.20.2 and older can have one server's pack at a time, so Refract makes one out of both, and this\n# server hands it out. That is done for a pack of up to this many MB. With 0, or a bigger pack, they\n# get the server's own as it is, and no newer textures." },
@@ -73,6 +75,8 @@ pub struct Settings {
     /// Not the operator's either: the packs the host has for this client that are made of the server's own and
     /// Refract's (`textures.joined`).
     pub joined: List<Joined> = []
+    /// Nor this: the pack with the newer sounds, if the host has it for this client (`textures.sounds`).
+    pub sounds: Served? = none
 }
 
 impl Settings {
