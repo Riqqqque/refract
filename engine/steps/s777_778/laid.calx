@@ -23,11 +23,6 @@ pub type Place = (f64, f64, f64)
 /// The first client that has displays. An older one gets armor stands.
 pub const DISPLAYS: i32 = 762
 
-/// How many displays there are at most, and how many armor stands, each of which costs a game several times as much to draw
-/// (docs/dev/LEGACY_TEXTURES.md, "Displays over a stand-in").
-const MOST: usize = 1024
-const MOST_STANDS: usize = 512
-
 /// How far from the player's eyes the middle of a block may be that has some.
 const FAR: i32 = 32
 
@@ -116,7 +111,9 @@ pub struct Laid {
     left: List<Shown>
     /// Whether the player is to see none.
     hidden: bool = false
-    most: usize = MOST
+    /// How many it gets at most, and whether they are armor stands.
+    most: usize = 0
+    stands: bool = false
     /// How often the nearest were looked for.
     turn: i32
     next: i32
@@ -178,10 +175,14 @@ impl Laid {
     }
 
     /// Says which client this is for.
-    pub fn serve(mut self, client: i32) { self.most = if client < DISPLAYS { MOST_STANDS } else { MOST } }
+    pub fn serve(mut self, client: i32) { self.stands = client < DISPLAYS }
 
-    /// The client has the pack, in which these blocks have a coat.
-    pub fn dress(mut self, coats: Coats, how: How) {
+    /// The client has the pack, in which these blocks have a coat. It gets at most `most` displays (`newer_textures_displays`), or half as
+    /// many armor stands, each of which costs a game several times as much to draw (docs/dev/LEGACY_TEXTURES.md, "Displays over a
+    /// stand-in"). With 0 no block counts as one that has a coat, so nothing is remembered either.
+    pub fn dress(mut self, coats: Coats, how: How, most: usize) {
+        if most == 0 { return }
+        self.most = if self.stands { most / 2 } else { most }
         self.coats = coats.copy()
         self.how = how
     }
@@ -420,10 +421,12 @@ fn gone(old: Shown, out: mut List<Said>) {
 }
 
 // What a client of 1.21.1 with the pack has, whose player is at `at`.
+const MOST: usize = 1024
+
 fn dressed(at: Place) -> Laid {
     let looks = looks_for(767)
     var laid = Laid.new()
-    laid.dress(looks.coats, looks.how)
+    laid.dress(looks.coats, looks.how, MOST)
     laid.went(at)
     return laid
 }
@@ -511,14 +514,19 @@ fn only_the_nearest_have_one() {
 }
 
 @test
-fn a_client_without_displays_gets_fewer() {
-    for (client, most) in [(761, MOST_STANDS), (762, MOST)] {
-        var laid = dressed((0.5, 64.0, 0.5))
+fn a_client_gets_as_many_as_allowed() {
+    let looks = looks_for(767)
+    for (client, allowed, most) in [(762, MOST, 1024usize), (761, MOST, 512usize), (762, 300usize, 300usize), (761, 300usize, 150usize), (762, 0usize, 0usize), (761, 0usize, 0usize)] {
+        var laid = Laid.new()
+        let (state, _) = stairs(dressed((0.5, 64.0, 0.5)))
         laid.serve(client)
-        let (state, _) = stairs(laid)
+        laid.dress(looks.coats, looks.how, allowed)
+        laid.went((0.5, 64.0, 0.5))
+        assert((laid.count(state) == 0) == (allowed == 0usize))
         for x in -24..24 { for z in -24..24 { laid.set(Position { x: x, y: 70, z: z }, state) } }
+        assert(laid.due() == (allowed > 0usize))
         let (shows, _, _) = told(laid.look())
-        assert(shows <= most and shows > most - 40usize, "{client}: {shows}")
+        assert(shows <= most and shows + 40usize > most, "{client}: {shows}")
     }
 }
 
