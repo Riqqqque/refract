@@ -5,14 +5,16 @@
 /// "RFMP" u8 version
 /// the tables, one after another
 ///     u16 src_len, u16 dst_len, u16 n           how many IDs each side has, and how many runs the table
-///     u8 shift                                  a stretch is 1 << shift IDs
-///     u16 per stretch, and one more             the run its first ID is in, and at the end the last run
+///     u8 kind                                   what the last part has: 0 differences, 1 IDs
 ///     n × (u16 begins, i32 goes)                the runs
+///     src_len × u16                             where each ID goes: what to add to it (past 65535 it begins at 0 again), or the ID
 /// ```
 ///
-/// Numbers are little endian and as wide as they are here, because the engine doesn't unpack a table: it looks an ID up where the
-/// table is, for every player. A run is the source IDs from `begins` to where the next one begins. If `goes` is even it maps each of
-/// them, `s`, to `s + goes / 2`, and if it is odd all of them to `(goes - 1) / 2`. `data.calx` says where each table begins.
+/// Numbers are little endian. The engine doesn't unpack a table: it looks an ID up where the table is, for every player. So the last part
+/// has every ID, in the kind that repeats itself more and packs better. The runs say the same for the whole table at once, for
+/// `compose`. A run is the source IDs from `begins` to where the next one begins. If `goes` is even it maps each of
+/// them, `s`, to `s + goes / 2`, and if it is odd all of them to `(goes - 1) / 2`. `data.calx` says where each table begins. Two that
+/// are the same are in the file once.
 import regdata.{REGISTRIES}
 
 pub const VERSION: u8 = 2
@@ -53,26 +55,28 @@ pub fn runs_of(table: List<i32>) -> List<(usize, i32)> {
 pub fn encode_table(table: List<i32>, dst_len: usize, out: mut List<u8>) {
     assert(not table.is_empty())
     let runs = runs_of(table)
-    // Not many more stretches than two for each run, so most hold the beginning of one at most.
-    var shift = 0usize
-    while (table.len() - 1usize) >> shift >= runs.len() * 2usize - 1usize { shift += 1usize }
+    // How often what the file has for an ID isn't what it has for the one before, in each kind.
+    var changes = (0, 0)
+    for i in 1usize..table.len() {
+        if table[i] - table[i - 1usize] != 1 { changes.0 += 1 }
+        if table[i] != table[i - 1usize] { changes.1 += 1 }
+    }
+    let whole = changes.1 < changes.0
     put_u16(mut out, table.len())
     put_u16(mut out, dst_len)
     put_u16(mut out, runs.len())
-    out.push(u8.wrap(shift))
-    var run = 0usize
-    for stretch in 0usize..((table.len() - 1usize) >> shift) + 1usize {
-        while run + 1usize < runs.len() and runs[run + 1usize].0 <= stretch << shift { run += 1usize }
-        put_u16(mut out, run)
-    }
-    put_u16(mut out, runs.len() - 1usize)
+    out.push(if whole { 1u8 } else { 0u8 })
     for (begins, goes) in runs {
         put_u16(mut out, begins)
         for k in 0..4 { out.push(u8.wrap(u32.wrap(goes) >> u32.wrap(k * 8))) }
     }
+    for (id, to) in table.enumerate() {
+        assert(to >= 0 and to < 65536)
+        put_u16(mut out, usize.wrap(if whole { to } else { (to - i32.wrap(id)) & 0xFFFF }))
+    }
 }
 
-/// The file, and where each table begins in it, by `slot`. Zero means a missing table.
+/// The file, how many different tables it has, and where each begins in it, by `slot`. Zero means a missing table.
 pub struct Encoded {
     pub bytes: List<u8>
     pub offsets: List<usize>
@@ -82,14 +86,22 @@ pub struct Encoded {
 
 pub fn encode(protocols: List<i32>, entries: List<Entry>) -> Encoded {
     var out: List<u8> = [82u8, 70u8, 77u8, 80u8, VERSION]
+    var written = Map<List<u8>, usize>()
     var offsets: List<usize> = [0usize; (protocols.len() - 1usize) * REGISTRIES.len() * 2usize]
     for e in entries {
         let slot = (e.lo * REGISTRIES.len() + e.reg) * 2usize + (if e.down { 1usize } else { 0usize })
         assert(offsets[slot] == 0usize and e.table.len() == e.src_len)
+        var table: List<u8> = []
+        encode_table(e.table, e.dst_len, mut table)
+        if let same = written.find(table) {
+            offsets[slot] = same
+            continue
+        }
         offsets[slot] = out.len()
-        encode_table(e.table, e.dst_len, mut out)
+        out.extend(table)
+        written.insert(table, offsets[slot])
     }
-    return Encoded { bytes: out, offsets: offsets, tables: entries.len(), protocols: protocols.copy() }
+    return Encoded { bytes: out, offsets: offsets, tables: written.len(), protocols: protocols.copy() }
 }
 
 /// `engine/mappings/data.calx`, which embeds the file.
@@ -105,7 +117,7 @@ pub fn data_source(data: Encoded, header: str) -> String {
     s.push_str("\n/// The protocols the data knows, ascending.\n")
     s.push_str("pub const PROTOCOLS: Protocols = {data.protocols}\n")
     s.push_str("pub type Protocols = [i32; {data.protocols.len()}]\n")
-    s.push_str("\npub const TABLES: usize = {data.tables}\n")
+    s.push_str("\n/// How many different ones there are.\npub const TABLES: usize = {data.tables}\n")
     s.push_str("\n/// Where each table begins, by protocol pair, registry, then direction. Zero means there is none.\n")
     s.push_str("pub const DIRECTORY: [u32; {data.offsets.len()}] = [\n")
     for (i, offset) in data.offsets.enumerate() {
@@ -123,8 +135,9 @@ fn u16_at(b: List<u8>, at: usize) -> usize { return usize(b[at]) | usize(b[at + 
 
 /// Reads one table back run by run, for the tests.
 pub fn decode_table(b: List<u8>, from: usize) -> List<i32> {
-    let (len, runs, shift) = (u16_at(b, from), u16_at(b, from + 4usize), usize(b[from + 6usize]))
-    let body = from + 7usize + (((len - 1usize) >> shift) + 2usize) * 2usize
+    let (len, runs, whole) = (u16_at(b, from), u16_at(b, from + 4usize), b[from + 6usize] == 1)
+    let body = from + 7usize
+    let ids = body + runs * 6usize
     var out: List<i32> = []
     for run in 0usize..runs {
         let at = body + run * 6usize
@@ -134,6 +147,11 @@ pub fn decode_table(b: List<u8>, from: usize) -> List<i32> {
         while out.len() < end { out.push(if goes & 1 == 0 { i32.wrap(out.len()) + (goes >> 1) } else { goes >> 1 }) }
     }
     assert(out.len() == len)
+    // The last part says the same.
+    for (id, to) in out.enumerate() {
+        let v = i32.wrap(u16_at(b, ids + id * 2usize))
+        assert(to == (if whole { v } else { (v + i32.wrap(id)) & 0xFFFF }))
+    }
     return out
 }
 
@@ -150,6 +168,5 @@ fn a_table_comes_back_as_it_was() {
         encode_table(t, 800usize, mut b)
     }
     for (i, t) in tables.enumerate() { assert(decode_table(b, at[i]) == t) }
-    // Two runs, and three stretches or fewer to find them by.
-    assert(b.len() - at[3] <= 7usize + 4usize * 2usize + 2usize * 6usize)
+    assert(b.len() - at[3] == 7usize + 2usize * 6usize + 1000usize * 2usize)
 }

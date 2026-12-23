@@ -80,8 +80,12 @@ pub struct IdMap {
     pub map: List<i32>
     /// How many IDs the destination side has: a palette needs `bits_for(dst_len)` bits.
     pub dst_len: usize
-    /// Where in the data the table is, or 0 if it is `map`.
-    pub at: usize = 0
+    // Where in the data the table is, or 0 if it is `map`, and there: how many IDs the source side has, where the IDs begin, and
+    // -1 if what is added to an ID is there, or 0 if it is where the ID goes.
+    at: usize = 0
+    count: usize = 0
+    ids: usize = 0
+    adds: i32 = 0
 }
 
 // How long a table's head and one of its runs are in the data (docs/dev/MAPPINGS.md, "The data format").
@@ -118,44 +122,40 @@ fn unfold(runs: List<Run>, len: usize) -> List<i32> {
 }
 
 impl IdMap {
-    /// Where `id` goes, or none if the source side has no such ID: a peer sent a bad ID.
-    pub fn get(self, id: i32) -> i32? {
-        if id < 0 or usize.wrap(id) >= self.len() { return none }
-        if self.at == 0usize { return some(self.map[usize.wrap(id)]) }
-        return some(self.follow(usize.wrap(id)))
+    // The table at `at` in the data.
+    fn open(at: usize) -> IdMap {
+        return IdMap { map: [], dst_len: u16_at(at + 2usize), at: at, count: u16_at(at), ids: at + HEAD + u16_at(at + 4usize) * RUN, adds: if BYTES[at + 6usize] == 0 { -1 } else { 0 } }
     }
 
-    // Where one of the data's tables takes an ID it has.
-    fn follow(self, id: usize) -> i32 { return goes_to(goes_at(self.body() + self.run_of(id) * RUN), i32.wrap(id)) }
+    /// Where `id` goes, or none if the source side has no such ID: a peer sent a bad ID.
+    pub fn get(self, id: i32) -> i32? {
+        if self.at == 0usize { return if id < 0 or usize.wrap(id) >= self.map.len() { none } else { some(self.map[usize.wrap(id)]) } }
+        if id < 0 or usize.wrap(id) >= self.count { return none }
+        let at = self.ids + usize.wrap(id) * 2usize
+        return some(((id & self.adds) + (i32(BYTES[at]) | i32(BYTES[at + 1usize]) << 8)) & 0xFFFF)
+    }
 
     // The run of one of the data's tables that an ID it has is in.
     fn run_of(self, id: usize) -> usize {
-        let index = self.at + HEAD + (id >> usize(BYTES[self.at + 6usize])) * 2usize
-        var low = u16_at(index)
-        var high = u16_at(index + 2usize)
+        var (low, high) = (0usize, u16_at(self.at + 4usize) - 1usize)
         while low < high {
             let middle = (low + high + 1usize) / 2usize
-            if u16_at(self.body() + middle * RUN) <= id { low = middle } else { high = middle - 1usize }
+            if u16_at(self.at + HEAD + middle * RUN) <= id { low = middle } else { high = middle - 1usize }
         }
         return low
     }
 
-    // Where the runs of one of the data's tables begin.
-    fn body(self) -> usize {
-        return self.at + HEAD + (((self.len() - 1usize) >> usize(BYTES[self.at + 6usize])) + 2usize) * 2usize
-    }
-
     /// How many IDs the source side has.
-    pub fn len(self) -> usize { return if self.at == 0usize { self.map.len() } else { u16_at(self.at) } }
+    pub fn len(self) -> usize { return if self.at == 0usize { self.map.len() } else { self.count } }
 
     /// Where every ID goes, in order.
-    pub fn to_list(self) -> List<i32> { return if self.at == 0usize { self.map.copy() } else { unfold(self.runs(), self.len()) } }
+    pub fn to_list(self) -> List<i32> { return if self.at == 0usize { self.map.copy() } else { unfold(self.runs(), self.count) } }
 
     // The runs of one of the data's tables.
     fn runs(self) -> List<Run> {
         var out = List<Run>()
         for run in 0usize..u16_at(self.at + 4usize) {
-            let at = self.body() + run * RUN
+            let at = self.at + HEAD + run * RUN
             out.push(Run { begins: i32.wrap(u16_at(at)), goes: goes_at(at) })
         }
         return out
@@ -164,11 +164,11 @@ impl IdMap {
     // The runs of another table and then of this one of the data's. `len` is how many IDs that one has. A run that moves is cut
     // where the runs here begin.
     fn after(self, runs: List<Run>, len: usize) -> List<Run> {
-        let (body, count) = (self.body(), u16_at(self.at + 4usize))
+        let (body, count) = (self.at + HEAD, u16_at(self.at + 4usize))
         var out = List<Run>()
         for (i, run) in runs.enumerate() {
             if run.goes & 1 == 1 {
-                add(mut out, run.begins, self.follow(usize.wrap(run.goes >> 1)) * 2 + 1)
+                if let to = self.get(run.goes >> 1) { add(mut out, run.begins, to * 2 + 1) }
                 continue
             }
             let by = run.goes >> 1
@@ -227,28 +227,22 @@ fn the_data_is_whole() {
     assert(BYTES[0] == 82 and BYTES[1] == 70 and BYTES[2] == 77 and BYTES[3] == 80 and BYTES[4] == FORMAT, "mappings.bin is not format {FORMAT}: run tools/datagen")
     assert(DIRECTORY.len() == (PROTOCOLS.len() - 1usize) * REGISTRIES.len() * 2usize)
     var end = 5usize
-    var tables = 0usize
+    var seen = Set<usize>()
     for offset in DIRECTORY {
-        if offset == 0 { continue }
+        // Two that are the same are there once.
+        if offset == 0 or seen.contains(usize(offset)) { continue }
         assert(usize(offset) == end)
-        let table = IdMap { map: [], dst_len: u16_at(end + 2usize), at: end }
-        let (runs, shift, body) = (u16_at(end + 4usize), usize(BYTES[end + 6usize]), table.body())
-        assert(table.len() > 0usize and runs > 0usize and u16_at(body) == 0usize)
+        seen.insert(end)
+        let table = IdMap.open(end)
+        let (runs, body) = (u16_at(end + 4usize), end + HEAD)
+        assert(table.count > 0usize and runs > 0usize and u16_at(body) == 0usize)
         for run in 1usize..runs { assert(u16_at(body + run * RUN) > u16_at(body + (run - 1usize) * RUN)) }
-        assert(u16_at(body + (runs - 1usize) * RUN) < table.len())
-        // Each stretch names the run its first ID is in.
-        let stretches = ((table.len() - 1usize) >> shift) + 1usize
-        for stretch in 0usize..stretches {
-            let run = u16_at(end + HEAD + stretch * 2usize)
-            assert(u16_at(body + run * RUN) <= stretch << shift)
-            assert(run + 1usize == runs or u16_at(body + (run + 1usize) * RUN) > stretch << shift)
-        }
-        assert(u16_at(end + HEAD + stretches * 2usize) == runs - 1usize)
-        for to in table.to_list() { assert(to >= 0 and usize.wrap(to) < table.dst_len) }
-        end = body + runs * RUN
-        tables += 1usize
+        assert(u16_at(body + (runs - 1usize) * RUN) < table.count)
+        // The runs and the IDs say the same.
+        for (id, to) in table.to_list().enumerate() { assert(to >= 0 and usize.wrap(to) < table.dst_len and table.get(i32.wrap(id)) == some(to)) }
+        end = table.ids + table.count * 2usize
     }
-    assert(tables == TABLES and end == BYTES.len())
+    assert(seen.len() == TABLES and end == BYTES.len())
 }
 
 impl Mappings {
@@ -272,7 +266,7 @@ impl Mappings {
         if a.max(b) - a.min(b) != 1usize { return none }
         let at = usize(DIRECTORY[slot(a.min(b), registry_index(reg), a > b)])
         if at == 0usize { return none }
-        return some(IdMap { map: [], dst_len: u16_at(at + 2usize), at: at })
+        return some(IdMap.open(at))
     }
 
     /// Where `id` ends up through a whole chain: what `compose` gives for it, without making a table. For one ID
