@@ -18,6 +18,8 @@ const USAGE = `usage: node bin/evening-pair.js --slot <n> --before <build> --aft
   --minutes <n>       default 3
   --clients <a,b,..>  their versions, as evening.js has them
   --town              through a town of newer blocks, as evening.js has it
+  --displays-before <n>, --displays-after <n>
+                      with so many displays over newer blocks. Before and after may then be the same build
   --calcite-before <exe>, --calcite-after <exe>
                       each on a Calcite of its own, for a change in Calcite; before and after may then be the same build
   --perf <seconds>    look at what the server spends its time on in each evening, as evening.js has it
@@ -33,7 +35,7 @@ function fetched (build, dir) {
 run(async () => {
   const { values } = cli(USAGE, {
     slot: { type: 'string' }, before: { type: 'string' }, after: { type: 'string' }, rounds: { type: 'string', default: '2' }, players: { type: 'string', default: '20' },
-    minutes: { type: 'string', default: '3' }, clients: { type: 'string' }, town: { type: 'boolean', default: false }, 'calcite-before': { type: 'string' }, 'calcite-after': { type: 'string' }, perf: { type: 'string' },
+    minutes: { type: 'string', default: '3' }, clients: { type: 'string' }, town: { type: 'boolean', default: false }, 'calcite-before': { type: 'string' }, 'calcite-after': { type: 'string' }, 'displays-before': { type: 'string' }, 'displays-after': { type: 'string' }, perf: { type: 'string' },
     'log-dir': { type: 'string' }, out: { type: 'string' }
   })
   need(values, ['slot', 'before', 'after'], USAGE)
@@ -45,7 +47,8 @@ run(async () => {
     const folder = path.join(dir, `${i + 1}-${name}`)
     const args = ['--slot', values.slot, '--plugin', builds[name], '--players', values.players, '--minutes', values.minutes, '--rest', '10', '--log-dir', folder, '--out', path.join(folder, 'report.json')]
     if (values.clients) args.push('--clients', values.clients)
-    if (values.town) args.push('--town')
+    if (values.town) args.push('--town', '--stay', '60')
+    if (values[`displays-${name}`]) args.push('--displays', values[`displays-${name}`])
     if (values[`calcite-${name}`]) args.push('--calcite', path.resolve(values[`calcite-${name}`]))
     if (values.perf) args.push('--perf', values.perf)
     const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('./evening.js', import.meta.url)), ...args], { stdio: ['ignore', 'ignore', 'inherit'] })
@@ -56,7 +59,7 @@ run(async () => {
     console.log(`${name.padEnd(6)} Refract ${refract.mean} ms of a tick of ${whole.mean}, ${summary.refract.calls} calls of ${summary.refract.perCall} ms, the longest ${summary.refract.longest}`)
   }
   const both = averages(evenings)
-  for (const [name, a] of Object.entries(both)) console.log(`${name.padEnd(6)} on average: Refract ${a.refract} ms (${a.each.join(', ')}), ${a.perCall} µs a call, the rest of a tick ${a.rest} ms`)
+  for (const [name, a] of Object.entries(both)) console.log(`${name.padEnd(6)} on average: Refract ${a.refract} ms (${a.each.join(', ')}), ${a.p99} at the 99th, ${a.worst} at most, ${a.perCall} µs a call and ${a.longest} ms the longest, the rest of a tick ${a.rest} ms, ${a.kb} KB a second to each player`)
   console.log(`after is ${both.after.perCall < both.before.perCall ? 'less' : 'more'}: ${(100 * both.after.perCall / both.before.perCall).toFixed(0)} % of before for a call`)
   writeJson(values.out || path.join(dir, 'pair.json'), { averages: both, evenings })
   return 0

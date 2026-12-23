@@ -79,6 +79,7 @@ export function summarize (report) {
     tick: mspt.length ? { avg: round(middle(mspt.map(m => m.avg)), 2), p95: round(middle(mspt.map(m => m.p95))), max: round(Math.max(...mspt.map(m => m.max))) } : null,
     ticks: readTicks(report.ticks),
     threads: readThreads(playing, report.ticks?.ticks.length),
+    kbPerSecond: round(report.people.reduce((n, p) => n + (p.bytes ?? 0), 0) / players / 1024 / ((marks.left - marks.coming) / 1000)),
     joins: report.people.reduce((n, p) => n + p.joins, 0),
     joinMs: middle(report.people.flatMap(p => p.joinMs)),
     longestJoin: Math.max(0, ...report.people.flatMap(p => p.joinMs)),
@@ -101,6 +102,7 @@ export function told (s) {
     `${s.players} players: ${m.empty} MiB with nobody, ${m.quarters.join(', ')} MiB over the four quarters, ${m.most} at most, ${m.left} after they left; ${m.perPlayer} MiB a player`,
     `the server took ${s.cores} cores, the machine was ${s.machine} % busy; ticks ${s.tick?.avg} ms on average, ${s.tick?.p95} at the 95th, ${s.tick?.max} at most`,
     s.refract ? `Refract: ${s.refract.calls} calls of ${s.refract.perCall} ms, the longest ${s.refract.longest} ms, ${s.refract.overBudget} over budget, ${s.refract.faults} faults` : 'Refract: not there',
+    `the server sent each player ${s.kbPerSecond} KB a second`,
     `${s.joins} joins of ${s.joinMs} ms, the longest ${s.longestJoin}, ${s.walked} blocks over new land; ${Object.entries(s.done).map(([what, n]) => `${what} ${n}`).join(', ')}`
   ]
   if (s.ticks) {

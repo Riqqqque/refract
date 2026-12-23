@@ -105,7 +105,7 @@ test('an evening comes down to memory a player, and what stayed after they left'
 
 test('two builds play in turn, so that a machine that slows down does so for both', () => {
   assert.deepEqual(orderOf(2), ['before', 'after', 'after', 'before'])
-  const evening = (name, whole, refract, perCall) => ({ name, summary: { ticks: { whole: { mean: whole }, refract: { mean: refract } }, refract: { perCall } } })
+  const evening = (name, whole, refract, perCall) => ({ name, summary: { ticks: { whole: { mean: whole }, refract: { mean: refract, p99: 2 * refract, most: 3 * refract } }, refract: { perCall, longest: Number((perCall * 100).toFixed(1)) }, kbPerSecond: 40 } })
   const both = averages([evening('before', 80, 20, 0.018), evening('after', 70, 10, 0.009), evening('after', 72, 12, 0.011), evening('before', 82, 22, 0.02)])
-  assert.deepEqual(both, { before: { refract: 21, each: [20, 22], perCall: 19, rest: 60 }, after: { refract: 11, each: [10, 12], perCall: 10, rest: 60 } })
+  assert.deepEqual(both, { before: { refract: 21, each: [20, 22], perCall: 19, longest: 2, worst: 66, p99: 42, kb: 40, rest: 60 }, after: { refract: 11, each: [10, 12], perCall: 10, longest: 1.1, worst: 36, p99: 22, kb: 40, rest: 60 } })
 })

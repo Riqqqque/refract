@@ -30,7 +30,8 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --stay <seconds>    how long a player stays before leaving for some seconds, default 240
   --only <a,b,..>     only some of build, chest, fight, stroll, fly, land, nether
   --town              not the usual evening: everybody takes the pack with the newer textures, and runs through a town of
-                      newer blocks, teleports out and comes back
+                      newer blocks, teleports out and comes back. Who leaves does so there, and joins again in it
+  --displays <n>      newer_textures_displays in Refract's settings, 0 for none over newer blocks
   --view <chunks>     the server's view distance, default 8
   --per-process <n>   players in one process, default 6
   --rest <seconds>    how long the empty server is watched before and after, default 45
@@ -101,7 +102,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, town: { type: 'boolean', default: false }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, town: { type: 'boolean', default: false }, displays: { type: 'string' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -117,7 +118,7 @@ run(async () => {
   const lines = []
   const backend = await startCalcite({
     port: portsFor(taskFrom(values)).backend, calcite: values.calcite, plugin: values['no-plugin'] ? undefined : values.plugin || path.join(repoRoot(), 'build/plugin/refract.calcite'), copyLogTo: path.join(dir, 'backend.log'),
-    viewDistance: Number(values.view), pluginConfig: values['no-plugin'] ? undefined : values.town ? PACKS_ON : PACKS_OFF,
+    viewDistance: Number(values.view), pluginConfig: values['no-plugin'] ? undefined : `${values.town ? PACKS_ON : PACKS_OFF}${values.displays ? `newer_textures_displays = ${Number(values.displays)}\n` : ''}`,
     properties: { 'level-type': 'minecraft:normal', 'generator-settings': '{}', difficulty: 'normal', 'max-players': players + 1, 'allow-flight': false }
   })
   const report = { players, protocols, minutes: Number(values.minutes), samples: [], profiles: [], marks: {}, people: [], stray: [], late: [] }

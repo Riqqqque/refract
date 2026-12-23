@@ -38,7 +38,7 @@ export class EveningPlayer {
    */
   constructor ({ n, protocol, port, ask, log, stay = 240, only = null, packs = false, record = null }) {
     Object.assign(this, { n, protocol, port, ask, log, stay, packs, record, name: `Eve${n}`, home: homeOf(n), random: numbers(n + 1), flights: 0 })
-    this.report = { name: this.name, protocol, joins: 0, joinMs: [], did: {}, failed: {}, lost: [], far: 0, parseErrors: [], handlerErrors: [] }
+    this.report = { name: this.name, protocol, joins: 0, joinMs: [], bytes: 0, did: {}, failed: {}, lost: [], far: 0, parseErrors: [], handlerErrors: [] }
     this.plan = only?.includes('town') ? ['town'] : Object.entries(EVENING).filter(([what]) => !only || only.includes(what)).flatMap(([what, often]) => Array(often).fill(what))
   }
 
@@ -69,7 +69,19 @@ export class EveningPlayer {
         await this.ask(`item replace entity ${name} ${slot} with minecraft:${item}`)
       }
     }
+    // Who left in the town is in it again.
+    if (!this.packs || report.joins === 1) return this.goHome()
+    if (!await this.until(() => client.block({ ...floor(client.position()), y: FLOOR })?.air === false, 15000)) throw new Error('the town was not there again')
+    await sleep(1500)
     await this.goHome()
+  }
+
+  /** Leaves, and adds up what the server sent. */
+  async quit () {
+    const { client } = this
+    this.report.bytes += (client.wire ?? client.client)?.socket?.bytesRead ?? 0
+    this.client = null
+    await client.quit()
   }
 
   keep (client, file) {
@@ -155,12 +167,18 @@ export class EveningPlayer {
   /** Into the town, twice along its street at a run, and out again, so that all of it comes anew the next time. */
   async town () {
     const { client } = this
+    const { x, z } = await this.enter()
+    for (const to of [x + WALK, x]) await client.walkTo(to, z, undefined, 20000, { run: true })
+    await this.goHome()
+  }
+
+  async enter () {
+    const { client } = this
     const { x, y, z } = streetOf(this.n)
     await this.ask(`tp ${this.name} ${x} ${y} ${z} -90 0`)
     if (!await this.until(() => client.position().x > x - 2 && client.block({ x: Math.floor(x), y: FLOOR, z: Math.floor(z) })?.air === false, 10000)) throw new Error('the town never came')
     await sleep(1500)
-    for (const to of [x + WALK, x]) await client.walkTo(to, z, undefined, 20000, { run: true })
-    await this.goHome()
+    return { x, z }
   }
 
   /** The way to land this player hasn't seen. */
@@ -218,8 +236,8 @@ export class EveningPlayer {
       try {
         if (!this.client || this.client.ended) { await this.join(); joined() }
         if (Date.now() > leaves) {
-          await this.client.quit()
-          this.client = null
+          if (this.packs) await this.enter()
+          await this.quit()
           leaves = Date.now() + this.stay * 1000 * (0.7 + this.random() * 0.6)
           await sleep(5000 + this.random() * 10000)
           continue
@@ -235,12 +253,11 @@ export class EveningPlayer {
         await sleep(500 + this.random() * 2000)
       } catch (e) {
         report.lost.push({ at: Date.now(), why: String(this.client?.ended ?? e.message).slice(0, 300) })
-        await this.client?.quit().catch(() => {})
-        this.client = null
+        if (this.client) await this.quit().catch(() => {})
         await sleep(3000)
       }
     }
-    await this.client?.quit().catch(() => {})
+    if (this.client) await this.quit().catch(() => {})
     return report
   }
 }

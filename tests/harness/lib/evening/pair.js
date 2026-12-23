@@ -13,6 +13,10 @@ export function averages (evenings) {
       refract: mean(mine.map(s => s.ticks.refract.mean), 2),
       each: mine.map(s => s.ticks.refract.mean),
       perCall: mean(mine.map(s => s.refract.perCall * 1000), 1),
+      worst: Math.max(...mine.map(s => s.ticks.refract.most)),
+      longest: Math.max(...mine.map(s => s.refract.longest)),
+      p99: mean(mine.map(s => s.ticks.refract.p99), 1),
+      kb: mean(mine.map(s => s.kbPerSecond ?? 0), 1),
       rest: mean(mine.map(s => s.ticks.whole.mean - s.ticks.refract.mean), 1)
     }
   }
