@@ -121,7 +121,7 @@ run(async () => {
     viewDistance: Number(values.view), pluginConfig: values['no-plugin'] ? undefined : values.town ? PACKS_ON : PACKS_OFF,
     properties: { 'level-type': 'minecraft:normal', 'generator-settings': '{}', difficulty: 'normal', 'max-players': players + 1, 'allow-flight': false }
   })
-  const report = { players, protocols, minutes: Number(values.minutes), samples: [], profiles: [], marks: {}, people: [], stray: [], late: [] }
+  const report = { machine: `${os.cpus().length} x ${os.cpus()[0]?.model.trim()}`, players, protocols, minutes: Number(values.minutes), samples: [], profiles: [], marks: {}, people: [], stray: [], late: [] }
   const mark = name => { report.marks[name] = Date.now(); log(name) }
   const workers = []
   let stopWatching = () => {}
@@ -207,6 +207,7 @@ run(async () => {
   }
   writeJson(values.out || path.join(dir, 'report.json'), report)
   for (const l of told(report.summary)) log(l)
+  log(`on ${report.machine}`)
   for (const l of report.perf ?? []) log(l)
   log(`in ${dir}`)
   const grew = values.steady === undefined ? null : growing(report.summary, Number(values.steady))

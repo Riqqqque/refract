@@ -1,5 +1,5 @@
 // A town of newer blocks, away from the village: streets between rows of stairs, slabs, walls and bars that older games have only
-// stand-ins for. From 1.19.4 on the ones nearest to a player have displays over them, up to 1,024 (docs/dev/LEGACY_TEXTURES.md).
+// stand-ins for. From 1.14 on the ones nearest to a player have armor stands over them, up to 512, and from 1.19.4 on displays, up to 1,024 (docs/dev/LEGACY_TEXTURES.md).
 import { FLOOR } from './player.js'
 
 const HALF = 47
