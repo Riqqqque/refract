@@ -1,0 +1,29 @@
+{
+  "commands": [
+    "time set noon",
+    "gamemode creative {player}",
+    "fill 24 -61 4 34 -61 14 stone",
+    "fill 24 -60 4 34 -60 4 blue_wool_stairs[facing=north]",
+    "fill 24 -59 4 34 -59 4 white_concrete_stairs[facing=south]",
+    "fill 24 -58 4 34 -58 4 sulfur_brick_wall[east=tall,west=tall,up=false]",
+    "fill 24 -57 4 34 -57 4 poplar_fence[east=true,west=true]",
+    "fill 24 -56 4 34 -56 4 white_wool_slab[type=bottom]",
+    "fill 24 -60 5 24 -57 14 lime_wool_stairs[facing=west]",
+    "fill 24 -56 5 24 -56 14 pink_wool_slab[type=bottom]"
+  ],
+  "steps": [
+    { "key": "F1" },
+    { "stand": [29.5, 0, -2.5], "look": [29.5, 2, 4] }, { "wait": 2500 }, { "shot": "7 blocks away" },
+    { "stand": [29.5, 0, -5.5], "look": [29.5, 2, 4] }, { "wait": 1200 }, { "shot": "10 blocks away" },
+    { "stand": [29.5, 0, -8.5], "look": [29.5, 2, 4] }, { "wait": 1200 }, { "shot": "13 blocks away" },
+    { "stand": [29.5, 0, -12], "look": [29.5, 2, 4] }, { "wait": 1200 }, { "shot": "16 blocks away" },
+    { "stand": [29.5, 0, -15.5], "look": [29.5, 2, 4] }, { "wait": 1200 }, { "shot": "20 blocks away" },
+    { "stand": [29.5, 0, -19.5], "look": [29.5, 2, 4] }, { "wait": 1200 }, { "shot": "24 blocks away" },
+    { "stand": [29.5, 0, -25], "look": [29.5, 2, 4] }, { "wait": 1200 }, { "shot": "29 blocks away" },
+    { "stand": [19.5, 0, -2.5], "look": [26, 2, 6] }, { "wait": 2500 }, { "shot": "the corner from 7" },
+    { "stand": [16.5, 0, -6.5], "look": [26, 2, 6] }, { "wait": 1200 }, { "shot": "the corner from 12" },
+    { "stand": [13.5, 0, -9.5], "look": [26, 2, 6] }, { "wait": 1200 }, { "shot": "the corner from 17" },
+    { "stand": [9.5, 0, -13.5], "look": [26, 2, 6] }, { "wait": 1200 }, { "shot": "the corner from 22" },
+    { "stand": [16.5, 6, -6.5], "look": [26, 2, 6] }, { "wait": 1200 }, { "shot": "the corner from above" }
+  ]
+}
