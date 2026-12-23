@@ -6,6 +6,7 @@ import gen.packets.{packet_names}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, expect_complete}
 import steps.s315_316.entry.{Property}
+import steps.s316_335.entities.{combined}
 import steps.s316_335.entry.{common}
 import steps.s316_335.store.{Store, make}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
@@ -126,6 +127,68 @@ impl Handler<Store> for MapData {
     }
 }
 
+/// A potion that breaks. From 1.11 on the event has the colour of its cloud, and one that works at once an event of its own. Up to
+/// 1.10.2 it has the number of the potion, whose colour the game knows (`RenderGlobal.playEvent`, 1.10.2 and 1.11.2 jars).
+const SPLASH: i32 = 2002
+const SPLASH_AT_ONCE: i32 = 2007
+/// A block that breaks, with its state.
+const BREAK: i32 = 2001
+/// Water, whose colour a potion without effects has.
+const WATER: i32 = 1
+
+/// A potion of 1.10.2, the colour 26.4.1 has for it and 1.10.2's own (`MobEffects` of both jars). 1.19.4 gave most of them another.
+const POTIONS: [(i32, i32, i32); 15] = [
+    (WATER, 3694022, 3694022),
+    (5, 12779366, 2039713),
+    (7, 16185078, 8356754),
+    (9, 16646020, 2293580),
+    (12, 16750848, 14981690),
+    (14, 3402751, 8171462),
+    (17, 9154528, 5926017),
+    (19, 10017472, 3035801),
+    (21, 16262179, 16262179),
+    (23, 11101546, 4393481),
+    (25, 8889187, 5149489),
+    (28, 13458603, 13458603),
+    (31, 16762624, 9643043),
+    (34, 4738376, 4738376),
+    (36, 5882118, 3381504),
+]
+
+// The potion a cloud of `colour` is from, or the one with the nearest colour if 1.10.2 has none like it.
+fn potion_of(colour: i32) -> i32 {
+    let rgb = colour & 0xFFFFFF
+    var best = WATER
+    var least = i32.MAX
+    for (potion, now, before) in POTIONS {
+        if now == rgb { return potion }
+        var far = 0
+        for shift in [0u32, 8, 16] {
+            let apart = ((before >> shift) & 255) - ((rgb >> shift) & 255)
+            far += apart * apart
+        }
+        if far < least {
+            best = potion
+            least = far
+        }
+    }
+    return best
+}
+
+struct Event {}
+impl Handler<Store> for Event {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let event = try ctx.r.i32()
+        let splash = event == SPLASH or event == SPLASH_AT_ONCE
+        ctx.w.i32(if splash { SPLASH } else { event })
+        // Where.
+        try ctx.r.copy_to(mut ctx.w, 8usize)
+        let data = try ctx.r.i32()
+        ctx.w.i32(if splash { potion_of(data) } else if event == BREAK { try combined(ctx.store, data) } else { data })
+        ctx.w.bool(try ctx.r.bool())
+    }
+}
+
 /// Translate old placement coordinates and namespaced entity tags in the
 /// client's stacks, as well as the server's changed Play packets.
 pub fn step() -> Step {
@@ -136,6 +199,7 @@ pub fn step() -> Step {
     t.custom<Title>(Dir.Down, play, cb, "title")
     t.rewrite<Collect>(Dir.Down, play, cb, "collect")
     t.rewrite<MapData>(Dir.Down, play, cb, "map")
+    t.rewrite<Event>(Dir.Down, play, cb, "world_event")
     t.rewrite<Window>(Dir.Down, play, cb, "open_window")
     t.rewrite<Property>(Dir.Down, play, cb, "craft_progress_bar")
     t.rewrite<Place>(Dir.Down, play, sb, "block_place")
@@ -153,6 +217,16 @@ fn cursor_units_are_sixteenths_and_include_the_far_face() ! Error {
     var w = Writer.new()
     try place(mut r, mut w)
     assert(to_hex(w.into_bytes()) == "00000000000000000501000000003f0000003f800000")
+}
+
+@test
+fn a_splash_has_the_potion_its_colour_is_from() {
+    for (colour, potion) in [
+        // Strength and swiftness as they are now, and as 1.11.2 had them.
+        (0xFFC700, 31), (0x33EBFF, 14), (0x932423, 31), (0x7CAFC6, 14),
+        // The game sends them opaque. No effect, and slow falling, which 1.10.2 has nothing like.
+        (-13083194, WATER), (15978425, 28),
+    ] { assert(potion_of(colour) == potion, "{colour}: {potion_of(colour)}") }
 }
 
 @test

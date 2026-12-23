@@ -121,6 +121,21 @@ impl Settings {
         return out
     }
 
+    /// What the server's log says of them at the start: each flag and number as it was read, and a list that isn't at its default. Of a
+    /// text only that it is set, as an address can have a password in it.
+    pub fn told(self) -> String {
+        var out = List<String>()
+        for (i, s) in catalog().enumerate() {
+            let now = toml_value(self.values[i])
+            match s.default {
+                Value.Flag(_) | Value.Number(_) => out.push("{s.key} = {now}"),
+                Value.Names(_) => if now != toml_value(s.default) { out.push("{s.key} = {now}") },
+                Value.Text(_) => if now != toml_value(s.default) { out.push("{s.key} is set") },
+            }
+        }
+        return "Settings: {out.join(", ")}"
+    }
+
     fn position(self, key: String) -> usize? {
         for (i, k) in self.keys.enumerate() {
             if k == key {
@@ -290,6 +305,15 @@ fn a_file_sets_what_it_names_and_reports_what_it_gets_wrong() {
     assert(s.problems[0].contains("`trace_lines_per_tick`") or s.problems[1].contains("`trace_lines_per_tick`") or s.problems[2].contains("`trace_lines_per_tick`"))
     let broken = Settings.read(String("debug = [unclosed"))
     assert(not broken.flag("debug") and broken.problems.len() == 1usize)
+}
+
+@test
+fn the_log_says_what_was_read() {
+    let usual = Settings.defaults().told()
+    assert(usual.starts_with("Settings: debug = false, trace = false, trace_lines_per_tick = 40, ") and Settings.read(default_text()).told() == usual)
+    let set = Settings.read(String("trace_players = [\"Steve\"]\nnewer_textures_source = \"https://user:secret@example.com\"\ndebug = true\ntrace_lines_per_tick = 7\n")).told()
+    assert(set.contains("debug = true, trace = false, trace_players = [\"Steve\"], trace_lines_per_tick = 7, ") and set.ends_with(", newer_textures_source is set"), set)
+    assert(not set.contains("secret"))
 }
 
 @test

@@ -152,6 +152,31 @@ impl Handler<Store> for RemoveEntities {
     }
 }
 
+/// `set_passengers`, only watched: what the player rides (`obstacles.steer`).
+pub struct SetPassengers {}
+
+impl Handler<Store> for SetPassengers {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let vehicle = try ctx.r.varint()
+        var mine = false
+        for _ in 0usize..(try ctx.r.count(MAX_LIST)) {
+            if (try ctx.r.varint()) == ctx.store.me { mine = true }
+        }
+        ctx.store.ride(vehicle, mine)
+        ctx.pass()
+    }
+}
+
+/// `vehicle_move` (vanilla `move_vehicle`), only watched: the server puts back what the player steers.
+pub struct VehiclePut {}
+
+impl Handler<Store> for VehiclePut {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.obstacles.put_mount((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
+        ctx.pass()
+    }
+}
+
 /// `entity_metadata`: the zombie family's `frostbite_conversion` left out, IDs in values
 /// mapped.
 pub struct EntityMetadata {}

@@ -45,6 +45,7 @@ import types.ids.{Ids, by_name}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import types.substitute.{checked}
+import textures.trims.{COPPER, copper_trim, is_copper}
 import types.text.{copy_down, copy_nbt_down}
 import types.modifier.{id_for, uuid_for}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
@@ -794,6 +795,9 @@ impl Items {
     // nothing (`Consumables.defaultFood`: the `eat` animation, `entity.generic.eat`, particles),
     // and each effect an `apply_effects` of its own with its probability. Removing `food` also
     // removes `consumable`, and removing `fire_resistant` removes `damage_resistant`.
+    //
+    // 1.21.1 has no `equippable`. One that says copper becomes a trim that looks like it (`textures.trims`), if the
+    // stack says nothing of a trim itself. Going up that trim is left out.
     fn patch_across_1_21_2(self, r: mut Reader, depth: i32) -> Patch ! Error {
         let going_down = before_1_21_2(self.ids.to)
         let added = try r.count(MAX_LIST)
@@ -804,10 +808,20 @@ impl Items {
         var remainder: List<u8>? = none
         var effects = Writer.new()
         var effect_count = 0
+        var (copper, trimmed) = (false, false)
         for _ in 0usize..added {
             let kind = try r.varint()
             let c = try self.canon(kind)
-            if going_down and c == FOOD {
+            trimmed = trimmed or c == TRIM
+            if going_down and c == EQUIPPABLE {
+                var scrap = Writer.new()
+                _ = try r.varint()
+                try self.sound(mut r, mut scrap)
+                if try r.present() { copper = (try r.string(MAX_STRING)) == COPPER }
+                if try r.present() { _ = try r.string(MAX_STRING) }
+                if try r.present() { try self.id_set(mut r, mut scrap, SetOf.Entities) }
+                try r.copy_to(mut scrap, 3usize)
+            } else if going_down and c == FOOD {
                 var f = Writer.new()
                 _ = try varint(mut r, mut f)
                 try r.copy_to(mut f, 5usize)
@@ -891,7 +905,7 @@ impl Items {
                 var one = Writer.new()
                 let wrote = try self.component(c, mut r, mut one, depth)
                 let to = self.kinds_out[usize.wrap(c)]
-                if wrote and to >= 0 {
+                if wrote and to >= 0 and (going_down or c != TRIM or not (try is_copper_trim(one))) {
                     patch.add(c, to, one)
                 }
             }
@@ -921,8 +935,10 @@ impl Items {
                 if not going_down and c == FOOD {
                     patch.remove(CONSUMABLE, self.kinds_out[usize.wrap(CONSUMABLE)])
                 }
+                trimmed = trimmed or c == TRIM
             }
         }
+        if copper and not trimmed { patch.add(TRIM, self.kinds_out[usize.wrap(TRIM)], copper_trim()) }
         return patch
     }
 
@@ -2743,6 +2759,23 @@ fn run(items: Items, hex: String, how: i32) -> String ! Error {
         fail "{r.left()} bytes left"
     }
     return to_hex(w.into_bytes())
+}
+
+// Whether the `trim` in `body`, as 1.21.3 has it, is that of copper armor.
+fn is_copper_trim(body: Writer) -> bool ! Error {
+    var bytes = List<u8>()
+    body.append_to(mut bytes)
+    var r = Reader.new(bytes)
+    if (try r.varint()) != 0 { return false }
+    var scrap = Writer.new()
+    _ = try r.string(MAX_STRING)
+    _ = try r.varint()
+    _ = try r.f32()
+    for _ in 0usize..(try r.count(MAX_LIST)) {
+        for _ in 0..2 { _ = try r.string(MAX_STRING) }
+    }
+    try nbt(mut r, mut scrap)
+    return (try r.varint()) == 0 and is_copper(try r.string(MAX_STRING))
 }
 
 @test

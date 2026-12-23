@@ -9,7 +9,7 @@ All output goes to the server log with the prefix `[refract]`. The plugin has no
 
 | When | Lines |
 |---|---|
-| Startup | `Debug mode is on`, and a warning for each mistake in `config.toml` |
+| Startup | `Settings:` with each flag and number of `config.toml` as Refract read it, lists that were changed, and of an address only that it is set. The harness compares this with what a test asked for and stops if they differ. Then `Debug mode is on`, and a warning for each mistake in `config.toml` |
 | A packet is lost to a fault | A warning at once, for the first 3 occurrences of each distinct fault |
 | With `trace = true` | One line per packet, except those in `trace_skip` |
 | The player leaves | The summary |

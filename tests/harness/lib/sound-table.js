@@ -13,7 +13,7 @@ export const NEWEST = PROTOCOLS.at(-1)
 export { sameAs, soundsOf }
 
 /** What came out for each packet that went in, by its place; see "Both ways" in tools/xlate/README.md. */
-async function through (xlate, protocol, input, ...more) {
+export async function through (xlate, protocol, input, ...more) {
   const child = spawn(xlate, [...more, '--server', String(NEWEST), '--client', String(protocol), '--state', 'play', '--bound', 'both', '--strict'])
   const out = []; let said = ''
   child.stdout.on('data', d => out.push(d))

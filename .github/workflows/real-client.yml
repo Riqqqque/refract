@@ -406,7 +406,13 @@ jobs:
         if: always()
         with:
           name: bots-${{ matrix.number }}
-          path: ${{ runner.temp }}/bots
+          # Reports only, as for the clients: a program may also keep a world or what a server sent.
+          path: |
+            ${{ runner.temp }}/bots/**/*.log
+            ${{ runner.temp }}/bots/**/*.txt
+            ${{ runner.temp }}/bots/**/*.md
+            ${{ runner.temp }}/bots/**/*.json
+            ${{ runner.temp }}/bots/**/*.png
           retention-days: 14
 
   table:
