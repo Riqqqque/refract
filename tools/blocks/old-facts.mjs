@@ -5,13 +5,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { about, fetched } from '../textures/jar.js'
-import { BRIEF, half, put } from '../textures/places.js'
+import { BRIEF, classes } from '../textures/facts/java.mjs'
+import { half, put } from '../textures/places.js'
 
 const VERSIONS = ['1.8.9', '1.9.4', '1.10.2', '1.11.2', '1.12.2', '1.13.2']
-const PROGRAM = fileURLToPath(new URL('./OldBlockFacts.java', import.meta.url))
 const [folder, ...asked] = process.argv.slice(2)
 if (!folder) throw new Error('usage: old-facts.mjs <folder> [version...]')
 const out = path.resolve(folder)
@@ -28,7 +27,7 @@ await Promise.all([1, 2, 3].map(async () => {
     const answers = path.join(out, `${version}.json`)
     const written = half(answers)
     try {
-      await promisify(execFile)('java', [...BRIEF, '-Xmx700m', PROGRAM, await server(version), written], { cwd: out, maxBuffer: 1 << 26 })
+      await promisify(execFile)('java', [...BRIEF, '-Xmx700m', '-cp', classes(), 'OldBlockFacts', await server(version), written], { cwd: out, maxBuffer: 1 << 26 })
       put(written, answers)
       const { blocks } = JSON.parse(fs.readFileSync(answers, 'utf8'))
       console.log(version, Object.keys(blocks).length, 'blocks,', Object.values(blocks).reduce((n, b) => n + Object.keys(b.states).length, 0), 'states')

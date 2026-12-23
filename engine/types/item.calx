@@ -1923,7 +1923,7 @@ impl Items {
                 try r.copy_to(mut w, 1usize)
             },
             // `instrument` is a plain holder before 1.21.5, with no name form.
-            INSTRUMENT => _ = try self.holder(mut r, mut w, Inline.Instrument),
+            INSTRUMENT => return some(try self.holder(mut r, mut w, Inline.Instrument)),
             // `JukeboxPlayable`: holder or name, then the tooltip flag.
             JUKEBOX_PLAYABLE => {
                 let kept = try self.holder_or_name(mut r, mut w, Inline.Song)
@@ -2167,7 +2167,17 @@ impl Items {
                 Inline.Instrument => try self.ids.instrument(v - 1),
                 _ => some(v - 1),
             }
-            let id = to else return false
+            let id = to else {
+                if what == Inline.Instrument and usize.wrap(v - 1) < self.ids.own_instruments.len() {
+                    let whole = self.ids.own_instruments[usize.wrap(v - 1)].copy()
+                    if whole.len() > 0usize {
+                        w.varint(0)
+                        w.raw(whole)
+                        return true
+                    }
+                }
+                return false
+            }
             w.varint(id + 1)
             return true
         }

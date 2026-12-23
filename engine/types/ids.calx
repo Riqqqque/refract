@@ -40,6 +40,9 @@ pub struct Ids {
     /// Instrument IDs (the `instrument` component), the same way: from 1.21.2 the registry is
     /// synchronized, before it is built into the client (1.21.1 and 1.21.3 registry reports).
     pub instruments: IdMap?
+    /// The whole value of an instrument the destination has no ID for, as its item codec reads one
+    /// that comes with the item: by the source's ID, empty where there is none to give.
+    pub own_instruments: List<List<u8>> = []
     /// Mob effect IDs (item components), where a step sets them, as a whole map with no -1:
     /// the mapping data's effect table. None means unchanged.
     pub effects: IdMap?

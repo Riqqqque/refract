@@ -13,7 +13,8 @@ import wire.{MAX_STRING, Writer}
 const MAX_LIST: usize = 1048576
 
 /// `registry_data`. 1.21.2 made `instrument` a synchronized registry; 1.21.1 has it built in,
-/// so the packet goes and its order becomes the step's instrument map (`Store.instruments`).
+/// so the packet goes and its order becomes the step's instrument map (`Store.instruments`). One
+/// that 1.21.1 doesn't have, from a data pack, goes with each item that has it.
 /// Enchantments get their 1.21.1 names (`enchantment` data of the 1.21.1 and 1.21.3 jars, which
 /// differ in nothing else once these are put back, but `soul_speed`'s extra `all_of` effect,
 /// which 1.21.1 reads as it is):
@@ -33,13 +34,12 @@ impl Handler<Store> for RegistryData {
         if registry == "minecraft:instrument" {
             let n = try ctx.r.count(MAX_LIST)
             var names = List<String>()
+            var values = List<List<u8>>()
             for _ in 0usize..n {
                 names.push(try ctx.r.string(MAX_STRING))
-                if try ctx.r.present() {
-                    _ = try read(mut ctx.r, Form.Nameless)
-                }
+                values.push(if try ctx.r.present() { whole_instrument(try read(mut ctx.r, Form.Nameless)) } else { [] })
             }
-            ctx.store.instruments(names)
+            ctx.store.instruments(names, values)
             return
         }
         if registry != "minecraft:enchantment" {
@@ -64,6 +64,37 @@ impl Handler<Store> for RegistryData {
             }
         }
         ctx.to_client("registry_data", out)
+    }
+}
+
+// An instrument's data as 1.21.1 reads one that comes with an item (`Instrument.DIRECT_STREAM_CODEC`,
+// 1.21.1 jar): the sound, how long it is blown in ticks, and how far it is heard. Empty if the data
+// isn't an instrument's.
+fn whole_instrument(tag: Tag?) -> List<u8> {
+    let data = tag else return []
+    let seconds = number(data.get(String("use_duration"))) else return []
+    let range = number(data.get(String("range"))) else return []
+    let sound = data.get(String("sound_event")) else return []
+    // The sound's name, or its name and how far it is heard whatever its volume.
+    let named = if let id = sound.get(String("sound_id")) { id } else { sound.copy() }
+    let name = named.as_str() else return []
+    let fixed = number(sound.get(String("range")))
+    var w = Writer.new()
+    w.varint(0)
+    w.string(name, MAX_STRING)
+    w.present(fixed != none)
+    if let far = fixed { w.f32(far) }
+    w.varint(i32.saturate(seconds * 20.0 + 0.5))
+    w.f32(range)
+    return w.into_bytes()
+}
+
+fn number(tag: Tag?) -> f32? {
+    return match tag {
+        some(Tag.Float(f)) => some(f),
+        some(Tag.Double(d)) => some(f32.nearest(d)),
+        some(Tag.Int(i)) => some(f32.nearest(i)),
+        _ => none,
     }
 }
 

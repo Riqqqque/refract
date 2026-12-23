@@ -13,7 +13,7 @@ import { meeting, shared } from '../lib/real-client/several.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asksWhatIsHeard, byMark, hears, judgeOf, playedIn } from '../lib/real-client/heard.js'
-import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutLateItems, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
 import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, makePlayer, slotPoint } from '../lib/real-client/player.js'
@@ -141,6 +141,20 @@ test('what the sound engine says by itself at a change of world is let through, 
   for (const [lines, version] of [[[start(2), start(6), ...pair(2)], '1.13.1'], [pair(6), '1.13.1'], [[start(6), ...pair(6)], '1.12.2']]) {
     assert.deepEqual(withoutSoundEngine(lines, left, version).kept, lines)
   }
+})
+
+test('an item drawn a frame before the game knows what it is is let through, and one that waits longer is not', () => {
+  const said = id => `[14:00:00] [Client thread/ERROR]: Item entity ${id} has no item?!`
+  const other = '[14:00:01] [Client thread/ERROR]: Something else'
+  assert.deepEqual(withoutLateItems([said(834), other, said(834)], '1.9.4'), { kept: [other], late: 1 })
+  // A version that hasn't said it on Mojang's own server.
+  assert.deepEqual(withoutLateItems([said(834)], '1.12.2'), { kept: [said(834)], late: 1 })
+  // Two frames or more, and never told what it is.
+  const never = Array(4).fill(said(5))
+  assert.deepEqual(withoutLateItems([...never, said(834)], '1.9.4'), { kept: never, late: 1 })
+  // Too many of them to be chance.
+  assert.deepEqual(withoutLateItems([said(1), said(2)], '1.9.4').kept, [])
+  assert.deepEqual(withoutLateItems([said(1), said(2), said(3)], '1.9.4'), { kept: [said(1), said(2), said(3)], late: 3 })
 })
 
 test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {

@@ -13,7 +13,7 @@ import steps.s764_765.store.{Store}
 import types.features.{copy_features}
 import types.json_text.{copy_optional_as_json}
 import types.tags.{every_member}
-import wire.{MAX_STRING}
+import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
 
@@ -37,18 +37,24 @@ impl Handler<Store> for AddPack {
 
 /// `resource_pack_receive` (vanilla `resource_pack`), from the client: the answer, preceded by
 /// the UUID of the oldest pack it hasn't finished with.
+///
+/// An answer ends here when no pack is waiting for one. A Velocity proxy in front hands the answer of a player who changes
+/// server to the new one, and to the old one too, which didn't ask. From 1.20.3 on it has the UUID and the server sees that
+/// it isn't meant.
 pub struct PackAnswer {}
 
 impl Handler<Store> for PackAnswer {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let action = try ctx.r.varint()
         if ctx.store.packs.len() == 0usize {
-            fail "the client answered for a resource pack it wasn't sent"
+            return
         }
         let pack = ctx.store.packs[0usize]
-        ctx.w.i64(pack.most)
-        ctx.w.i64(pack.least)
-        ctx.w.varint(action)
+        var answer = Writer.new()
+        answer.i64(pack.most)
+        answer.i64(pack.least)
+        answer.varint(action)
+        ctx.forward("resource_pack_receive", answer)
         if action != ACCEPTED {
             _ = ctx.store.packs.remove(0usize)
         }

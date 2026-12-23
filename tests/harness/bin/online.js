@@ -20,6 +20,7 @@ With --any-chat it does the same on a server that doesn't ask for it.
   --clients <a,b,...>  client versions, default all of them
   --secure-chat        with signed chat
   --any-chat           with enforce-secure-profile=false
+  --every-way          all three, one after the other
   --task <name>        name for the ports (default online)
   --slot <n>           port slot, instead of --task
   --log-dir <dir>      what the check said (default build/online)
@@ -32,17 +33,31 @@ run(async () => {
     clients: { type: 'string' },
     'secure-chat': { type: 'boolean', default: false },
     'any-chat': { type: 'boolean', default: false },
+    'every-way': { type: 'boolean', default: false },
     task: { type: 'string', default: 'online' },
     slot: { type: 'string' },
     'log-dir': { type: 'string', default: path.join(repoRoot(), 'build', 'online') },
     out: { type: 'string' }
   })
-  const mode = values['secure-chat'] ? 'secure-chat' : values['any-chat'] ? 'any-chat' : null
+  const ways = values['every-way'] ? [null, 'secure-chat', 'any-chat'] : [values['secure-chat'] ? 'secure-chat' : values['any-chat'] ? 'any-chat' : null]
+  fs.mkdirSync(values['log-dir'], { recursive: true })
+  // Not side by side: with four servers on one machine a login once took longer than Calcite allows.
+  const reports = []
+  for (const mode of ways) reports.push(await online(mode, values))
+  writeJson(values.out, reports.length === 1
+    ? reports[0]
+    : { ok: reports.every(r => r.ok), passed: reports.reduce((sum, r) => sum + r.passed, 0), failed: reports.flatMap(r => r.failed), ways: reports })
+  return reports.every(r => r.ok) ? 0 : 1
+})
+
+/** One server and every version that can join it that way. */
+async function online (mode, values) {
   // 26.4 and 26.4.1 speak the server's own login, which that program only checks with Calcite's sources at hand, and it has no
   // signed chat for 26.2 and 26.3.
-  const protocols = values.clients
-    ? values.clients.split(',').map(v => toProtocol(v.trim()))
-    : PROTOCOLS.filter(p => p < (mode ? 776 : 778))
+  const able = PROTOCOLS.filter(p => p < (mode ? 776 : 778))
+  const named = values.clients?.split(',').map(v => toProtocol(v.trim()))
+  const protocols = !named ? able : values['every-way'] ? named.filter(p => able.includes(p)) : named
+  if (!protocols.length) return { way: mode ?? 'login', ok: true, passed: 0, failed: [], profile: null, protocols }
   const began = Date.now()
   const { said, status } = await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(repoRoot(), 'upstream', 'check-online.mjs'),
@@ -53,8 +68,7 @@ run(async () => {
     child.on('error', reject)
     child.on('close', status => resolve({ said, status }))
   })
-  fs.mkdirSync(values['log-dir'], { recursive: true })
-  fs.writeFileSync(path.join(values['log-dir'], 'online.txt'), said)
+  fs.writeFileSync(path.join(values['log-dir'], `online${mode ? `-${mode}` : ''}.txt`), said)
   const lines = said.split('\n')
   const failed = lines.filter(l => /^FAIL /.test(l))
   const passed = lines.filter(l => /^pass /.test(l)).length
@@ -67,6 +81,5 @@ run(async () => {
   process.stderr.write(`online login${mode ? ` with --${mode}` : ''}: ${passed} of ${passed + failed.length} checks passed ` +
     `with ${protocols.length} versions, after ${Math.round((Date.now() - began) / 1000)} s` +
     `${profile ? `, ${profile.calls} calls of Refract, the slowest ${profile.slowestMs} ms` : ''}\n`)
-  writeJson(values.out, { ok: !failed.length, passed, failed, profile, protocols })
-  return failed.length ? 1 : 0
-})
+  return { way: mode ?? 'login', ok: !failed.length, passed, failed: failed.map(f => mode ? `${f} (--${mode})` : f), profile, protocols }
+}

@@ -246,6 +246,9 @@ test('the middle of a high look has to be on its carrier as well', () => {
   assert.ok(missed(climbing, crop(7)) < PAST && besideMiddle(climbing, crop(7)) > 0.45, `${missed(climbing, crop(7))} ${besideMiddle(climbing, crop(7))}`)
   assert.equal(besideMiddle(climbing, crop(16)), 0)
   assert.equal(besideMiddle(climbing, climbing), 0)
+  // With a low piece on the wall beside it, the point is still the middle of the high one.
+  const low = [[0, 0, 0, 1, 10, 16], ...climbing]
+  assert.ok(besideMiddle(low, crop(7)) > 0.45, `${besideMiddle(low, crop(7))}`)
 })
 
 test('where to click is the middle of the largest part, and which side it lies against', () => {

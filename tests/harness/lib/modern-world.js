@@ -99,7 +99,8 @@ export class World {
         if (!Number.isInteger(this.minY) || !Number.isInteger(this.height) || this.height <= 0 || this.height % 16) {
           throw new Error('missing dimension geometry for ' + state.name)
         }
-        if (this.dimension !== state.name) {
+        // A login starts a new world, also after one of the same name: a proxy's next server has its own.
+        if (name === 'login' || this.dimension !== state.name) {
           this.columns.clear()
           this.changes.clear()
           this.tiles.clear()

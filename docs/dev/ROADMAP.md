@@ -31,8 +31,6 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
-- **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
-  front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
 - **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
@@ -72,15 +70,14 @@ packets. What is left:
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
     torch. One click is enough, where 26.4.1 wants the button held, and the server is through on its own time. *Measured* with bots (`one-click`).
-    Until then a block that takes it more than 1.5 seconds is in sight again, and flickers for a player who holds the button. To want the
-    button held, the engine would have to tell one click from a held button, which clicks again every six ticks once the block is back.
+    Until then a block that takes it more than 1.5 seconds is in sight again, and a player who holds the button digs it as on 26.4.1 (*seen* in Mojang's own
+    1.8.9, 1.12.2, 1.16.5, 1.19.2, 1.20.4 and 1.21.1, scene `button-held.json`). What
+    goes as something without any hardness, such as a lantern as a torch, flickers. To want the button held, the engine would have to
+    tell one click from a held button, which clicks again every six ticks once the block is back.
     No speed helps against a hardness of 0, only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
     pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
     trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.
-  - One the client breaks at a touch, on 1.19 and newer, comes back and is broken again until the server is through. With the texture pack that is a crafter, a
-    copper grate, a trial spawner or a vault up to 1.20.4, hit with a very good axe, which isn't meant for them: two seconds or more in a cloud of splinters. *Seen* in Mojang's 1.19.2 and
-    1.20.1. The client puts it back by itself there, so from the second try on it could dig at the server's speed. Start: `follow` and `factor` in `engine/dig_speed.calx`.
   - While a dig is hurried, the arm of a client before 1.20.5 swings too fast to be seen, from about twice the speed on. *Seen* in
     Mojang's clients.
   - What a tool may harvest is not looked at, only what it digs: a wooden pickaxe on copper is as slow as the stand-in lets it be.
@@ -167,14 +164,11 @@ out. All *read in the client's files* unless it says otherwise.
 - **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
   `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
   with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
-- **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
+- **A real account behind a Velocity** is not tried. Bots on every version from 1.13 are, and Mojang's own client on 20 of them, with a login service of ours
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
-- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
-  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list. It is the game's own (*read in the client's
-    files*). A dropped item comes in two packets, the entity and then its data with the stack, and 1.8.9 takes in what has arrived once a frame. If only the first is there, it draws the item as a stone
-    block for that frame and logs this. No rule lets the line through yet.
+- **An error in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves it out on most versions. The other parts of those visits passed.
   - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
     every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
     Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.

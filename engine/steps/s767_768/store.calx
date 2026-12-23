@@ -155,8 +155,9 @@ pub fn serve(store: mut Store, client: i32) {
 
 impl Store {
     /// Sets the instrument maps from the names of 1.21.3's `instrument` registry in the
-    /// server's order. An instrument 1.21.1 lacks maps to -1.
-    pub fn instruments(mut self, names: List<String>) {
+    /// server's order. An instrument 1.21.1 lacks maps to -1, and an item with it gets its value
+    /// from `values`.
+    pub fn instruments(mut self, names: List<String>, values: own List<List<u8>>) {
         var down = List<i32>()
         var up = [-1; 8]
         for (i, name) in names.enumerate() {
@@ -172,6 +173,7 @@ impl Store {
         let n = names.len()
         self.down.ids.instruments = some(IdMap { map: down, dst_len: 8usize })
         self.up.ids.instruments = some(IdMap { map: up.to_list(), dst_len: n })
+        self.down.ids.own_instruments = values
     }
 
     /// The 1.21.1 item a cooldown group names (`minecraft:<item>`), if any.
@@ -222,7 +224,7 @@ fn attributes_and_block_entities_map_by_name() ! Error {
 @test
 fn instruments_cooldowns_boats_and_teleports() ! Error {
     var s = new_store()
-    s.instruments(["minecraft:admire_goat_horn", "minecraft:call_goat_horn", "minecraft:custom"])
+    s.instruments(["minecraft:admire_goat_horn", "minecraft:call_goat_horn", "minecraft:custom"], [])
     assert((try s.down.ids.instrument(0)) == some(4))
     assert((try s.down.ids.instrument(2)) == none)
     assert((try s.up.ids.instrument(5)) == some(1))

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import path from 'node:path'
 import test from 'node:test'
 import { why } from '../lib/github.js'
@@ -70,15 +70,21 @@ test('a round is shared out over as many machines as it needs', () => {
   assert.deepEqual(stagesFor('use, dig'), ['dig', 'use'])
 })
 
+test('a program that counts checks says which failed', () => {
+  assert.deepEqual(outcome([{ ok: false, passed: 5, failed: ['FAIL  1.8.9 is thrown out'] }]), { ok: false, lines: ['FAIL  1.8.9 is thrown out'], counts: '5 checks passed' })
+  assert.deepEqual(outcome([{ ok: true, passed: 5, failed: [], ways: [] }, { ok: true, passed: 2, failed: [] }]), { ok: true, lines: [], counts: '7 checks passed' })
+})
+
 test('a red log says why without what passed', () => {
   const log = ['##[group]Run npm test', 'npm test', '##[endgroup]', '✔ one (1ms)', 'an older step', '##[group]Run node x', 'node x', 'shell: bash', '##[endgroup]', 'ok 1 - fine', '✖ two (3ms)', '  Expected 1', '##[error]two failed', '##[error]Process completed with exit code 1.', '##[group]Run after', 'cleaning'].map(l => `2026-12-22T22:04:29.1234567Z ${l}`).join('\n')
   assert.equal(why(log), 'two failed\n✖ two (3ms)\n  Expected 1')
   assert.match(why(Array.from({ length: 99 }, (_, i) => `2026-12-22T22:04:29.1Z ##[error]fault ${i}`).join('\n')), /^fault 0\n[\s\S]*fault 9\nand 89 more errors$/)
 })
 
-test('the command refuses what no bot plays, and says how it is used', () => {
-  const bots = (...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, '../bin/bots.js'), ...args], { encoding: 'utf8' })
-  assert.match(bots('--clients', '999').stderr, /999/)
-  assert.match(bots('nothing.js', '--clients', '47').stderr, /there is no nothing\.js/)
-  assert.match(bots('--help').stdout, /--github/)
+test('the command refuses what no bot plays, and says how it is used', async () => {
+  const bots = (...args) => new Promise(resolve => execFile(process.execPath, [path.join(import.meta.dirname, '../bin/bots.js'), ...args], (_error, stdout, stderr) => resolve(stdout + stderr)))
+  const said = await Promise.all([bots('--clients', '999'), bots('nothing.js', '--clients', '47'), bots('--help')])
+  assert.match(said[0], /999/)
+  assert.match(said[1], /there is no nothing\.js/)
+  assert.match(said[2], /--github/)
 })

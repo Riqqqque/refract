@@ -73,6 +73,7 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 | `jar.js` | Fetches a client and finds files in it |
 | `places.js` | Where what is fetched and what is made lies |
 | `facts/all.mjs` | Asks every game what its blocks are to the player |
+| `facts/java.mjs` | How the programs in Java that ask them are compiled, once for all of them, and run |
 | `recipe.js` | Writes `engine/gen/textures.bin`, the recipe the plugin makes the packs by |
 | `pack.calx` | Makes the packs as the plugin does (`engine/textures`) |
 | `data.js`, `mappings.js` | Read the block states, the items and the engine's mappings |

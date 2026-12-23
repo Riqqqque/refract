@@ -1,6 +1,7 @@
 // A mineflayer bot that joins a server as a given Minecraft version and runs a fixed scenario,
 // stage by stage, each with a timeout. See docs/dev/TESTING.md, "bot".
 
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
@@ -166,9 +167,41 @@ export function prepareRegistry (registry, protocol) {
 // The data of 1.17 and 1.17.1 has the height of a section without its sign, so the bot put every change below 0 that
 // comes with others in one packet far above the world.
 export function correctPackets (client, protocol) {
+  // A 1.19 game without a key leaves both the signature and the salt empty. The library makes the salt 1, and Velocity
+  // ends the connection of a client that has a salt and no signature.
+  if (protocol === 759) {
+    const write = client.write
+    client.write = function (name, params) {
+      return write.call(this, name, /^chat_(?:message|command)$/.test(name) && !client.profileKeys ? { ...params, salt: 0n } : params)
+    }
+  }
   if (protocol !== 755 && protocol !== 756) return
   client.prependListener('packet', (data, meta) => {
     if (meta.name === 'multi_block_change' && data.chunkCoordinates.y >= 2 ** 19) data.chunkCoordinates.y -= 2 ** 20
+  })
+}
+
+/**
+ * Lets `client` of 1.19.3 or newer sign what it says with `keys` (chat-keys.js), also on the next server of a proxy: the game begins a
+ * new session there and forgets what it has seen, and the library does neither.
+ */
+export function signChat (client, id, keys) {
+  client.profileKeys = keys
+  client.session = { selectedProfile: { id: id.replaceAll('-', '') } }
+  let first = true
+  client.on('login', () => {
+    // The library's own.
+    if (first) { first = false; return }
+    client._session = { index: 0, uuid: randomUUID() }
+    client._lastChatSignature = null
+    client._lastSeenMessages = new client._lastSeenMessages.constructor()
+    client._signatureCache = new client._signatureCache.constructor()
+    client.write('chat_session_update', {
+      sessionUUID: client._session.uuid,
+      expireTime: BigInt(keys.expiresOn.getTime()),
+      publicKey: keys.public.export({ type: 'spki', format: 'der' }),
+      signature: keys.signatureV2
+    })
   })
 }
 

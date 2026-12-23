@@ -18,7 +18,8 @@ To update, stop the server and replace the file. Your world and settings stay as
 
 **Only players on 26.4 and 26.4.1 can join?** Then Refract didn't load, and the log has a line that begins with `Plugin refract didn't load`. Most often Calcite is
 too old: `version` in the console shows which build you have, and `update` gets the newest. An older one may say `missing_capability` there and ask you to grant
-something. There is no need to: with the newer Calcite it works by itself, unless you have [strict trust](#servers-with-strict-trust) on.
+something. There is no need to: with the newer Calcite it works by itself, unless you have [strict trust](#servers-with-strict-trust) on. If the line ends
+with `.part: not found` on Windows, the path of your server's folder is too long: move it to one of fewer than 115 characters.
 
 ## What your players see
 
@@ -37,8 +38,8 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | 1.21.2 to 1.21.8 | ✅ | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
 | 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
-| 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
-| 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through |
+| 1.17 to 1.18.2 | ✅ | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
 | 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
 | 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
@@ -142,11 +143,23 @@ Keep it as it is, with `resource-pack` in `calcite.properties`. It always wins.
 
 ## A Velocity proxy
 
-You don't need one. If you have Velocity in front, players on **1.13 and newer** join through it with `velocity-forwarding=true` in
-`calcite.properties`, as for 26.4.1. **1.8 to 1.12.2 can't**: Velocity's signed forwarding refuses them.
+You don't need one. If you have [Velocity](https://papermc.io/software/velocity) in front, players on **1.13 and newer** come through it like those on 26.4.1, can change server and come
+back, and keep their pack. **1.8 to 1.12.2 can't**: Velocity's signed forwarding refuses them. Put `refract.calcite` in `plugins/` on every Calcite server they should reach, and nothing on Velocity.
 
-The packs need one setting there, because Velocity can't hand them out: `plugin-resource-pack-url` in `calcite.properties`, an address that reaches this server
-itself, such as `http://203.0.113.5:25566/`. Without it the log says so, and players see the old blocks and items. This has not been tried in play yet.
+1. In Velocity's `velocity.toml`: `player-info-forwarding-mode = "modern"`.
+2. In each server's `calcite.properties`, with the text of Velocity's `forwarding.secret`, and an address where players reach that server itself:
+
+   ```properties
+   velocity-forwarding=true
+   velocity-secret=<the text of forwarding.secret>
+   plugin-resource-pack-url=http://203.0.113.5:25566/
+   ```
+
+3. In each server's `server.properties`: `online-mode=false`. Velocity checks the accounts now. With `true` the server still asks for signed chat, and nobody hears players on
+   [1.19.2 and older](#chat-on-a-server-in-online-mode).
+
+`plugin-resource-pack-url` is for the [newer textures](#newer-textures), which Velocity can't hand out. The server gives them out on the port it listens on, so that port has to be open to players.
+Nobody gets past the proxy that way: whoever tries to join there is turned away. Without the setting the log says what to set, and players see the old blocks and items.
 
 ## A slow server
 
