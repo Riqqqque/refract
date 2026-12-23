@@ -32,8 +32,9 @@ const EYES: f64 = 1.62
 /// How far a coat is moved toward the player along each axis, in blocks, up to so many blocks from their eyes. A game's depth has 24 bits and
 /// starts 0.05 blocks from the eye, so at `d` blocks it tells apart what is `d * d / 840000` from each other. With what a coat is larger by itself
 /// (`GROW` in tools/textures/coats.js) each of these is twice that at its far end. They can't be more: where one ends, the coat farther off
-/// stands out by the difference, and its dark side shows as a row of dots.
-pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.0002), (17.0, 0.0005), (24.0, 0.0012), (34.0, 0.0026)]
+/// stands out by the difference, and its dark side shows as a row of dots. All are whole steps of 1/4096 block, which is what an armor stand
+/// is moved by (`steps.s761_762.coats`).
+pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.000244140625), (17.0, 0.00048828125), (24.0, 0.001220703125), (34.0, 0.002685546875)]
 
 /// What is in a section: each block's place in the order chunk data has them, `(y * 16 + z) * 16 + x`, over 16 bits of its state and 3 of
 /// how many models it has. They are in that order here too.

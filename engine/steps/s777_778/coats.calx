@@ -29,6 +29,9 @@ const QUATERNION: i32 = 40
 const SPECTATOR: i32 = 3
 /// The first protocol with items on display.
 const DISPLAYS: i32 = 762
+/// How many are taken away with one packet. 1.17 has one for each (`steps.s755_756`), and one packet may only take so many steps in all
+/// (`pipeline.MAX_HOPS`): 26 for each of these on the way to 1.8.
+const TOGETHER: usize = 128
 
 // The place beside a block that a model is shown from.
 const BESIDE: [(i32, i32, i32); 7] = [(0, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]
@@ -54,11 +57,15 @@ pub fn undress(ctx: mut Ctx<Store>) {
 fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
     var left = List<i32>()
     for one in said { if let Said.Goes(id) = one { left.push(id) } }
-    if left.is_empty() { return }
-    var w = Writer.new()
-    w.varint(i32.wrap(left.len()))
-    for id in left { w.varint(id) }
-    ctx.to_client_later("entity_destroy", w, false)
+    var from = 0usize
+    while from < left.len() {
+        let to = (from + TOGETHER).min(left.len())
+        var w = Writer.new()
+        w.varint(i32.wrap(to - from))
+        for id in left[from..to] { w.varint(id) }
+        ctx.to_client_later("entity_destroy", w, false)
+        from = to
+    }
 }
 
 fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {

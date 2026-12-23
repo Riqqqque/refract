@@ -23,7 +23,7 @@ const DISPLAYS = 762
 // engine/steps/s761_762/coats.calx).
 const WORN = 0.7 * 0.625
 const MIDDLE = 1.501 - 0.03125 - 0.7 * 1.0625 + 0.7 * 0.25
-const FEET = 0.005
+const FEET = 20 / 4096
 
 /** The number of a coat's model, in `custom_model_data`, is this plus its place among those of its pack. */
 export const COAT_NUMBERS = 14100000

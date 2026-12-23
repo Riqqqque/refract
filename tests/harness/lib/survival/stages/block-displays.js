@@ -10,7 +10,7 @@ const FIRST = 14100000
 const MOST = 1024
 /** The first version with items on display. Before it each is an armor stand, so far above the floor of its place (`FEET` in coats.calx of s761_762). */
 const DISPLAYS = 762
-const FEET = 0.005
+const FEET = 20 / 4096
 /** The place beside a block that a model is shown from. */
 const BESIDE = [[0, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]
 const EYES = 1.62
@@ -18,20 +18,21 @@ const EYES = 1.62
 const NEAR = 0.01
 const name = id => stateText(id).replace(/\[.*$/, '')
 
-const PACKETS = /^(spawn_entity(_living)?|entity_destroy|entity_metadata|entity_equipment|entity_teleport)$/
+const PACKETS = /^(spawn_entity(_living)?|entity_destroy|entity_metadata|entity_equipment|rel_entity_move)$/
 const numbered = value => Number(/\b141\d{5}\b/.exec(JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? String(v) : v))?.[0])
 
-/** The displays the client has of ours, by their ID: { number, at }, with the middle of what each draws. `sides` has the side each model is shown from. */
-function shown (packets, protocol, sides) {
+/** The displays the client has of ours, by their ID: { number, at }, with the middle of what each draws. `sides` has the side each model is shown from,
+ *  and the client's world lies `lift` above the server's. */
+function shown (packets, protocol, sides, lift) {
   const [moved, item] = protocol >= 764 ? [11, 23] : [10, 22]
   const all = new Map()
-  const place = ({ x, y, z }) => ({ x, y, z })
+  const place = ({ x, y, z }) => ({ x, y: y - lift, z })
   for (const { name, data } of packets) {
     if (name.startsWith('spawn_entity')) all.set(data.entityId, place(data))
     if (name === 'entity_destroy') for (const id of data.entityIds) all.delete(id)
     const one = all.get(data.entityId)
     if (!one) continue
-    if (name === 'entity_teleport') Object.assign(one, place(data))
+    if (name === 'rel_entity_move') Object.assign(one, { x: one.x + data.dX / 4096, y: one.y + data.dY / 4096, z: one.z + data.dZ / 4096 })
     if (name === 'entity_equipment') one.number = numbered(data)
     if (name !== 'entity_metadata' || protocol < DISPLAYS) continue
     for (const { key, value } of data.metadata) {
@@ -57,7 +58,8 @@ export default {
     const sides = new Map(coats.flatMap(c => c.states.flat().map(m => [c.model + (m >> 3), m & 7])))
     const heard = listen(client)
     const start = Date.now()
-    const now = () => shown(heard.since(start, PACKETS), protocol, sides)
+    const lift = client.lift ?? 0
+    const now = () => shown(heard.since(start, PACKETS), protocol, sides, lift)
     // One of each kind, in the state with the most models: all stairs of a kind have the same.
     const kinds = [...Map.groupBy(coats, c => c.pattern).values()].map(([one]) => {
       const dry = one.states.map((models, i) => ({ id: one.first + i, models })).filter(s => !/waterlogged=true/.test(stateText(s.id)))
@@ -121,7 +123,7 @@ export default {
       await ctx.idle(1500)
       const since = Date.now()
       await server.order(`execute in minecraft:overworld run tp ${ctx.username} 8.5 -60 8.5 0 0`)
-      const anew = () => shown(heard.since(since, PACKETS), protocol, sides)
+      const anew = () => shown(heard.since(since, PACKETS), protocol, sides, lift)
       if (!await ctx.until(() => placed.every(b => anew().some(d => Math.abs(d.at[0] - b.pos.x - 0.5) < NEAR && Math.abs(d.at[2] - b.pos.z - 0.5) < NEAR)), 8000)) ctx.problem('back from the Nether the client wasn\'t shown all of them again')
 
       // Who watches as a spectator sees stands that are invisible, so there are none.
