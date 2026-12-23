@@ -240,11 +240,11 @@ async function showItems (t, items, names) {
 }
 
 /**
- * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, clicks, blocks, on, items, names, sounds, steps, shots }`,
+ * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, pages, clicks, blocks, on, items, names, sounds, steps, shots }`,
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'beside', 'operator', 'subtitles', 'max_fps', 'own', 'commands', 'gallery', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
+  const known = ['world', 'beside', 'operator', 'subtitles', 'max_fps', 'own', 'commands', 'gallery', 'pages', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -252,7 +252,7 @@ export function sceneFrom (scene) {
   for (const s of scene.shots ?? []) steps.push({ stand: s.from, look: s.look }, { wait: s.wait ?? 1000 }, { shot: s.name })
   return async (t) => {
     await play(t, before)
-    if (scene.gallery) await showGallery(t, scene.gallery)
+    if (scene.gallery) await showGallery(t, scene.gallery, scene.pages)
     if (scene.clicks) await clickAll(t, scene.clicks)
     if (scene.entities) await showEntities(t, scene.entities)
     if (scene.blocks) await showBlocks(t, scene.blocks, scene.on ?? 'grass_block')
