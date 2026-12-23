@@ -6,7 +6,7 @@
 /// the places are filled in there. If a mark doesn't come out as it went in, every packet of that kind goes through the steps as usual.
 module alike
 
-import wire.{Writer}
+import wire.{Reader, Writer}
 
 /// A place whose bytes are the packet's own. At most 255 bytes come before it, and none of these changes how long the packet is, but for `ids`.
 pub type Place = (u8, u8)
@@ -17,7 +17,8 @@ pub fn number(at: usize) -> Place { return (1, u8.wrap(at)) }
 /// The eight bytes of half a UUID.
 pub fn half(at: usize) -> Place { return (2, u8.wrap(at)) }
 
-/// Three doubles.
+/// Three doubles, where something is. The middle one may come out higher or lower by whole blocks, because up to 1.16.5 the world lies
+/// at another height (`steps.s754_755`).
 pub fn doubles(at: usize) -> Place { return (3, u8.wrap(at)) }
 
 /// Three floats.
@@ -25,6 +26,9 @@ pub fn floats(at: usize) -> Place { return (4, u8.wrap(at)) }
 
 /// Up to the end of the packet: how many VarInts there are, and they.
 pub fn ids(at: usize) -> Place { return (5, u8.wrap(at)) }
+
+/// Three whole numbers of 16 bits, the way something moves.
+pub fn shorts(at: usize) -> Place { return (6, u8.wrap(at)) }
 
 /// No place.
 pub const NONE: Place = (0, 0)
@@ -47,14 +51,20 @@ pub fn put(body: Writer, places: [Place; 3], bytes: mut List<u8>) {
     body.append_to(mut bytes)
 }
 
+/// The number that stands for all others: of those over newer blocks (`textures.looks.COAT_IDS`), because `steps.s736_751` goes by it.
+pub const NUMBER: i32 = -540123457
+
+const WHERE: [f64; 3] = [20418.31726, 97.52819, -31207.64093]
+
 // The mark for a place: nothing a packet would have there otherwise. Those that are numbers are ones a game could send.
 fn mark(kind: u8) -> List<u8> {
     var w = Writer.new()
     match kind {
-        1 => w.varint(-1656218717),
+        1 => w.varint(NUMBER),
         2 => w.i64(0x6A91D3C75B2E48F7),
-        3 => { for v in [20418.31726, 97.52819, -31207.64093] { w.f64(v) } },
+        3 => { for v in WHERE { w.f64(v) } },
         4 => { for v in [0.71828175f32, 0.3183099f32, -0.5772157f32] { w.f32(v) } },
+        6 => { for v in [23611, -7785, 11671] { w.i16(i16.wrap(v)) } },
         _ => {
             w.varint(1)
             w.varint(-1428096367)
@@ -75,6 +85,7 @@ fn length(kind: u8, at: usize, bytes: List<u8>) -> usize? {
         2 => at + 8,
         3 => at + 24,
         4 => at + 12,
+        6 => at + 6,
         _ => bytes.len(),
     }
     return if end > bytes.len() or end < at { none } else { some(end - at) }
@@ -84,8 +95,15 @@ fn length(kind: u8, at: usize, bytes: List<u8>) -> usize? {
 struct Shape {
     id: i32
     body: List<u8>
-    /// Where each begins and ends, and its number, in that order.
-    holes: List<(usize, usize, usize)>
+    holes: List<Hole>
+}
+
+/// Where place number `place` begins and ends, and by how much the middle one of its doubles has come out higher.
+struct Hole {
+    from: usize
+    to: usize
+    place: usize
+    up: f64
 }
 
 /// What the steps make of the kinds of packets they have seen, for one client.
@@ -122,10 +140,19 @@ impl Alike {
         var out = List<(i32, usize)>()
         for s in shapes {
             var from = 0usize
-            for (start, end, place) in s.holes {
-                bytes.extend(s.body[from..start])
-                bytes.extend(entry[values[place].0..values[place].1])
-                from = end
+            for hole in s.holes {
+                bytes.extend(s.body[from..hole.from])
+                let (start, end) = values[hole.place]
+                if hole.up == 0.0 {
+                    bytes.extend(entry[start..end])
+                } else {
+                    bytes.extend(entry[start..start + 8])
+                    var w = Writer.new()
+                    w.f64(double(entry, start + 8) + hole.up)
+                    w.append_to(mut bytes)
+                    bytes.extend(entry[start + 16..end])
+                }
+                from = hole.to
             }
             bytes.extend(s.body[from..])
             out.push((s.id, bytes.len()))
@@ -152,21 +179,35 @@ pub fn marked(entry: List<u8>) -> List<u8> {
     return body
 }
 
+fn double(bytes: List<u8>, at: usize) -> f64 {
+    var r = Reader.new(bytes[at..at + 8])
+    return if let ok(v) = r.f64() { v } else { 0.0 }
+}
+
+// By how much the middle one of the three doubles at `at` is higher than in the mark, if they are the mark but for that.
+fn risen(sign: List<u8>, bytes: List<u8>, at: usize) -> f64? {
+    if bytes[at] != sign[0] or bytes[at..at + 8] != sign[..8] or bytes[at + 16..at + 24] != sign[16..] { return none }
+    let y = double(bytes, at + 8)
+    let up = (y - WHERE[1] + 0.5).floor()
+    return if up.abs() <= 4096.0 and WHERE[1] + up == y { some(up) } else { none }
+}
+
 // Where the marks are in `made`. Nothing if one is gone or there twice in a packet.
 fn shapes_of(entry: List<u8>, made: List<(i32, List<u8>)>) -> List<Shape> {
     var out = List<Shape>()
     var seen: [bool; 3] = [false, false, false]
     for i in 0..MOST { seen[i] = entry[2 * i] == 0 }
     for (id, body) in made {
-        var holes = List<(usize, usize, usize)>()
+        var holes = List<Hole>()
         for i in 0..MOST {
             if entry[2 * i] == 0 { continue }
             let sign = mark(entry[2 * i])
             var from = 0usize
             var times = 0
             while from + sign.len() <= body.len() {
-                if body[from] == sign[0] and body[from..from + sign.len()] == sign {
-                    holes.push((from, from + sign.len(), i))
+                let up = if entry[2 * i] == 3 { risen(sign, body, from) } else if body[from] == sign[0] and body[from..from + sign.len()] == sign { some(0.0) } else { none }
+                if let by = up {
+                    holes.push(Hole { from: from, to: from + sign.len(), place: i, up: by })
                     times += 1
                     from += sign.len()
                 } else {
@@ -176,7 +217,7 @@ fn shapes_of(entry: List<u8>, made: List<(i32, List<u8>)>) -> List<Shape> {
             if times > 1 { return [] }
             if times == 1 { seen[i] = true }
         }
-        holes.sort_by(|a, b| a.0.cmp(b.0))
+        holes.sort_by(|a, b| a.from.cmp(b.from))
         out.push(Shape { id: id, body: body.copy(), holes: holes })
     }
     if seen != [true, true, true] { return [] }
@@ -229,6 +270,44 @@ fn a_packet_is_filled_in_as_the_steps_would_make_it() {
     assert(filled(a, 4, example(5, 1.0)).is_empty())
     a.forget()
     assert(not a.knows(4))
+}
+
+@test
+fn a_place_may_come_out_higher() {
+    let one = example(-805306368, 12.5)
+    let higher = |body: List<u8>, by: f64| {
+        var w = Writer.new()
+        w.f64(double(body, 14usize) + by)
+        var out: List<u8> = body[..14]
+        out.extend(w.into_bytes())
+        out.extend(body[22..])
+        out
+    }
+    for (by, known) in [(64.0, true), (-128.0, true), (0.25, false)] {
+        var a = Alike.new()
+        a.learn(4, one, some([(20, higher(marked(one), by))]))
+        let next = example(-1, -3000.25)
+        let made = filled(a, 4, next)
+        assert(if known { made == [(20, higher(next[HEAD..], by))] } else { made.is_empty() }, "{by}")
+    }
+}
+
+@test
+fn a_move_is_filled_in() {
+    let packet = |num: i32, by: [i32; 3]| {
+        var w = Writer.new()
+        w.varint(num)
+        w.u8(0)
+        for n in by { w.i16(i16.wrap(n)) }
+        var out = List<u8>()
+        put(w, [number(0usize), shorts(6usize), NONE], mut out)
+        out
+    }
+    let one = packet(-805306368, [1, 0, -2])
+    var a = Alike.new()
+    a.learn(2, one, some([(33, marked(one))]))
+    let next = packet(-805306360, [-11, 5, 0])
+    assert(filled(a, 2, next) == [(33, next[HEAD..])])
 }
 
 @test

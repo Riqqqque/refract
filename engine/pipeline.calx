@@ -70,6 +70,7 @@ import early.{Arrivals, Early, MAX_PACKETS, early}
 import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
+import halves.{Halves, Placing, halves}
 import hold.{Held, Kept}
 import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
@@ -269,6 +270,8 @@ struct Routes {
     picks: Picks?
     // What the client pours by itself, or none if it takes that back.
     pours: Pours?
+    // What the client places two blocks high, or none if it takes that back.
+    halves: Halves?
     // What a client without a spyglass needs to look through one.
     spyglass: Spyglass?
     // What the client shows after a click, or none if it says so itself (`steady`).
@@ -723,6 +726,11 @@ impl Atlas {
             fast[play][usize.wrap(p.done)] = -1
             if let at = nodes[0].value.names[back].position(|n| n == "use_item") { fast[back][at] = -1 }
         }
+        let halved = halves(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let h = halved {
+            fast[play][usize.wrap(h.done)] = -1
+            if let at = nodes[0].value.names[back].position(|n| n == "block_place") { fast[back][at] = -1 }
+        }
         let looked = spyglass(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let s = looked {
             for id in s.watched() { fast[play][usize.wrap(id)] = -1 }
@@ -787,12 +795,44 @@ impl Atlas {
             if let m = mobs { looks = looks or m.watches(id) }
             if let p = picked { looks = looks or p.watches(id) }
             if let p = poured { looks = looks or p.watches(id) }
+            if let h = halved { looks = looks or h.watches(id) }
             if let s = looked { looks = looks or s.watches(id) }
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             if let m = moody { looks = looks or m.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, moods: moody, early: first_chunks, in_stages: in_stages, dear: dear, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        // One to a line, so that two branches that each add one don't get in each other's way.
+        let routes = Shared(Routes {
+            dir: dir,
+            nodes: nodes,
+            steps: steps,
+            fast: fast,
+            legs: legs,
+            stand_ins: mobs,
+            stacks: stacks,
+            dig_speeds: digs,
+            clicks: clicks,
+            picks: picked,
+            pours: poured,
+            halves: halved,
+            spyglass: looked,
+            steady: steadied,
+            packs: packed,
+            checksums: summed,
+            sounds: sounds,
+            events: events,
+            blasts: blasts,
+            unheard: quiet,
+            own_hands: hands,
+            mounts: ridden,
+            moods: moody,
+            early: first_chunks,
+            in_stages: in_stages,
+            dear: dear,
+            looked_at: looked_at,
+            unhandled: missing,
+            stubs: stubs,
+        })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -913,6 +953,9 @@ pub struct Output {
     /// air before a block. If there is any, send a `set_player_inventory` with nothing for the first of the slots 0 to 35 that is free. A
     /// host without a world leaves them.
     pub looks: List<Look>
+    /// Where the upper half of a door or a tall plant can be that the server is through with (`halves`): send the client the blocks
+    /// there, as for `asks`, but not one without air beside it, where the client can't have put anything.
+    pub halves: List<Position>
     /// The addresses of the server's own resource packs a handler asked about (`Ctx.ask_pack`): send the
     /// client what `textures.theirs.left_message` makes of each, as a packet of the server's. A host that can't
     /// look leaves them, and the client then keeps the usual stand-ins.
@@ -936,7 +979,8 @@ impl Output {
     pub fn new() -> Output {
         return Output {
             bytes: [], to_client: [], to_server: [], close: none, asks: [], recall: false, remember: none, around: [],
-            digs: [], picks: [], looks: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none, problems: [],
+            digs: [], picks: [], looks: [], halves: [], packs: [], awaits: false, resend: false, chat_refused: false, steers: none,
+            problems: [],
         }
     }
 
@@ -953,6 +997,7 @@ impl Output {
         self.digs.clear()
         self.picks.clear()
         self.looks.clear()
+        self.halves.clear()
         self.packs.clear()
         self.awaits = false
         self.resend = false
@@ -1089,6 +1134,8 @@ pub struct Translator {
     picker: Picker = Picker {}
     // The buckets the player has used, for `pours`.
     poured: Poured = Poured {}
+    // The doors and tall plants the player has placed, for `halves`.
+    placing: Placing = Placing {}
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
     ear: Ear = Ear {}
@@ -1298,6 +1345,7 @@ impl Translator {
                 self.follow_digs(mut out)
                 self.follow_picks(mut out)
                 self.follow_pours(out)
+                self.follow_halves(out)
                 self.follow_flight(out)
                 self.follow_hands(out)
                 self.follow_clicks(mut out)
@@ -1489,6 +1537,20 @@ impl Translator {
             var r = Reader.new(out.body(packet))
             // One that can't be read is the server's to refuse.
             if let err(_) = watch.follow(mut self.poured, self.hands, packet.id, mut r) { continue }
+        }
+    }
+
+    // Looks for doors and tall plants among the packets that go to the server (`halves`).
+    fn follow_halves(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let watch = routes.value.halves else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play or self.server_state(Bound.Clientbound) != State.Play {
+            return
+        }
+        for packet in out.to_server {
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            if let err(_) = watch.follow(mut self.placing, self.hands, packet.id, mut r) { continue }
         }
     }
 
@@ -1897,6 +1959,9 @@ impl Translator {
                 self.send_all(answer.client, mut out)
                 out.looks.extend(answer.looks)
             }
+        }
+        if let watch = routes.value.halves {
+            if watch.watches(id) { out.halves.extend(self.placing.answered(body)) }
         }
         let digs = routes.value.dig_speeds else {
             self.deliver_named(entry, id, body, mut out)

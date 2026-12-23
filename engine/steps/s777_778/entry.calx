@@ -16,7 +16,7 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ChunksDone, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetHeldSlot, SetPassengers, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, StepBy, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes, VehiclePut, ViewCenter}
+import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ChunksDone, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, GameEvent, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetHeldSlot, SetPassengers, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, StepBy, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes, VehiclePut, ViewCenter}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.packs.{Answer, Click, Offer, OtherPack, PackGone, Told}
@@ -109,6 +109,7 @@ pub fn step() -> Step {
     // What lies over the stand-ins of some newer blocks (`laid.calx`).
     t.custom<ChunksDone>(down, play, cb, "chunk_batch_finished")
     t.rewrite<ViewCenter>(down, play, cb, "update_view_position")
+    t.custom<GameEvent>(down, play, cb, "game_state_change")
 
     // Refract's own resource pack (`packs.calx`).
     t.custom<Offer>(down, play, cb, "chunk_batch_start")

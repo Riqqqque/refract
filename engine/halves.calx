@@ -1,0 +1,107 @@
+/// Tells a client up to 1.18.2 what is where it put the upper half of a door or a tall plant.
+///
+/// The game places a block by itself, before the server has a say. When the server says no (spawn protection, a plugin, somebody
+/// in the way), it sends the block the player clicked and the one beside it (`ServerGamePacketListenerImpl.handleUseItemOn`, 26.4.1 server
+/// jar), and with the number of the use (`block_changed_ack`) a game from 1.19 on takes back all else it did. An older one doesn't know that number: it
+/// kept the upper half, which hung in the air, and up to 1.12.2 nothing else could be placed under it. The head of a bed only the server places.
+///
+/// So when the number comes, the host is asked for the blocks where the upper half can be. If the server did place it, that is what
+/// the client has already.
+///
+/// All this is at the server's end of the chain and in the server's format.
+module halves
+
+import gen.picks.{TALL}
+import mappings.mobs.{NEWEST}
+import mob_clicks.{Hands}
+import types.fires.{beside}
+import wire.{Position, Reader}
+
+/// The first protocol (1.19) that takes back by itself what the server didn't do to a block.
+const TAKES_BACK_FROM: i32 = 759
+
+/// A held button places a block every four ticks, and the server answers every tick.
+const MOST: usize = 16
+
+/// The off hand among the slots of `Hands`.
+const OFF_HAND: i32 = 9
+
+const UP: i32 = 1
+
+/// What a (client, server) pair needs.
+pub struct Halves {
+    /// The client's `block_place`, as the server gets it.
+    place: i32
+    /// The server's `block_changed_ack`.
+    pub done: i32
+}
+
+/// A block the server hasn't answered yet, and where its upper half can be.
+struct Placed {
+    sequence: i32
+    above: List<Position>
+}
+
+/// What one connection's player has placed.
+pub struct Placing {
+    placed: List<Placed> = []
+}
+
+/// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
+/// `serverbound`. None if it takes back by itself what it placed.
+pub fn halves(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Halves? {
+    if client >= TAKES_BACK_FROM or server != NEWEST { return none }
+    let place = serverbound.position(|n| n == "block_place") else return none
+    let done = clientbound.position(|n| n == "acknowledge_player_digging") else return none
+    return some(Halves { place: i32.wrap(place), done: i32.wrap(done) })
+}
+
+/// Where the upper half can be of what was placed with a click on the side `face` of the block at `at`: above that block, if it gives
+/// way, such as grass, or else above the one beside it. The server tells both of these, so neither is in the list.
+fn above(at: Position, face: i32) -> List<Position> {
+    var out = List<Position>()
+    let next = beside(at, face) else return out
+    for p in [at, next] {
+        let over = beside(p, UP) else continue
+        if over != at and over != next { out.push(over) }
+    }
+    return out
+}
+
+impl Halves {
+    /// Looks at packet `id` on its way to the server, which `r` is at the start of.
+    pub fn follow(self, p: mut Placing, hands: Hands, id: i32, r: mut Reader) ! Error {
+        if id != self.place { return }
+        let held = hands.stack(if (try r.varint()) == 1 { OFF_HAND } else { hands.hand() }) else return
+        if not TALL.contains(held.item) { return }
+        let at = Position.unpack_xzy(try r.i64())
+        let face = try r.varint()
+        // Where on the block, whether the player's head is in it, and whether it is the world's border.
+        for _ in 0..3 { _ = try r.f32() }
+        for _ in 0..2 { _ = try r.bool() }
+        let sequence = try r.varint()
+        if p.placed.len() >= MOST { _ = p.placed.remove(0usize) }
+        p.placed.push(Placed { sequence: sequence, above: above(at, face) })
+    }
+
+    /// Whether `answered` looks at the server's packet `id`.
+    pub fn watches(self, id: i32) -> bool { return id == self.done }
+}
+
+impl Placing {
+    /// Looks at the `body` of the server's `block_changed_ack`: it is through with what was placed up to there. Returns the blocks the
+    /// client is to be told.
+    pub fn answered(mut self, body: List<u8>) -> List<Position> {
+        var out = List<Position>()
+        if self.placed.is_empty() { return out }
+        var r = Reader.new(body.copy())
+        // One that can't be read is reported by the step that reads it.
+        let ok(sequence) = r.varint() else return out
+        for one in self.placed {
+            if one.sequence > sequence { continue }
+            for over in one.above { out.push(Position { x: over.x, y: over.y, z: over.z }) }
+        }
+        self.placed.retain(|one| one.sequence > sequence)
+        return out
+    }
+}

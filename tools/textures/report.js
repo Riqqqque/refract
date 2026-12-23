@@ -120,9 +120,9 @@ what stands on it or lies in it, and what is crafted. The rest go as the closest
 A lichen, a sculk vein or a clump of resin can lie on any of six sides, and pale moss climbs on any of four: 64 looks and more. Where a
 game has no room for them all, one that lies on several sides is drawn on one or two of them.
 
-From 1.19.4 on a game has items on display. A block no state is left for keeps its stand-in there, and Refract
-[lays displays over it](dev/LEGACY_TEXTURES.md#displays-over-a-stand-in) that look like the newer block, if they cover the stand-in whole.
-At most 1,024 displays are out at a time, for the nearest such blocks up to 32 blocks away. Farther off a player sees the stand-in.
+From 1.14 on a block no state is left for keeps its stand-in, and Refract [lays displays over it](dev/LEGACY_TEXTURES.md#displays-over-a-stand-in)
+that look like the newer block, if they cover the stand-in whole. Up to 1.19.3, which has no displays, armor stands nobody sees do the same.
+At most 1,024 displays or 512 stands are out at a time, for the nearest such blocks up to 32 blocks away. Farther off a player sees the stand-in.
 
 This page says what Refract sends. What was seen in Mojang's own game is in
 [LEGACY_TEXTURES.md](dev/LEGACY_TEXTURES.md#how-it-works).

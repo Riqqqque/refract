@@ -11,6 +11,7 @@ import nbt.tag.{Form, copy}
 import session.{Seen}
 import step.{Ctx, Handler, Quick}
 import steps.s736_751.store.{ARMOR_STAND, BRUTE_EGG, FALLING_BLOCK, Kind, PIGLIN, PIGLIN_BRUTE, Store}
+import textures.looks.{COAT_IDS}
 import types.sound.{numbered}
 import types.substitute.{note}
 import types.tags.{restore}
@@ -111,8 +112,11 @@ impl Handler<Store> for EntityMetadata {
             some(Kind.Piglin) => kind = 1,
             some(Kind.Brute) => kind = 2,
             some(Kind.Stand(flags, marker)) => {
-                try stand(mut ctx, id, flags, marker)
-                return
+                // Those over newer blocks (`steps.s777_778.coats`) stand in the place whose light they are to have.
+                if id < COAT_IDS.0 or id > COAT_IDS.1 {
+                    try stand(mut ctx, id, flags, marker)
+                    return
+                }
             },
             none => {},
         }
