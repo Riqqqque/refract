@@ -7,6 +7,7 @@ import path from 'node:path'
 import { cli, need, run } from '../lib/cli.js'
 import { translationFaults, leftCleanly } from '../lib/e2e.js'
 import { visit } from '../lib/pack-visitor.js'
+import { withFiles } from '../lib/plugin-pack.js'
 import { portsFor } from '../lib/ports.js'
 import { toProtocol } from '../lib/versions.js'
 import { GUI_SCALE, LOADED, REFUSED, serverList, sleep, startClient, within } from '../lib/real-client/client.js'
@@ -16,7 +17,7 @@ import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
 import { errors, inWords, newTroubles, rawKeys, troubles, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownFiles, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { onlineChat, startAccount, takesAccount } from '../lib/real-client/account.js'
 import { fromMiddle, loading, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
@@ -54,7 +55,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
                          has a pack of its own, with pink diamonds, and where a player with a game that
-                         holds only one pack has been before. early: say yes, and join while the packs are
+                         holds only one pack has been before. plugin: the same with another plugin that has files for the
+                         game, in a scene with "beside": ["pack"]. early: say yes, and join while the packs are
                          still being made. late: the same, and they take so long that the game asks in the
                          middle of the scene, at its step 'question'. asked and by-hand: for scenes about the
                          message on 1.8. The settings have to turn the packs on for the version, and trace
@@ -466,6 +468,11 @@ run(async () => {
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
+  if (pack?.answer === 'plugin') {
+    const at = beside.findIndex(file => path.basename(file) === 'pack.calcite')
+    if (at < 0) throw new Error('--pack plugin needs a scene with "beside": ["pack"]')
+    beside[at] = withFiles(beside[at], ownFiles(version, pack.changes), path.join(work, 'pack.calcite'))
+  }
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
   // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
   const packs = !values.pack ? 'newer_textures = false\n' : BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'

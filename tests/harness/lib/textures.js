@@ -11,9 +11,10 @@ import minecraftData from 'minecraft-data'
 import { removeDir, startCalcite } from './backend.js'
 import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
+import { withFiles } from './plugin-pack.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
-import { JOINED, besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
+import { JOINED, besideOwn, looksIntoOwn, ownFiles, ownPack, packFor, serveOwn } from './real-client/packs.js'
 import { faultLines, overBudget } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -178,8 +179,8 @@ const placeLent = (pair, i) => place(32 + 2 * pair + i)
 const LATER = { x: 2, y: -60, z: -3 }
 
 // One bot from join to leave. `answer` is a key of ANSWERS, or null where no offer may come. `hides` is an item whose
-// look the server's own pack changes.
-async function visit ({ server, port, protocol, answer, hides, username, trace, log }) {
+// look the server's own pack changes. `theirs` says of an address whether a pack that isn't Refract's is there.
+async function visit ({ server, port, protocol, answer, hides, theirs = isOwn, username, trace, log }) {
   const report = { answer: answer ?? 'none expected', problems: [], parseErrors: [], handlerErrors: [], offers: 0 }
   const client = new MineflayerDriver({ port, protocol, username, trace, report, log })
   const started = Date.now()
@@ -191,9 +192,10 @@ async function visit ({ server, port, protocol, answer, hides, username, trace, 
   wire.once('map_chunk_bulk', () => { times.chunk ??= Date.now() - started })
   wire.on(protocol < 765 ? 'resource_pack_send' : 'add_resource_pack', async offer => {
     const reply = result => wire.write('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
-    if (isOwn(offer.url)) {
-      // The server's own, which Calcite sends before `login` and waits for.
+    if (theirs(offer.url)) {
+      // The server's own, which Calcite sends before `login` and waits for, or a plugin's, which comes right after that.
       report.own = (report.own ?? 0) + 1
+      report.at = offer.url
       reply(3)
       reply(0)
       return
@@ -880,8 +882,11 @@ export async function runSlowAnswer ({ protocols, task, plugin, calcite, logDir,
   return report
 }
 
-/** Runs one protocol: the usual look first, then every answer, then a server with its own pack. */
-export async function runTextures ({ protocol, task, plugin, calcite, logDir, log }) {
+/**
+ * Runs one protocol: the usual look first, then every answer, then a server with its own pack. With `packPlugin`, the test plugin
+ * tests/harness/plugins/pack, also one with a plugin that brings files for the game.
+ */
+export async function runTextures ({ protocol, task, plugin, packPlugin, calcite, logDir, log }) {
   const ports = portsFor(task)
   fs.mkdirSync(logDir, { recursive: true })
   const report = { protocol, ok: false, runs: [] }
@@ -905,8 +910,8 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
         await shared.setBlock(p, block)
       }
       for (const [pair, ids] of lentOn(protocol).entries()) for (const [i, id] of ids.entries()) await shared.setBlock(placeLent(pair, i), stateText(id))
-      const visits = await run((answer, n) => visit({
-        server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer, hides: options.hides,
+      const visits = await run((answer, n, theirs) => visit({
+        server: viewOf(`Refract${answer ?? name}${n ?? ''}`), port: ports.backend, protocol, answer, hides: options.hides, theirs,
         username: `Refract${answer ?? name}${n ?? ''}`, trace: path.join(logDir, `${name}-${answer ?? 'none'}.txt`), log
       }), backend)
       await shared.setBlock(LATER, SCENE[10][0])
@@ -952,12 +957,9 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
   else {
     // The server's changes a stand-in and a block that Refract's needs. From 1.21.2 on an item with a look names a
     // model of its own, so what the server does to the stand-in's takes nothing from it.
-    const item = usual.items.copper_nugget
-    const block = pack.states ? goesAs(LITTER[0]) : 'stone'
-    const items = protocol < 768 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
-    const plain = { items: new Set(items), blocks: changed(block) }
-    if (!item) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
-    const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] }))
+    const { items, blocks, plain } = inCommon()
+    if (!items[0]) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
+    const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items, blocks }))
     try {
       await withOwn('own', files.properties, true, plain)
       if (files.ends() !== 1) report.runs.at(-1).problems.push(`Refract looked into the server's pack ${files.ends()} times`)
@@ -967,20 +969,66 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     await withOwn('unread', nowhere, false)
   }
   const joined = protocol < 765 ? await withJoined() : 0
-  report.ok = report.runs.length === (looksIntoOwn(pack) ? 8 : 7) + joined && report.runs.every(r => r.problems.length === 0)
+  const beside = packPlugin ? await withPlugin() : 0
+  report.ok = report.runs.length === (looksIntoOwn(pack) ? 8 : 7) + joined + beside && report.runs.every(r => r.problems.length === 0)
   return report
+
+  // What a pack that isn't Refract's changes: an item that lends its look, and a block that lends a state. With it, what of Refract's keeps its usual
+  // stand-in then.
+  function inCommon () {
+    const item = protocol >= 477 ? usual.items.copper_nugget : byWear(protocol) ? 'stone_sword' : 'diamond'
+    const block = pack.states ? goesAs(LITTER[0]) ?? 'stone' : 'stone'
+    // From 1.21.2 on an item with a look names a model of its own, so what a pack does to the stand-in's takes nothing from it.
+    const items = protocol >= 477 && protocol < 768 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
+    return { items: [item], blocks: [block], plain: { items: new Set(items), blocks: changed(block) } }
+  }
+
+  // A plugin's files, which Calcite makes a pack of. A game that holds several packs gets it on top of Refract's. One that holds only one gets it
+  // alone at first, and one of both from the second player on. Returns how many players that takes.
+  async function withPlugin () {
+    const { items, blocks, plain } = inCommon()
+    const bundle = withFiles(packPlugin, ownFiles(gameVersionOf(protocol), { items, blocks }), path.join(logDir, 'pack.calcite'))
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-plugin-pack-'))
+    const options = { pluginConfig: on, beside: [bundle], hides: byWear(protocol) ? items[0] : undefined, dir, keep: true }
+    const check = (visited, own, dressed) => {
+      if ((visited.own ?? 0) !== own) visited.problems.push(`the plugin's pack came ${visited.own ?? 0} times, not ${own}`)
+      expect(visited, protocol, dressed, usual, plain)
+    }
+    let at = ''
+    try {
+      if (besideOwn(pack)) {
+        const theirs = url => !url.includes(pack.sha1)
+        const visits = await withServer('plugin', options, async go => [await go('yes', '', theirs), await go('slow', '', theirs), await go('no', '', theirs)])
+        for (const [i, visited] of visits.entries()) check(visited, 1, i < 2)
+        return visits.length
+      }
+      const visits = await withServer('plugin', options, async (go, backend) => {
+        const first = await go(null, 1, () => true)
+        at = first.report.at
+        if (!await until(() => backend.proc.lines.some(l => JOINED.test(l)), 30000)) first.report.problems.push('no pack of both was made')
+        const all = [first]
+        for (const answer of ['yes', 'no', 'failed']) all.push(await go(answer, '', url => url === at))
+        return all
+      })
+      for (const [i, [own, dressed]] of [[1, false], [0, true], [0, false], [1, false]].entries()) check(visits[i], own, dressed)
+      // It is there for the first player after a restart.
+      await removeDir(path.join(dir, 'world'))
+      const [again] = await withServer('plugin-again', { ...options, plugin: undefined, beside: undefined }, async go => { await sleep(3000); return [await go('yes', '', url => url === at)] })
+      check(again, 0, true)
+      return visits.length + 1
+    } finally {
+      await removeDir(dir)
+    }
+  }
 
   // These games hold only one pack. The first player gets the server's own as it is, and Refract makes one of both
   // for the next. Returns how many players that takes.
   async function withJoined () {
-    const item = protocol >= 477 ? usual.items.copper_nugget : byWear(protocol) ? 'stone_sword' : 'diamond'
-    const block = goesAs(LITTER[0]) ?? 'stone'
-    const items = protocol >= 477 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
-    const plain = { items: new Set(items), blocks: changed(block) }
-    const theirs = ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] })
+    const { items, blocks, plain } = inCommon()
+    const theirs = ownPack(gameVersionOf(protocol), { items, blocks })
     const files = await serveOwn(ports.spare[0], theirs)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-joined-'))
-    const options = { pluginConfig: on, properties: files.properties, hides: byWear(protocol) ? item : undefined, dir, keep: true }
+    const options = { pluginConfig: on, properties: files.properties, hides: byWear(protocol) ? items[0] : undefined, dir, keep: true }
     const problem = why => report.runs.at(-1).problems.push(why)
     const check = (visited, own, dressed) => {
       if ((visited.own ?? 0) !== own) visited.problems.push(`the server's own pack came ${visited.own ?? 0} times, not ${own}`)

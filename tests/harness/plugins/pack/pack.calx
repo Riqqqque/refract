@@ -1,0 +1,13 @@
+/// Another plugin on the server, with files of its own for the game: Calcite makes one resource pack of those of all plugins and offers it to every
+/// player. The tests put the files in (`withFiles` in tests/harness/lib/plugin-pack.js), and it does nothing else.
+import calcite.{STATUS_OK}
+
+@export_c("calcite_v1_on_load")
+fn load(_ctx: u64) -> i32 {
+    return STATUS_OK
+}
+
+@export_c("calcite_v1_on_call")
+fn call(_ctx: u64, _kind: u32, _target: u64, _len: u32) -> i32 {
+    return STATUS_OK
+}

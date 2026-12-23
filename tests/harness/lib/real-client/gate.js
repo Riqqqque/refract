@@ -8,11 +8,12 @@
 // connection waits.
 //
 // The game also fetches the server's resource packs here, on connections of their own: `packs` lists
-// them. With `losePacks` they aren't there.
+// them. With `losePacks` they aren't there. Refract reads a pack in parts, and the game asks for all of it, so a request
+// for a part isn't the game's.
 
 import net from 'node:net'
 
-const PACK = /^GET \/([0-9a-f]{40}\.zip) /
+const PACK = /^GET \/([0-9a-f]{40}\.zip) (?![^]*\r\nrange:)/i
 
 /** Sends what `from` says to `to`, `ms` late, in order. */
 function carry (from, to, ms) {

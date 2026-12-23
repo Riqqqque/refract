@@ -138,7 +138,7 @@ Keep it as it is, with `resource-pack` in `calcite.properties`. It always wins.
   - Only for a pack of up to 10 MB. Your server hands the file out itself, on the port you play on. `newer_textures_joined_mb` changes the limit, up to 15, and 0 turns this off.
   - Only up to 1 MB if the web server your pack is on can't hand out parts of a file. Most can. The log says so if yours can't.
   - If anything goes wrong, those players get your pack alone, from its own address, and the log says why. The same goes for a larger pack.
-- **A pack from another plugin** is treated like yours, but 1.20.3 to 26.3 get stand-ins for everything then.
+- **A pack from another plugin** is treated like yours. If it can't be read, those players get stand-ins for everything.
 
 ## A Velocity proxy
 

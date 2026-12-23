@@ -48,11 +48,11 @@ for players on 26.4.1, who need nothing.
 ## 2. Other packs, refusals and failures
 
 A game before 1.20.3 holds **one** server pack. A second one replaces the first. From 1.20.3 each has a
-UUID and they stack. So for older clients Refract offers nothing when the server or a plugin has a
-pack, and gives up its own look if one comes later. Calcite sends the server's pack before `login`
-and its plugins' right after it, so Refract knows when it has to choose.
+UUID and they stack. So older games get [one pack out of the two](#one-pack-out-of-the-servers-and-ours) when the server or a plugin has one, and
+newer ones both. Calcite sends the server's pack before `login` and the one it makes of its plugins' files right after it. A plugin can also
+send one at any time.
 
-On 1.20.3 and newer Refract's pack goes out with the server's. The one that comes last lies on top (read in the 26.3 jar, `DownloadedPackSource` and
+On 1.20.3 and newer Refract's pack goes out right before the first of the others, or is there already. The one that comes last lies on top (read in the 26.3 jar, `DownloadedPackSource` and
 `ServerPackManager`). After a yes to the first the game fetches the other without a question, and after a no it turns it down by itself (the same
 jar). When the server takes all packs away, the engine names the server's one by one, so that Refract's stays.
 
@@ -73,12 +73,16 @@ there, and a newer item would look like the owner's number 50. So the plugin rea
 - Textures don't count. A newer item with the owner's own texture shows that one.
 - The plugin fetches the end of the pack only, 64 KiB with an HTTP range, because a zip has the list of its files there. If the list is longer it fetches that in pieces of
   128 KiB.
-  It does so when the first player of such a version joins, and keeps the answer while the server runs. A look that failed is taken again after a minute.
+  It does so when the first player of such a version is sent that pack, and keeps the answer while the server runs, for the last 64 packs. A look that failed is taken again after a minute.
 - An owner's pack can have tens of thousands of files, and a call has 10 ms. So the list is gone through a piece at a time and Refract's own pack in as many steps as it takes
   (`engine/textures/looking.calx`). A step that is lost is taken again, as [when the packs are made](#how-it-works).
 - The first chunks wait for it, as for the player's answer, 30 seconds at most. If the list can't be read the player gets the usual stand-ins and the log says why.
-- Only the pack in the server's `resource-pack` is looked into, which comes before `login`. A plugin's comes after it, at the
-  address the player joined on, which the server itself may not reach. After such a pack Refract takes its look back.
+- **Every pack is looked into**, the server's own and those of plugins, and a stand-in stays wherever one of them changes a file it needs. If one goes away, the looks it hid come
+  back, and Calcite sends the chunks and items once more.
+- **A pack that Calcite serves for a plugin** has the address the player joined on, such as `http://play.example.org:25565/<sha1>.zip`. The server itself often can't reach that, for
+  example behind a router at home. So Refract asks this machine first, on the same port, and only then that address. Players join on different names, so it knows such a pack by the SHA-1.
+- **A pack that comes while the player is in the world** is read first, and until then the looks stay. Then the blocks and items that it changes become stand-ins.
+- After a pack that can't be read Refract takes its look back, because that one may change anything.
 
 | Client | The question | A no | A failed download |
 |---|---|---|---|
@@ -688,7 +692,7 @@ beneath a server's pack (`Search`). On 1.9 to 1.13.2, where how worn an item is 
 The one exception is a `pack.mcmeta` written for newer games only, which an older one can't read: Refract's goes in its place.
 Only a plain zip is taken. One that is encrypted, in several parts or in the 64-bit form, or has no `pack.mcmeta` or two, goes out alone as it is.
 
-**When.** The first player of a version gets the server's pack alone and starts the work, and the next one gets both. What it was made of is kept in `textures/joined`: `known.txt` has the address, and for each version
+**When.** The first player of a version gets the server's pack alone and starts the work, and the next one gets both. What it was made of is kept in `textures/joined`: `known.txt` has the address of each such pack, and for each version
 the SHA-1 of the server's list and of the joined pack. At the next start the plugin [looks into the server's pack](#2-other-packs-refusals-and-failures) again and puts last time's joined one up if nothing has changed, before anybody has joined.
 If the server's pack has changed, the joined one is made again and the old one deleted.
 
@@ -707,7 +711,9 @@ A web server that can't hand out part of a file gives all of it to each piece, s
 
 - **The server's own port hands out the whole pack**, which is why there is a limit, `newer_textures_joined_mb`, 10 as it comes. An owner with a pack of 50 MB has it somewhere made for that.
 - **Disk.** There are 16 packs of Refract's up to 1.20.2, so with every version seen a pack of 10 MB takes 160 MB, and 10 MB for its pieces. Each is made only when its first player comes.
-- **A plugin's pack**, sent in play, comes after the server's and takes its place up to 1.20.2. Those players see stand-ins.
+- **A plugin's pack** is joined in the same way, whenever it comes. It takes the place of the server's own up to 1.20.2, as it does without Refract, so the joined one is then made of that pack and Refract's.
+  Calcite gives out all of a pack of its own until [#1598](https://github.com/ellipog/calcite/pull/1598) is in, so without that only a plugin's pack up to 1 MB is joined.
+- **A player who said no** to a pack isn't asked about Refract's again when another one comes.
 - **1.8** follows `newer_textures_1_8`: the question that crashes a game without the folder is the server's own there, and Refract's changes nothing in it.
 - The file is the owner's work. It stays in the server's folder and goes to its players only.
 

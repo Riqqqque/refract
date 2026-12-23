@@ -31,7 +31,7 @@ on:
         description: How many milliseconds late each way is
         default: "0"
       pack:
-        description: "yes, no, broken (yes, and the download fails), own (the server has a pack too), early (yes, and the client joins while the packs are made) or late (that takes so long that the game asks in the middle of a scene): wait for Refract's resource packs and answer so"
+        description: "yes, no, broken (yes, and the download fails), own (the server has a pack too), plugin (another plugin has files for the game, with "beside": ["pack"] in the scene), early (yes, and the client joins while the packs are made) or late (that takes so long that the game asks in the middle of a scene): wait for Refract's resource packs and answer so"
         default: ""
       control:
         description: Also run each client on Mojang's own server, to tell its own warnings apart
