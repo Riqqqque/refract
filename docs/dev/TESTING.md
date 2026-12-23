@@ -1268,6 +1268,17 @@ Clients up to 1.15.2 make up an attribute their game doesn't have for that mob, 
 how many hearts a horse has. `lib/strict-attributes.js` knows which mob has which, and every bot fails with "an attribute the game
 makes up".
 
+A packet can be read without a fault and still be about something the client doesn't have. Until December 2026 a brewing stand told clients of 26.2 and
+older of a third and a fourth number, where their window has two: the game took them out of a list, failed, and from 1.20.5 on closed the connection.
+The bots took any number. `lib/strict-state.js` remembers what a client was told, by the rules of Mojang's own, and every bot fails with "something the
+game fails on" when
+
+- a window gets a stack or a number for a place it lacks,
+- an entity gets a value of another kind than it keeps there, or one past its last,
+- something that isn't alive swings, picks something up or has attributes,
+- a boss bar or a waypoint changes that isn't there,
+- an objective is made twice, or a player leaves a team without being on it.
+
 ```sh
 node tests/harness/bin/texts.js build/xlate                      # every client, half a minute
 node tests/harness/bin/texts.js build/xlate 1.20.6 1.21.10

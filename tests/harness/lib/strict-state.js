@@ -5,6 +5,8 @@
 // connection ("Packet handling error"), and before that the rest of the packet. No bot notices. The rules are those of the client of 26.1.2 (`ClientPacketListener`,
 // `Scoreboard`, `BossHealthOverlay`, `SynchedEntityData`, `AbstractContainerMenu`, `ClientWaypointManager`), and `semantics` has the data
 // of each entity by version.
+import { readVarInt } from './framing.js'
+import { packetTable, parsePacket } from './protocol.js'
 import { spawned } from './semantic-metadata.js'
 import { entityFields } from './semantics.js'
 import { menuOf } from './survival/menu.js'
@@ -175,5 +177,17 @@ export class Known {
     const w = this.at(p.windowId)
     const most = w?.kind === 'brewing_stand' && this.protocol >= BREWS_AT_ITS_OWN_PACE ? 4 : NUMBERS[w?.kind] ?? 0
     return w && this.protocol >= LISTS && !(p.property >= 0 && p.property < most) ? [`number ${p.property} of a window with ${most} (${w.kind})`] : []
+  }
+}
+
+/** The same for packets nobody has read yet: what to ask of each a client of `version` is sent in play. */
+export function heldTo (version) {
+  const names = packetTable(version, 'play', 'toClient').byId
+  const known = new Known(version)
+  return payload => {
+    const name = names.get(readVarInt(payload).value)
+    if (!known[`on_${name}`] && !/spawn/.test(name)) return []
+    const { data } = parsePacket(version, 'play', 'toClient', payload)
+    return data ? known.faults(name, data) : []
   }
 }
