@@ -99,6 +99,10 @@ packets. What is left:
   every block clicked with an empty hand and 29 items, does on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
+- **What lies on a shelf turns** up to 1.19.3, because it is shown as something dropped. The hand of an armor stand nobody sees would hold it still, but each kind of
+  item sits differently in it, so it needs a table for each. Start: `tools/blocks/shelved.mjs`, which has one for item displays. The pattern of a banner and the trim of armor are left out on
+  every version (`docs/steps/notes/s777_778.md`, "What lies on a shelf"). 1.21.9 to 26.3 have shelves of their own, and their block entities keep the names of the items: one the client doesn't know
+  is probably not shown there. *Read in code*, nobody has looked.
 - **The stack in the hand looks one smaller after a placing the server refused**, until the slot is told again. *Seen in Mojang's own client* on 1.13.2 to 1.21.4 (run 51245575815). Not looked at
   on Mojang's own server. Start: `engine/pours.calx`, which gives back what a bucket took.
 - A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
@@ -150,8 +154,8 @@ out. All *read in the client's files* unless it says otherwise.
   protocol with 1.21.3.
 - **Join time.** Building the chain was the slowest part. On 1.8.9 it came to 8.5 million loop turns in one call, the first configuration
   frame (`custom_payload`). On one of GitHub's machines Calcite stopped that call at 21.7 ms, and the player was out. Now no call of a login takes
-  more than 0.6 million (*counted*), or 1.7 ms there (*timed*, run 51252868890). What takes longest now comes right after it: the registries and the tags, up to
-  4 ms on a server with 120 biomes of a data pack. The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
+  more than 0.6 million (*counted*), or 1.7 ms there (*timed*, run 51252868890). What takes longest now comes right after it: the tags, up to
+  8 ms on the slowest of GitHub's machines (*timed*, run 51253252148), and the registries, up to 6 (run 51253245004). The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.

@@ -11,6 +11,23 @@
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is
 running (`gh run list`) before you start something large.
 
+## How long it takes
+
+Before is 21 and 22 December, now is the night to 23 December. With the wait for a machine, where it says so.
+
+| | Before | Now |
+|---|---|---|
+| `ci` for a pull request | 9 to 10 minutes | 3 min 23 s in the middle of 66 green runs, wait included, and 4 min 46 s of the next 60, when all 40 machines were in use |
+| `ci` for a change of the docs alone | the same | half a minute |
+| Every item, every packet, and the logins, for each version | 111, 96 and 32 s | 94, 52 and 13 s |
+| Calcite for a branch | 228 to 342 s, compiled anew | 4 s, from what `main` has stored. The first runs after Refract asks for a newer Calcite still compile it |
+| The tour of Mojang's client on 1.8.9, 1.16.5, 1.21.4 and 26.2 | 108, 147, 126 and 140 s | 70, 101, 82 and 98 to 107 s |
+| The bots' whole session on each version, at night | 545 s | 226 s |
+| What the games read, the longest machine's part | 564 s | 414 s |
+| The one file for a release | 114 to 119 s | 44 s |
+
+What a pull request no longer looks at itself is told [below](#only-what-a-change-reaches). `main` and the night do.
+
 ## The checks of a pull request
 
 The first job, "What the change reaches", takes some seconds and says which of the others run ([below](#only-what-a-change-reaches)). They start at the same time:
@@ -113,11 +130,11 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 | Windows library, refract.calcite | Both libraries at the same time, starting from what `ci` compiled on `main`. The second job packs the file once the first is done (`wait-for-artifact.sh`) | 2 |
 | Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
-| Reads | The code of the 51 games before 26.4.1 reads every value a server can send, and 26.4.1's every value they can (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 3 |
+| Reads | The code of the 51 games before 26.4.1 reads every value a server can send, and 26.4.1's every value they can (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 5 |
 | Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 26, with two visits on each |
 | Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat and where it doesn't, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
-After the build that is all of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+After the build that is two more than the 40 machines there are, so the last two jobs start when the first are through. What else waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.
 
 **The last whole round** is run 51062524840 of 22 December, on `e861a999` with #336 and #339, before #348 made the packs in smaller steps. It took 9 minutes and 40 seconds. All 104 sessions went through every stage,

@@ -1,6 +1,7 @@
 // What a player sees of another one in ordinary play: where they are, what they wear and hold, whether they lie, ride or
 // can't be seen, after each has been away, died, or was in another world.
 import { HOME, at, spot } from '../context.js'
+import { endOf } from '../driver-modern.js'
 import { entityData, listen, summon } from '../entities.js'
 import { clientStack } from '../items.js'
 import { action, watcher } from '../player.js'
@@ -40,10 +41,12 @@ export class Sight {
     const body = this.bodies.get(p?.entityId)
     if (!body) return
     if (name === 'rel_entity_move' || name === 'entity_move_look') {
-      const steps = p.steps ?? [p]
-      for (const s of steps) { body.x += (s.dX ?? s.dx) / part; body.y += (s.dY ?? s.dy) / part; body.z += (s.dZ ?? s.dz) / part }
-    } else if (name === 'entity_teleport' || name === 'sync_entity_position') Object.assign(body, { x: p.x / whole, y: p.y / whole, z: p.z / whole })
-    else if (name === 'entity_equipment') for (const e of p.equipments ?? [p]) body.gear[e.slot] = e.item
+      // Since 26.3 a move is a list of steps, or one alone.
+      for (const s of [p.delta ?? p].flat()) { body.x += (s.dX ?? s.dx) / part; body.y += (s.dY ?? s.dy) / part; body.z += (s.dZ ?? s.dz) / part }
+    } else if (name === 'entity_teleport' || name === 'sync_entity_position') {
+      const end = p.position ? endOf(p.position) : p
+      Object.assign(body, { x: end.x / whole, y: end.y / whole, z: end.z / whole })
+    } else if (name === 'entity_equipment') for (const e of p.equipments ?? [p]) body.gear[e.slot] = e.item
     else if (name === 'entity_metadata') for (const m of p.metadata) body.data.set(m.key, m.value)
     else if (name === 'bed') body.lies = true
     else if (name === 'animation' && p.animation === 2) body.lies = false
@@ -167,6 +170,8 @@ export default {
       await ctx.idle(1500)
       await agrees('after the death of the player')
     } finally {
+      // The server keeps what they have, and the next stage may need their bare fist.
+      await server.ask(`clear ${NAME}`)
       await eye.quit()
       heard.stop()
       await server.ask('execute in minecraft:the_nether run forceload remove 0 0')
