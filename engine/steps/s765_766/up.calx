@@ -7,20 +7,38 @@
 /// is left of the tag becomes `custom_data`, as the fixer leaves it. Components 1.20.6 takes
 /// from the item itself are not sent, as the client sends none of them.
 ///
+/// 1.20.4 checks nothing of what a tag says, and players make items by command and keep them in a saved hotbar: a sword
+/// with sharpness 1000, a book with a title longer than one can write. From 1.20.5 on each value has its range, and a
+/// server closes the connection over one outside it. So each gets the closest it can have (the codecs of 26.4.1's
+/// `DataComponents`), which is mostly how 1.20.4 takes it too.
+///
 /// A stack marked as a stand-in (`types.substitute`) becomes the item it stands for.
 module steps.s765_766.up
 
 import nbt.tag.{Form, read, write}
-import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s765_766.items.{egg_tag}
 import steps.s765_766.store.{Store, index_of}
+import types.handmade.{is_name, text_tag}
 import types.heads.{has_made_id}
 import types.json_text.{parsing_work}
 import types.substitute.{checked, unmark}
 import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_DEPTH: i32 = 16
+
+/// The most of each thing the newest server reads: an enchantment's level, a stack in a box or a bundle, lines of lore,
+/// explosions, pages of a book and quill, and letters of such a page, of a title and of a player's name.
+const MAX_LEVEL: i32 = 255
+const MAX_HELD: i32 = 99
+const MAX_LINES: usize = 256
+const MAX_EXPLOSIONS: usize = 256
+const MAX_PAGES: usize = 100
+const MAX_PAGE: usize = 1024
+const MAX_TITLE: usize = 32
+const MAX_PLAYER_NAME: usize = 16
+/// The last generation of a written book, a tattered one.
+const LAST_GENERATION: i32 = 3
 
 // The work for each copy of a tag (`data_work`). Measured.
 const COPY_WORK: i64 = 60
@@ -159,7 +177,7 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
     let hide = int_or(rest.remove(String("HideFlags")), 0)
     if let t = rest.remove(String("Damage")) {
         var w = Writer.new()
-        w.varint(int_or(some(t), 0))
+        w.varint(at_least_0(int_or(some(t), 0)))
         add(mut p, DAMAGE, w)
     }
     if let t = rest.remove(String("Unbreakable")) {
@@ -178,8 +196,9 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
         }
         if let Tag.List(lines) = display.remove(String("Lore")) ?? Tag.End {
             var w = Writer.new()
-            w.varint(i32.wrap(lines.len()))
-            for line in lines {
+            let most = lines.len().min(MAX_LINES)
+            w.varint(i32.wrap(most))
+            for line in lines[..most] {
                 let text = line.as_str() ?? String("")
                 write(mut w, Form.Nameless, some(text_tag(text)))
             }
@@ -210,11 +229,16 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
                     empty = true
                     continue
                 }
+                // One of level 0 does nothing, and the item shines all the same.
                 let level = int_or(e.get(String("lvl")), 1)
+                if level <= 0 {
+                    empty = true
+                    continue
+                }
                 let name = if id == "minecraft:sweeping" or id == "sweeping" { String("sweeping_edge") } else { id }
                 let i = index_of(s.enchantments, name) else continue
                 body.varint(i)
-                body.varint(level)
+                body.varint(level.min(MAX_LEVEL))
                 n += 1
             }
             var w = Writer.new()
@@ -268,8 +292,9 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
     }
     for (key, kind) in [("CustomModelData", CUSTOM_MODEL_DATA), ("RepairCost", REPAIR_COST), ("map", MAP_ID)] {
         if let t = rest.remove(String(key)) {
+            let value = int_or(some(t), 0)
             var w = Writer.new()
-            w.varint(int_or(some(t), 0))
+            w.varint(if kind == REPAIR_COST { at_least_0(value) } else { value })
             add(mut p, kind, w)
         }
     }
@@ -312,7 +337,16 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
             }
         }
     }
-    for (key, kind) in [("DebugProperty", DEBUG_STICK_STATE), ("EntityTag", ENTITY_DATA), ("Recipes", RECIPES)] {
+    if let Tag.List(names) = rest.remove(String("Recipes")) ?? Tag.End {
+        var known = List<Tag>()
+        for name in names {
+            if is_name(name.as_str() ?? String(" ")) { known.push(name.copy()) }
+        }
+        var w = Writer.new()
+        write(mut w, Form.Nameless, some(Tag.List(known)))
+        add(mut p, RECIPES, w)
+    }
+    for (key, kind) in [("DebugProperty", DEBUG_STICK_STATE), ("EntityTag", ENTITY_DATA)] {
         if let t = rest.remove(String(key)) {
             var w = Writer.new()
             write(mut w, Form.Nameless, some(t))
@@ -343,13 +377,14 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
     }
     if let Tag.Compound(f) = rest.remove(String("Fireworks")) ?? Tag.End {
         var w = Writer.new()
-        w.varint(int_or(field(f, "Flight"), 0))
+        w.varint(at_least_0(int_or(field(f, "Flight"), 0)))
         var list = List<Tag>()
         if let Tag.List(l) = field(f, "Explosions") ?? Tag.End {
             list = l
         }
-        w.varint(i32.wrap(list.len()))
-        for e in list {
+        let most = list.len().min(MAX_EXPLOSIONS)
+        w.varint(i32.wrap(most))
+        for e in list[..most] {
             if let Tag.Compound(c) = e {
                 explosion(mut w, c)
             } else {
@@ -460,16 +495,16 @@ fn books(rest: mut LinkedMap<String, Tag>, p: mut Patch) ! Error {
     }
     if let Tag.String(t) = title ?? Tag.End {
         var w = Writer.new()
-        w.string(t, MAX_STRING)
+        w.string(first(t, MAX_TITLE), MAX_STRING)
         if let Tag.String(ft) = rest.remove(String("filtered_title")) ?? Tag.End {
             w.present(true)
-            w.string(ft, MAX_STRING)
+            w.string(first(ft, MAX_TITLE), MAX_STRING)
         } else {
             w.present(false)
         }
         w.string(text_in(rest, "author") ?? String(""), MAX_STRING)
         _ = rest.remove(String("author"))
-        w.varint(int_or(rest.remove(String("generation")), 0))
+        w.varint(at_least_0(int_or(rest.remove(String("generation")), 0)).min(LAST_GENERATION))
         w.varint(i32.wrap(list.len()))
         for (i, page) in list.enumerate() {
             write(mut w, Form.Nameless, some(page_tag(page.as_str() ?? String(""))))
@@ -488,12 +523,13 @@ fn books(rest: mut LinkedMap<String, Tag>, p: mut Patch) ! Error {
         return
     }
     var w = Writer.new()
-    w.varint(i32.wrap(list.len()))
-    for (i, page) in list.enumerate() {
-        w.string(page.as_str() ?? String(""), MAX_STRING)
+    let most = list.len().min(MAX_PAGES)
+    w.varint(i32.wrap(most))
+    for (i, page) in list[..most].enumerate() {
+        w.string(first(page.as_str() ?? String(""), MAX_PAGE), MAX_STRING)
         if let f = filters.find("{i}") {
             w.present(true)
-            w.string(f.as_str() ?? String(""), MAX_STRING)
+            w.string(first(f.as_str() ?? String(""), MAX_PAGE), MAX_STRING)
         } else {
             w.present(false)
         }
@@ -551,8 +587,9 @@ fn explosion(w: mut Writer, e: LinkedMap<String, Tag>) {
 // `SkullOwner`: a name, or a compound of `Name`, `Id` and `Properties`.
 fn profile(w: mut Writer, t: Tag) {
     if let Tag.String(name) = t {
-        w.present(true)
-        w.string(name, MAX_STRING)
+        let known = is_player_name(name)
+        w.present(known)
+        if known { w.string(name, MAX_STRING) }
         w.present(false)
         w.varint(0)
         return
@@ -563,12 +600,10 @@ fn profile(w: mut Writer, t: Tag) {
         w.varint(0)
         return
     }
-    if let name = text_in(m, "Name") {
-        w.present(true)
-        w.string(name, MAX_STRING)
-    } else {
-        w.present(false)
-    }
+    let owner = text_in(m, "Name") ?? String(" ")
+    let known = is_player_name(owner)
+    w.present(known)
+    if known { w.string(owner, MAX_STRING) }
     let real: Tag? = if has_made_id(m) { none } else { field(m, "Id") }
     if let Tag.IntArray(id) = real ?? Tag.End {
         w.present(true)
@@ -672,7 +707,7 @@ fn block_entity(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: 
 fn nested(s: Store, w: mut Writer, c: LinkedMap<String, Tag>, depth: i32) ! Error {
     let name = text_in(c, "id") ?? String("minecraft:air")
     var item = s.item_id(name) ?? 0
-    let count = int_or(field(c, "Count"), 1)
+    let count = int_or(field(c, "Count"), 1).min(MAX_HELD)
     var tag = LinkedMap<String, Tag>()
     if let Tag.Compound(t) = field(c, "tag") ?? Tag.End {
         tag = t
@@ -695,16 +730,6 @@ fn nested(s: Store, w: mut Writer, c: LinkedMap<String, Tag>, depth: i32) ! Erro
     try write_stack(s, mut w, item, count, tag, depth + 1)
 }
 
-/// A JSON text component (1.20.4 NBT keeps names, lore and pages so) as the NBT form 1.20.6
-/// sends: objects become compounds, arrays lists of compounds, booleans bytes. Text that isn't
-/// JSON is taken as plain text, as 1.20.4 does.
-pub fn text_tag(text: String) -> Tag {
-    match parse(text.copy()) {
-        ok(json) => return json_tag(json, 0),
-        err(_) => return Tag.String(text.copy()),
-    }
-}
-
 /// A page of a written book. One without a style is a string, as the newest server writes it and `stored_page` took it from.
 fn page_tag(text: String) -> Tag {
     let tag = text_tag(text)
@@ -718,40 +743,31 @@ fn page_tag(text: String) -> Tag {
     return tag
 }
 
-fn json_tag(v: Json, depth: i32) -> Tag {
-    if depth > 64 {
-        return Tag.String(String(""))
+fn at_least_0(value: i32) -> i32 {
+    return value.max(0)
+}
+
+// The first `most` letters of `text`, as Java counts them.
+fn first(text: String, most: usize) -> String {
+    if text.utf16_len() <= most { return text.copy() }
+    var out = String()
+    var left = most
+    for ch in text.runes() {
+        let units = if u32(ch) > 0xffff { 2usize } else { 1usize }
+        if units > left { break }
+        left -= units
+        out.push(ch)
     }
-    match v {
-        Json.Null => return Tag.String(String("")),
-        Json.Bool(b) => return Tag.Byte(if b { 1 } else { 0 }),
-        Json.Int(i) => return Tag.Int(i32.wrap(i)),
-        Json.UInt(u) => return Tag.Long(i64.wrap(u)),
-        Json.Big(b) => return Tag.String(b.copy()),
-        Json.Float(f) => return Tag.Double(f),
-        Json.Str(s) => return Tag.String(s.copy()),
-        Json.Array(items) => {
-            var list = List<Tag>()
-            for item in items {
-                let t = json_tag(item, depth + 1)
-                if let Tag.Compound(_) = t {
-                    list.push(t)
-                } else {
-                    var m = LinkedMap<String, Tag>()
-                    m.insert(String("text"), t)
-                    list.push(Tag.Compound(m))
-                }
-            }
-            return Tag.List(list)
-        },
-        Json.Object(members) => {
-            var m = LinkedMap<String, Tag>()
-            for (k, item) in members {
-                m.insert(k.copy(), json_tag(item, depth + 1))
-            }
-            return Tag.Compound(m)
-        },
+    return out
+}
+
+// Whether a player can have this name (`StringUtil.isValidPlayerName`). A head of anyone else has only its skin.
+fn is_player_name(name: String) -> bool {
+    if name.utf16_len() > MAX_PLAYER_NAME { return false }
+    for b in name.to_bytes() {
+        if b <= 32u8 or b >= 127u8 { return false }
     }
+    return true
 }
 
 fn int_or(t: Tag?, default: i32) -> i32 {

@@ -10,8 +10,13 @@
 /// for a sound the client has no number for although it is among its files, which are often those of
 /// the version after it: 1.20.4 has the armadillo's. Only its name plays such a sound. And a client with the newer recordings
 /// from Refract's pack (`textures.sounds`) gets the name they have there.
+///
+/// The same recording isn't as loud and as high in every game: each has its own list of sounds, which says so for every recording, and Mojang
+/// has moved what the server used to say into it. A button was played at 0.3 of its loudness up to 1.19.2 and is played "as it is" since,
+/// so an older game would click more than three times as loud. `gen.loudness` has what the lists differ by.
 module types.sound
 
+import gen.loudness.{LOUDNESS}
 import mappings.sounds.{BY_NAME, CHANGED, NEWEST, STEPS}
 import textures.sounds.{Newer}
 import types.ids.{Ids}
@@ -109,13 +114,31 @@ pub struct Names {
     play: i32
     play_entity: i32
     stop: i32
+    loud: List<Loud>
+}
+
+/// A sound the client's own list has louder or higher than the newest game's: its number and its name there, and what the volume and the
+/// pitch in a packet are to be multiplied by.
+struct Loud {
+    id: i32
+    name: str
+    volume: f32
+    pitch: f32
+}
+
+fn louder(client: i32) -> List<Loud> {
+    var out: List<Loud> = []
+    for (id, name, from, until, volume, pitch) in LOUDNESS {
+        if from <= client and client < until { out.push(Loud { id, name, volume, pitch }) }
+    }
+    return out
 }
 
 /// None if the server is older than 1.19.3, whose packets are others, or if the client is 1.8's:
 /// that one's step has every name.
 pub fn sound_names(client: i32, server: i32, names: List<String>) -> Names? {
     if server < 761 or client >= server { return none }
-    return some(Names { client, server, play: number("sound_effect", names), play_entity: number("entity_sound_effect", names), stop: number("stop_sound", names) })
+    return some(Names { client, server, play: number("sound_effect", names), play_entity: number("entity_sound_effect", names), stop: number("stop_sound", names), loud: if server == NEWEST { louder(client) } else { [] } })
 }
 
 fn number(name: str, names: List<String>) -> i32 {
@@ -127,8 +150,8 @@ impl Names {
         return [self.play, self.play_entity, self.stop]
     }
 
-    /// Copies the packet `id` with the client's name for its sound. False if the client has nothing like it. `newer` are those it
-    /// has from Refract's pack.
+    /// Copies the packet `id` with the client's name for its sound, and as loud and high as the newest game plays it. False if the client
+    /// has nothing like it. `newer` are those it has from Refract's pack, whose list says of them what the newest game's does.
     pub fn turn(self, id: i32, r: mut Reader, w: mut Writer, newer: Newer? = none) -> bool ! Error {
         if id == self.stop {
             let flags = try r.u8()
@@ -147,24 +170,54 @@ impl Names {
             if v > 0 and self.server == NEWEST and by_name {
                 var name: String? = none
                 if let filed = among_files(self.client, v - 1, String()) { name = some("minecraft:{filed}") }
-                if let has = newer { name = has.by_number(v - 1) ?? name }
+                var brought = false
+                if let has = newer {
+                    if let there = has.by_number(v - 1) {
+                        name = some(there)
+                        brought = true
+                    }
+                }
                 if let there = name {
                     w.varint(0)
                     w.string(there, MAX_STRING)
                     w.present(false)
+                    if not brought { try self.as_loud(self.loud.position(|l| l.id == v - 1), id == self.play, mut r, mut w) }
                     r.copy_rest_to(mut w)
                     return true
                 }
             }
             w.varint(v)
+            var at = self.loud.position(|l| l.id == v - 1)
             if v == 0 {
-                let name = self.named(try r.string(MAX_STRING), if by_name { newer } else { none })
+                let said = try r.string(MAX_STRING)
+                let has = if by_name { newer } else { none }
+                let name = self.named(said.copy(), has)
                 if name.is_empty() { return false }
                 w.string(name, MAX_STRING)
+                let ranged = try r.present()
+                w.present(ranged)
+                if ranged { try r.copy_to(mut w, 4usize) }
+                let plain = said.trim_prefix("minecraft:")
+                if not name.starts_with("refract:") { at = self.loud.position(|l| l.name == plain) }
             }
+            try self.as_loud(at, id == self.play, mut r, mut w)
         }
         r.copy_rest_to(mut w)
         return true
+    }
+
+    // The rest of a sound's packet up to its pitch, with the volume and the pitch changed by the row `at` of `loud`.
+    fn as_loud(self, at: usize?, placed: bool, r: mut Reader, w: mut Writer) ! Error {
+        let row = at else return
+        let by = self.loud[row]
+        w.varint(try r.varint())
+        // Where it is, or whom it follows.
+        if placed { try r.copy_to(mut w, 12usize) } else { w.varint(try r.varint()) }
+        let volume = try r.f32()
+        let wanted = volume * by.volume
+        // 1.8 hears a sound from as far as the packet is loud, whatever its own list says.
+        w.f32(if self.client < 107 { wanted.min(volume.max(1.0)) } else { wanted })
+        w.f32((try r.f32()) * by.pitch)
     }
 
     fn named(self, name: String, newer: Newer?) -> String {
@@ -220,4 +273,44 @@ fn a_sound_with_no_number_for_the_client_goes_by_name() ! Error {
         assert((try r.u8()) == 7)
     }
     assert(renamed(765, NEWEST, "minecraft:{newest}") == "minecraft:{filed}")
+}
+
+@test
+fn a_click_is_as_loud_as_the_newest_game_s() ! Error {
+    // block.stone_button.click_on by its number, from the player before (0.3 of its loudness, and lower).
+    let names = sound_names(340, NEWEST, [String("sound_effect"), String("entity_sound_effect"), String("stop_sound")]) else { panic("no names") }
+    let click = try sound_at(names, 1102, "", 1.0, 1.0)
+    assert(click.0 > 0.29 and click.0 < 0.31 and click.1 > 0.59 and click.1 < 0.61, "{click.0} {click.1}")
+    // The same by its name, and one that every list has alike.
+    let named = try sound_at(names, 0, "minecraft:block.stone_button.click_on", 1.0, 1.0)
+    assert(named.0 > 0.29 and named.0 < 0.31, "{named.0}")
+    assert((try sound_at(names, 0, "minecraft:entity.cow.ambient", 0.4, 1.5)) == (0.4, 1.5))
+    assert((try sound_at(names, 0, "shop:bell", 0.4, 1.5)) == (0.4, 1.5))
+}
+
+// How loud and how high the client is told to play it.
+fn sound_at(names: Names, id: i32, name: str, volume: f32, pitch: f32) -> (f32, f32) ! Error {
+    var w = Writer.new()
+    w.varint(id)
+    if id == 0 {
+        w.string(name, MAX_STRING)
+        w.present(false)
+    }
+    w.varint(4)
+    for _ in 0..3 { w.i32(8) }
+    w.f32(volume)
+    w.f32(pitch)
+    w.i64(1)
+    var r = Reader.new(w.into_bytes())
+    var out = Writer.new()
+    let there = try names.turn(0, mut r, mut out)
+    assert(there and r.left() == 0usize)
+    var back = Reader.new(out.into_bytes())
+    if (try back.varint()) == 0 {
+        _ = try back.string(MAX_STRING)
+        _ = try back.present()
+    }
+    _ = try back.varint()
+    try back.skip(12usize)
+    return (try back.f32(), try back.f32())
 }

@@ -81,7 +81,9 @@ import shelves from './shelves.js'
 import usedOnce from './used-once.js'
 import stacks from './stacks.js'
 import hidden from './hidden.js'
+import lines from './lines.js'
 import holding from './holding.js'
+import signs from './signs.js'
 import creative from './creative.js'
 import pickBlock from './pick-block.js'
 import otherHand from './other-hand.js'
@@ -132,7 +134,7 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
-  mannequin, hidden,
+  mannequin, hidden, lines,
   floatingText,
   riders,
   displays,
@@ -156,7 +158,7 @@ export const STAGES = [
   riding,
   mounts,
   longRide,
-  husbandry,
+  husbandry, signs,
   thereAndBack,
   lectern,
   workshop,

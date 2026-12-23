@@ -7,17 +7,19 @@ import nbt.tag.{Form, copy, write}
 import std.bytes.{base64}
 import std.nbt.{Tag}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s761_762.displays.{board, camera, displayed, metadata, remove, spawn, step_by, teleport}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
-import types.chunk.{sections_counted}
+import types.chunk.{map_kinds, sections_counted}
+import types.column.{Column}
 import types.sound.{sound_held}
 import types.stats
 import types.substitute.{note}
 import types.v120
 import types.window.{NOWHERE}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -169,25 +171,22 @@ impl Handler<Store> for Chunk {
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         var entities = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            // Packed X and Z, Y.
-            let at = try ctx.r.bytes(3usize)
-            let kind = try ctx.r.varint()
-            let old = try ctx.store.down.block_entity(kind)
-            if let k = old {
-                entities.raw(at)
-                entities.varint(k)
-                try copy(mut ctx.r, mut entities, Form.Named, Form.Named)
-                kept += 1
-            } else {
-                var gone = Writer.new()
-                try copy(mut ctx.r, mut gone, Form.Named, Form.Named)
-            }
-        }
-        ctx.w.varint(kept)
+        ctx.w.varint(try map_kinds(ctx.store.down, Form.Named, i32.wrap(n), mut ctx.r, mut entities))
         ctx.w.raw(entities.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if store.sections >= 0 and usize.wrap(store.sections) != column.sections.len() { return false }
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try map_kinds(store.down, Form.Named, column.count, mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 
@@ -275,17 +274,6 @@ impl Handler<Store> for OpenWindow {
             ctx.w.varint(HOPPER)
         }
         ctx.r.copy_rest_to(mut ctx.w)
-    }
-}
-
-/// `craft_progress_bar` (vanilla `container_set_data`): a smithing table's says that the items make
-/// nothing (`SmithingMenu.hasRecipeError`, 1.19.4 jar). A hopper has none, and the client fails on it.
-pub struct ContainerSetData {}
-
-impl Handler<Store> for ContainerSetData {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        if ctx.store.smithing.is(i32(try ctx.r.u8())) { return }
-        ctx.pass()
     }
 }
 

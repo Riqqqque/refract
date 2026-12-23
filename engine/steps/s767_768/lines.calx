@@ -1,0 +1,197 @@
+/// The lines a plugin adds to the player list, in the plugin's order.
+///
+/// Since 1.21.2 an entry says where it goes: the highest `list_order` is first. Up to 1.21.1 the game sorts by itself: spectators
+/// last, then by team, whoever has none first, then by name (`PlayerTabOverlay.PLAYER_COMPARATOR`, 1.21.1 and 26.4.1 jars; the same
+/// in 1.8.9). Calcite gives all lines the name "Calcite", so there they came in any order, and between the players.
+///
+/// Nobody sees a line's name, as the list shows its text. So a line with a place gets a name that sorts where it goes: a space, which
+/// is before all that a player's name can have, and seven colour codes that count from the top. The game draws nothing for those where it does
+/// show names, when it completes one in a command. A name can't change, so a line that moves goes and comes again.
+module steps.s767_768.lines
+
+import step.{Ctx, Handler}
+import steps.s767_768.clientbound.{copy_nbt}
+import steps.s767_768.store.{Line, Store}
+import wire.{MAX_STRING, Reader, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action` of the 1.21.3 jar, bit =
+/// 1 << ordinal): 1.21.2 appended `update_list_order` (0x40, a VarInt) to 1.21.1's six.
+const ADD_PLAYER: u8 = 0x01
+const INITIALIZE_CHAT: u8 = 0x02
+const UPDATE_GAME_MODE: u8 = 0x04
+const UPDATE_LISTED: u8 = 0x08
+const UPDATE_LATENCY: u8 = 0x10
+const UPDATE_DISPLAY_NAME: u8 = 0x20
+const UPDATE_LIST_ORDER: u8 = 0x40
+const OLD_ACTIONS: u8 = 0x3F
+
+/// The codes the game takes out of a text it draws, in the order it sorts them. Seven of them count to 22^7, which is more than an int has.
+const CODES: str = "0123456789abcdefklmnor"
+const DIGITS: usize = 7
+const MAX_ORDER: i32 = 2147483647
+
+/// The name of a line that the server calls `given` and wants at `order`.
+fn name_at(given: String, order: i32) -> String {
+    if order <= 0 { return given.copy() }
+    let codes = String(CODES).to_bytes()
+    let base = i32.wrap(codes.len())
+    var left = MAX_ORDER - order
+    var digits = List<u8>()
+    for _ in 0usize..DIGITS {
+        digits.push(codes[usize.wrap(left % base)])
+        left /= base
+    }
+    var name = List<u8>()
+    name.push(0x20)
+    for i in 0usize..DIGITS {
+        // The section sign, in UTF-8.
+        name.extend([0xC2, 0xA7, digits[DIGITS - 1usize - i]])
+    }
+    return String.from_utf8(name)!
+}
+
+/// `player_info` (vanilla `player_info_update`): `update_list_order` goes, with the VarInt it adds
+/// to each entry, and the lines get names in its place. A packet with no other action is dropped.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let actions = try ctx.r.u8()
+        if (actions & UPDATE_LIST_ORDER) == 0 {
+            ctx.pass()
+            return
+        }
+        let kept = actions & OLD_ACTIONS
+        // A player always comes with a game mode, as in `createPlayerInitializing`.
+        let adds_lines = (kept & ADD_PLAYER) != 0 and (kept & UPDATE_GAME_MODE) == 0 and (kept & UPDATE_DISPLAY_NAME) != 0
+        // What a line that moves needs: Calcite sends it all with each change.
+        let moves_lines = (kept | UPDATE_LISTED) == (UPDATE_LISTED | UPDATE_LATENCY | UPDATE_DISPLAY_NAME)
+        var gone = Writer.new()
+        var gone_n = 0
+        var stay = Writer.new()
+        var stay_n = 0
+        var back = Writer.new()
+        var back_n = 0
+        for _ in 0usize..(try ctx.r.count(MAX_LIST)) {
+            let who = (try ctx.r.i64(), try ctx.r.i64())
+            var entry = Writer.new()
+            try player_entry(mut ctx.r, mut entry, kept)
+            let order = try ctx.r.varint()
+            let was: i32? = if let line = ctx.store.lines.find(who) { some(line.order) } else { none }
+            let moved = was != none and was != some(order)
+            if adds_lines {
+                var row = Reader.new(entry.into_bytes())
+                let given = try row.string(16)
+                if moved {
+                    id(mut gone, who)
+                    gone_n += 1
+                }
+                id(mut stay, who)
+                stay_n += 1
+                stay.string(name_at(given, order), 16)
+                row.copy_rest_to(mut stay)
+                ctx.store.lines.insert(who, Line { name: given, order: order })
+                continue
+            }
+            if moved and moves_lines {
+                let line = mut ctx.store.lines.find(who) else continue
+                line.order = order
+                id(mut gone, who)
+                gone_n += 1
+                id(mut back, who)
+                back_n += 1
+                back.string(name_at(line.name, order), 16)
+                back.varint(0)
+                if (kept & UPDATE_LISTED) == 0 { back.bool(true) }
+                back.append(entry)
+                continue
+            }
+            id(mut stay, who)
+            stay_n += 1
+            stay.append(entry)
+        }
+        if gone_n > 0 {
+            var out = Writer.new()
+            out.varint(gone_n)
+            out.append(gone)
+            ctx.to_client("player_remove", out)
+        }
+        if kept != 0 and stay_n > 0 { send(mut ctx, kept, stay_n, stay) }
+        if back_n > 0 { send(mut ctx, ADD_PLAYER | UPDATE_LISTED | UPDATE_LATENCY | UPDATE_DISPLAY_NAME, back_n, back) }
+    }
+}
+
+/// `player_remove` (vanilla `player_info_remove`), the same in both: a line that is gone is forgotten.
+pub struct PlayerRemove {}
+
+impl Handler<Store> for PlayerRemove {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if not ctx.store.lines.is_empty() {
+            for _ in 0usize..(try ctx.r.count(MAX_LIST)) { _ = ctx.store.lines.remove((try ctx.r.i64(), try ctx.r.i64())) }
+        }
+        ctx.pass()
+    }
+}
+
+fn id(w: mut Writer, who: (i64, i64)) {
+    w.i64(who.0)
+    w.i64(who.1)
+}
+
+fn send(ctx: mut Ctx<Store>, actions: u8, n: i32, entries: Writer) {
+    var out = Writer.new()
+    out.u8(actions)
+    out.varint(n)
+    out.append(entries)
+    ctx.to_client("player_info", out)
+}
+
+// The data of one `player_info` entry for the actions in `actions`, in their order.
+fn player_entry(r: mut Reader, w: mut Writer, actions: u8) ! Error {
+    if (actions & ADD_PLAYER) != 0 {
+        w.string(try r.string(16), 16)
+        let n = try r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+            w.string(try r.string(MAX_STRING), MAX_STRING)
+            let signed = try r.present()
+            w.present(signed)
+            if signed {
+                w.string(try r.string(MAX_STRING), MAX_STRING)
+            }
+        }
+    }
+    if (actions & INITIALIZE_CHAT) != 0 {
+        let has = try r.present()
+        w.present(has)
+        if has {
+            // Session ID, key expiry, public key, key signature.
+            try r.copy_to(mut w, 24usize)
+            let key = try r.count(512usize)
+            w.varint(i32.wrap(key))
+            try r.copy_to(mut w, key)
+            let signature = try r.count(4096usize)
+            w.varint(i32.wrap(signature))
+            try r.copy_to(mut w, signature)
+        }
+    }
+    if (actions & UPDATE_GAME_MODE) != 0 {
+        w.varint(try r.varint())
+    }
+    if (actions & UPDATE_LISTED) != 0 {
+        try r.copy_to(mut w, 1usize)
+    }
+    if (actions & UPDATE_LATENCY) != 0 {
+        w.varint(try r.varint())
+    }
+    if (actions & UPDATE_DISPLAY_NAME) != 0 {
+        let has = try r.present()
+        w.present(has)
+        if has {
+            try copy_nbt(mut r, mut w)
+        }
+    }
+}

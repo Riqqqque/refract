@@ -7,17 +7,19 @@ import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.blocks.{entity_down}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s765_766.items.{Stack, read_cost, read_stack, slot_down, write_slot}
 import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, read_particle, rgb, write_particle}
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
 import steps.s765_766.names.{DYES, RECIPE_SERIALIZERS}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.map_marks.{older_mark}
 import types.sound.{sound_held}
 import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -636,24 +638,41 @@ impl Handler<Store> for Chunk {
         ctx.w.measured(part)
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
-        var entities = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            // Packed x and z, y.
-            let head = try ctx.r.bytes(3usize)
-            let kind = try ctx.r.varint()
-            let tag = try read(mut ctx.r, Form.Nameless)
-            if kind == VAULT_766 {
-                continue
-            }
-            entities.raw(head)
-            entities.varint(kind)
-            try entity_tag(ctx.store, mut entities, tag)
-            kept += 1
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(entities.into_bytes())
+        var written = Writer.new()
+        ctx.w.varint(try entities(ctx.store, n, mut ctx.r, mut written))
+        ctx.w.raw(written.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk that 1.20.4 has too, and gives how many those are.
+fn entities(store: Store, n: usize, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    var kept = 0
+    for _ in 0usize..n {
+        // Packed x and z, y.
+        let head = try r.bytes(3usize)
+        let kind = try r.varint()
+        let tag = try read(mut r, Form.Nameless)
+        if kind == VAULT_766 {
+            continue
+        }
+        w.raw(head)
+        w.varint(kind)
+        try entity_tag(store, mut w, tag)
+        kept += 1
+    }
+    return kept
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try entities(store, usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

@@ -1,15 +1,17 @@
-/// Shows the client what `laid` finds: a display for each model that lies over a newer block's stand-in.
+/// Shows the client what `laid` finds: a display for each model that lies over a newer block's stand-in, or before 1.19.4, which has none, an
+/// armor stand that wears the same item. The model itself says how large it is there and where (`onHead` in tools/textures/coats.js), so the
+/// stand is where the display would be. Nobody sees or touches it.
 module steps.s777_778.coats
 
 import alike
 import step.{Ctx}
-import steps.s777_778.laid.{RINGS, Said}
+import steps.s777_778.laid.{DISPLAYS, Place, RINGS, Said}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END}
 import textures.looks.{COAT_BASE, How}
 import types.lpvec
 import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
-import wire.{MAX_STRING, Uuid, Writer}
+import wire.{MAX_STRING, Position, Uuid, Writer}
 
 /// The most significant half of a coat's UUID. The other is its ID.
 const UUIDS: i64 = 0x5E7A0C1B6F2D4E84
@@ -27,14 +29,39 @@ const STACK: i32 = 7
 const VECTOR: i32 = 39
 const QUATERNION: i32 = 40
 
+/// 26.3's armor stand, its entity data that is used here (`Entity` and `ArmorStand` in the jar) and where it wears a block.
+const ARMOR_STAND: i32 = 5
+const FLAGS: u8 = 0
+const STAND_FLAGS: u8 = 15
+const BYTE: i32 = 0
+const INVISIBLE: u8 = 0x20
+const SMALL_MARKER: u8 = 0x11
+const HEAD: u8 = 5
+
+/// How far above the floor of its place a stand is. From 1.16 on it is as bright as the brightest place it reaches into (`ArmorStand.getLightProbePosition`),
+/// and a small one is 0.9875 high: it stays in one block, also when it is moved a little toward the player.
+const FEET: f64 = 0.0048828125
+
+/// A quarter of a turn twice, in the 256 steps of an angle: a stand looks to the north then, as a block's model does.
+const NORTH: u8 = 128
+
+/// A block in the steps a client is told of a move in.
+const STEPS: f64 = 4096.0
+
+/// The last client (1.17) that is told of each entity by itself that it is gone.
+const ONE_GONE: i32 = 755
+
+const SPECTATOR: i32 = 3
+
 // The place beside a block that a model is shown from.
 const BESIDE: [(i32, i32, i32); 7] = [(0, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]
 
-/// The kinds of packets there are (`Ctx.to_client_alike`): a display, one that moves, those that are gone, and from `DRESSED` on
-/// what a new one shows, by its model and item.
+/// The kinds of packets there are (`Ctx.to_client_alike`): a display, one that moves, those that are gone, what a new stand is like, and from
+/// `DRESSED` on what a new one shows, by its model and item.
 const SPAWNED: i32 = 1
 const MOVED: i32 = 2
 const GONE: i32 = 3
+const UNSEEN: i32 = 4
 const DRESSED: i32 = 16
 
 /// How long an ID of ours is, as a VarInt: they are all negative.
@@ -46,6 +73,10 @@ pub fn lay(ctx: mut Ctx<Store>) ! Error {
     let said = ctx.store.coats.look()
     try tell(mut ctx, said)
 }
+
+/// The player is in game mode `mode` now. A spectator sees armor stands that are invisible too, like ghosts (`Entity.isInvisibleTo`, 1.14.4 and
+/// 1.19.3 jars). They get the stand-ins alone.
+pub fn plays(ctx: mut Ctx<Store>, mode: i32) { ctx.store.coats.hide(mode == SPECTATOR and ctx.words.client < DISPLAYS) }
 
 /// The client hasn't the pack any longer.
 pub fn undress(ctx: mut Ctx<Store>) {
@@ -59,6 +90,15 @@ fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
     var left = List<i32>()
     for one in said { if let Said.Goes(id) = one { left.push(id) } }
     if left.is_empty() { return }
+    if ctx.words.client <= ONE_GONE {
+        for id in left {
+            var one = Writer.new()
+            one.varint(1)
+            one.varint(id)
+            ctx.to_client_alike(GONE, "entity_destroy", one, [alike.number(1usize), alike.NONE, alike.NONE])
+        }
+        return
+    }
     var w = Writer.new()
     w.varint(i32.wrap(left.len()))
     for id in left { w.varint(id) }
@@ -67,12 +107,16 @@ fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
 
 fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
     destroy(mut ctx, said)
+    if ctx.words.client < DISPLAYS {
+        try tell_of_stands(mut ctx, said)
+        return
+    }
     var w = Writer.new()
     for one in said {
         w.clear()
         match one {
             Said.Goes(_) => {},
-            Said.Moves(id, side, way) => {
+            Said.Moves(id, side, way, _) => {
                 w.varint(id)
                 translation(mut w, side, way)
                 w.u8(END)
@@ -81,19 +125,7 @@ fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
             Said.Shows(id, at, item, model, way) => {
                 let stack = try ctx.store.down.maps.item(ctx.store.coats.coats.items[item])
                 let how = ctx.store.coats.how
-                let (x, y, z) = BESIDE[usize.wrap(model.side)]
-                w.varint(id)
-                w.uuid(Uuid { most: UUIDS, least: i64(id) })
-                w.varint(ITEM_DISPLAY)
-                // In the middle of the lower side, because the box a game looks for on the screen goes up from there.
-                w.f64(f64(at.x + x) + 0.5)
-                w.f64(f64(at.y + y))
-                w.f64(f64(at.z + z) + 0.5)
-                lpvec.write(mut w, 0.0, 0.0, 0.0)
-                for _ in 0..3 { w.u8(0) }
-                w.varint(0)
-                // Behind the ID a UUID and the type, a byte.
-                ctx.to_client_alike(SPAWNED, "spawn_entity", w, [alike.number(0usize), alike.half(ID + 8), alike.doubles(ID + 16 + 1)])
+                arrives(mut ctx, mut w, id, ITEM_DISPLAY, beside(at, model.side), 0)
                 w.clear()
                 w.varint(id)
                 translation(mut w, model.side, way)
@@ -110,21 +142,87 @@ fn tell(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
                 w.varint(STACK)
                 worn(mut w, stack, item, model.number, how)
                 w.u8(END)
-                ctx.to_client_alike(DRESSED + ((model.number - COAT_BASE) << 8) + i32.wrap(item), "entity_metadata", w, [alike.number(0usize), alike.floats(ID + 2), alike.NONE])
+                ctx.to_client_alike(dressed(model.number, item), "entity_metadata", w, [alike.number(0usize), alike.floats(ID + 2), alike.NONE])
             },
         }
     }
 }
 
+fn dressed(number: i32, item: usize) -> i32 { return DRESSED + ((number - COAT_BASE) << 8) + i32.wrap(item) }
+
+// In the middle of the lower side of the place a model is shown from, because the box a game looks for on the screen goes up from there.
+fn beside(at: Position, side: i32) -> Place {
+    let (x, y, z) = BESIDE[usize.wrap(side)]
+    return (f64(at.x + x) + 0.5, f64(at.y + y), f64(at.z + z) + 0.5)
+}
+
+// `spawn_entity`, written to `w`.
+fn arrives(ctx: mut Ctx<Store>, w: mut Writer, id: i32, kind: i32, at: Place, yaw: u8) {
+    w.varint(id)
+    w.uuid(Uuid { most: UUIDS, least: i64(id) })
+    w.varint(kind)
+    for v in [at.0, at.1, at.2] { w.f64(v) }
+    lpvec.write(mut w, 0.0, 0.0, 0.0)
+    for turned in [0u8, yaw, yaw] { w.u8(turned) }
+    w.varint(0)
+    // Behind the ID a UUID and the type, a byte.
+    ctx.to_client_alike(SPAWNED, "spawn_entity", w, [alike.number(0usize), alike.half(ID + 8), alike.doubles(ID + 16 + 1)])
+}
+
+fn tell_of_stands(ctx: mut Ctx<Store>, said: List<Said>) ! Error {
+    var w = Writer.new()
+    for one in said {
+        w.clear()
+        match one {
+            Said.Goes(_) => {},
+            Said.Moves(id, _, way, was) => {
+                // 1.14.4 takes no teleport that is shorter than 1/32 block, but every move (`handleTeleportEntity` and `handleMoveEntity` in the jar).
+                let (to, from) = (aside(way), aside(was))
+                w.varint(id)
+                // One move, by something in the air.
+                w.varint(0)
+                for by in [to.0 - from.0, to.1 - from.1, to.2 - from.2] { w.i16(i16.wrap(i32.saturate((by * STEPS + 0.5).floor()))) }
+                ctx.to_client_alike(MOVED, "rel_entity_move", w, [alike.number(0usize), alike.shorts(ID + 1), alike.NONE])
+            },
+            Said.Shows(id, at, item, model, way) => {
+                let stack = try ctx.store.down.maps.item(ctx.store.coats.coats.items[item])
+                let how = ctx.store.coats.how
+                let (place, by) = (beside(at, model.side), aside(way))
+                arrives(mut ctx, mut w, id, ARMOR_STAND, (place.0 + by.0, place.1 + by.1 + FEET, place.2 + by.2), NORTH)
+                w.clear()
+                w.varint(id)
+                for (index, flags) in [(FLAGS, INVISIBLE), (STAND_FLAGS, SMALL_MARKER)] {
+                    w.u8(index)
+                    w.varint(BYTE)
+                    w.u8(flags)
+                }
+                w.u8(END)
+                ctx.to_client_alike(UNSEEN, "entity_metadata", w, [alike.number(0usize), alike.NONE, alike.NONE])
+                w.clear()
+                w.varint(id)
+                w.u8(HEAD)
+                worn(mut w, stack, item, model.number, how)
+                ctx.to_client_alike(dressed(model.number, item), "entity_equipment", w, [alike.number(0usize), alike.NONE, alike.NONE])
+            },
+        }
+    }
+}
+
+// How far a coat is moved this way.
+fn aside(way: (i32, i32, i32, i32)) -> Place {
+    let by = RINGS[usize.wrap(way.3)].1
+    return (f64(way.0) * by, f64(way.1) * by, f64(way.2) * by)
+}
+
 // From the lower side of the place it is shown from to the middle of its block, and a little toward the player.
 fn translation(w: mut Writer, side: i32, way: (i32, i32, i32, i32)) {
     let (x, y, z) = BESIDE[usize.wrap(side)]
-    let by = RINGS[usize.wrap(way.3)].1
+    let by = aside(way)
     w.u8(TRANSLATION)
     w.varint(VECTOR)
-    w.f32(f32.nearest(f64(way.0) * by - f64(x)))
-    w.f32(f32.nearest(f64(way.1) * by - f64(y) + 0.5))
-    w.f32(f32.nearest(f64(way.2) * by - f64(z)))
+    w.f32(f32.nearest(by.0 - f64(x)))
+    w.f32(f32.nearest(by.1 - f64(y) + 0.5))
+    w.f32(f32.nearest(by.2 - f64(z)))
 }
 
 // One of the client's item `stack`, number `item` of those that carry coats, which looks like model `number`.

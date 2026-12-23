@@ -266,4 +266,15 @@ fn sound_tracks_motion_and_forgets_destroyed_entities() {
     var gone = Output.new()
     _ = t.clientbound(sound, bytes, mut gone)
     assert(gone.problems.is_empty() and gone.to_client.is_empty())
+    check(mut t, "spawn_entity_experience_orb", "05{body}", "05{body}")
+    _ = t.clientbound(sound, bytes, mut gone)
+    assert(gone.to_client.len() == 1usize)
+}
+
+@test
+fn an_ocelot_that_trusts_the_player_shows_it_as_a_tamed_one_does() {
+    var t = translator()
+    check(mut t, "entity_status", "0000000529", "0000000507")
+    check(mut t, "entity_status", "0000000528", "0000000506")
+    check(mut t, "entity_status", "0000000512", "0000000512")
 }

@@ -26,18 +26,36 @@ export async function hold (ctx, ms, { press = () => ctx.client.useItem(), durin
     const told = p.metadata.find(m => m.key === hands(protocol))
     if (told) using = Boolean(told.value & 1)
   })
+  // By the bot's own ticks, and not by the clock: a bot that is behind makes several at once, as the game does.
+  let ticks = 0
+  let failed = null
+  const again = () => {
+    if (using || ++ticks < 4) return
+    ticks = 0
+    Promise.resolve(press()).catch(e => { failed = e })
+  }
+  let deaf = () => {}
   try {
     await press()
-    let last = Date.now()
-    for (const end = last + ms; Date.now() < end;) {
-      await ctx.idle(10)
-      if (!using && Date.now() - last >= 200) { await press(); last = Date.now() }
-    }
+    deaf = eachTick(client, again)
+    await ctx.idle(ms)
+    if (failed) throw failed
+    deaf()
     const seen = await during?.()
     // The server may be a moment behind a quick click.
     if (await ctx.until(() => using, 300)) client.letGo()
     return seen
-  } finally { undo() }
+  } finally { deaf(); undo() }
+}
+
+/** Calls `tell` on every tick of the bot. Gives what ends that. */
+function eachTick (client, tell) {
+  if (client.bot) {
+    client.bot.on('physicsTick', tell)
+    return () => client.bot.removeListener('physicsTick', tell)
+  }
+  client.tick = function () { tell(); return Object.getPrototypeOf(this).tick.call(this) }
+  return () => { delete client.tick }
 }
 
 /** Whether `other` sees the player use something. */
@@ -99,6 +117,8 @@ async function spears (ctx, start, seen) {
     // The game slows a player down who uses something.
     const slowed = heard.since(from, /^entity_metadata$/).some(({ data }) => data.entityId === client.selfId() &&
       data.metadata.some(m => m.key === hands(protocol) && m.value & 1))
+    // Up to 1.19.3 a player who gets this turns red and cries out.
+    if (protocol < 774 && heard.since(from, /^entity_status$/).some(({ data }) => data.entityId === client.selfId() && data.entityStatus === 2)) ctx.problem('iron_spear: the client is told that the player who hits is hurt')
     if (slowed && protocol < 774) ctx.problem('iron_spear: the client is told that it uses something, and slows down')
   } finally {
     heard.stop()

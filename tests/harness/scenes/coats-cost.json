@@ -1,0 +1,21 @@
+{
+  "max_fps": 260,
+  "commands": [
+    "gamerule spawn_mobs false",
+    "gamerule advance_time false",
+    "time set 6000",
+    "kill @e[type=!player]",
+    "fill -16 -60 -36 15 -60 -5 minecraft:oak_stairs[facing=east]",
+    "setblock 0 -47 6 minecraft:glass"
+  ],
+  "steps": [
+    { "command": "gamemode creative {player}" },
+    { "stand": [0.5, 14, 6.5], "look": [0.5, 0, -18] },
+    { "key": "F3" },
+    { "wait": 10000 }, { "shot": "older a" }, { "wait": 2500 }, { "shot": "older b" }, { "wait": 2500 }, { "shot": "older c" },
+    { "command": "fill -16 -60 -36 15 -60 -5 minecraft:red_concrete_stairs[facing=east]" },
+    { "wait": 8000 }, { "shot": "newer a" }, { "wait": 2500 }, { "shot": "newer b" }, { "wait": 2500 }, { "shot": "newer c" },
+    { "command": "fill -16 -60 -36 15 -60 -5 minecraft:oak_stairs[facing=east]" },
+    { "wait": 8000 }, { "shot": "again a" }, { "wait": 2500 }, { "shot": "again b" }, { "wait": 2500 }, { "shot": "again c" }
+  ]
+}

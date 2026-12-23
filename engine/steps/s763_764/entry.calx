@@ -68,6 +68,7 @@ pub fn step() -> Step {
     t.rewrite<BlockChange>(down, play, cb, "block_change")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.through<Chunk>("map_chunk")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.custom<LevelParticles>(down, play, cb, "world_particles")
     t.custom<Sound>(down, play, cb, "sound_effect")

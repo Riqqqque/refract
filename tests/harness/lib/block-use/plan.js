@@ -48,7 +48,8 @@ export function blocks () {
   const FLOOR = '[down=true]'; const WALLS = '[north=true,east=true,south=true,west=true]'
   const STATES = {
     composter: ['[level=0]', '[level=8]'], cauldron: [''], water_cauldron: ['[level=3]', '[level=1]'], cake: ['', '[bites=5]'],
-    chiseled_bookshelf: ['[facing=south]', '[facing=south,slot_0_occupied=true]'], sweet_berry_bush: ['[age=3]'], cave_vines: ['[berries=true]'],
+    // No state here says where a block faces: `setup` turns it to the player, on whichever side of them it comes to stand.
+    chiseled_bookshelf: ['', '[slot_0_occupied=true]'], sweet_berry_bush: ['[age=3]'], cave_vines: ['[berries=true]'],
     cave_vines_plant: ['[berries=true]'], bee_nest: ['[honey_level=5]'], beehive: ['[honey_level=5]'], respawn_anchor: ['[charges=0]'],
     end_portal_frame: ['[eye=false]'], farmland: [''],
     // On no side at all they are nowhere to be hit, and no game places them so.

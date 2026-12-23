@@ -1,0 +1,132 @@
+/// The hearts of mobs that an older game shows as another one, through the real steps (`moods`).
+module moods_test
+
+import gen.packets.{packet_names}
+import mappings.mobs.{MOBS}
+import pipeline.{Mode, Output, Translator}
+import refract.{atlas}
+import state.{Bound, State}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+
+struct Client {
+    protocol: i32
+    t: Translator
+}
+
+fn joined(protocol: i32) -> Client {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, protocol, SERVER, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    var c = Client { protocol: protocol, t: t }
+    // `early` asks for the world and the chunks. The steps report that there is more to both.
+    var world = Writer.new()
+    world.i32(1)
+    _ = c.gets("login", world)
+    for x in 0..3 {
+        var chunk = Writer.new()
+        chunk.i32(x)
+        chunk.i32(0)
+        _ = c.gets("map_chunk", chunk)
+    }
+    return c
+}
+
+impl Client {
+    // Where the clouds of particles are that the client gets with the server's packet `name`, and how many particles each has.
+    fn gets(mut self, name: str, body: own Writer) -> List<(f64, f64, f64, i32)> {
+        let at = packet_names(SERVER, State.Play, Bound.Clientbound).position(|n| n == name) else panic("no {name}")
+        let names = packet_names(self.protocol, State.Play, Bound.Clientbound)
+        var out = Output.new()
+        if self.t.begin_packet(Bound.Clientbound, i32.wrap(at), mut out) != none { return [] }
+        self.t.translate_body(Bound.Clientbound, i32.wrap(at), body.into_bytes(), mut out)
+        for p in out.problems { if name != "login" and name != "map_chunk" { panic("{self.protocol} {name} {p.step}: {p.message}") } }
+        var clouds: List<(f64, f64, f64, i32)> = []
+        for p in out.to_client {
+            if names[usize.wrap(p.id)] != "world_particles" { continue }
+            var r = Reader.new(out.body(p))
+            clouds.push(match self.cloud(mut r) {
+                ok(c) => c,
+                err(e) => panic("{self.protocol}: {e}"),
+            })
+        }
+        return clouds
+    }
+
+    fn cloud(self, r: mut Reader) -> (f64, f64, f64, i32) ! Error {
+        // The particle comes first up to 1.20.4, and last after that.
+        if self.protocol < 759 { _ = try r.i32() } else if self.protocol < 766 { _ = try r.varint() }
+        _ = try r.bool()
+        if self.protocol >= 769 { _ = try r.bool() }
+        let wide = self.protocol >= 573
+        let x = if wide { try r.f64() } else { f64(try r.f32()) }
+        let y = if wide { try r.f64() } else { f64(try r.f32()) }
+        let z = if wide { try r.f64() } else { f64(try r.f32()) }
+        for _ in 0..4 { _ = try r.f32() }
+        return (x, y, z, try r.i32())
+    }
+
+    fn meets(mut self, mob: i32, kind: str) {
+        var w = Writer.new()
+        w.varint(mob)
+        w.raw([0; 16])
+        w.varint(i32.wrap(MOBS.position(|m| m.0 == kind)!))
+        for v in [10.0, 64.0, 5.0] { w.f64(v) }
+        w.raw([0; 5])
+        assert(self.gets("spawn_entity", w).is_empty())
+    }
+
+    fn told(mut self, mob: i32, event: i8) -> List<(f64, f64, f64, i32)> {
+        var w = Writer.new()
+        w.i32(mob)
+        w.i8(event)
+        return self.gets("entity_status", w)
+    }
+}
+
+fn near(a: f64, b: f64) -> bool { return (a - b).abs() < 0.01 }
+
+@test
+fn a_nautilus_that_is_tamed_has_hearts() {
+    for protocol in [47, 340, 404, 498, 754, 765, 767, 773] {
+        var c = joined(protocol)
+        c.meets(20, "nautilus")
+        for event in [6i8, 7i8, 18i8] {
+            let all = c.told(20, event)
+            assert(all.len() == 1usize and all[0].3 == 7 and near(all[0].0, 10.0) and near(all[0].2, 5.0), "{protocol} {event}: {all}")
+            assert(all[0].1 > 64.5 and all[0].1 < 66.0)
+        }
+        // It dies, which has nothing to do with it.
+        assert(c.told(20, 3i8).is_empty())
+    }
+}
+
+@test
+fn the_hearts_are_where_the_mob_has_gone() {
+    var c = joined(754)
+    c.meets(20, "axolotl")
+    var walk = Writer.new()
+    for n in [20, 1] { walk.varint(n) }
+    for n in [4096i16, 0i16, 2048i16] { walk.i16(n) }
+    _ = c.gets("rel_entity_move", walk)
+    let all = c.told(20, 18i8)
+    assert(all.len() == 1usize and near(all[0].0, 11.0) and near(all[0].2, 5.5), "{all}")
+    var gone = Writer.new()
+    for n in [1, 20] { gone.varint(n) }
+    _ = c.gets("entity_destroy", gone)
+    assert(c.told(20, 18i8).is_empty())
+}
+
+@test
+fn a_game_that_shows_them_itself_gets_no_more() {
+    // A cow anywhere, an axolotl since 1.17, a bee as a parrot, and a nautilus in its own game.
+    for (protocol, kind) in [(47, "cow"), (340, "cow"), (755, "axolotl"), (340, "bee"), (498, "turtle"), (774, "nautilus")] {
+        var c = joined(protocol)
+        c.meets(20, kind)
+        assert(c.told(20, 18i8).is_empty(), "{protocol} {kind}")
+    }
+}

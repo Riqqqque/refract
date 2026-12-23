@@ -5,9 +5,14 @@ import { below } from '../../../../../tools/textures/mappings.js'
 import { at, spot } from '../context.js'
 import { listen } from '../entities.js'
 
-/** The number of the first model (`COAT_NUMBERS` in tools/textures/coats.js), and how many displays there are at most (`MOST` in laid.calx). */
+/** The number of the first model (`COAT_NUMBERS` in tools/textures/coats.js). */
 const FIRST = 14100000
+/** The first version with items on display. Before it each is an armor stand, so far above the floor of its place (`FEET` in coats.calx of s777_778). */
+const DISPLAYS = 762
+/** How many there are at most (`MOST` and `MOST_STANDS` in laid.calx). */
 const MOST = 1024
+const MOST_STANDS = 512
+const FEET = 20 / 4096
 /** The place beside a block that a model is shown from. */
 const BESIDE = [[0, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]
 const EYES = 1.62
@@ -15,21 +20,33 @@ const EYES = 1.62
 const NEAR = 0.01
 const name = id => stateText(id).replace(/\[.*$/, '')
 
-/** The displays the client has of ours, by their ID: { x, y, z, number }, with the middle of what each draws. */
-function shown (packets, protocol) {
+const PACKETS = /^(spawn_entity(_living)?|entity_destroy|entity_metadata|entity_equipment|rel_entity_move)$/
+const numbered = value => Number(/\b141\d{5}\b/.exec(JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? String(v) : v))?.[0])
+
+/** The displays the client has of ours, by their ID: { number, at }, with the middle of what each draws. `sides` has the side each model is shown from,
+ *  and the client's world lies `lift` above the server's. */
+function shown (packets, protocol, sides, lift) {
   const [moved, item] = protocol >= 764 ? [11, 23] : [10, 22]
   const all = new Map()
+  const place = ({ x, y, z }) => ({ x, y: y - lift, z })
   for (const { name, data } of packets) {
-    if (name === 'spawn_entity') all.set(data.entityId, { x: data.x, y: data.y, z: data.z })
+    if (name.startsWith('spawn_entity')) all.set(data.entityId, place(data))
     if (name === 'entity_destroy') for (const id of data.entityIds) all.delete(id)
-    if (name !== 'entity_metadata' || !all.has(data.entityId)) continue
     const one = all.get(data.entityId)
+    if (!one) continue
+    if (name === 'rel_entity_move') Object.assign(one, { x: one.x + data.dX / 4096, y: one.y + data.dY / 4096, z: one.z + data.dZ / 4096 })
+    if (name === 'entity_equipment') one.number = numbered(data)
+    if (name !== 'entity_metadata' || protocol < DISPLAYS) continue
     for (const { key, value } of data.metadata) {
       if (key === moved) one.by = [value.x, value.y, value.z]
-      if (key === item) one.number = Number(/\b141\d{5}\b/.exec(JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? String(v) : v))?.[0])
+      if (key === item) one.number = numbered(value)
     }
   }
-  return [...all.values()].filter(d => d.number && d.by).map(d => ({ number: d.number, at: [d.x + d.by[0], d.y + d.by[1], d.z + d.by[2]] }))
+  return [...all.values()].filter(d => d.number && (d.by || protocol < DISPLAYS)).map(d => {
+    // A stand is at the foot of the place its model is shown from, which the model itself knows.
+    const by = d.by ?? BESIDE[sides.get(d.number - FIRST)].map((n, i) => (i === 1 ? 0.5 - FEET : 0) - n)
+    return { number: d.number, at: [d.x + by[0], d.y + by[1], d.z + by[2]] }
+  })
 }
 
 export default {
@@ -37,12 +54,16 @@ export default {
   timeoutMs: 90000,
   async run (ctx) {
     const { server, client, protocol } = ctx
-    const { coats } = shownOn(protocol)
+    const { coats, looks, real } = shownOn(protocol)
     if (!ctx.options.packs || !coats.length) return 'skipped'
     const own = below(protocol)
+    // A stand-in that lends itself to another block is shown as a state just like it.
+    const under = new Map([...looks, ...real])
+    const sides = new Map(coats.flatMap(c => c.states.flat().map(m => [c.model + (m >> 3), m & 7])))
     const heard = listen(client)
     const start = Date.now()
-    const now = () => shown(heard.since(start, /^(spawn_entity|entity_destroy|entity_metadata)$/), protocol)
+    const lift = client.lift ?? 0
+    const now = () => shown(heard.since(start, PACKETS), protocol, sides, lift)
     // One of each kind, in the state with the most models: all stairs of a kind have the same.
     const kinds = [...Map.groupBy(coats, c => c.pattern).values()].map(([one]) => {
       const dry = one.states.map((models, i) => ({ id: one.first + i, models })).filter(s => !/waterlogged=true/.test(stateText(s.id)))
@@ -77,7 +98,7 @@ export default {
       for (const { id, pos } of placed) {
         await server.order(`setblock ${spot(pos)} minecraft:${stateText(id)} strict`)
       }
-      for (const b of placed) if (!await ctx.until(() => client.block(b.pos)?.state === own[b.id], 1500)) ctx.problem(`${stateText(b.id)} isn't its stand-in to the client but ${client.block(b.pos)?.name}`)
+      for (const b of placed) if (!await ctx.until(() => client.block(b.pos)?.state === own[under.get(b.id) ?? b.id], 1500)) ctx.problem(`${stateText(b.id)} isn't its stand-in to the client but ${client.block(b.pos)?.name}`)
       await check('placed', eye)
       const extra = now().filter(d => !placed.some(({ pos }) => [pos.x, pos.y, pos.z].every((n, i) => Math.abs(d.at[i] - n - 0.5) < NEAR)))
       if (extra.length) ctx.problem(`${extra.length} displays are over nothing, the first at ${extra[0].at.map(n => n.toFixed(2)).join(' ')}`)
@@ -101,25 +122,39 @@ export default {
       await stand(100, 0)
       if (!await ctx.until(() => !now().length, 5000)) ctx.problem(`100 blocks away there are still ${now().length} displays`)
       await check('come back', await stand(0, 0))
-      // Another world has none of them.
+      // Another world has none of them. In creative until the player says they stand on the ground, or the fall there ends deadly here.
+      await server.order(`gamemode creative ${ctx.username}`)
       await server.order(`execute in minecraft:the_nether run tp ${ctx.username} 8.5 200 8.5`)
       await ctx.idle(1500)
       const since = Date.now()
       await server.order(`execute in minecraft:overworld run tp ${ctx.username} 8.5 -60 8.5 0 0`)
-      const anew = () => shown(heard.since(since, /^(spawn_entity|entity_destroy|entity_metadata)$/), protocol)
+      const anew = () => shown(heard.since(since, PACKETS), protocol, sides, lift)
       if (!await ctx.until(() => placed.every(b => anew().some(d => Math.abs(d.at[0] - b.pos.x - 0.5) < NEAR && Math.abs(d.at[2] - b.pos.z - 0.5) < NEAR)), 8000)) ctx.problem('back from the Nether the client wasn\'t shown all of them again')
+      await ctx.until(() => client.bot?.entity.onGround ?? true, 5000)
+      await ctx.idle(500)
+      await server.order(`gamemode survival ${ctx.username}`)
+
+      // Who watches as a spectator sees stands that are invisible, so there are none.
+      if (protocol < DISPLAYS) {
+        await server.order(`gamemode spectator ${ctx.username}`)
+        if (!await ctx.until(() => !now().length, 3000)) ctx.problem(`a spectator has ${now().length} stands`)
+        await server.order(`gamemode survival ${ctx.username}`)
+        await check('in survival again', await stand(0, 0))
+      }
 
       // More than there may be: a floor of them, of which the nearest have theirs.
+      const limit = protocol < DISPLAYS ? MOST_STANDS : MOST
       const slab = coats.find(c => /_(slab|stairs)$/.test(name(c.first)))
       const floor = stateText(slab.first + slab.states.findIndex((models, i) => models.length && !/waterlogged=true/.test(stateText(slab.first + i))))
       await server.order(`fill ${spot(at(-24, 3, -24))} ${spot(at(23, 3, 23))} minecraft:${floor}`)
-      const most = await ctx.until(() => { const n = now().length; return n > MOST * 0.9 && n }, 6000)
+      const enough = () => now().length > limit * 0.9
+      // They come a few with each packet, and in an empty world there are few of those.
+      await ctx.until(enough, 15000)
       await ctx.idle(1000)
       const count = now().length
-      if (!most) ctx.problem(`beneath 2304 of ${name(slab.first)} the client has ${count} displays`)
-      if (count > MOST) ctx.problem(`${count} displays, and there should be ${MOST} at most`)
+      if (!enough() || count > limit) ctx.problem(`beneath 2304 of ${name(slab.first)} the client has ${count} displays, and there should be nearly ${limit}`)
       await server.order(`fill ${spot(at(-24, 3, -24))} ${spot(at(23, 3, 23))} minecraft:air`)
-      if (!await ctx.until(() => now().length < 100, 6000)) ctx.problem(`the floor is gone, and ${now().length} displays are left`)
+      if (!await ctx.until(() => now().length < 100, 15000)) ctx.problem(`the floor is gone, and ${now().length} displays are left`)
       return { kinds: kinds.map(k => name(k.id)), summary: `${kinds.map(k => `${name(k.id)} ${k.models.length}`).join(', ')}; ${count} displays beneath a floor of ${name(slab.first)}` }
     } finally {
       heard.stop()

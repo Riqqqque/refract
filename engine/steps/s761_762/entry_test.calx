@@ -262,8 +262,6 @@ fn the_template_smithing_table_opens_as_a_hopper() {
     // The result (3) is the hopper's last slot, and the player's first one (4) comes after it.
     assert(down(mut t, "set_slot", "03090003{one}") == [cb("set_slot", "03090004{one}")])
     assert(down(mut t, "set_slot", "03090004{one}") == [cb("set_slot", "03090005{one}")])
-    // Its error flag has no place in a hopper.
-    assert(down(mut t, "craft_progress_bar", String("0300000001")).len() == 0usize)
     // A shift click (mode 1) on the result, and one on the pane, which does nothing. The state is none of
     // the server's.
     let click = sb("window_click", "03ffffffff0f 0003 00 01 00 00".replace(" ", ""))

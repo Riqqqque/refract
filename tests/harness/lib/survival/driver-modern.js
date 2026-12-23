@@ -20,17 +20,19 @@ const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const FLYING = { onGround: false, hasHorizontalCollision: false }
 const EMPTY = { itemCount: 0 }
+/** Haste's number among the effects, the same in every version this driver plays. */
+const HASTE = 2
 
 /**
  * Milliseconds to break a block by vanilla's formula, with the hand or an iron tool of kind `tool`
- * and item ID `id`. The data gives an ore no tool tag, only the tools that harvest it.
+ * and item ID `id`, under `haste` levels of haste. The data gives an ore no tool tag, only the tools that harvest it.
  */
-export function breakMs (block, tool, id) {
+export function breakMs (block, tool, id, haste = 0) {
   if (!block.hardness) return 0
   const harvests = Boolean(block.harvestTools?.[id])
   const suits = harvests || (tool && block.material?.split(/[;/]/).includes(tool))
   const harvest = !block.harvestTools || harvests
-  const perTick = (suits ? 6 : 1) / block.hardness / (harvest ? 30 : 100)
+  const perTick = (suits ? 6 : 1) * (1 + haste / 5) / block.hardness / (harvest ? 30 : 100)
   return perTick >= 1 ? 0 : Math.ceil(1 / perTick) * 50
 }
 
@@ -58,6 +60,8 @@ export class ModernDriver {
     this.stateId = 0
     this.health = 20
     this.foodLevel = 20
+    /** How many levels of haste the player has. */
+    this.haste = 0
     this.texts = []
     this.collects = []
     this.packets = []
@@ -101,6 +105,7 @@ export class ModernDriver {
       case 'respawn':
         this.mode = p.worldState.gamemode
         this.waiting = true
+        this.haste = 0
         break
       case 'position': {
         const next = {}
@@ -113,6 +118,12 @@ export class ModernDriver {
         this.send('tick_end')
         break
       }
+      case 'entity_effect':
+        if (p.entityId === this.id && p.effectId === HASTE) this.haste = p.amplifier + 1
+        break
+      case 'remove_entity_effect':
+        if (p.entityId === this.id && p.effectId === HASTE) this.haste = 0
+        break
       case 'update_health':
         this.health = p.health
         this.foodLevel = p.food
@@ -228,7 +239,8 @@ export class ModernDriver {
 
   digMs (pos) {
     const id = this.inventory[36 + this.quickBar]?.itemId
-    return breakMs(this.blockRows.get(this.block(pos).name), /_(axe|pickaxe|shovel|hoe)$/.exec(this.itemNames.get(id) ?? '')?.[1], id)
+    const tool = /_(axe|pickaxe|shovel|hoe)$/.exec(this.itemNames.get(id) ?? '')?.[1]
+    return breakMs(this.blockRows.get(this.block(pos).name), tool, id, this.haste)
   }
 
   action (status, pos, face, sequence = 0) {

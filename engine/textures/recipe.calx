@@ -106,7 +106,7 @@ const FORMAT: u8 = 5
 const MOST: usize = 1048576
 
 /// Some of a pack ends at a multiple of this many files, so that the place to go on from can be written down short.
-pub const UNIT: usize = 64
+pub const UNIT: usize = 128
 
 // What work is worth, counted in loop turns: 1 is one file in a pack or its line in the list at the end, some 55 turns. So many
 // bytes to copy count as one more. A text to edit takes little more than unpacking it, and a picture is gone through dot by dot.

@@ -11,7 +11,7 @@ import { items } from './data.js'
 import { Files } from './files.js'
 import { dressWorn, restsFor, staysFor } from './items.js'
 import { sources } from './kept.js'
-import { faults } from './verify.js'
+import { clouds, faults } from './verify.js'
 import { lackedWorn, runs } from './version.js'
 import { wornModel } from './worn.js'
 
@@ -167,6 +167,17 @@ test('copper armor is a trim where a stack can\'t say what is worn', () => {
   assert.deepEqual([...files.files.keys()], [...pictures.map(p => `assets/refract/textures/trims/models/armor/${p}.png`), 'assets/minecraft/atlases/armor_trims.json'])
   assert.deepEqual(files.files.get('assets/minecraft/atlases/armor_trims.json').json.sources.map(s => s.resource), pictures.map(p => `refract:trims/models/armor/${p}`))
   assert.throws(() => files.trims('bronze'), /no trim for bronze/)
+})
+
+test('up to 1.16.5 a pack takes the clouds away, and later none does', () => {
+  const pack = (...paths) => ({ files: new Map(paths.map(p => [p, {}])) })
+  const files = new Files({ has: () => true, read: () => Buffer.alloc(40, 6) }, { has: () => true }, 754)
+  files.clearSky()
+  const clear = pack(...files.files.keys())
+  assert.deepEqual([47, 754].flatMap(p => clouds(clear, p)), [])
+  assert.deepEqual([755, 777].flatMap(p => clouds(pack(), p)), [])
+  assert.match(clouds(pack(), 754)[0], /at sea level/)
+  assert.match(clouds(clear, 755)[0], /no clouds/)
 })
 
 test('what a pack lacks is found', () => {

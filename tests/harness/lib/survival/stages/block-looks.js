@@ -8,8 +8,9 @@ import { loadVersion } from '../../versions.js'
 import { at, spot } from '../context.js'
 
 const NEWEST = 779
-// Where the client looks at all of them at once: far enough that it gets them in chunks.
-const FIELD = { x: 200, y: -60, z: 200, wide: 64 }
+// Where the client looks at all of them at once: far enough that it gets them in chunks. It is nine chunks wide and starts where a chunk does, because the
+// client has only four chunks to each side and one more straight ahead.
+const FIELD = { x: 208, y: -60, z: 208, wide: 72 }
 const HERE = at(2, 0, 0)
 const TOOLS = [['pickaxe', 'iron_pickaxe'], ['axe', 'iron_axe'], ['shovel', 'iron_shovel'], ['hoe', 'iron_hoe']]
 const PATIENCE = 4000
@@ -59,7 +60,7 @@ export default {
     for (const { state, pos } of all) server.backend.command(`setblock ${spot(pos)} minecraft:${stateText(state)} strict`)
     await server.order(`tp ${ctx.username} ${x0 + wide}.5 ${y + 1} ${z0 + 2 * Math.floor((last - z0) / 4)}.5`)
     await ctx.until(() => all.every(({ pos }) => client.block(pos) && !client.block(pos).air), 20000)
-    const wrong = []
+    let wrong = []
     let changed = 0
     for (const one of all) {
       if (shows(one.pos, one.shown)) continue
@@ -67,6 +68,13 @@ export default {
       if (await server.hasBlock(one.pos, stateText(one.state))) wrong.push(one)
       else changed++
       if (wrong.length + changed > 200) break
+    }
+    // A sculk sensor hears the others being put down, and may be quiet again before the server was asked.
+    if (wrong.length) {
+      await ctx.idle(2000)
+      const still = wrong.filter(({ pos, shown }) => !shows(pos, shown))
+      changed += wrong.length - still.length
+      wrong = still
     }
     for (const { state, shown, pos } of wrong.slice(0, 12)) ctx.problem(`${stateText(state)} in a chunk shows as ${readable(client, pos)}, not ${stateText(shown)}`)
     if (wrong.length > 12) ctx.problem(`and ${wrong.length - 12} more in chunks`)

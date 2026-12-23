@@ -9,7 +9,8 @@ import { rng } from './synth.js'
 import { loadVersion } from './versions.js'
 
 const V = loadVersion(779)
-const PACK = '5e7a0c1b-6f2d-4e83-a4d3-82e1b0c59467'
+/** Refract's own, by its UUID. */
+export const PACK = '5e7a0c1b-6f2d-4e83-a4d3-82e1b0c59467'
 /** Where the client is told to get the pack from. Nobody fetches it here. */
 export const PACK_URL = 'http://127.0.0.1:1/newer.zip'
 const [ACCEPTED, LOADED] = [3, 0]
@@ -61,7 +62,9 @@ export function town (protocol, { every = 8, ticks = 200, radius = 3 } = {}) {
   const chunk = { ...parsePacket(V, 'play', 'toClient', out.slice(configuration).find(p => p[0] === chunkId)).data, blockEntities: [] }
   const place = { x: 8.5, y: 72, z: 8.5 }
   server('position', { teleportId: 1, ...place, dx: 0, dy: 0, dz: 0, yaw: 0, pitch: 0, flags: 0 })
-  const step = () => player('position', { ...place, onGround: true, flags: { onGround: true, hasHorizontalCollision: false } })
+  // Up to 1.16.5 the lowest block of a world, here 64 below 0, is at 0.
+  const lift = protocol < 755 ? 64 : 0
+  const step = () => player('position', { ...place, y: place.y + lift, onGround: true, flags: { onGround: true, hasHorizontalCollision: false } })
   step()
   const load = (x, z) => server('map_chunk', { ...chunk, x, z, chunkData: houses(states, every, random) })
   // The world is held back from here until the player has said what became of the pack.

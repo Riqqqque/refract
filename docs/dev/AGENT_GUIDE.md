@@ -28,7 +28,8 @@ Calx is a new language. You have not seen it before, so do not guess its syntax.
   protocol codec is written in Calx.
 - **`node tests/harness/bin/check.js` after every change and before every push.** It runs what your change can have
   broken, the nearest first, and nothing that has passed on the same contents before, here or in another worktree
-  ([how](TESTING.md#while-you-work)). When it would take long, `--seconds 40` begins the nearest and leaves the rest to `ci`. For one file by hand: `calx check <file>`, `calx test <file>` for its `@test` functions, and `calx fmt <folder>`.
+  ([how](TESTING.md#while-you-work)). When it would take long, `--seconds 40` begins the nearest and leaves the rest to `ci`. For one file by hand: `calx check <file>`, `calx fmt <folder>`, and for its `@test` functions
+  `node tests/harness/bin/engine-tests.js <file> [a piece of a test's name]`, which answers in some seconds after an edit ([how](TESTING.md#one-test-again-and-again)).
 - **`node tests/harness/bin/bots.js --clients eras` for a round of bots**, on any versions and stages, here or on GitHub, with a short answer ([how](TESTING.md#a-round-of-bots)). Write no loop of your own over versions: it plays them all at once.
 - **`node tests/harness/bin/wait.js` in the background to wait for GitHub.** It ends at the first red job and says why ([how](TESTING.md#waiting-for-github)).
 - Read [CALX.md](CALX.md) first: the field guide to Calx for this project, with the compiler's errors,
@@ -105,8 +106,8 @@ Every task ends in one pull request against `main` on GitHub.
 3. **Authorship.** Commits carry only the configured git user. Do not add `Co-Authored-By`
    lines, "Generated with" lines, session links or any other tool attribution to commits, pull
    request titles or bodies. Do not change `user.name` or `user.email`.
-4. Before opening the pull request: `git fetch origin && git rebase origin/main`, then
-   `node tests/harness/bin/check.js`, which runs what your branch can have broken. When that reaches many
+4. Before opening the pull request: `node tests/harness/bin/merge-main.js`, which merges `main` and
+   [makes again what programs make](TESTING.md#merging-main), then `node tests/harness/bin/check.js`, which runs what your branch can have broken. When that reaches many
    versions it sweeps one of each kind, and says who does the others.
 5. Open the pull request with a body that says what it adds, how it was verified (in the words
    above) and what is left.
@@ -114,7 +115,7 @@ Every task ends in one pull request against `main` on GitHub.
 6. When your own checks pass, `gh pr merge <number> --auto --squash`. GitHub merges it when `ci`
    is green on Linux and Windows and deletes the branch ([the rule](CI.md#the-rule-for-main)).
    Don't wait for it. A red `ci` run is yours to fix, and so is a conflict, for which `ci` doesn't
-   start. Look at `ci` on `main` after the merge: when that is red, mend it first. Do not
+   start: `node tests/harness/bin/merge-main.js` settles most of them. Look at `ci` on `main` after the merge: when that is red, mend it first. Do not
    force-push `main`. Do not merge a pull request that is not yours.
 7. If the merge is blocked and you cannot fix it, leave the pull request open and say why.
 

@@ -37,14 +37,14 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
-import steps.s777_778.armor.{DYED_COLOR, leather_for, stays_usual}
+import steps.s777_778.armor.{HIDES_DYE_FROM, leather_for, own_leather, stays_usual}
 import steps.s777_778.bundles.{NOTHING, kind_of}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import steps.s777_778.unseen.{ENCHANTMENTS, STORED_ENCHANTMENTS, Unseen, unshow}
 import types.hashed.{Hashed}
 import types.parts.{Parts}
-import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch, TRIM_778}
+import types.patch.{CUSTOM_DATA, DYED_COLOR_778, ITEM_NAME, Patch, TRIM_778}
 import types.substitute.{checked}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -63,7 +63,10 @@ const PROFILE: i32 = 73
 /// What only the server looks at: which property a debug stick is on for each block, and what opens a locked container.
 /// Both name blocks, items and components, and a game can't read the packet if it lacks one of them (`DebugStickState` and
 /// `LockCode`, 1.20.6 to 26.3 jars), so they stay here. A creative player who moves the item gets them back (`whole`).
-const SERVERS_OWN: [i32; 2] = [60, 82]
+/// One a player's own game made has what that game calls the blocks, such as `chain`, and the server can't read that either.
+/// So a debug stick from a saved hotbar begins again with the first property of each block.
+const SERVERS_OWN: [i32; 2] = [DEBUG_STICK_STATE, 82]
+const DEBUG_STICK_STATE: i32 = 60
 const CONTAINER: i32 = 78
 // What a stack is called by: custom_name, item_name, potion_contents, written_book_content, lodestone_tracker,
 // profile and base_color.
@@ -113,6 +116,8 @@ pub struct Items {
     pub looks: ItemLooks? = none
     /// The server's enchantments that the client lacks.
     pub unseen: Unseen = Unseen {}
+    /// The protocol of the client. Newer armor is shown to an older one as another kind (`armor`).
+    pub client: i32 = i32.MAX
 }
 
 impl Items {
@@ -127,9 +132,9 @@ impl Items {
         try self.slot_at(mut r, mut w, 0, named, held)
     }
 
-    /// A stack that somebody has on or in their hand (`set_equipment`): as `slot`, but for armor that a client of protocol `client`
-    /// would see as another (`armor`).
-    pub fn on_somebody(self, r: mut Reader, w: mut Writer, client: i32) ! Error {
+    /// A stack that somebody has on or in their hand (`set_equipment`): as `slot`, but for armor that the client would see as
+    /// another (`armor`).
+    pub fn on_somebody(self, r: mut Reader, w: mut Writer) ! Error {
         let count = try r.varint()
         if count <= 0 {
             w.varint(0)
@@ -139,14 +144,19 @@ impl Items {
         var item = try r.varint()
         var patch = try self.patch(mut r, 0)
         // One that says itself what it looks like, from 1.21.2 on, looks like that.
-        if let (leather, dye) = leather_for(item, client) {
+        if let (leather, dye) = leather_for(item, self.client) {
             if not patch.says(EQUIPPABLE) and not self.shows_worn(item, patch) {
-                patch.add(DYED_COLOR, (try self.maps.component(DYED_COLOR)) ?? DYED_COLOR, dye)
+                patch.add(DYED_COLOR_778, try self.dye(), dye)
                 item = leather
             }
         }
-        w.varint(try self.stand_in(item, mut patch, true, stays_usual(item, client)))
+        w.varint(try self.stand_in(item, mut patch, true, stays_usual(item, self.client)))
         patch.write(mut w)
+    }
+
+    // What `dyed_color` is in the destination.
+    fn dye(self) -> i32 ! Error {
+        return (try self.maps.component(DYED_COLOR_778)) ?? DYED_COLOR_778
     }
 
     // Whether Refract's pack shows `item` on somebody. As a trim it does only if the stack has none of its own.
@@ -180,32 +190,36 @@ impl Items {
         if self.maps.down() { try self.unseen.show(mut patch, self.maps, named) } else { try unshow(mut patch) }
         let mapped = try self.maps.item(item)
         let kinds = (CUSTOM_DATA, ITEM_NAME)
-        let looks = self.looks else {
-            return try patch.settle(self.maps.ids, item, mapped, named, kinds)
-        }
         if self.maps.down() {
             if usual { return try patch.settle(self.maps.ids, item, mapped, named, kinds) }
-            if let (c, body) = looks.model(item) {
-                _ = patch.give(c, c, body)
+            if let looks = self.looks {
+                if let (c, body) = looks.model(item) {
+                    _ = patch.give(c, c, body)
+                }
+                if let (c, body) = looks.dressed(item) {
+                    var given = Reader.new(body.into_bytes())
+                    var sent = Writer.new()
+                    try self.component(c, mut given, mut sent, 0)
+                    _ = patch.give(c, c, sent)
+                }
+                try looks.wear(item, mut patch)
             }
-            if let (c, body) = looks.dressed(item) {
-                var given = Reader.new(body.into_bytes())
-                var sent = Writer.new()
-                try self.component(c, mut given, mut sent, 0)
-                _ = patch.give(c, c, sent)
+            if let (_, dye, _) = own_leather(item, self.client) {
+                _ = patch.give(DYED_COLOR_778, try self.dye(), dye)
+                // Not hidden as a whole, and one component that is.
+                if self.client >= HIDES_DYE_FROM { _ = patch.give(TOOLTIP_DISPLAY, TOOLTIP_DISPLAY, Writer.on([0, 1, u8.wrap(try self.dye())])) }
             }
-            try looks.wear(item, mut patch)
-            if let (shown, name, rarity) = looks.goes_as(item) {
+            if let (shown, name, rarity) = self.goes_as(item) {
                 try patch.stand_for(self.maps.ids, item, name, rarity, named, kinds)
                 return try self.maps.item(shown)
             }
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
         }
-        try looks.unwear(mut patch)
+        if let looks = self.looks { try looks.unwear(mut patch) }
         // Going up `mapped` is the item the client's stack is of, and the mark may name another.
         var real: i32? = none
         if let meant = try patch.marked(self.maps.ids.to) {
-            if let (shown, _, _) = looks.goes_as(meant) {
+            if let (shown, _, _) = self.goes_as(meant) {
                 if shown == mapped {
                     _ = try patch.restore(self.maps.ids.to, kinds)
                     real = some(meant)
@@ -213,13 +227,28 @@ impl Items {
             }
         }
         let back = real ?? (try patch.settle(self.maps.ids, item, mapped, named, kinds))
-        if let (c, body) = looks.model(back) {
-            patch.take_back(c, body)
+        if let (_, dye, _) = own_leather(back, self.client) {
+            patch.take_back(DYED_COLOR_778, dye)
+            // 26.4 has `split_lines` before that.
+            patch.take_back(TOOLTIP_DISPLAY, Writer.on([1, 0, 1, u8.wrap(DYED_COLOR_778)]))
         }
-        if let (c, body) = looks.dressed(back) {
-            patch.take_back(c, body)
+        if let looks = self.looks {
+            if let (c, body) = looks.model(back) {
+                patch.take_back(c, body)
+            }
+            if let (c, body) = looks.dressed(back) {
+                patch.take_back(c, body)
+            }
         }
         return back
+    }
+
+    // The item `item` is sent as where that isn't its usual stand-in, with its name and how rare it is: for the look the client's pack has
+    // for it, or because only leather armor can have its color.
+    fn goes_as(self, item: i32) -> (i32, String, i32)? {
+        if let (leather, _, name) = own_leather(item, self.client) { return some((leather, String(name), 0)) }
+        let looks = self.looks else return none
+        return looks.goes_as(item)
     }
 
     /// An `ItemStackTemplate`.
@@ -266,11 +295,9 @@ impl Items {
         let mapped = try self.maps.item(item)
         var real = checked(self.maps.ids.to, click.real, item)
         // Some items go as another one for their look alone.
-        if let looks = self.looks {
-            if let meant = click.real {
-                if let (shown, _, _) = looks.goes_as(meant) {
-                    if shown == mapped { real = some(meant) }
-                }
+        if let meant = click.real {
+            if let (shown, _, _) = self.goes_as(meant) {
+                if shown == mapped { real = some(meant) }
             }
         }
         // The server knows no marks, and every step has had its turn.
@@ -420,6 +447,7 @@ impl Items {
                 fail "component {kind} has {inner.left()} bytes after its value"
             }
             r.join(inner)
+            if c == DEBUG_STICK_STATE { continue }
             if let to = try self.maps.component(kind) {
                 patch.add(c, to, one)
             }
@@ -488,6 +516,8 @@ impl Items {
         if self.maps.down() {
             if SERVERS_OWN.contains(c) { return }
             if c == ENCHANTMENTS or c == STORED_ENCHANTMENTS { try self.unseen.read(c, one, mut patch) }
+        } else if c == DEBUG_STICK_STATE {
+            return
         }
         if let to = try self.maps.component(kind) {
             patch.add(c, to, one)
@@ -1253,6 +1283,8 @@ fn dispense_behavior_is_left_out_and_later_components_move_down() ! Error {
 fn what_a_debug_stick_and_a_lock_remember_stays_with_the_server() ! Error {
     // Stone with debug_stick_state (60) and lock (82), each an empty compound, and map_id (49) 5.
     assert((try run(down(), "010103003c0a00520a003105", 0)) == "010101003005")
+    // A debug stick a player's own game made comes up without: debug_stick_state (59 there), then map_id (48) 5.
+    assert((try run(up(), "010102003b0a003005", 0)) == "010101003105")
     // Without them by its own patch, it stays without.
     assert((try run(down(), "010100023c52", 0)) == "010100023b51", try run(down(), "010100023c52", 0))
 }
