@@ -19,6 +19,7 @@ import steps.s777_778.packs.{SEVERAL_PACKS}
 import textures.joined.{Own, mark, own_of, sum_on}
 import textures.looks.{Looks, MODEL_BASE, looks_for, pack_for}
 import textures.theirs.{Hidden, PIECE, Search, TAIL, left_message, list_in, ours_in, shared}
+import textures.trims.{ATLAS}
 import version.{describe}
 import wire.{MAX_STRING, Reader, WireError, Writer}
 
@@ -440,7 +441,9 @@ fn done<H: Host>(h: mut H, now: mut Now, at: usize, looks: Looks) {
         let left = looks.items.len() - now.search.hidden.items.len()
         h.say("Beside the server's own resource pack, players on {describe(protocol)} see {left} of {looks.items.len()} newer items as they are")
     }
-    let found = left_message(some(Hidden { items: now.search.hidden.items.copy(), runs: now.search.hidden.runs.copy() }))
+    // Where the game holds several packs it reads the lists of all.
+    let trims = protocol < SEVERAL_PACKS and now.found.contains(String(ATLAS))
+    let found = left_message(some(Hidden { items: now.search.hidden.items.copy(), runs: now.search.hidden.runs.copy(), trims: trims }))
     h.remember(answer_of(at), found)
     now.jobs[at].stage = Stage.Done
     tell(mut h, mut now, at, found)

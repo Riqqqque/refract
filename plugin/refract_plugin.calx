@@ -45,6 +45,7 @@ fn load(ctx: u64) -> i32 {
     for problem in settings.problems {
         say_global(g, LOG_LEVEL_WARN, problem.copy())
     }
+    say_global(g, LOG_LEVEL_INFO, settings.told())
     // So are the textures: without them, older clients see the usual stand-ins.
     if let err(e) = textures.start(g, settings) {
         say_global(g, LOG_LEVEL_WARN, "Could not start fetching newer textures ({e.name()})")
@@ -129,8 +130,11 @@ fn claim(net: NetCtx) ! AbiError {
         legacy = false
         try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP)
     }
-    // Hand off the protocol to the first frame. Clear the buffer once consumed.
-    try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }])
+    // Hand off the protocol to the first frame, and after it what the process before a restart kept
+    // for this one. Clear the buffer once consumed.
+    var first: List<u8> = [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }]
+    if let ok(kept) = net.connection_state_read(CURRENT) { first.extend(kept) }
+    try net.connection_state_write(CURRENT, first)
 }
 
 // Claims the connection with `flags` besides the one heap for each. False if the host doesn't know
@@ -158,6 +162,8 @@ struct Session {
     problems: u64 = 0
     // Whether Calcite was told how this client clicks.
     told: bool = false
+    // The packs the client had before a restart (`Translator.keep_packs`).
+    kept: List<u8> = []
 }
 
 fn create() -> dyn ConnectionFrames { return Session { output: Output.new() } }
@@ -182,9 +188,10 @@ impl Session {
     fn dispatch(mut self, net: NetCtx, state: u32, direction: u32, packet: u32) ! AbiError {
         if self.protocol == 0 {
             let kept = try net.connection_state_read(CURRENT)
-            if kept.len() != 3 { fail invalid() }
+            if kept.len() < 3 { fail invalid() }
             self.legacy = kept[2] == 1
             self.protocol = (i32(kept[0]) << 8) | i32(kept[1])
+            self.kept = kept[3..]
             try net.connection_state_write(CURRENT, [])
             if state != PROTOCOL_STATE_STATUS {
                 self.settings = some(Settings.read(match net.config_read() { ok(text) => text, err(_) => String() }))
@@ -226,6 +233,8 @@ impl Session {
                 // No login came before this: the player was here before the server restarted, and is
                 // still in the game. Calcite asks the client back to configuration next.
                 t.set_state(State.Play)
+                t.keep_packs(self.kept)
+                self.kept.clear()
             } else {
                 t.set_state(State.Configuration)
                 for (node, protocol) in t.chain().enumerate() {
@@ -247,6 +256,8 @@ impl Session {
                 self.problems += n
                 self.reported = true
             }
+            // Calcite hands this to the process after a restart (`claim`).
+            if let packs = t.packs_kept() { try net.connection_state_write(CURRENT, packs) }
         }
     }
 

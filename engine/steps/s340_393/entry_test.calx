@@ -345,3 +345,26 @@ fn the_colours_of_wool_stay_one_sum_when_only_one_of_them_changes() ! Error {
     // Used: kelp and stone; jumps.
     is(try counts(mut t, [(2, 554, 6), (2, 1, 40), (8, 19, 8)]), ["stat.useItem.minecraft.stone 40", "stat.jump 8"])
 }
+
+@test
+fn a_dispenser_s_smoke_goes_to_its_side() ! Error {
+    for client in [335, 340] {
+        var t = session(client)
+        // Down, up, north, south, west and east: `x` is one to the right in the three by three, `z` one row.
+        for (side, spot) in [(0, 4), (1, 4), (2, 1), (3, 7), (4, 3), (5, 5)] {
+            var w = Writer.new()
+            w.i32(2000)
+            w.position(Position { x: 1, y: 64, z: -3 }, 393)
+            w.i32(side)
+            w.bool(false)
+            var out = Output.new()
+            _ = t.clientbound(id_of(393, "world_event"), w.into_bytes(), mut out)
+            assert(out.problems.is_empty() and out.to_client.len() == 1)
+            var r = Reader.new(out.body(out.to_client[0]))
+            assert((try r.i32()) == 2000)
+            _ = try r.position(client)
+            let got = try r.i32()
+            assert(got == spot, "{side}: {got}")
+        }
+    }
+}

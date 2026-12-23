@@ -1,0 +1,329 @@
+/// The resource packs a client has, so that it keeps them when the server restarts under it.
+///
+/// A server that restarts in place offers its packs to everyone anew, and so does Refract. A game that has the pack
+/// already takes it out, loads all it has, puts it in and loads all of it once more, with the loading screen in front.
+/// On a slow computer that is half a minute, for what the player had before.
+///
+/// So this follows the packs at the client's end of the chain: what it is offered, and what it says it has loaded. The
+/// host hands that on to the process after the restart as bytes (`Translator.packs_kept`, `Translator.keep_packs`). When a pack
+/// is offered there that the client has, the client never hears of it, and the server and Refract get the answers of one that has
+/// loaded it.
+///
+/// A pack counts as the same if its SHA-1 is, and from 1.20.3 on its UUID too. One offered without a SHA-1 always goes out. Each
+/// is answered for once: a pack the server sends another time, when it has been up for a while, goes to the client as ever.
+/// After one that is new, all the others go out as well, as the last to come lies on top.
+///
+/// Games up to 1.20.1 hold on to a server's pack until they disconnect, and so do those from 1.20.3 on. 1.20.2 lets go of it
+/// when it goes back to configuration, so its packs aren't followed.
+module kept_packs
+
+import wire.{MAX_STRING, Reader, Uuid, WireError, Writer}
+
+/// 1.20.2, the first game with configuration.
+const FORGETS: i32 = 764
+/// The last protocol (1.9.4) whose answer starts with the SHA-1 of the pack.
+const SAYS_WHICH: i32 = 110
+
+/// `ServerboundResourcePackPacket.Action`.
+const LOADED: i32 = 0
+const ACCEPTED: i32 = 3
+const DOWNLOADED: i32 = 4
+
+/// The first byte of what goes over a restart. Another one is from a Refract with another format.
+const FORMAT: u8 = 80
+/// More packs than any game was sent.
+const MOST: usize = 64
+
+/// Where a client's packets about packs are. Made once and shared by its route's connections.
+pub struct PackPackets {
+    client: i32
+    game: Places
+    configuration: Places
+}
+
+// The IDs in one state, or -1.
+struct Places {
+    offer: i32
+    removal: i32
+    answer: i32
+}
+
+/// The names of the server's packets that come to one of these, and of the client's.
+pub const OFFERS: [str; 2] = ["add_resource_pack", "remove_resource_pack"]
+pub const ANSWER: str = "resource_pack_receive"
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+fn places(sent: List<String>, said: List<String>) -> Places {
+    let one = place(sent, "resource_pack_send")
+    return Places { offer: if one >= 0 { one } else { place(sent, "add_resource_pack") }, removal: place(sent, "remove_resource_pack"), answer: place(said, ANSWER) }
+}
+
+/// For a client on `client`, with the names of what it is sent and says in the game and in configuration. None if it
+/// doesn't keep its packs.
+pub fn pack_packets(client: i32, sent: List<String>, said: List<String>, set_up: List<String>, setting_up: List<String>) -> PackPackets? {
+    if client == FORGETS { return none }
+    return some(PackPackets { client: client, game: places(sent, said), configuration: places(set_up, setting_up) })
+}
+
+impl PackPackets {
+    fn at(self, in_game: bool) -> Places {
+        return if in_game { self.game } else { self.configuration }
+    }
+
+    /// Whether the client may have to hear nothing of the packet `id`.
+    pub fn follows(self, in_game: bool, id: i32) -> bool {
+        let p = self.at(in_game)
+        return id >= 0 and (id == p.offer or id == p.removal)
+    }
+
+    pub fn answers(self, in_game: bool, id: i32) -> bool {
+        return id >= 0 and id == self.at(in_game).answer
+    }
+
+    pub fn answer(self, in_game: bool) -> i32 {
+        return self.at(in_game).answer
+    }
+
+    // Whether each pack has a UUID, and there can be more than one.
+    fn several(self) -> bool {
+        return self.client > FORGETS
+    }
+
+    // What a client that has just loaded `pack` says, in order.
+    fn said_of(self, pack: Pack) -> List<List<u8>> {
+        var out: List<List<u8>> = []
+        for action in [ACCEPTED, DOWNLOADED, LOADED] {
+            if action == DOWNLOADED and not self.several() { continue }
+            var w = Writer.new()
+            if self.several() { w.uuid(pack.id) }
+            if self.client <= SAYS_WHICH { w.string(pack.sha1, MAX_STRING) }
+            w.varint(action)
+            out.push(w.into_bytes())
+        }
+        return out
+    }
+}
+
+struct Pack {
+    // Zero where packs have none.
+    id: Uuid
+    sha1: String
+    // Whether the client has it from before the restart, and the server hasn't offered it since.
+    before: bool = false
+}
+
+/// What one connection's client has.
+pub struct Packs {
+    has: List<Pack> = []
+    // Offered, and not answered to the end yet.
+    asked: List<Pack> = []
+    // Two were offered at once to a client whose answers don't say which they are about.
+    unsure: bool = false
+    changed: bool = false
+}
+
+impl Packs {
+    /// A packet to the client that `follows`. Gives the client's answers if it isn't to be sent, in order.
+    pub fn sent(mut self, packets: PackPackets, in_game: bool, id: i32, body: List<u8>) -> List<List<u8>>? {
+        // The client is the one to complain of a packet that can't be read.
+        if id == packets.at(in_game).removal {
+            if let ok(which) = removed(body) { self.forget(which) }
+            return none
+        }
+        let ok(pack) = offered(packets.several(), body) else return none
+        if let at = self.has.position(|p| p.before and p.id == pack.id and p.sha1 == pack.sha1) {
+            self.has[at].before = false
+            return some(packets.said_of(pack))
+        }
+        if packets.several() {
+            self.forget(some(pack.id))
+            // It lies on top of what the client has. What the server sends after it belongs above it, and has to come again.
+            for i in 0usize..self.has.len() { self.has[i].before = false }
+        } else {
+            self.unsure = self.unsure or not self.asked.is_empty()
+            self.forget(none)
+        }
+        if self.asked.len() < MOST { self.asked.push(pack) }
+        return none
+    }
+
+    /// The client's answer to an offer.
+    pub fn answered(mut self, packets: PackPackets, body: List<u8>) {
+        let ok((id, action)) = answer_in(packets, body) else return
+        if action == ACCEPTED or action == DOWNLOADED { return }
+        let at = self.asked.position(|p| p.id == id) else return
+        let pack = self.asked.remove(at)
+        if action != LOADED or self.unsure or pack.sha1.is_empty() or self.has.len() >= MOST { return }
+        self.has.push(pack)
+        self.changed = true
+    }
+
+    // The client no longer has the pack `which`, or any.
+    fn forget(mut self, which: Uuid?) {
+        let had = self.has.len()
+        if let id = which {
+            self.has = self.has.filter(|p| p.id != id)
+        } else {
+            self.has.clear()
+        }
+        self.changed = self.changed or self.has.len() != had
+    }
+
+    /// What the client has as bytes for the process after a restart, if it isn't what it was when this was last asked.
+    pub fn news(mut self) -> List<u8>? {
+        if not self.changed { return none }
+        self.changed = false
+        if self.has.is_empty() { return some([]) }
+        var w = Writer.new()
+        w.u8(FORMAT)
+        w.varint(i32.wrap(self.has.len()))
+        for p in self.has {
+            w.uuid(p.id)
+            w.string(p.sha1, MAX_STRING)
+        }
+        return some(w.into_bytes())
+    }
+
+    /// Goes on from what `news` gave before the restart. Bytes of another format are no news.
+    pub fn go_on(mut self, kept: List<u8>) {
+        let ok(has) = read_kept(kept) else return
+        self.has = has
+        self.changed = not self.has.is_empty()
+    }
+}
+
+fn offered(several: bool, body: List<u8>) -> Pack ! WireError {
+    var r = Reader.new(body.copy())
+    let id = if several { try r.uuid() } else { Uuid { most: 0, least: 0 } }
+    _ = try r.string(MAX_STRING)
+    return Pack { id: id, sha1: try r.string(MAX_STRING) }
+}
+
+// Which pack goes, or none for all of them.
+fn removed(body: List<u8>) -> Uuid? ! WireError {
+    var r = Reader.new(body.copy())
+    if not try r.bool() { return none }
+    return some(try r.uuid())
+}
+
+fn answer_in(packets: PackPackets, body: List<u8>) -> (Uuid, i32) ! WireError {
+    var r = Reader.new(body.copy())
+    let id = if packets.several() { try r.uuid() } else { Uuid { most: 0, least: 0 } }
+    if packets.client <= SAYS_WHICH { _ = try r.string(MAX_STRING) }
+    return (id, try r.varint())
+}
+
+fn read_kept(kept: List<u8>) -> List<Pack> ! WireError {
+    var out: List<Pack> = []
+    if kept.is_empty() { return out }
+    var r = Reader.new(kept.copy())
+    if (try r.u8()) != FORMAT { return out }
+    for _ in 0usize..(try r.count(MOST)) {
+        out.push(Pack { id: try r.uuid(), sha1: try r.string(MAX_STRING), before: true })
+    }
+    return out
+}
+
+fn test_offer(id: Uuid?, sha1: str) -> List<u8> {
+    var w = Writer.new()
+    if let some_id = id { w.uuid(some_id) }
+    w.string(String("http://a/"), MAX_STRING)
+    w.string(String(sha1), MAX_STRING)
+    return w.into_bytes()
+}
+
+fn test_answer(client: i32, id: Uuid?, action: i32) -> List<u8> {
+    var w = Writer.new()
+    if let some_id = id { w.uuid(some_id) }
+    if client <= SAYS_WHICH { w.string(String("ab"), MAX_STRING) }
+    w.varint(action)
+    return w.into_bytes()
+}
+
+@test
+fn a_client_with_one_pack_at_a_time_keeps_it() {
+    for client in [47, 110, 210, 763] {
+        let packets = PackPackets { client: client, game: Places { offer: 1, removal: -1, answer: 2 }, configuration: Places { offer: -1, removal: -1, answer: -1 } }
+        assert(packets.follows(true, 1) and not packets.follows(true, 2) and not packets.follows(false, -1) and packets.answers(true, 2))
+        var p = Packs {}
+        assert(p.sent(packets, true, 1, test_offer(none, "ab")) == none and p.news() == none)
+        p.answered(packets, test_answer(client, none, ACCEPTED))
+        assert(p.news() == none)
+        p.answered(packets, test_answer(client, none, LOADED))
+        let kept = p.news()!
+        assert(not kept.is_empty() and p.news() == none)
+        // Sent again without a restart, it is for the client to load anew.
+        assert(p.sent(packets, true, 1, test_offer(none, "ab")) == none)
+        // After one the client hears nothing of it, once. A second restart may follow at any time.
+        var here = Packs {}
+        here.go_on(kept)
+        assert(here.news() == some(kept.copy()))
+        assert(here.sent(packets, true, 1, test_offer(none, "ab")) == some([test_answer(client, none, ACCEPTED), test_answer(client, none, LOADED)]) and here.news() == none)
+        assert(here.sent(packets, true, 1, test_offer(none, "ab")) == none and here.news()!.is_empty())
+        // Another pack takes its place, and one that isn't loaded leaves nothing.
+        var other = Packs {}
+        other.go_on(kept)
+        assert(other.sent(packets, true, 1, test_offer(none, "cd")) == none)
+        other.answered(packets, test_answer(client, none, 1))
+        assert(other.news()!.is_empty())
+        // One without a SHA-1 may be another by then.
+        var plain = Packs {}
+        assert(plain.sent(packets, true, 1, test_offer(none, "")) == none)
+        plain.answered(packets, test_answer(client, none, LOADED))
+        assert(plain.news() == none)
+        // With two at once nobody knows which was loaded.
+        var two = Packs {}
+        assert(two.sent(packets, true, 1, test_offer(none, "ab")) == none and two.sent(packets, true, 1, test_offer(none, "cd")) == none)
+        two.answered(packets, test_answer(client, none, LOADED))
+        two.answered(packets, test_answer(client, none, LOADED))
+        assert(two.news() == none)
+    }
+}
+
+@test
+fn a_client_with_several_packs_keeps_each() {
+    let packets = PackPackets { client: 765, game: Places { offer: 1, removal: 0, answer: 2 }, configuration: Places { offer: 7, removal: 6, answer: 5 } }
+    let (a, b) = (some(Uuid { most: 1, least: 2 }), some(Uuid { most: 3, least: 4 }))
+    var p = Packs {}
+    assert(p.sent(packets, false, 7, test_offer(a, "ab")) == none and p.sent(packets, false, 7, test_offer(b, "cd")) == none)
+    p.answered(packets, test_answer(765, b, LOADED))
+    p.answered(packets, test_answer(765, a, LOADED))
+    let kept = p.news()!
+    var here = Packs {}
+    here.go_on(kept)
+    assert(here.sent(packets, false, 7, test_offer(a, "ab")) == some([test_answer(765, a, ACCEPTED), test_answer(765, a, DOWNLOADED), test_answer(765, a, LOADED)]))
+    // The other one is new by now, and is loaded as ever.
+    assert(here.sent(packets, true, 1, test_offer(b, "ef")) == none)
+    here.answered(packets, test_answer(765, b, LOADED))
+    var again = Packs {}
+    again.go_on(here.news()!)
+    assert(again.sent(packets, false, 7, test_offer(b, "ef")) != none and again.sent(packets, false, 7, test_offer(a, "ab")) != none)
+    // The server takes one away, or all.
+    var gone = Writer.new()
+    gone.bool(true)
+    gone.uuid(b!)
+    var less = Packs {}
+    less.go_on(kept)
+    assert(less.sent(packets, true, 0, gone.into_bytes()) == none)
+    assert(less.sent(packets, true, 1, test_offer(a, "ab")) != none and less.sent(packets, true, 1, test_offer(b, "cd")) == none)
+    // One that is new goes on top, so the next goes out as well.
+    var over = Packs {}
+    over.go_on(kept)
+    assert(over.sent(packets, true, 1, test_offer(a, "new")) == none and over.sent(packets, true, 1, test_offer(b, "cd")) == none)
+    var empty = Packs {}
+    empty.go_on(kept)
+    assert(empty.sent(packets, true, 0, [0]) == none and empty.sent(packets, true, 1, test_offer(a, "ab")) == none)
+}
+
+@test
+fn bytes_that_mean_something_else_are_no_packs() {
+    let others: List<List<u8>> = [[], [2, 251, 0], [FORMAT], [FORMAT, 1, 0], [FORMAT + 1, 0]]
+    for kept in others {
+        var p = Packs {}
+        p.go_on(kept)
+        assert(p.has.is_empty() and p.news() == none)
+    }
+}

@@ -154,6 +154,8 @@ What to look for in a stand-in, in this order:
    milder, because the server finishes a dig that ends too early by itself.
 3. **It is the material its whole block is shown as**, so that a wall and its stairs go together. Where that
    has no such shape (concrete, wool), the nearest colour.
+4. **It says what the block says.** A candle that is out goes as a redstone torch that is out, and one that burns as a torch. What nobody
+   sees goes as air: a `light` block as a torch filled a builder's hall with torches.
 
 An item in the hand is more than its picture. The player's game acts on it before the server has answered, so its
 stand-in is chosen by what that game does with it:

@@ -74,10 +74,11 @@ impl Handler<Store> for Chunk {
         var heightmaps = Writer.new()
         try nbt(mut ctx.r, mut heightmaps)
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
+        let after = try ctx.r.narrow(size)
         var sections = Writer.room(size)
         var biomes = List<i32>()
-        let mask = try v117.sections_down(ctx.store.down, mut data, mut sections, ctx.store.sections, mut biomes)
+        let mask = try v117.sections_down(ctx.store.down, mut ctx.r, mut sections, ctx.store.sections, mut biomes)
+        ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         var entities = Writer.new()
         var kept = 0

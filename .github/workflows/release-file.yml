@@ -235,7 +235,12 @@ jobs:
         if: always()
         with:
           name: drop-in-${{ matrix.os }}
-          path: ${{ runner.temp }}/out
+          path: |
+            ${{ runner.temp }}/out/**/*.log
+            ${{ runner.temp }}/out/**/*.txt
+            ${{ runner.temp }}/out/**/*.md
+            ${{ runner.temp }}/out/**/*.json
+            ${{ runner.temp }}/out/**/*.png
           retention-days: 14
 
   sessions:
@@ -263,5 +268,10 @@ jobs:
         if: always()
         with:
           name: sessions-${{ matrix.part }}-${{ matrix.os }}
-          path: ${{ runner.temp }}/out
+          path: |
+            ${{ runner.temp }}/out/**/*.log
+            ${{ runner.temp }}/out/**/*.txt
+            ${{ runner.temp }}/out/**/*.md
+            ${{ runner.temp }}/out/**/*.json
+            ${{ runner.temp }}/out/**/*.png
           retention-days: 14

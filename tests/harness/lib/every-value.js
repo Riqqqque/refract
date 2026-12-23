@@ -1,6 +1,6 @@
 // Every packet of the newest version with every value its game has for each field, one at a time: what a server
 // could send a player in play. `tools/texts` holds what a client gets of it to the client's own game.
-import { generateKeyPairSync } from 'node:crypto'
+import { createPublicKey } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { casesFor } from './semantic-cases.js'
 import { meaningOf } from './semantic-fields.js'
@@ -94,12 +94,12 @@ const ONLY = [
   ['declare_recipes', /^stoneCutterRecipes\[\]\.slotDisplay\.type$/, v => [[...registry('slot_display', v.protocol)].find(([, name]) => /item_stack$/.test(name))[0]]]
 ]
 
-/** The key a player's chat is signed with, which the game takes apart as it reads it. */
-const KEY = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' })
+/** The key a player's chat is signed with, which the game takes apart as it reads it. Nobody's, and the same in every run, so that the answers of a run hold for the next. */
+const KEY = createPublicKey({ key: { kty: 'RSA', n: Buffer.alloc(256, 0xb5).toString('base64url'), e: 'AQAB' }, format: 'jwk' }).export({ type: 'spki', format: 'der' })
 
 /** Every value to try at a place, plain one first, or null for the schema's own. */
 export function valuesAt (version, packet) {
-  return (path, type) => {
+  const values = (path, type) => {
     const only = ONLY.find(([name, where]) => name === packet && where.test(path))
     if (only) return only[2](version)
     if (type === 'buffer') return /publicKey\.keyBytes$/.test(path) ? [KEY] : null
@@ -123,6 +123,13 @@ export function valuesAt (version, packet) {
     // Nobody wrote down what this number is. If it has a list, the newest game says where that ends.
     if (['varint', 'i8', 'u8'].includes(type) || type === 'holder') return [1, ...(air ? [0] : []), ...Array.from({ length: 78 }, (_, i) => i + 2)]
     return null
+  }
+  // Asked for each place again in every case of a packet.
+  const known = new Map()
+  return (path, type) => {
+    const at = `${type} ${path}`
+    if (!known.has(at)) known.set(at, values(path, type))
+    return known.get(at)
   }
 }
 

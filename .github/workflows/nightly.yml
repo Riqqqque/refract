@@ -4,13 +4,16 @@
 #
 # It also runs all of `ci`: a push to main leaves out what was green before and hasn't changed since, by what lib/reach.js says.
 #
+# And it has five of the games play on one server, who see each other and join in the same second.
+#
 # And it has the code of every game read every value a server can send, logs in online with every version, and has a bot go through a whole session on each.
 name: nightly
 
 on:
   schedule:
-    # When nobody waits for a machine.
+    # When nobody waits for a machine. GitHub may drop a run of a clock, so the later one plays the night if the first hasn't.
     - cron: "23 1 * * *"
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,8 +21,23 @@ permissions:
   actions: read
 
 jobs:
+  due:
+    name: Whether tonight is played already
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/nightly-due.mjs
+
   visits:
     name: Visits
+    needs: due
+    if: needs.due.outputs.due == 'true'
     uses: ./.github/workflows/real-client.yml
     with:
       versions: all
@@ -28,12 +46,15 @@ jobs:
       ref: ""
       calcite: ""
       file_run: ""
-      at_once: "26"
+      at_once: "27"
       per_machine: "2"
+      several: 1.8.9,1.12.2,1.16.5,1.20.1,26.4.1
       bots: online.js --every-way; refract-e2e.js --at-once 4; textures.js --sounds 1.9.4,1.12.2,1.16.5,1.20.4,26.3 --fresh none --clients none --fetch none --no-asked
 
   checks:
     name: Checks
+    needs: due
+    if: needs.due.outputs.due == 'true'
     uses: ./.github/workflows/ci.yml
     # Its job for old caches asks for this, and only runs on a push.
     permissions:
@@ -42,6 +63,8 @@ jobs:
 
   reads:
     name: Reads
+    needs: due
+    if: needs.due.outputs.due == 'true'
     uses: ./.github/workflows/reads.yml
     with:
       ref: ""

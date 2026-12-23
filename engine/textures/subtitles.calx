@@ -9,7 +9,7 @@ module textures.subtitles
 import words.english.{sentence}
 
 /// What a mob does, by the end of the key, sorted.
-const DOES: [(str, str); 110] = [
+const DOES: [(str, str); 116] = [
     ("absorb", "takes a block in"),
     ("admiring_item", "admires something"),
     ("aggressive_ambient", "growls"),
@@ -32,6 +32,11 @@ const DOES: [(str, str); 110] = [
     ("cast_spell", "casts a spell"),
     ("celebrate", "cheers"),
     ("charge", "charges"),
+    ("converted_to_drowned", "turns into a drowned"),
+    ("converted_to_frostbite", "turns into a frostbite"),
+    ("converted_to_stray", "turns into a stray"),
+    ("converted_to_zombie", "turns into a zombie"),
+    ("converted_to_zombified", "turns into a zombie"),
     ("damage", "cracks"),
     ("dash", "dashes"),
     ("dash_land", "dashes"),
@@ -118,12 +123,13 @@ const DOES: [(str, str); 110] = [
     ("work_librarian", "writes"),
     ("work_mason", "cuts stone"),
     ("work_toolsmith", "hammers"),
+    ("work_weaponsmith", "forges a weapon"),
     ("worried_ambient", "whimpers"),
     ("yes", "agrees"),
 ]
 
 /// What has a text of its own, sorted.
-const TEXTS: [(str, str); 116] = [
+const TEXTS: [(str, str); 134] = [
     ("block.amethyst_block.resonate", "Amethyst hums along"),
     ("block.barrel.close", "A barrel closes"),
     ("block.barrel.open", "A barrel opens"),
@@ -138,6 +144,8 @@ const TEXTS: [(str, str); 116] = [
     ("block.composter.fill", "A composter is filled"),
     ("block.copper_bulb.turn_off", "A copper bulb goes off"),
     ("block.copper_bulb.turn_on", "A copper bulb goes on"),
+    ("block.crafter.craft", "A crafter makes something"),
+    ("block.crafter.fail", "A crafter has nothing to make"),
     ("block.creaking_heart.hurt", "A creaking heart groans"),
     ("block.creaking_heart.spawn", "A creaking heart wakes"),
     ("block.decorated_pot.insert", "Something goes into a pot"),
@@ -146,10 +154,17 @@ const TEXTS: [(str, str); 116] = [
     ("block.eyeblossom.open", "An eyeblossom opens"),
     ("block.frogspawn.hatch", "Tadpoles hatch"),
     ("block.generic.fall", "Something lands on the ground"),
+    ("block.grindstone.use", "Something is ground down"),
     ("block.hanging_sign.waxed_interact_fail", "A sign wobbles"),
+    ("block.icicle.land", "An icicle hits the ground"),
+    ("block.pointed_dripstone.drip_lava_into_cauldron", "A cauldron catches lava"),
+    ("block.pointed_dripstone.drip_water_into_cauldron", "A cauldron catches water"),
+    ("block.pointed_dripstone.land", "Dripstone hits the ground"),
     ("block.pumpkin.carve", "A pumpkin is carved"),
+    ("block.sculk.charge", "Something stirs in the sculk"),
     ("block.sculk.spread", "Sculk grows"),
     ("block.sculk_sensor.clicking", "A sculk sensor clicks"),
+    ("block.sculk_shrieker.shriek", "A shrieker calls out"),
     ("block.shelf.activate", "A shelf gets power"),
     ("block.shelf.deactivate", "A shelf loses power"),
     ("block.shelf.multi_swap", "Everything on a shelf is swapped"),
@@ -163,9 +178,17 @@ const TEXTS: [(str, str); 116] = [
     ("block.sniffer_egg.hatch", "A sniffer hatches"),
     ("block.sponge.absorb", "A sponge fills up"),
     ("block.straw_bed.break_leave", "A straw bed falls apart"),
+    ("block.sulfur_spike.land", "A sulfur spike hits the ground"),
     ("block.sweet_berry_bush.pick_berries", "Berries are picked"),
     ("block.trial_spawner.close_shutter", "A trial spawner closes"),
+    ("block.trial_spawner.detect_player", "A trial spawner notices someone"),
+    ("block.trial_spawner.eject_item", "A trial spawner hands out a reward"),
+    ("block.trial_spawner.ominous_activate", "A trial spawner turns ominous"),
+    ("block.trial_spawner.spawn_item", "Something appears over a trial"),
+    ("block.trial_spawner.spawn_mob", "A trial spawner sends a mob"),
+    ("block.vault.activate", "A vault lights up"),
     ("block.vault.close_shutter", "A vault closes"),
+    ("block.vault.deactivate", "A vault goes dark"),
     ("block.vault.insert_item", "A key turns in a vault"),
     ("block.vault.insert_item_fail", "A vault stays shut"),
     ("block.vault.reject_rewarded_player", "A vault turns a player away"),
@@ -188,6 +211,7 @@ const TEXTS: [(str, str); 116] = [
     ("item.axe.scrape", "Copper is scraped clean"),
     ("item.axe.strip", "Bark is cut off"),
     ("item.axe.wax_off", "Wax is scraped off"),
+    ("item.bone_meal.use", "Bone meal is spread"),
     ("item.book.page_turn", "A page is turned"),
     ("item.book.put", "A book is put down"),
     ("item.bottle.empty", "A bottle is emptied"),

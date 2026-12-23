@@ -31,6 +31,8 @@ test('a server gets no more than it can play in two minutes, unless one stage al
   }
   assert.deepEqual(servers([47, 340], ['dig', 'use'], true).map(s => [s.name, s.stages]), [['47', ['dig', 'use']], ['340', ['dig', 'use']]])
   assert.equal(servers([47], ['dig'])[0].name, '47')
+  // One with data packs would change the others' recipes and texts.
+  for (const whole of [true, false]) assert.deepEqual(servers([47], ['dig', 'own-worlds', 'use'], whole).map(s => s.stages), [['own-worlds'], ['dig', 'use']])
 })
 
 const stage = (name, status = 'pass', problems = [], more = {}) => ({ name, status, problems: problems.map(problem => ({ problem })), advice: [], known: [], stale: [], ...more })

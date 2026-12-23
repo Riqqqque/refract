@@ -75,6 +75,13 @@ pub fn renamed(client: i32, server: i32, name: String) -> String {
     return "{prefix}{at}"
 }
 
+/// The same for a sound of the newest server that an entry of a registry names, and whether the client has it in its list. One that
+/// is only among its files goes with its name written out. The name is empty, and in no list, if the client has nothing like it.
+pub fn listed_as(client: i32, name: String) -> (String, bool) {
+    let theirs = renamed(client, NEWEST, name)
+    return (theirs.copy(), not theirs.is_empty() and among_files(client, -1, name.trim_prefix("minecraft:")) == none)
+}
+
 // The client's name for the newest version's sound `wanted`, or `name`, if only its name plays it.
 fn among_files(client: i32, wanted: i32, name: String) -> str? {
     for (protocol, id, newest, filed) in BY_NAME {

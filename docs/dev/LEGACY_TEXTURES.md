@@ -401,14 +401,27 @@ The game colors some items by itself, such as leaves and spawn eggs, and draws o
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
 What armor looks like on a player or a horse is another matter: the game goes by the item, so copper armor is iron armor as
-soon as someone puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
+soon as the player puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
 picture for each layer. The pack has the newest game's files for copper (up to 1.21.8) and for the horse's layer of
 netherite (up to 1.21.10), with only the layers the game knows, because it drops a file with one it doesn't. The stand-in
 says `minecraft:copper`, and that comes off again too. Whatever else a server gives that look by name gets it as well. The
 game has a `minecraft:netherite` of its own, for armor, and that stays: the horse's is `refract:netherite`.
 
-Up to 1.21.1 the look goes with the item and nothing in the stack changes it, except an armor trim, from 1.20 on. A trim
-that covers the whole piece could show copper there. It isn't done: a piece with a trim of its own could show only one of the two.
+Up to 1.21.1 the look goes with the item and nothing in the stack changes it, except an armor trim, from 1.20 on. So there copper
+armor is iron armor with a trim, `refract:worn`, whose picture is the whole of the copper armor and hides the iron
+([`trims.calx`](../../engine/textures/trims.calx)). The pattern isn't in the game's registry: 1.20.5 to 1.21.1 get it written out in
+the stack, and 1.20 to 1.20.4 in its NBT. It comes off again when a creative player sends the stack back. Three things stay iron:
+
+- a piece with a trim of its own, because a stack has room for one. It keeps that one.
+- a horse's armor, which has no trims
+- on 1.20 to 1.20.2, with a pack of the server's own that has trims too. The game has one list of their pictures
+  (`atlases/armor_trims.json`), two packs in one have one, and that is the server's.
+
+Others are easier, because `set_equipment` is for their picture alone. Wherever the pack doesn't show copper armor on them, or there is no pack, they wear leather armor dyed
+like copper ([`copper.calx`](../../engine/steps/s777_778/copper.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
+first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before.
+
+What the player has on is in their inventory, and up to 1.19.4 it is always iron armor there, in the window and from behind.
 
 **Blocks.** A tool finds which block goes on which carrier (section 3).
 
@@ -642,6 +655,10 @@ black against white. Most of those are blocks such as calcite, which 1.15 to 1.1
 Worn armor in Mojang's own 1.21.3, 1.21.4, 1.21.8 and 1.21.10 (run 50979986993, scene `worn.json`, each picture read): copper is
 copper on the player, in the player's own window, on armor stands, with a trim, and on a horse. Netherite is netherite on a horse. Iron, gold,
 chain, turtle, elytra and netherite on a stand look as they always did.
+
+The same scene on 1.20.1, 1.20.4, 1.20.6 and 1.21.1 (run 51211208467, the pictures of the player from the front, the player's own window, the stands and the
+horse read on each): copper is copper on the player, in the window and on a stand, with none of the iron to be seen. With a trim of its own it is iron with
+that trim, and on a horse it is iron.
 
 The first three blocks, leaf litter, moss and torchflower, before there was a tool that finds them:
 

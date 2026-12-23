@@ -1,0 +1,41 @@
+{
+  "commands": [
+    "difficulty peaceful",
+    "gamerule advance_time false",
+    "time set 6000",
+    "gamerule spawn_mobs false",
+    "kill @e[type=!player]",
+    "tp {player} 0.5 -60 0.5 0 0"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.0, 11.5]},
+    {"wait": 1500},
+    {"command": "summon minecraft:wind_charge 0.5 -58 9.5 {Motion:[0.0d,-1.0d,0.0d]}"},
+    {"hears": "entity.wind_charge.wind_burst"},
+    {"wait": 100},
+    {"shot": "a wind charge"},
+    {"wait": 1500},
+    {"command": "summon minecraft:breeze_wind_charge 0.5 -58 9.5 {Motion:[0.0d,-1.0d,0.0d]}"},
+    {"hears": "entity.breeze.wind_burst"},
+    {"wait": 100},
+    {"shot": "the wind charge of a breeze"},
+    {"wait": 1500},
+    {"command": "summon minecraft:fireball 0.5 -57 11.5 {Motion:[0.0d,-1.0d,0.0d],ExplosionPower:1b}"},
+    {"hears": "entity.generic.explode"},
+    {"wait": 200},
+    {"shot": "the fireball of a ghast"},
+    {"wait": 1500},
+    {"command": "summon minecraft:tnt 0.5 -60 12.5 {fuse:2}"},
+    {"hears": "entity.generic.explode"},
+    {"wait": 150},
+    {"shot": "tnt"},
+    {"wait": 250},
+    {"shot": "tnt a little later"},
+    {"wait": 1500},
+    {"command": "summon minecraft:tnt 6.5 -60 12.5 {fuse:2,Silent:1b}"},
+    {"wait": 350},
+    {"shot": "tnt that is silent"},
+    {"wait": 500},
+    {"expect": "entity @a"}
+  ]
+}

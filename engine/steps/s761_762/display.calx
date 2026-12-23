@@ -270,9 +270,9 @@ impl Shown {
             _ => if self.worn == 'h' { self.transformed((0.0, -0.25, 0.0)) } else { self.translation },
         }
         var turned = product(product(self.facing(), self.left), self.right)
-        // A block on a head looks the way it was placed, an item in a display is turned around, and a mob's head looks
-        // the way the stand does in both.
-        if self.kind == Kind.Item and self.worn != 'h' { turned = product(turned, HALF) }
+        // A block on a head looks the way it was placed, and so does an item in a display of this game. A mob's head looks
+        // the way the stand does on a head, and the other way in a display.
+        if self.kind == Kind.Item and self.worn == 'h' { turned = product(turned, HALF) }
         if self.kind == Kind.Block { turned = product(turned, self.state) }
         // What its model does to it on a head is undone first.
         match self.worn {
@@ -459,7 +459,9 @@ fn an_item_is_dropped_there_unless_a_head_can_wear_it() {
     assert(item.form() == Form.Dropped)
     item.scale = (1.0, 0.0, 0.0)
     assert(item.form() == Form.Nothing)
-    // A mob's head has half the size of its block and lies on the ground of it. It looks north, as the stand does.
+    // A mob's head has half the size of its block and lies on the ground of it. It looks north, as the stand does. The step before
+    // has turned each item by half (`s762_763`).
+    item.right = HALF
     item.scale = (1.0, 1.0, 1.0)
     item.worn = 'h'
     let (at, turned) = item.wearer(false)

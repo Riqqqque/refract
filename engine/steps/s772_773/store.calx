@@ -52,6 +52,8 @@ pub struct Store {
     pub conduct: String?
     /// The advancements that are never shown, most of which the client wasn't told of.
     pub hidden: Hidden = Hidden {}
+    /// The mannequins, which the client has as players.
+    pub figures: Figures = Figures {}
 }
 
 /// The advancements the game never shows, as hashes of their names (`steps.s772_773.advancements`).
@@ -62,6 +64,50 @@ pub struct Hidden {
     pub left_out: Set<u64> = Set<u64>()
     /// One of the roots.
     pub root: String = ""
+}
+
+/// The mannequins, which the client has as players (`steps.s772_773.figures`), and where its player is.
+pub struct Figures {
+    /// The one whose data hasn't come yet.
+    pub waiting: Coming? = none
+    pub known: Map<i32, Figure> = Map<i32, Figure>()
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+}
+
+/// A mannequin before its data.
+pub struct Coming {
+    pub id: i32
+    pub uuid: List<u8>
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    /// The whole spawn, as 1.21.8 has it.
+    pub spawn: List<u8>
+}
+
+/// One the client has.
+pub struct Figure {
+    pub uuid: List<u8>
+    /// The entry in the list of players, for a client that sees it there.
+    pub entry: List<u8>
+    /// The custom name, a component, or nothing.
+    pub name: List<u8>
+    pub shows: bool
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    /// The flags the server gave it, and its pose.
+    pub flags: u8 = 0
+    pub pose: i32 = 0
+    pub listed: bool = true
+    /// The seconds since the entry came, and those with the figure in view.
+    pub age: i32 = 0
+    pub seen: i32 = 0
+    /// Whether it has been in view with its entry there, and whether that was from nearby.
+    pub met: bool = false
+    pub met_near: bool = false
 }
 
 pub fn new_store() -> Store {
@@ -92,9 +138,9 @@ impl Store {
 ///
 /// - The player: 1.21.9 moved the main hand and the model customisation in front of the
 ///   absorption and the score: 15 to 18 become 18, 17, 15, 16.
-/// - The mannequin (an armor stand in 1.21.8): only the entries every living entity has (0 to
-///   14). Its own (main hand, customisation, profile, immovable, description) would land on the
-///   armor stand's flags and poses with other serializers.
+/// - The mannequin (a player in 1.21.8, `figures`): the entries every living entity has (0 to 14), but the custom name
+///   (2, 3), which goes to its team, and the main hand and the model customisation (15, 16), which a player has too. The
+///   profile, immovable and the description (17 to 19) aren't a player's.
 /// - The copper golem (an iron golem in 1.21.8, or a vex): the entries up to the mob flags (15). Its weather
 ///   state and golem state would land on the other's flags.
 pub fn metadata_index(kind: i32, index: u8) -> i32 {
@@ -109,7 +155,12 @@ pub fn metadata_index(kind: i32, index: u8) -> i32 {
         }
     }
     if kind == MANNEQUIN {
-        return if i < 15 { i } else { -1 }
+        return match i {
+            2 | 3 => -1,
+            15 => 18,
+            16 => 17,
+            _ => if i < 15 { i } else { -1 },
+        }
     }
     if kind == COPPER_GOLEM {
         return if i < 16 { i } else { -1 }
@@ -136,7 +187,8 @@ fn the_lists_have_the_registry_sizes() ! Error {
 fn player_keys_go_back_to_their_old_places() {
     assert(metadata_index(PLAYER, 15) == 18 and metadata_index(PLAYER, 17) == 15)
     assert(metadata_index(PLAYER, 18) == 16 and metadata_index(PLAYER, 19) == 19)
-    assert(metadata_index(MANNEQUIN, 14) == 14 and metadata_index(MANNEQUIN, 15) == -1)
+    assert(metadata_index(MANNEQUIN, 14) == 14 and metadata_index(MANNEQUIN, 2) == -1 and metadata_index(MANNEQUIN, 17) == -1)
+    assert(metadata_index(MANNEQUIN, 15) == 18 and metadata_index(MANNEQUIN, 16) == 17)
     assert(metadata_index(COPPER_GOLEM, 15) == 15 and metadata_index(COPPER_GOLEM, 16) == -1)
     assert(metadata_index(5, 17) == 17)
 }

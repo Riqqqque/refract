@@ -18,7 +18,7 @@ export const SEEN = {
   shows: {
     'AreaEffectCloud.particle': 'particle', 'AreaEffectCloud.radius': 'size', 'Arrow.effect_color': 'colour of its effect', 'Cushion.color': 'colour',
     'Display$BlockDisplay.block_state': 'block', 'Display$ItemDisplay.item_stack': 'item', 'Display$TextDisplay.text': 'text', 'EyeOfEnder.item_stack': 'item',
-    'Fireball.item_stack': 'item', 'OminousItemSpawner.item': 'item', 'PrimedTnt.block_state': 'block', 'ThrowableItemProjectile.item_stack': 'item', 'ThrownTrident.foil': 'glint'
+    'Fireball.item_stack': 'item', 'Mannequin.description': 'line below its name', 'OminousItemSpawner.item': 'item', 'PrimedTnt.block_state': 'block', 'ThrowableItemProjectile.item_stack': 'item', 'ThrownTrident.foil': 'glint'
   },
   does: {
     'AbstractBoat.bubble_time': 'shaking over bubbles', 'Allay.dancing': 'dancing', 'Armadillo.armadillo_state': 'rolling up', 'Axolotl.playing_dead': 'playing dead',
@@ -49,7 +49,9 @@ export const ELSEWHERE = [
   { type: 'happy_ghast', field: 'AgeableMob.baby' },
   // `engine/steps/s767_768/sizes.calx`: the attribute `scale`, which came with 1.20.5.
   ...['dolphin', 'squid', 'glow_squid'].map(type => ({ type, field: 'AgeableMob.baby', clients: [766, 767] })),
-  { type: 'salmon', field: 'Salmon.type', clients: [766, 767] }
+  { type: 'salmon', field: 'Salmon.type', clients: [766, 767] },
+  // `engine/steps/s772_773/figures.calx`: the entry in the list of players, from where these take the skin of the player they show.
+  { type: 'mannequin', field: 'Mannequin.profile' }
 ]
 
 /** Fields that change nothing a player sees, or only on a client that has them. */
@@ -58,7 +60,7 @@ export const UNSEEN = [
   /^AbstractBoat\.paddle_/, /^AbstractNautilus\.dash$/, /^AbstractVillager\.unhappy_counter$/, /^Allay\.can_duplicate$/, /^AreaEffectCloud\.waiting$/, /^Avatar\./,
   /^Bee\.anger_end_time$/, /^Creaking\.(can_move|home_pos)$/, /^Display\./, /^Dolphin\./, /^EndCrystal\.show_bottom$/, /^Enderman\.stared_at$/, /^Entity\./, /^ExperienceOrb\.value$/,
   /^FallingBlockEntity\.start_pos$/, /^FireworkRocketEntity\.(attached_to_target|shot_at_angle)$/, /^FishingHook\.biting$/, /^Fox\.trusted_id_/, /^Goat\.is_screaming_goat$/,
-  /^HangingEntity\.direction$/, /^HappyGhast\./, /^Interaction\./, /^LivingEntity\./, /^Llama\.strength$/, /^Mannequin\.(description|immovable)$/, /^Ocelot\.trusting$/,
+  /^HangingEntity\.direction$/, /^HappyGhast\./, /^Interaction\./, /^LivingEntity\./, /^Llama\.strength$/, /^Mannequin\.immovable$/, /^Ocelot\.trusting$/,
   /^Pig\.boost_time$/, /^Player\./, /^Skeleton\.stray_conversion$/, /^Sniffer\.drop_seed_at_tick$/, /^SnowGolem\.pumpkin$/, /^Strider\.boost_time$/, /^SulfurCube\.max_fuse$/,
   /^TamableAnimal\.owneruuid$/, /^ThrownTrident\.loyalty$/, /^Turtle\./, /^Display\$/
 ]

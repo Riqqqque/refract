@@ -43,6 +43,29 @@ override s754_755 block down glow_lichen[down=true,north=false,east=false,south=
 override s758_759 block down sculk_vein[down=true,north=false,east=false,south=false,west=false,up=false] -> black_carpet -- a vine has no side for the floor, and slows down who walks through it
 override s768_769 block down resin_clump[down=true,north=false,east=false,south=false,west=false,up=false] -> orange_carpet -- a vine has no side for the floor, and slows down who walks through it
 
+# A torch burns, so a candle that is out was no other to look at than one that burns.
+override s754_755 block down candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down white_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down orange_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down magenta_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down light_blue_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down yellow_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down lime_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down pink_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down gray_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down light_gray_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down cyan_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down purple_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down blue_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down brown_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down green_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down red_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+override s754_755 block down black_candle[lit=false] -> redstone_torch[lit=false] -- a small torch that is out
+
+# Builders hide these to have light without a lamp. The light itself comes with the chunk.
+override s754_755 block down light -> air -- nobody sees it, hits it or walks into it
+override s754_755 block down light[waterlogged=true] -> water[level=0] -- the water it stands in
+
 # The upper half of these two would otherwise become a second lower half.
 override s340_393 block down rose_bush[half=upper] -> 175:11 -- any upper half will do, the client draws the kind of the lower one
 override s340_393 block down peony[half=upper] -> 175:11 -- as above

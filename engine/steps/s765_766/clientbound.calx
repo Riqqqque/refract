@@ -311,7 +311,7 @@ impl Handler<Store> for LevelParticles {
 
 /// The sounds of the game's own explosions, by their 1.20.6 numbers. 1.20.3 and 1.20.4 read the sound of an explosion as a
 /// name, never as a number (`ClientboundExplodePacket` of the 1.20.4 jar), and have the recordings of the last two under
-/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
+/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older get no explosion at all (`explosions`).
 const BLASTS: [(i32, str); 3] = [(576, "minecraft:entity.generic.explode"), (198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
 /// The game's name for no sound at all.
 const SILENCE: str = "minecraft:intentionally_empty"
@@ -620,12 +620,11 @@ impl Handler<Store> for Chunk {
         try ctx.r.copy_to(mut ctx.w, 8usize)
         try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.room(data.left())
-        try sections(ctx.store.down, mut data, mut out)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections(ctx.store.down, mut ctx.r, mut ctx.w)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         var entities = Writer.new()
         var kept = 0

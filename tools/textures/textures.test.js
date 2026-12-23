@@ -158,6 +158,16 @@ test('worn armor has the layers the game knows, in the file it reads', () => {
   }
 })
 
+test('copper armor is a trim where a stack can\'t say what is worn', () => {
+  const jar = { has: () => true, list: () => [], json: () => ({}) }
+  const files = new Files(jar, jar, 767)
+  files.trims('copper')
+  const pictures = ['worn_copper', 'worn_leggings_copper']
+  assert.deepEqual([...files.files.keys()], [...pictures.map(p => `assets/refract/textures/trims/models/armor/${p}.png`), 'assets/minecraft/atlases/armor_trims.json'])
+  assert.deepEqual(files.files.get('assets/minecraft/atlases/armor_trims.json').json.sources.map(s => s.resource), pictures.map(p => `refract:trims/models/armor/${p}`))
+  assert.throws(() => files.trims('bronze'), /no trim for bronze/)
+})
+
 test('what a pack lacks is found', () => {
   const zip = files => ({ files: new Map(Object.keys(files).map(f => [`assets/minecraft/${f}`, {}])), readPath: p => Buffer.from(JSON.stringify(files[p.slice(17)])) })
   const client = zip({ 'textures/item/there.png': null, 'atlases/a.json': { sources: [{ textures: ['trims/x'], permutations: { gold: 'y' } }] } })
