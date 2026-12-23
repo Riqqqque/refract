@@ -13,6 +13,7 @@ node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or w
 node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/BLOCKS.md is counted
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
+node tools/blocks/solid.mjs                       # engine/gen/solid.calx, from the same: what nobody can see past
 node tools/blocks/breaks.mjs <folder>             # engine/gen/breaks.calx, or with --check whether it is up to date
 node tools/blocks/colors.mjs                      # how far the color of each stand-in is off, and which would be closer
 ```

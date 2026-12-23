@@ -245,12 +245,26 @@ function dress (files, part) {
     out.push([`refract:${name}`, SIDES.indexOf(side) + 1])
   }
   const without = SIDES.reduce((all, side, i) => all | (own[side] ? 1 << i : 0), 0)
-  if (seen(newest, [part]).form.spots.length > 256 * out.length) out.push([rest(files, part, without), 0])
+  const { spots } = seen(newest, [part]).form
+  if (spots.length > 256 * out.length) out.push(rest(files, part, without, files.protocol < NUMBERED ? besideOf(spots.filter(s => !own[SIDES[s.side]] || !onEdge(s))) : 0))
   return out
 }
 
-// The shape, turned and a little larger, once for all blocks that have it, and the pictures of this one.
-function rest (files, { model, x = 0, y = 0, uvlock }, without) {
+// The side that all of `spots` lie on, as a number, or 0. Before 1.14 whole blocks have coats, and it's dark in those. So each of the books in a chiseled
+// bookshelf is shown from the place beside it, as a whole side is.
+function besideOf (spots) {
+  const [{ side }] = spots
+  return spots.every(s => s.side === side && onEdge(s)) ? side + 1 : 0
+}
+
+// Whether a dot lies on the side of the block that it faces.
+function onEdge ({ at, side, lean }) {
+  const [axis, edge] = FACES[SIDES[side]]
+  return !lean && at[axis] === edge
+}
+
+// The shape, turned and a little larger, once for all blocks that have it, and the pictures of this one: [name in the pack, the side it is shown from or 0].
+function rest (files, { model, x = 0, y = 0, uvlock }, without, side) {
   const { newest } = files
   const file = shaped(newest, model)
   const locked = uvlock && (x || y)
@@ -264,8 +278,8 @@ function rest (files, { model, x = 0, y = 0, uvlock }, without) {
   const pictures = Object.fromEntries(keys.map(key => [key, textures[lastOf(textures, key)]]))
   for (const t of Object.values(pictures)) files.texture(t)
   const own = `coat/${bare(model).replace(/^block\//, '')}${mark}`
-  files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:${shape}`, textures: pictures, ...onHead(files) }))
-  return `refract:${own}`
+  files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:${shape}`, textures: pictures, ...onHead(files, side) }))
+  return [`refract:${own}`, side]
 }
 
 /**

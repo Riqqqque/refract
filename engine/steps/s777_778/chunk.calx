@@ -26,7 +26,7 @@
 module steps.s777_778.chunk
 
 import std.bytes.{i64_be}
-import steps.s777_778.laid.{Coated}
+import steps.s777_778.laid.{Coated, is_solid}
 import steps.s777_778.maps.{FIRE_FIRST, FIRE_LAST, is_fire}
 import steps.s777_778.obstacles.{Found, shape_of}
 import types.chunk.{bits_for}
@@ -94,9 +94,12 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
         }
         let models = coats.count(id)
         if models > 0 {
+            var solid = List<bool>()
             for i in 0usize..BLOCKS {
                 coated.add(i, id, models)
+                solid.push(is_solid(id))
             }
+            coated.lies_in(solid)
         }
         if not is_fire(id) {
             return none
@@ -129,9 +132,12 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
         }
         var burns = List<bool>()
         var shapes = List<i32>()
-        // How many models the coat of each has, 0 where it has none.
+        // How many models the coat of each has, 0 where it has none, and which are solid, each of them and then each block of the section.
         var worn = List<i32>()
+        var full = List<bool>()
+        var behind = List<bool>()
         for id in blocks {
+            full.push(is_solid(id))
             burns.push(is_fire(id))
             shapes.push(shape_of(client, id))
             worn.push(coats.count(id))
@@ -148,6 +154,7 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
                 word = try r.i64()
             }
             let entry = usize.wrap((word >> i64.wrap((i % per) * usize(bits))) & mask)
+            if covered { behind.push(entry < n and full[entry]) }
             if entry >= n {
                 continue
             }
@@ -161,6 +168,7 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
                 coated.add(i, blocks[entry], worn[entry])
             }
         }
+        if covered { coated.lies_in(behind) }
         r.seek(end)
         return if any { some(found) } else { none }
     }
@@ -175,6 +183,9 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
     var before = -1
     var shape = -1
     var models = 0
+    let wanted = not coats.is_empty()
+    var full = false
+    var solid = List<bool>()
     for _ in 0usize..longs(BLOCKS, bits) {
         let packed = try r.i64()
         var out = 0i64
@@ -190,7 +201,9 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
                 before = id
                 shape = shape_of(client, id)
                 models = coats.count(id)
+                full = is_solid(id)
             }
+            if wanted { solid.push(full) }
             if shape >= 0 {
                 obstacles.add(BLOCKS - left - 1usize, shape)
             }
@@ -205,6 +218,7 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
         }
         w.i64(out)
     }
+    if not coated.is_empty() { coated.lies_in(solid) }
     return burning
 }
 
@@ -480,7 +494,13 @@ fn blocks_with_a_coat_are_found_in_every_kind_of_palette() ! Error {
         hi.u8(0)
         hi.varint(0)
         var want = Coated.new(0)
-        for i in 0usize..BLOCKS { if bits == 0 or i % 3usize == 0usize { want.add(i, state, coats.count(state)) } }
+        // The others are stone.
+        var solid = List<bool>()
+        for i in 0usize..BLOCKS {
+            if bits == 0 or i % 3usize == 0usize { want.add(i, state, coats.count(state)) }
+            solid.push(bits != 0 and i % 3usize != 0usize)
+        }
+        want.lies_in(solid)
         var r = Reader.new(hi.into_bytes())
         var w = Writer.new()
         let (_, _, found) = try sections(ids, 767, coats, mut r, mut w)

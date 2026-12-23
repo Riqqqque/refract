@@ -94,11 +94,11 @@ impl Coats {
         return i32.wrap(self.patterns[self.blocks[block].pattern][at].len())
     }
 
-    /// The sides the models over `state` are shown from, a bit for each, over 3 bits of how many are shown from its own place.
+    /// How many models over `state` are shown from its own place and from each side, 3 bits for each, the place the lowest.
     pub fn sides(self, state: i32) -> i32 {
         let (block, at) = self.find(state) else return 0
         var out = 0
-        for n in self.patterns[self.blocks[block].pattern][at] { if n & 7 == 0 { out += 1 } else { out = out | (4 << (n & 7)) } }
+        for n in self.patterns[self.blocks[block].pattern][at] { if (out >> (n & 7) * 3) & 7 < 7 { out += 1 << (n & 7) * 3 } }
         return out
     }
 
