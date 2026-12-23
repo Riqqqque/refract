@@ -17,9 +17,6 @@ export const GROUND = { first: 'grass_block', second: 'sandstone' }
 /** Where Velocity listens. `port` is the first of the run's own, and the gate and the login service have the second and the fourth. */
 export const velocityPort = port => port + 4
 
-/** Velocity needs Java 25, which GitHub's machines have beside their usual one. */
-const java = () => process.env.REFRACT_JAVA ?? (process.env.JAVA_HOME_25_X64 && path.join(process.env.JAVA_HOME_25_X64, 'bin', 'java'))
-
 /**
  * Starts all three, and gives back one server's handle that stands for the one the player is on: `goes(name)` says which.
  * With an `account` Velocity is in online mode and asks its service who the player is. `packs` are those the game has fetched, from
@@ -50,7 +47,7 @@ export async function serversBehindVelocity ({ port, dir, logFile, account, prop
     fs.mkdirSync(dir, { recursive: true })
     const [first, second] = await Promise.all([
       start('first', port, port + 5), start('second', port + 2, port + 6),
-      keep(startVelocity({ port: velocityPort(port), servers: { first: port, second: port + 2 }, secret, sessionServer: account && `${account.client.origin}/session/minecraft/hasJoined`, java: java(), copyLogTo: named('velocity') }))
+      keep(startVelocity({ port: velocityPort(port), servers: { first: port, second: port + 2 }, secret, sessionServer: account && `${account.client.origin}/session/minecraft/hasJoined`, copyLogTo: named('velocity') }))
     ])
     const servers = { first, second }
     let now = 'first'

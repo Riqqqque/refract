@@ -551,6 +551,7 @@ server: Velocity lets the server ask again. It then hands the player's answer to
 
 ```sh
 node tests/harness/bin/bots.js restart.js --github                     # every version at once, two restarts
+node tests/harness/bin/bots.js restart.js --velocity --github          # the same behind a Velocity, from 1.13 on
 node bin/restart.js --task <name> --times 0                            # on Windows: the check alone, without a restart
 ```
 
@@ -563,7 +564,9 @@ once more. The one on 26.4.1 goes through it without a new login.
 It takes a Calcite that hands translated players on ([limits](CALCITE_LIMITS.md#what-the-host-controls)). With any other, everybody on an
 older version is told to join again, and the check fails.
 
-PROOF
+*Verified end to end* on 23 December 2026 on Linux (run 51210076721), with Calcite as [#1603](https://github.com/ellipog/calcite/pull/1603) has it: all 52 versions from 1.8 to
+26.4.1 stayed through both restarts. The new process had their connections 0.7 seconds after the command, and the last of
+them was in the game again after 1.5.
 
 ## Proving the harness
 
