@@ -9,7 +9,7 @@ import { clientStack, isEmpty, isNative, itemRegistry, stackProblems } from '../
 import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compare.js'
 import { KNOWN, judge } from '../lib/survival/known.js'
 import { faultLines, largestPackets, overBudget, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
-import { confirmsLast, inventoryIndexToWindow, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
+import { confirmsLast, inventoryIndexToWindow, pastOneClick, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
 import { breakMs, digStatus } from '../lib/survival/driver-modern.js'
 import { predictClick } from '../lib/survival/clicks.js'
 import { parsersOf, paths, registriesIn, unreadable } from '../lib/survival/command-tree.js'
@@ -526,4 +526,11 @@ test('a tree of commands is read as strictly as Mojang\'s client reads it', () =
   assert.deepEqual(unreadable(777, tree, registriesIn('registry_data', { id: 'minecraft:damage_type' })), ['/recipe <recipe> looks up the registry minecraft:recipe'])
   assert.deepEqual(registriesIn('login', { dimensionCodec: { value: { 'minecraft:damage_type': {} } } }), ['minecraft:damage_type'])
   assert.deepEqual([393, 477, 758, 759].map(p => parsersOf(p)?.has('minecraft:nbt') ?? null), [true, false, false, null])
+})
+
+test('a block that breaks at one click takes as long as the attribute makes it', () => {
+  // A note block by the best axe, which digs almost one and a half of them a tick.
+  const slowest = () => Math.ceil(1 / (1.458 * 0.00081)) * 50
+  assert.equal(pastOneClick(0.9, slowest), 0)
+  assert.equal(pastOneClick(0.019, slowest), 1850)
 })

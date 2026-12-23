@@ -15,15 +15,17 @@ import { startDisplay, toolsReady } from '../lib/real-client/display.js'
 import { galleryOf } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
-import { errors, inWords, newTroubles, rawKeys, troubles, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
+import { asksWhatIsHeard, earsFor, recordingsOf, soundLines } from '../lib/real-client/heard.js'
+import { connects, errors, inWords, newTroubles, rawKeys, troubles, withoutLateItems, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, BY_CHAT, COPIED, DROPPED, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownFiles, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
-import { onlineChat, startAccount, takesAccount } from '../lib/real-client/account.js'
+import { ANSWERS, BY_CHAT, COPIED, DROPPED, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, SOUNDS_MADE, THINKS_MS, answerPack, expected, itemsOf, newerSounds, ownFiles, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
+import { onlineChat, startAccount, takesAccount, takesChatKey } from '../lib/real-client/account.js'
 import { fromMiddle, loading, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
 import { MOST, NAMES, meeting, shared, together } from '../lib/real-client/several.js'
 import { FEET } from '../lib/real-client/tour.js'
+import { serversBehindVelocity, velocityPort, visitBoth } from '../lib/real-client/velocity.js'
 import { stopwatch, timesInWords } from '../lib/real-client/times.js'
 import { slowMojang } from '../lib/texture-fetch.js'
 
@@ -36,7 +38,9 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         server with nothing set up but refract.calcite in plugins/, with the pack accepted.
                         Or online-chat, alone: a server in online mode with a login service of ours, and
                         online-chat-any the same with enforce-secure-profile=false. From 1.16.5 to
-                        1.21.11.
+                        1.21.11, but for 1.19.3 and 1.19.4.
+                        Or velocity, alone: two servers behind a Velocity, with the pack accepted. The player goes
+                        from one to the other and back. From 1.13.2
                         Or together, alone: --version is then several, separated by commas, on one server, and
                         their players leave it and join it again in the same second
   --no-control          skip the first run, on Mojang's own server of that version without
@@ -54,13 +58,14 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
   --latency <ms>        how late each way is, default 0
   --pack <what>         wait for Refract's resource packs, and when the game asks about one say yes or
                         no. broken: say yes, and the download fails. own: say yes, on a server that
-                         has a pack of its own, with pink diamonds, and where a player with a game that
-                         holds only one pack has been before. plugin: the same with another plugin that has files for the
-                         game, in a scene with "beside": ["pack"]. early: say yes, and join while the packs are
-                         still being made. late: the same, and they take so long that the game asks in the
-                         middle of the scene, at its step 'question'. asked and by-hand: for scenes about the
-                         message on 1.8. The settings have to turn the packs on for the version, and trace
-                         what is sent
+                        has a pack of its own, with pink diamonds, and where a player with a game that
+                        holds only one pack has been before. plugin: the same with another plugin that has
+                        files for the game, in a scene with "beside": ["pack"]. early: say yes, and join
+                        while the packs are still being made. late: the same, and they take so long that
+                        the game asks in the middle of the scene, at its step 'question'. asked and by-hand: for scenes about the
+                        message on 1.8. sounds: say yes, on a server where somebody with that version has been
+                        before, so the pack with the newer sounds is there too. The settings have to turn the
+                        packs on for the version, and trace what is sent
   --slot <n>            picks the ports, default 100`
 
 const NAME = 'RefractReal'
@@ -74,7 +79,7 @@ const minorOf = (version) => {
  * One client on one server. Everything it finds goes in the report it returns. With others on the same server it has a
  * `name` of its own, `serverLog` is theirs too, and it is started in its `turn`: `begin` says when, and it calls `over`.
  */
-async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, number, size, latencyMs, startServer, to = port, account, tools, baseline, pack = null, untouched = false, name = NAME, serverLog = path.join(out, 'server.log'), turn, log }) {
+async function session ({ installed, version, kind, options = {}, scenarios, out, work, port, number, size, latencyMs, startServer, to = port, account, tools, baseline, pack = null, ears = null, untouched = false, name = NAME, serverLog = path.join(out, 'server.log'), turn, log }) {
   const report = { version, server: kind, java: installed.java.name, ok: false, error: null, joinedMs: null, checks: [], shots: [], troubles: [], rawKeys: [], faults: [], crashes: [], cleanLeave: null, stages: [] }
   const stage = stopwatch(report.stages)
   fs.mkdirSync(out, { recursive: true })
@@ -83,8 +88,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   let played = 0
   let player = null
   const recorded = recordedLooks()[version]
-  // Where in the client's log its player was out of the game, between leaving and joining again.
-  const gone = []
+  // Where in the client's log its player went out of the game.
+  const leaves = []
   const want = pack ? expected(version, pack.answer, { untouched }) : null
   try {
     stage('the server and its packs')
@@ -108,6 +113,11 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await server.waitFor(want.copy ? COPIED : JOINED, 60000).catch(() => { throw new Error(want.copy ? 'no copy of the other pack was made' : 'no pack of both was made') })
       await bot.quit()
     }
+    if (pack?.answer === 'sounds' && newerSounds(version).length) {
+      const { bot } = await visit({ port, protocol: toProtocol(version), name: 'First' })
+      await server.waitFor(SOUNDS_MADE, 120000).catch(() => { throw new Error('no pack with the newer sounds was made') })
+      await bot.quit()
+    }
     stage('the display')
     if (tools) await toolsReady(tools)
     for (const line of ['time set 6000', 'weather clear']) server.command(line)
@@ -123,6 +133,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     gate = await startGate({ port: port + 1, to, latencyMs, open, losePacks: pack?.answer === 'broken' })
     // 1.8.7 to 1.8.9 crash on their first server pack if this folder is missing (docs/dev/LEGACY_TEXTURES.md).
     const game = path.join(work, `client-${kind}`, 'game')
+    // They come from the servers themselves then, and not through the proxy.
+    if (server.packs) gate.packs = server.packs
     const makeFolder = () => fs.mkdirSync(path.join(game, 'server-resource-packs'), { recursive: true })
     if (pack && !untouched && minorOf(version) === 8 && !BY_CHAT.includes(pack.answer)) makeFolder()
     // From 1.20 on the game finds the server it joins at first in the list, and keeps the yes to its pack there. Up
@@ -134,7 +146,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     }
     if (usesList) writeList()
     const byHand = pack?.answer === 'by-hand' ? await putInByHand({ version, port, game }) : {}
-    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name, server: { host: '127.0.0.1', port: gate.port }, account: account?.client, options: { ...options, ...byHand } })
+    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name, server: { host: '127.0.0.1', port: gate.port }, account: account?.client, options: { ...options, ...byHand }, sounds: Boolean(ears) })
     await client.joinByMenu()
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
@@ -235,17 +247,17 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     const shotsDir = path.join(out, 'shots')
     // Without a record there is nothing to wait for.
     player = makePlayer({ client, server, display, shotsDir, report, log, question, lost: gaveUp, fits: asDrawn(recorded, shotsDir) })
+    player.ears = ears
     const seesList = async () => {
       // The game takes the server's pack off first, and says when it has read its own things again. The loading screen goes
       // away slowly then and takes no clicks. Several games on one machine take longer to get there.
-      const [began, most, from] = [Date.now(), turn ? 9000 : 5000, gone.at(-1)[0]]
+      const [began, most, from] = [Date.now(), turn ? 9000 : 5000, leaves.at(-1)]
       const reloads = () => client.lines.findIndex((l, i) => i >= from && /Reloading ResourceManager/.test(l))
       if (!turn && await within(1500, () => reloads() >= 0)) await client.waitFor(LOADED, most, reloads()).catch(() => {})
       if (turn) await sleep(most)
       else await player.sees([2, 2], colour => !loading(colour), Math.max(0, most - (Date.now() - began)))
       await sleep(300)
       player.shot('the server list')
-      gone.at(-1)[1] = client.lines.length
       since = { client: client.lines.length, server: server.lines.length }
     }
     // In by the first server of the list, which is on the screen. `ready` is waited for before the click that joins.
@@ -253,14 +265,14 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       // Out of the game its pack goes, and on a slow machine the list is still under the loading screen, which takes no
       // clicks. A player clicks again. The game says "Connecting to" as soon as it has taken one. A double click on the
       // server would do too, but a game that draws slowly may not take it as one.
-      const connects = () => client.lines.slice(since.client).some(l => /Connecting to /.test(l))
+      const taken = () => client.lines.slice(since.client).some(connects)
       const half = size.height / GUI_SCALE / 2
-      for (let n = 0; n < 6 && !connects(); n++) {
+      for (let n = 0; n < 6 && !taken(); n++) {
         if (n) log('the game took no click on the server, so once more')
         await player.clickAt(fromMiddle(display, [0, 54 - half]))
         if (!n) await ready?.()
         await player.clickAt(fromMiddle(display, [-104, half - 42]))
-        for (let waited = 0; waited < 4000 && !connects(); waited += 100) await sleep(100)
+        for (let waited = 0; waited < 4000 && !taken(); waited += 100) await sleep(100)
       }
       await server.waitFor(joined, 60000, since.server)
       heard?.()
@@ -282,7 +294,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       }
       player.shot('the game\'s menu')
       since = { client: client.lines.length, server: Infinity }
-      gone.push([client.lines.length, Infinity])
+      leaves.push(client.lines.length)
       await player.clickAt(fromMiddle(display, middle))
       player.worldChanged()
       await server.waitFor(new RegExp(`${name} lost connection: Disconnected`), 10000, from)
@@ -293,10 +305,30 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await player.enter()
       player.shot('joined again')
     }
+    // To another server behind the same proxy, as a player asks for it. Gives back how long that took, in ms.
+    player.toServer = async (where) => {
+      const from = server.servers[where].lines.length
+      await client.say(`/server ${where}`)
+      const asked = Date.now()
+      server.goes(where)
+      since = { client: client.lines.length, server: from }
+      // 1.20.2 forgets its pack on the way, and may ask about the next.
+      if (!await within(8000, () => server.lines.slice(from).some(l => joined.test(l)))) {
+        picture(`00-question-on-the-way-to-${where}.png`)
+        await answerPack({ client, display, version, answer: 'yes' })
+      }
+      await server.waitFor(joined, 40000, from)
+      const took = Date.now() - asked
+      await hears()
+      player.worldChanged()
+      await player.seesGame()
+      await sleep(1500)
+      return took
+    }
     // In again after the game has given up: whether that works, or the player is thrown out once more.
     player.returnAndSee = async () => {
       if (!usesList) writeList()
-      gone.push([client.lines.length, Infinity])
+      leaves.push(client.lines.length)
       display.key('Tab')
       await sleep(300)
       display.key('Return')
@@ -339,7 +371,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     await mojang?.stop()
     stage('the sheets of pictures')
     report.toSee = [...report.shots.filter(f => /^(00|99)-/.test(f)), ...(player?.toSee ?? [])].sort()
-    if (display && untouched) sheets(display, path.join(out, 'shots'), report.toSee)
+    if (display && (untouched || server?.servers)) sheets(display, path.join(out, 'shots'), report.toSee)
     await display?.stop()
     stage(null)
     log(timesInWords(report))
@@ -354,19 +386,22 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
   }
   if (untouched) {
     const changes = player?.worldChanges ?? []
-    const { kept, heard } = withoutSoundEngine(withoutUnread((client?.lines ?? []).slice(0, played), gone), changes, version)
+    const { kept: told, late } = withoutLateItems(withoutUnread((client?.lines ?? []).slice(0, played), leaves), version)
+    const { kept, heard } = withoutSoundEngine(told, changes, version)
     const { error, onlySound } = inWords(errors(troubles(kept)), heard, version)
     report.soundEngine = { heard, changes: changes.length, only: onlySound }
-    report.checks.push({ name: 'no error in the client\'s log', ok: !error, error, notes: Object.fromEntries(Object.entries(heard).map(([said, n]) => [`the sound engine: ${said}`, n])) })
+    report.checks.push({ name: 'no error in the client\'s log', ok: !error, error, notes: { ...Object.fromEntries(Object.entries(heard).map(([said, n]) => [`the sound engine: ${said}`, n])), ...(late && { 'items drawn before the game knew what they are': late }) } })
   }
+  if (player?.sounds.length) report.sounds = player.sounds
   report.gaveUp = client?.lines.find(l => REFUSED.test(l)) ?? (/did not get in|left again/.test(report.error ?? '') ? report.error : null)
   // Others are still on a server they share, and its log is there when it has stopped.
-  return turn ? report : judge(report, fs.existsSync(serverLog) ? fs.readFileSync(serverLog, 'utf8') : '', name, out)
+  const said = (file) => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  return turn ? report : judge(report, said(serverLog), name, out, server?.servers ? said(serverLog.replace(/\.log$/, '-second.log')) : '')
 }
 
-/** What the server's log says of the player, and with it whether all was well. */
-function judge (report, serverText, name, out) {
-  report.faults = translationFaults(serverText)
+/** What the server's log says of the player, and with it whether all was well. `elsewhere` is the log of another server they were on. */
+function judge (report, serverText, name, out, elsewhere = '') {
+  report.faults = [...translationFaults(serverText), ...translationFaults(elsewhere)]
   // The last time they were in.
   report.cleanLeave = leftCleanly(serverText.slice(Math.max(0, serverText.lastIndexOf(` ${name}[`))), name)
   const whole = !report.error && !report.crashes.length && !report.faults.length && (report.server === 'vanilla' || report.cleanLeave)
@@ -397,6 +432,7 @@ function summary (version, reports) {
     if (r.stages.length) out.push(`Time: ${timesInWords(r)}`, '')
     if (r.profile) out.push(`${r.profile.calls} calls of Refract, ${r.profile.meanUs} µs each, the slowest ${r.profile.slowestMs} ms.`, '')
     if (r.looks) out.push(`To look at, on the sheets: ${r.toSee.map(f => f.replace(/^\d+-|\.png$/g, '').replaceAll('-', ' ')).join(', ')}.`, '')
+    if (r.sounds) out.push(...soundLines(r.sounds), '')
     if (r.crashes.length) out.push(`Crash reports: ${r.crashes.join(', ')}`, '')
     if (r.faults.length) out.push('Translation faults:', '', '```', ...r.faults.slice(0, 20), '```', '')
     if (r.rawKeys.length) out.push(`Possible raw keys in chat: ${r.rawKeys.map(k => `\`${k}\``).join(', ')}`, '')
@@ -444,6 +480,10 @@ run(async () => {
   if (!untouched && values.scenario.split(',').some(s => s.trim() === 'tour')) throw new Error('the tour goes alone: it is about a server with nothing set up')
   if (untouched && (values.settings || values.pack)) throw new Error('the tour takes no --settings and no --pack')
   if (values.budget && !untouched) throw new Error('--budget is for the tour')
+  const behindVelocity = values.scenario.trim() === 'velocity'
+  if (!behindVelocity && values.scenario.split(',').some(s => s.trim() === 'velocity')) throw new Error('velocity goes alone: it is about two servers behind a proxy')
+  if (behindVelocity && toProtocol(version) < 393) throw new Error('Velocity itself turns away players before 1.13')
+  if (behindVelocity) values.pack ??= 'yes'
   const pack = untouched ? { answer: 'yes' } : values.pack ? { answer: values.pack } : null
   const control = !values['no-control']
   // What the server is told of its world, by a scene that isn't played on the flat one.
@@ -453,10 +493,12 @@ run(async () => {
   const beside = []
   // The client's own settings, where a scene asks for others.
   const options = {}
+  let listens = false
   const enforced = { 'online-chat': true, 'online-chat-any': false }[values.scenario.trim()]
-  if (enforced !== undefined && !takesAccount(version)) throw new Error('only the games from 1.16.5 to 1.21.11 can be told of a login service of ours')
-  const account = enforced === undefined ? null : await startAccount(portsFor(values.slot).spare[1], NAME)
-  const scenarios = account ? [onlineChat(version, enforced)] : values.scenario.split(',').map(s => s.trim()).filter(Boolean).map(s => {
+  if (enforced !== undefined && !(takesAccount(version) && takesChatKey(version))) throw new Error('only the games from 1.16.5 to 1.21.11 can be told of a login service of ours, and 1.19.3 and 1.19.4 take no chat key from it')
+  // Behind Velocity the player logs in online where the game can be told of our login service.
+  const account = enforced === undefined && !(behindVelocity && takesAccount(version)) ? null : await startAccount(portsFor(values.slot).spare[1], NAME, { chatKey: takesChatKey(version, { behindVelocity }) })
+  const scenarios = behindVelocity ? [visitBoth] : account ? [onlineChat(version, enforced)] : values.scenario.split(',').map(s => s.trim()).filter(Boolean).map(s => {
     if (s === 'join') return (t) => SCENARIOS.join(t, { stayMs: Number(values.stay) })
     if (Object.hasOwn(SCENARIOS, s)) return SCENARIOS[s]
     const scene = JSON.parse(fs.readFileSync(s, 'utf8'))
@@ -466,6 +508,8 @@ run(async () => {
     if (scene.operator) operator = NAME
     for (const id of scene.beside ?? []) beside.push(path.join(path.dirname(path.resolve(values.plugin)), `${id}.calcite`))
     if (scene.subtitles) options.showSubtitles = true
+    if (scene.max_fps) options.maxFps = scene.max_fps
+    if (asksWhatIsHeard(scene)) listens = true
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)
   })
@@ -476,17 +520,18 @@ run(async () => {
   }
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
   // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
-  const packs = !values.pack ? 'newer_textures = false\n' : BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'
+  const packs = !values.pack ? 'newer_textures = false\n' : `${BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'}newer_sounds = ${values.pack === 'sounds'}\n`
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 
   const startServer = (o) => untouched ? freshServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), feet: FEET, budgetMs: values.budget }) : calciteServer({ ...o, calcite: values.calcite, plugin: path.resolve(values.plugin), beside, settings: o.source ? `${settings}\nnewer_textures_source = "${o.source}"\n` : settings, operator, args: account?.server.args, properties: { ...world, ...account?.server.properties, ...(account ? { 'enforce-secure-profile': enforced } : {}), ...o.properties } })
+  const startBoth = (o) => serversBehindVelocity({ ...o, account, calcite: values.calcite, plugin: path.resolve(values.plugin), settings })
   // The server takes 20 seconds until it has its packs, and the game is downloaded meanwhile. Not when another server
   // comes first, or when it has to be told of a pack that isn't made yet. The session waits for it and says what went wrong.
   let ahead = null
   if (!control && !['own', 'early', 'late'].includes(pack?.answer)) {
     fs.mkdirSync(path.join(out, 'refract'), { recursive: true })
-    const start = () => startServer({ port, dir: path.join(work, 'server-calcite'), logFile: path.join(out, 'refract', 'server.log') })
+    const start = () => (behindVelocity ? startBoth : startServer)({ port, dir: path.join(work, 'server-calcite'), logFile: path.join(out, 'refract', 'server.log') })
     ahead = start().then(async server => {
       // Calcite counts a server nobody has set up after three minutes, and a visit takes two of them. So when the
       // display is late, this one goes and another comes when the display is there.
@@ -516,8 +561,10 @@ run(async () => {
     reports.push(r)
     baseline = r.troubles.map(t => t.shape)
   }
-  const visit = (o) => session({ ...common, kind: 'calcite', options, out: path.join(out, 'refract'), scenarios, baseline, pack, untouched, account, ...o })
-  let main = await visit({ startServer: (o) => ahead ?? startServer(o) })
+  if (pack?.changes?.sounds) pack.changes.sounds = await recordingsOf(pack.changes.sounds)
+  const ears = listens ? await earsFor(version, pack?.answer === 'sounds' ? newerSounds(version) : []) : null
+  const visit = (o) => session({ ...common, kind: 'calcite', options, ears, out: path.join(out, 'refract'), scenarios, baseline, pack, untouched, account, ...(behindVelocity ? { to: velocityPort(port) } : {}), ...o })
+  let main = await visit({ startServer: (o) => ahead ?? (behindVelocity ? startBoth : startServer)(o) })
   // Red for nothing but a line of the game's sound engine that other versions say by themselves: once more, and that one counts.
   if (main.soundEngine?.only) {
     const { error } = main.checks.find(c => !c.ok)

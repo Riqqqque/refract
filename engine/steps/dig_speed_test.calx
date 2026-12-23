@@ -62,9 +62,10 @@ struct Player {
     got: i32 = 0
     /// What the engine has asked the host.
     asked: i32 = 0
-    /// The finishes the server got, and the blocks the client was shown.
+    /// The finishes the server got, the blocks the client was shown, and how fast it dug when it saw the last of them.
     finished: i32 = 0
     shown: i32 = 0
+    then: f64 = 1.0
     /// Every dig the server got: what it says and the block's x.
     digs: List<(i32, i32)> = []
 }
@@ -141,12 +142,15 @@ impl Player {
             if effect == HASTE { self.haste = -1 }
             if effect == FATIGUE { self.fatigue = -1 }
         } else if name == "entity_update_attributes" and self.client >= 766 {
-            assert(try r.varint() == ME and try r.varint() == 1)
+            assert(try r.varint() == ME)
+            // A game that doesn't know the attribute isn't told of it.
+            if try r.varint() == 0 { return }
             _ = try r.varint()
             _ = try r.f64()
             self.modifiers = try r.varint()
         } else if name == "block_change" {
             self.shown += 1
+            self.then = self.pace()
         } else {
             assert(name != "custom_payload", "the host's answer went to the client")
         }
@@ -655,4 +659,119 @@ fn a_client_that_has_said_it_is_done_is_only_shown_the_block() ! Error {
     let before = p.finished
     try p.answer(LANTERN, "minecraft:air")
     assert(before == 1 and p.finished == before and p.shown == 1)
+}
+
+/// The levels less one of haste with which the best axe breaks a chest at one click. A copper chest, which it isn't meant for, takes
+/// the server 137 ticks with the first and 27 with the second.
+const HASTY: i32 = 5
+const HASTIEST: i32 = 50
+
+const BEST_AXE: str = "minecraft:netherite_axe"
+
+// A player with haste and the best axe.
+fn with_haste(client: i32, level: i32) -> Player ! Error {
+    var p = try Player.join(client)
+    try p.attribute(MINING_EFFICIENCY, 0.0, 26.0)
+    try p.effect(HASTE, level, 6000, 0u8)
+    p.modifiers = 0
+    return p
+}
+
+// Whether the client has got its own speed back.
+fn as_before(p: Player, level: i32) -> bool {
+    return p.haste == level and p.fatigue == -1 and p.modifiers == 0
+}
+
+@test
+fn what_breaks_at_one_click_is_dug_once_it_is_in_sight_again() ! Error {
+    for client in protocols() {
+        if client >= 773 { continue }
+        for (level, long) in [(HASTY, true), (HASTIEST, false)] {
+            var p = try with_haste(client, level)
+            try p.dig(0)
+            try p.answer(CHEST, BEST_AXE)
+            assert(p.finished == 1 and p.shown == (if long { 1 } else { 0 }), "{client}: {p.finished} finishes, shown {p.shown} times")
+            // From 1.19 on the client puts it back by itself, before that only a long one is shown again.
+            let again = long or client >= 759
+            assert(as_before(p, level) != again, "{client} with haste {level}: {p.haste} {p.fatigue} {p.modifiers}")
+            assert(not long or p.then == p.pace(), "{client} sees it before it has the speed")
+            if again and client < 766 {
+                // Of the time a click would do: a chest takes an axe 0.35 seconds without haste.
+                let ticks = 1.0 / (p.pace() * 35.0 / 30.0 / 2.5)
+                let server = 1.0 / ((1.0 + 0.2 * f64(level + 1)) / 100.0 / 3.0)
+                assert(ticks > server * 0.7 and ticks < server * 0.95, "{client}: {ticks} of {server}")
+            }
+            let (haste, fatigue, modifiers) = (p.haste, p.fatigue, p.modifiers)
+            for _ in 0..2 {
+                p.t.clock(i64(p.asked) * 3)
+                try p.dig(0)
+                try p.answer(CHEST, BEST_AXE)
+                // Up to 1.18.2 a step finishes a dig itself when the next one starts.
+                assert(client < 759 or p.finished == 1, "{client}: told {p.finished} times")
+                assert((p.haste, p.fatigue, p.modifiers) == (haste, fatigue, modifiers), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+            }
+            try p.gone(AT.x)
+            assert(as_before(p, level), "{client} keeps {p.haste} {p.fatigue} {p.modifiers}")
+        }
+    }
+}
+
+@test
+fn the_speed_stays_while_the_client_digs_what_is_behind() ! Error {
+    for client in [47, 404, 759, 767] {
+        var p = try with_haste(client, HASTY)
+        try p.dig_at(1, 0)
+        try p.answer_at(1, CHEST, BEST_AXE)
+        // The block behind, until the first is back in sight.
+        try p.dig_at(2, 0)
+        try p.answer_at(2, STONE, BEST_AXE)
+        assert(not as_before(p, HASTY), "{client} lost it")
+        p.t.clock(6)
+        try p.dig_at(2, 1)
+        try p.dig_at(1, 0)
+        try p.answer_at(1, CHEST, BEST_AXE)
+        p.t.clock(60)
+        try p.gone(9)
+        assert(not as_before(p, HASTY), "{client} lost it in the middle")
+        // Letting go gives it back.
+        try p.dig_at(1, 1)
+        assert(as_before(p, HASTY), "{client} keeps {p.haste} {p.fatigue} {p.modifiers}")
+
+        // Another block for longer than that.
+        try p.dig_at(3, 0)
+        try p.answer_at(3, CHEST, BEST_AXE)
+        try p.dig_at(4, 0)
+        try p.answer_at(4, STONE, BEST_AXE)
+        p.t.clock(71)
+        try p.gone(9)
+        assert(as_before(p, HASTY), "{client} digs stone with {p.haste} {p.fatigue} {p.modifiers}")
+    }
+}
+
+@test
+fn a_soon_done_dig_and_one_no_speed_slows_get_no_help() ! Error {
+    for client in protocols() {
+        // 1.21.2 has a creaking heart of its own.
+        if not helped(client) or client == 768 { continue }
+        var p = try with_haste(client, HASTY)
+        try p.dig(0)
+        try p.answer(HEART, BEST_AXE)
+        assert(p.finished == 1 and as_before(p, HASTY), "{client}: {p.finished} finishes, {p.haste} {p.fatigue} {p.modifiers}")
+        if client >= 477 { continue }
+        p = try Player.join(client)
+        try p.dig(0)
+        try p.answer(LANTERN, "minecraft:air")
+        assert(p.finished == 1 and p.shown == 1 and p.plain(), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+    }
+}
+
+@test
+fn a_new_life_begins_without_the_speed() ! Error {
+    for client in [404, 759, 767] {
+        var p = try with_haste(client, HASTY)
+        try p.dig(0)
+        try p.answer(CHEST, BEST_AXE)
+        try p.respawn(1u8)
+        assert(p.modifiers == 0 and p.fatigue == -1, "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+    }
 }

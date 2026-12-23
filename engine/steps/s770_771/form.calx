@@ -48,6 +48,36 @@ pub struct Known {
     pub links: List<Link>
 }
 
+/// Whether a game takes `url` for a link to click. It refuses a text with any other and closes the connection
+/// (`Util.parseAndValidateUntrustedUri`, 1.21.5 jar): http or https, and what `java.net.URI` reads.
+pub fn is_address(url: String) -> bool {
+    let low = url.to_lower_root()
+    let rest = if low.starts_with("https://") { low.trim_prefix("https://") } else if low.starts_with("http://") { low.trim_prefix("http://") } else { return false }
+    if rest.is_empty() or rest.starts_with("/") or rest.starts_with("?") or rest.starts_with("#") { return false }
+    // The part after the first `?` or `#`, where brackets may be.
+    var late = false
+    var fragment = false
+    // How many digits of a `%2F` are still to come.
+    var escaped = 0
+    for c in rest.runes() {
+        let n = u32(c)
+        if escaped > 0 {
+            if not "0123456789abcdef".contains("{c}") { return false }
+            escaped -= 1
+            continue
+        }
+        if n <= 32u32 or (n >= 127u32 and n <= 160u32) or SPACES.contains(n) or "\"<>\\^`\{|\}".contains("{c}") { return false }
+        if ((c == '[' or c == ']') and not late) or (c == '#' and fragment) { return false }
+        if c == '%' { escaped = 2 }
+        if c == '#' { fragment = true }
+        if c == '?' or c == '#' { late = true }
+    }
+    return escaped == 0
+}
+
+/// The spaces outside ASCII, none of which an address has.
+const SPACES: [u32; 17] = [0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000]
+
 enum Control {
     /// Any text, so many letters at most.
     Words(usize)
@@ -586,4 +616,12 @@ fn shortened(said: String, most: usize) -> String {
         out.push(c)
     }
     return out
+}
+
+@test
+fn only_an_address_of_the_web_is_a_link() {
+    for good in ["https://example.com", "HTTP://Example.com:8080/a/b_c?x=[1]&y=%2F#top", "https://bøker.no/å", "http://a"] { assert(is_address(String(good)), good) }
+    for bad in ["", "example.com", "discord.gg/abc", "https://", "https:///a", "ftp://example.com", "minecraft:stone", "mailto:a@b.no", "https://a b", "https://a/%2", "https://a/%zz", "https://a/[1]", "https://a/\{x\}", "https://a#b#c", "https://a|b", " https://a", "https://a\u{2003}b"] {
+        assert(not is_address(String(bad)), bad)
+    }
 }

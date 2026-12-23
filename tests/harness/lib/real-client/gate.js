@@ -8,8 +8,8 @@
 // connection waits.
 //
 // The game also fetches the server's resource packs here, on connections of their own: `packs` lists
-// them. With `losePacks` they aren't there. Refract reads a pack in parts, and the game asks for all of it, so a request
-// for a part isn't the game's.
+// them, or adds them to the list it is given. With `losePacks` they aren't there. Refract reads a pack in parts, and the
+// game asks for all of it, so a request for a part isn't the game's.
 
 import net from 'node:net'
 
@@ -22,9 +22,8 @@ function carry (from, to, ms) {
   from.on('end', () => setTimeout(() => to.end(), ms))
 }
 
-export async function startGate ({ port, to, latencyMs = 0, open = async () => {}, losePacks = false }) {
+export async function startGate ({ port, to, latencyMs = 0, open = async () => {}, losePacks = false, packs = [] }) {
   const sockets = new Set()
-  const packs = []
   let opened
   const gate = net.createServer(async (client) => {
     sockets.add(client)

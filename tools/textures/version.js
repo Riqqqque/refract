@@ -11,6 +11,9 @@ import { above, below } from './mappings.js'
 import { ASKS } from './match.js'
 import { FLAT, dressStones, oldStates } from './old.js'
 
+// The first protocol (1.17) whose client learns from the server which tools dig a block.
+const TAGGED = 755
+
 /** The first protocol whose models can go by how worn an item is. */
 export const WORN = 107
 
@@ -95,7 +98,7 @@ export async function make (entry, world, minecraftData) {
   const chosen = entry.blocks && chooseBlocks({
     ...world,
     newest: world,
-    client: { jar: client, facts: !flat && factsOf(FACTS, version, client) },
+    client: { jar: client, facts: !flat && factsOf(FACTS, version, client, protocol >= TAGGED ? world.facts : null) },
     list,
     old: flat && oldStates(FACTS, version, { up, next: await flattened(minecraftData) }),
     protocol,

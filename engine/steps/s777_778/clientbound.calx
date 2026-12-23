@@ -93,7 +93,7 @@ impl Handler<Store> for Login {
         ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
-        send_alike(mut ctx.store.down.maps.ids.states, sent_as(ctx.words.client))
+        send_alike(mut ctx.store.down.maps.ids.maps.value.states, sent_as(ctx.words.client))
         joined(mut ctx)
     }
 }
@@ -388,7 +388,7 @@ impl Handler<Store> for Chunk {
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         var (fires, obstacles) = try sections(ctx.store.down.maps.ids, ctx.words.client, mut data, mut out)
         if let bottom = ctx.store.min_y() {
             for i in 0usize..fires.len() {

@@ -12,15 +12,17 @@ import { joined, partOf } from '../lib/parts.js'
 
 const DOCUMENT = new URL('../../../docs/ITEMS.md', import.meta.url)
 
+async function reportOf ({ xlate, protocol, variants }) {
+  try {
+    const { rows, ...more } = await sweep(xlate, protocol, stacks(variants))
+    return { ...more, rows: [...rows] }
+  } catch (error) {
+    return { protocol, error: error.stack }
+  }
+}
+
 if (process.send) {
-  process.on('message', async ({ xlate, protocol, variants }) => {
-    try {
-      const { rows, ...more } = await sweep(xlate, protocol, stacks(variants))
-      process.send({ ...more, rows: [...rows] })
-    } catch (error) {
-      process.send({ protocol, error: error.stack })
-    }
-  })
+  process.on('message', async asked => process.send(await reportOf(asked)))
 } else {
   const args = process.argv.slice(2)
   const option = name => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1] }
@@ -40,6 +42,8 @@ if (process.send) {
     const files = fs.readdirSync(from, { recursive: true }).filter(f => f.endsWith('.json'))
     reports.push(...joined(files.flatMap(f => JSON.parse(fs.readFileSync(path.join(from, f), 'utf8'))), every))
   }
+  // A single one needs no process beside this one. What comes from another has been JSON on the way.
+  if (waiting.length === 1) reports.push(JSON.parse(JSON.stringify(await reportOf({ xlate, protocol: waiting.shift(), variants }))))
   await Promise.all(Array.from({ length: Math.min(jobs, waiting.length) }, () => new Promise((resolve, reject) => {
     const child = fork(fileURLToPath(import.meta.url))
     const next = () => waiting.length ? child.send({ xlate, protocol: waiting.shift(), variants }) : (child.disconnect(), resolve())

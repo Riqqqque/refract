@@ -15,15 +15,25 @@ const UNSIGNED = 760
 /** Older games have Mojang's address written into them, and newer ones ignore the settings for it. */
 export const takesAccount = (version) => /^1\./.test(version) && toProtocol(version) >= 754
 
+/**
+ * Whether a chat key that our service signs is taken. 1.19.3 and 1.19.4 look at the keys of everyone in the player list, their own
+ * too, with Mojang's key, which is in their files, and leave when it doesn't fit. Velocity does the same with the key that 1.19 to
+ * 1.19.2 log in with, and refuses them. 1.20 and newer ask the service which key to look with.
+ */
+export const takesChatKey = (version, { behindVelocity = false } = {}) => {
+  const protocol = toProtocol(version)
+  return protocol < (behindVelocity ? 759 : 761) || protocol > 762
+}
+
 const json = (res, body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 /** A key as the game reads one. */
 const pem = (key, type, name) => `-----BEGIN RSA ${name} KEY-----\n${key.export({ type, format: 'der' }).toString('base64').replace(/.{1,76}/g, '$&\n')}-----END RSA ${name} KEY-----\n`
 
 /**
- * The service for the player `name`. `client` is what the game is started with and `server` what Calcite is.
- * `asked` has the paths they asked for, without what was in the questions.
+ * The service for the player `name`, on `port`, or on a free one with 0. `client` is what the game is started with and `server` what Calcite is.
+ * `asked` has the paths they asked for, without what was in the questions. Without `chatKey` the player gets none.
  */
-export async function startAccount (port, name) {
+export async function startAccount (port, name, { chatKey = true } = {}) {
   const uuid = randomUUID()
   const token = randomUUID()
   const id = uuid.replaceAll('-', '')
@@ -56,6 +66,7 @@ export async function startAccount (port, name) {
       case 'GET /privileges': return json(res, { privileges: { onlineChat: allowed, multiplayerServer: allowed, multiplayerRealms: allowed } })
       case 'GET /privacy/blocklist': return json(res, { blockedProfiles: [] })
       case 'POST /player/certificates': {
+        if (!chatKey) return res.writeHead(404).end()
         const k = keys.certify(uuid)
         return json(res, {
           keyPair: { privateKey: pem(k.private, 'pkcs8', 'PRIVATE'), publicKey: pem(k.public, 'spki', 'PUBLIC') },
@@ -82,7 +93,7 @@ export async function startAccount (port, name) {
   })
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
-  origin = `http://127.0.0.1:${port}`
+  origin = `http://127.0.0.1:${server.address().port}`
   return {
     asked,
     client: { origin, id, token },

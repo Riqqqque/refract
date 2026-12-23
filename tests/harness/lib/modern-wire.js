@@ -155,6 +155,11 @@ export class ModernClient {
       this.send(name)
       this.state = 'play'
     }
+    // A proxy sends its player to another server.
+    if (name === 'start_configuration') {
+      this.send('configuration_acknowledged')
+      this.state = 'configuration'
+    }
     if (name === 'keep_alive') this.send(name, data)
     if (name === 'ping') this.send('pong', data)
     if (name === 'chunk_batch_finished') this.send('chunk_batch_received', { chunksPerTick: 8 })

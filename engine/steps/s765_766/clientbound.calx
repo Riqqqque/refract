@@ -621,7 +621,7 @@ impl Handler<Store> for Chunk {
         try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         try sections(ctx.store.down, mut data, mut out)
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))

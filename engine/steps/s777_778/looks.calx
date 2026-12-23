@@ -72,6 +72,8 @@ pub struct Look {
     pub at: String = ""
     /// Whether the client was let in without it because that took too long, and is offered it once it is there.
     pub late: bool = false
+    /// Whether the pack the client was offered has the newer sounds in it (`textures.sounds`).
+    pub sounds: bool = false
     /// The player decides in the chat (`invite`), and has just clicked, so they are waiting to hear.
     pub invited: bool = false
     pub clicked: bool = false

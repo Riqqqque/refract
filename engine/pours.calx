@@ -1,0 +1,123 @@
+/// Gives a client up to 1.20.4 back what it did by itself with a bucket, a bottle, a boat or a lily pad.
+///
+/// The game pours a bucket out, fills one and lays a lily pad by itself, before the server has a say (`BucketItem.use`, 1.18.2 client
+/// jar; `ItemBucket.onItemRightClick`, 1.8.9). Where the server doesn't do it too, it says nothing but the number of the use
+/// (`block_changed_ack`), at which a game from 1.19 on takes back what it did to a block. An older one doesn't know that number. It
+/// kept water nobody else saw, and could swim in it. No version takes back what it did to the stacks: the bucket looks empty, the boat
+/// is gone from the hand, or one of three bottles is full and in the first free slot (`ItemUtils.createFilledResult`).
+///
+/// That is so under spawn protection and where a plugin refuses, but also anywhere else: up to 1.20.4 these items reach 5 blocks
+/// (`Item.getPlayerPOVHitResult`), and the server's 4.5 (`block_interaction_range`).
+///
+/// So when the number comes, the client gets the stack in its hand again if the server still has that item there. The host tells it
+/// the first slot that is free on the server (`Output.looks`), and one up to 1.18.2 also the blocks in its line of sight, along the look
+/// the use was sent with. If the server did as the client, all that is what the client has already.
+///
+/// All this is at the server's end of the chain and in the server's format.
+module pours
+
+import gen.picks.{POURED}
+import mappings.mobs.{NEWEST}
+import dig_speed.{Sent}
+import mob_clicks.{Hands}
+import wire.{Reader, Writer}
+
+/// The first protocol (1.19) that takes back by itself what the server didn't do to a block.
+const TAKES_BACK_FROM: i32 = 759
+
+/// The first protocol (1.20.5) whose items reach as far as the server says.
+const REACHES_ALIKE_FROM: i32 = 766
+
+/// A player uses such an item every four ticks at most, and the server answers every tick.
+const MOST: usize = 16
+
+/// The off hand among the slots of `Hands`, and in the player's inventory.
+const OFF_HAND: i32 = 9
+const OFF_HAND_SLOT: i32 = 40
+
+/// What a (client, server) pair needs.
+pub struct Pours {
+    /// Whether the client has to be told the blocks.
+    blocks: bool
+    /// The client's `use_item`, as the server gets it.
+    use: i32
+    /// The server's `block_changed_ack`.
+    pub done: i32
+    /// Its `set_player_inventory`.
+    inventory: i32
+}
+
+/// Where a player looked, in degrees, as they used such an item.
+pub struct Look {
+    pub yaw: f32
+    pub pitch: f32
+    /// Whether the client has to be told the blocks on that line.
+    pub blocks: bool
+}
+
+/// A use the server hasn't answered yet.
+struct Use {
+    sequence: i32
+    look: Look
+    /// The slot, as `Hands` counts them, and the item in it.
+    slot: i32
+    item: i32
+}
+
+/// What is to be done once the server is through with a use: where the host is to look, and packets for the client.
+pub struct Answer {
+    pub looks: List<Look> = []
+    pub client: List<Sent> = []
+}
+
+/// The uses of one connection's player.
+pub struct Poured {
+    uses: List<Use> = []
+}
+
+/// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
+/// `serverbound`. None if its items reach as far as the server's.
+pub fn pours(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Pours? {
+    if client >= REACHES_ALIKE_FROM or server != NEWEST { return none }
+    let use = serverbound.position(|n| n == "use_item") else return none
+    let done = clientbound.position(|n| n == "acknowledge_player_digging") else return none
+    let inventory = clientbound.position(|n| n == "set_player_inventory") else return none
+    return some(Pours { blocks: client < TAKES_BACK_FROM, use: i32.wrap(use), done: i32.wrap(done), inventory: i32.wrap(inventory) })
+}
+
+impl Pours {
+    /// Looks at packet `id` on its way to the server, which `r` is at the start of.
+    pub fn follow(self, p: mut Poured, hands: Hands, id: i32, r: mut Reader) ! Error {
+        if id != self.use { return }
+        let slot = if (try r.varint()) == 1 { OFF_HAND } else { hands.hand() }
+        let held = hands.stack(slot) else return
+        if not POURED.contains(held.item) { return }
+        let sequence = try r.varint()
+        if p.uses.len() >= MOST { _ = p.uses.remove(0usize) }
+        p.uses.push(Use { sequence: sequence, look: Look { yaw: try r.f32(), pitch: try r.f32(), blocks: self.blocks }, slot: slot, item: held.item })
+    }
+
+    /// Whether `answered` looks at the server's packet `id`.
+    pub fn watches(self, id: i32) -> bool { return id == self.done }
+
+    /// Looks at the `body` of the server's `block_changed_ack`: it is through with the uses up to there.
+    pub fn answered(self, p: mut Poured, hands: Hands, body: List<u8>) -> Answer {
+        var out = Answer {}
+        if p.uses.is_empty() { return out }
+        var r = Reader.new(body.copy())
+        // One that can't be read is reported by the step that reads it.
+        let ok(sequence) = r.varint() else return out
+        for u in p.uses {
+            if u.sequence > sequence { continue }
+            out.looks.push(Look { yaw: u.look.yaw, pitch: u.look.pitch, blocks: u.look.blocks })
+            let held = hands.stack(u.slot) else continue
+            if held.item != u.item { continue }
+            var w = Writer.new()
+            w.varint(if u.slot == OFF_HAND { OFF_HAND_SLOT } else { u.slot })
+            held.write(mut w, false)
+            out.client.push(Sent { id: self.inventory, body: w.into_bytes() })
+        }
+        p.uses.retain(|u| u.sequence > sequence)
+        return out
+    }
+}

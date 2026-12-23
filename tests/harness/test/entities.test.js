@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { DRAWN, KINDS, KNOWN, MADE, SEEN, UNSEEN, WEARS } from '../lib/entity-looks.js'
+import { DRAWN, KINDS, KNOWN, MADE, SEEN, SIZES, UNSEEN, WEARS } from '../lib/entity-looks.js'
 import { clients, counts, PAGE } from '../lib/entity-page.js'
-import { box, NEWEST, refusals } from '../lib/entity-table.js'
+import { box, NEWEST, refusals, shownBox } from '../lib/entity-table.js'
 import { entityFields, entityTypes, enumNames, registry } from '../lib/semantics.js'
 import { loadVersion, PROTOCOLS } from '../lib/versions.js'
 
@@ -38,6 +38,19 @@ test('every entity has a box in every version that has it', () => {
   assert.deepEqual(box('creeper', 47), [0.6, 1.8])
   assert.deepEqual(box('creeper', 107), [0.6, 1.7])
   assert.deepEqual(box('cod', 404), [0.5, 0.3])
+})
+
+test('a stand-in in another size than its type is as large as it is shown', () => {
+  assert.deepEqual(shownBox({ type: 'creaking', as: 'skeleton', came: { 'Skeleton.skeleton_type': 1 } }, 47), [0.72, 2.535])
+  assert.deepEqual(shownBox({ type: 'skeleton', as: 'skeleton', came: { 'Skeleton.skeleton_type': 0 } }, 47), box('skeleton', 47))
+  assert.deepEqual(shownBox({ type: 'iron_golem', as: 'iron_golem', came: {} }, 769), box('iron_golem', 769))
+  assert.deepEqual(shownBox({ type: 'copper_golem', as: 'iron_golem', came: {} }, 769), [0.51, 0.98])
+  for (const { as, field, from = 47, to } of SIZES) {
+    for (const p of PROTOCOLS.filter(p => p >= from && p < to)) {
+      assert.ok(entityTypes(p).includes(as), `${as} in ${p}`)
+      if (field) assert.ok(entityFields(as, p).some(f => `${f.class}.${f.name}` === field), `${as} has no ${field} in ${p}`)
+    }
+  }
 })
 
 test('the registries read from the jars agree with minecraft-data', () => {

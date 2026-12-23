@@ -17,7 +17,7 @@
 /// The games from 1.20.3 to 1.21.8 hold several packs and need none that is made of two. But they can't read one whose description is written for newer
 /// games alone, and then drop Refract's with it. So that description is read behind step 2, and if they can't read it they get a copy with one they can.
 ///
-/// An owner's pack can have 15 MB and tens of thousands of files, and no step has more of it than one piece. The pieces stay in the folder, so that
+/// An owner's pack can have 50 MB and tens of thousands of files, and no step has more of it than one piece. The pieces stay in the folder, so that
 /// the next version's pack is made without fetching them again.
 ///
 /// The result is somebody else's work with Refract's behind it. It stays in this server's folder and goes to its
@@ -36,8 +36,8 @@ import wire.{MAX_STRING, Reader, WireError, Writer}
 
 /// Something the server does meanwhile. Files are done in the order they were asked for, but a pack is served whenever there is time for it.
 pub enum Ask {
-    /// The names in `FOLDER`, one on each line.
-    List
+    /// The names in a folder, one on each line.
+    List(String)
     Read(String)
     Write(String, List<u8>)
     Append(String, List<u8>)
@@ -277,7 +277,7 @@ pub fn want<H: Host>(h: mut H, url: String, protocol: i32, theirs: Own, last_tim
     }
     if now.jobs.is_empty() {
         // For what is left of other packs. If it can't be asked, that stays.
-        if let err(_) = h.ask(Ask.List, number_of(LISTED, 0, 0)) { return }
+        if let err(_) = h.ask(Ask.List(String(FOLDER)), number_of(LISTED, 0, 0)) { return }
         for line in last_time.split("\n") {
             let words = line.split(" ")
             if words.len() == 3usize { now.old.push(words[1].copy()) }
@@ -339,7 +339,7 @@ fn go<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, piece: usize) ! Str
         NAMES | OURS => Ask.Read("textures/{job.ours()}.zip"),
         LAST => Ask.Read(String(BEHIND)),
         // Whatever is asked of the files after the last write: its answer says that all of the pack is on the disk.
-        DOWN => Ask.List,
+        DOWN => Ask.List(String(FOLDER)),
         _ => Ask.Serve(job.name(), job.joined_file()),
     }, number)
     now.waits = number
@@ -695,7 +695,7 @@ const URL: str = "http://a/b.zip"
 impl Pretend {
     fn does(mut self, what: Ask) -> Answer {
         match what {
-            List => {
+            List(_) => {
                 var names = List<String>()
                 for (path, _) in self.files {
                     if path.starts_with(FOLDER) { names.push(path[FOLDER.len() + 1..]) }

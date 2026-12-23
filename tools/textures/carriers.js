@@ -17,6 +17,7 @@ import { drawings } from './states.js'
  *   does nothing more by itself: what the player holds in the other hand isn't used.
  * `turns`: up to 1.18.2 the client itself changes such a state when a block next to it changes, and
  *   keeps the change. The engine has the neighbors sent again (`turns` of engine/textures/looks.calx).
+ * `grows`: the states look alike but are aimed at a pixel or two higher or lower.
  * `only`: carries nothing but blocks of the same class, because the client does something with it that only
  *   fits those: a door opens.
  */
@@ -39,6 +40,10 @@ export const FREE = {
   TripWireBlock: { free: ['powered', 'disarmed', 'attached', 'north', 'east', 'south', 'west'], turns: true },
   WeightedPressurePlateBlock: { free: ['power'] },
   SugarCaneBlock: { free: ['age'] },
+  // What is sown takes a day or two to grow, and looks different only now and then.
+  CarrotBlock: { free: ['age'], turns: true, grows: true },
+  PotatoBlock: { free: ['age'], turns: true, grows: true },
+  NetherWartBlock: { free: ['age'], turns: true, grows: true },
   SaplingBlock: { free: ['stage'], turns: true },
   MangrovePropaguleBlock: { free: ['stage', 'age'], turns: true },
   WeepingVines: { free: ['age'], turns: true },
@@ -109,7 +114,7 @@ export function carriers (jar, facts, list) {
       const s = all[id]
       if (rule.kept?.(s.props)) continue
       const rest = Object.entries(s.props).filter(([k]) => !rule.free.includes(k))
-      const key = JSON.stringify([drawn(s.block, s.props), s.is.key, rest])
+      const key = JSON.stringify([drawn(s.block, s.props), rule.grows ? felt({ ...s.is, outline: null }) : s.is.key, rest])
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(s)
     }

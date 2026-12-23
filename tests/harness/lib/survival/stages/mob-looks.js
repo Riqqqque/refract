@@ -22,6 +22,21 @@ const SIZES = [
   ['dolphin', ',Age:-24000', 0.65], ['squid', ',Age:-24000', 0.625], ['glow_squid', ',Age:-24000', 0.625], ['salmon', ',type:"small"', 0.5], ['salmon', ',type:"large"', 1.5], ['salmon', '', 1], ['dolphin', '', 1]
 ]
 
+/** The first metadata entry of an animal's own, after `AgeableMob`. */
+const animal = protocol => protocol >= 755 ? 17 : protocol >= 573 ? 16 : protocol >= 477 ? 15 : protocol >= 210 ? 13 : 12
+
+/**
+ * Mobs a client has another in place of, with what makes that one look like the real one: the clients it is so for, from and up to
+ * before, the metadata entry, by protocol, and its value. `size` is what the client hears of as `scale`.
+ */
+const STAND_INS = [
+  { type: 'copper_golem', clients: [766, 773], size: 0.363 },
+  { type: 'shulker', clients: [47, 107], entry: () => 16, value: 2 },
+  { type: 'fox', nbt: ',Sitting:1b', clients: [47, 477], entry: p => p < 107 ? 16 : animal(p), value: 1 },
+  { type: 'fox', nbt: '', clients: [47, 477], entry: p => p < 107 ? 16 : animal(p), value: 0 },
+  ...[['temperate', 4], ['warm', 1], ['cold', 0]].map(([variant, value]) => ({ type: 'frog', nbt: `,variant:"minecraft:${variant}"`, clients: [47, 759], entry: p => p < 107 ? 18 : animal(p), value }))
+]
+
 /** How large the client was last told entity `id` is, of its usual size. */
 function sizeOf (heard, id) {
   const told = heard.packets.filter(p => p.name === 'entity_update_attributes' && p.data.entityId === id).flatMap(p => p.data.properties)
@@ -86,6 +101,17 @@ export default {
           await server.ask(`kill ${selector}`)
         }
       }
+      for (const { type, nbt = '', clients: [from, to], size, entry, value } of STAND_INS) {
+        if (ctx.protocol < from || ctx.protocol >= to || !client.bot) continue
+        const { id, selector } = await summon(ctx, heard, type, { ...at, nbt })
+        // What is right by default may be left out, and wrong a moment later.
+        await ctx.idle(60)
+        const seen = () => size ? sizeOf(heard, id) : Number(look(client, id).data?.[entry(ctx.protocol)] ?? 0)
+        if (!await ctx.until(() => Math.abs(seen() - (size ?? value)) < 1e-6, 1000)) ctx.problem(`${type}${nbt}: the client's ${look(client, id).type} has ${seen()}, and should have ${size ?? value}`)
+        await server.ask(`kill ${selector}`)
+      }
+      // The next stage would take a dying one for its own.
+      await ctx.until(() => !client.bot || !Object.values(client.bot.entities).some(e => e !== client.bot.entity && e.name && e.type !== 'player'), 2000)
     } finally {
       heard.stop()
       await server.ask('kill @e[type=!minecraft:player]')

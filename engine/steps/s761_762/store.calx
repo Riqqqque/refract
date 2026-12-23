@@ -142,9 +142,9 @@ fn block_entities_down() -> IdMap {
 pub fn ids(from: i32, to: i32) -> Ids ! Error {
     if from == 762 {
         var made = try Ids.between(from, to)
-        made.block_entities = some(block_entities_down())
+        made.maps.value.block_entities = some(block_entities_down())
         for p in CHERRY_LEAVES_762 {
-            made.particles.map[usize.wrap(p)] = FALLING_SPORE_BLOSSOM_761
+            made.maps.value.particles.map[usize.wrap(p)] = FALLING_SPORE_BLOSSOM_761
         }
         return made
     }

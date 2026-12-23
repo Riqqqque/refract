@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 import os from 'node:os'
-import { installPlugin } from '../lib/backend.js'
+import { installPlugin, settingsText } from '../lib/backend.js'
 import { encodeVarInt, readVarInt, splitFrames, scanFrames, frame, framePacket } from '../lib/framing.js'
 import { loadVersion, toProtocol, gameVersionOf, clientLibrary, PROTOCOLS } from '../lib/versions.js'
 import { packetTable, serializePacket, withoutPings } from '../lib/protocol.js'
@@ -18,6 +18,21 @@ import { startTap } from '../lib/tap.js'
 import { leftCleanly, consoleLiftFor, translationFaults } from '../lib/e2e.js'
 import { startSessionServer, profileFor } from '../lib/session-server.js'
 import { startProcess } from '../lib/proc.js'
+
+test('a server keeps the settings it is given, and its newer sounds are off unless somebody asks for them', () => {
+  const plugin = 'refract.calcite'
+  assert.equal(settingsText({ plugin }), 'newer_sounds = false\n')
+  assert.equal(settingsText({ plugin, pluginConfig: 'debug = true\n' }), 'newer_sounds = false\ndebug = true\n')
+  assert.equal(settingsText({ plugin, pluginConfig: 'debug = true\nnewer_sounds = true\n' }), 'debug = true\nnewer_sounds = true\n')
+  for (const asked of [{ sounds: true }, { fresh: true }]) {
+    assert.equal(settingsText({ plugin, ...asked }), null)
+    assert.equal(settingsText({ plugin, pluginConfig: 'debug = true\n', ...asked }), 'debug = true\n')
+  }
+  // Without Refract there is nothing to set, and a file from before is somebody's.
+  assert.equal(settingsText({}), null)
+  assert.equal(settingsText({ plugin }, true), null)
+  assert.equal(settingsText({ plugin, pluginConfig: 'debug = true\n' }, true), 'newer_sounds = false\ndebug = true\n')
+})
 
 test('what Refract asks behind a slot is passed over in a sweep, and nothing else', () => {
   for (const [protocol, name, asked, answer] of [
@@ -114,11 +129,11 @@ test('ports: stable per task, never 25565, and a taken port is named', async () 
   assert.equal(portsFor(3).base, BASE + 3 * SIZE)
   for (let s = 0; s < SLOTS; s++) assert.ok(!portsFor(s).all.includes(25565))
   assert.ok(BASE + SLOTS * SIZE <= 49152)
-  const { base } = portsFor('harness-unit-test')
   const srv = net.createServer()
-  await new Promise(resolve => srv.listen(base, '127.0.0.1', resolve))
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve))
+  const { port } = srv.address()
   try {
-    await assert.rejects(assertFree([base]), (e) => e instanceof PortInUseError && e.message.includes(String(base)))
+    await assert.rejects(assertFree([port]), (e) => e instanceof PortInUseError && e.message.includes(String(port)))
   } finally {
     await new Promise(resolve => srv.close(resolve))
   }

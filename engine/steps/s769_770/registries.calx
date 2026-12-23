@@ -101,7 +101,7 @@ impl Handler<Store> for RegistryData {
             }
         }
         if patterns {
-            ctx.store.down.ids.trim_templates = some(IdMap { map: templates, dst_len: 1385usize })
+            ctx.store.down.ids.maps.value.trim_templates = some(IdMap { map: templates, dst_len: 1385usize })
         }
         if dropped {
             if registry == "minecraft:cat_variant" {

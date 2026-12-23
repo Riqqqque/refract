@@ -10,6 +10,7 @@ import zlib from 'node:zlib'
 import { CLIENTS, meta } from '../../../../tools/textures/clients.js'
 import { items } from '../../../../tools/textures/data.js'
 import { above, below } from '../../../../tools/textures/mappings.js'
+import { read as soundPacks } from '../../../../tools/textures/sounds.js'
 import { toProtocol } from '../versions.js'
 import { GUI_SCALE, sleep } from './client.js'
 
@@ -22,6 +23,9 @@ export const COPIED = /get a copy of the .*resource pack/
 /** What a game from 1.20.3 on logs when it can't read what a pack says of itself. It drops all of the server's then, and still says that it stands in the world. */
 export const DROPPED = /Invalid pack metadata in .*ignoring all/
 
+/** What it logs when it has made a pack with the newer sounds, for the first player who could use one. */
+export const SOUNDS_MADE = /who join from now on hear newer sounds as they are: (\d+) recordings/
+
 /** The server's own pack on its way to the game, in Refract's trace. */
 export const OWN_SENT = /S>C \w+ add_resource_pack/
 /** What the server logs when Refract offers its pack to a player who waited for it, or came to the server before it. */
@@ -32,13 +36,14 @@ export const OFFERED_LATE = /S>C play custom_payload .*=> .*(?:resource_pack_sen
  * not there. `own`: yes, on a server that has a pack of its own. `plugin`: yes, on one where another plugin has files for the game. `early`: yes, and the player comes while the packs are
  * made. `late`: the same, and that takes so long that the question comes in the middle of the scene. `asked`, on 1.8: nothing at join, and yes
  * once the scene has clicked its way there in the chat. `by-hand`, on 1.8: the player has put the pack in themselves.
+ * `sounds`: yes, on a server where somebody with such a game has been before, so the newer sounds are there too. In the others they are off.
  */
-export const ANSWERS = ['yes', 'no', 'broken', 'own', 'plugin', 'early', 'late', 'asked', 'by-hand']
+export const ANSWERS = ['yes', 'no', 'broken', 'own', 'plugin', 'early', 'late', 'asked', 'by-hand', 'sounds']
 /** Those that begin with the message in 1.8's chat, on a server with the settings it comes with. */
 export const BY_CHAT = ['asked', 'by-hand']
 
 // 1.20.3 is the first that holds several server packs and is asked about each.
-const SEVERAL_PACKS = 765
+export const SEVERAL_PACKS = 765
 
 /**
  * How long the player thinks about the server's own pack. The server waits in its configuration phase for
@@ -57,6 +62,9 @@ export function packFor (version) {
   const made = JSON.parse(fs.readFileSync(new URL('../../../../tools/textures/made.json', import.meta.url), 'utf8'))
   return made.packs.find(p => p.protocols.includes(toProtocol(version)))
 }
+
+/** The newer sounds the game `version` gets with its pack, by their names, or none. */
+export const newerSounds = (version) => soundPacks().find(p => p.protocols.includes(toProtocol(version)))?.sounds ?? []
 
 /**
  * Whether Refract offers `pack`, one of made.json, on a server that has one of its own: wherever the game holds
@@ -91,6 +99,8 @@ export function expected (version, answer, { untouched = false } = {}) {
   if (answer === 'late' || BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
   // Calcite sends a plugin's in the world, and Refract's goes right before it. A game that holds only one gets one of both.
   if (answer === 'plugin') return { early: 0, late: 1, unasked: 0, fetched: pack && besideOwn(pack) ? 2 : 1, own: pack && oneOfBoth(pack) ? 0 : 1, copy: Boolean(pack && needsCopy(pack)) }
+  // A game that holds several has the sounds in a pack beside it, and asks once about both.
+  if (answer === 'sounds') return { early: 0, late: one, unasked: 0, fetched: one && newerSounds(version).length && toProtocol(version) >= SEVERAL_PACKS ? 2 : one }
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
   // Every version is asked about the server's own before it is in the world. That yes counts for the server,
   // so where Refract offers its pack as well the game asks no more. Where Refract's lies beneath, both come
@@ -195,7 +205,7 @@ export function zip (files) {
 /**
  * A pack a server owner could have, of our own making: a diamond is all pink in it, so a picture shows
  * at once whether the game has it. Older games keep the pictures of items in a folder of another name.
- * The items and blocks in `changes` look like that diamond too.
+ * The items and blocks in `changes` look like that diamond too, and `changes.sounds` has a recording for each sound (heard.js).
  */
 export const ownPack = (version, changes) => zip(ownFiles(version, changes))
 
@@ -217,6 +227,9 @@ export function ownFiles (version, changes = {}) {
     // From 1.21.11 on a block can't have an item's picture.
     ...(changes.blocks?.length ? [[`assets/minecraft/textures/${blocks}/own.png`, pink], ['assets/minecraft/models/block/own.json', json({ parent: 'minecraft:block/cube_all', textures: { all: `minecraft:${blocks}/own` } })]] : []),
     ...(changes.blocks ?? []).map(block => [`assets/minecraft/blockstates/${block}.json`, json({ variants: { [only]: { model: own } } })]),
+    // Sounds of a name of its own, as servers have them: `own:block.deepslate.step`.
+    ...(changes.sounds ? [['assets/own/sounds.json', json(Object.fromEntries([...changes.sounds].map(([sound, { file }]) => [sound, { sounds: [`own:${file}`] }])))]] : []),
+    ...[...changes.sounds?.values() ?? []].map(({ file, bytes }) => [`assets/own/sounds/${file}.ogg`, bytes]),
     // Many small ones, as a pack with items of its own has them.
     ...Array.from({ length: changes.files ?? 0 }, (_, i) => i % 2
       ? [`assets/minecraft/models/item/custom/weapon_${i}.json`, json({ parent: flat, textures: { layer0: `own:item/weapon_${i}` } })]

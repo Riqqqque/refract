@@ -1,0 +1,289 @@
+/// The subtitles of the newer sounds in a pack (`textures.sounds`), for a client that has no text for them. A sound with the name of
+/// a mob in it is put together of the mob's name and what it does; the rest has a text of its own. It is Refract's own wording,
+/// written from what makes the sound and when, and never copied from the game's language files.
+///
+/// The client shows such a text as it is, so it is English in every language. Most sounds have a subtitle the client knows
+/// already, such as the one for footsteps, and that is in the player's own language.
+module textures.subtitles
+
+import words.english.{sentence}
+
+/// What a mob does, by the end of the key, sorted.
+const DOES: [(str, str); 110] = [
+    ("absorb", "takes a block in"),
+    ("admiring_item", "admires something"),
+    ("aggressive_ambient", "growls"),
+    ("aggro", "gets angry"),
+    ("ambient", "calls"),
+    ("ambient_land", "calls"),
+    ("angry", "is angry"),
+    ("attack", "attacks"),
+    ("attack_impact", "hits"),
+    ("bark", "barks"),
+    ("beg_for_food", "begs for food"),
+    ("bite", "bites"),
+    ("blow_out", "shrinks again"),
+    ("blow_up", "puffs up"),
+    ("bounce", "bounces"),
+    ("break", "breaks"),
+    ("breathe", "breathes"),
+    ("brush", "is brushed"),
+    ("cant_breed", "doesn't want to breed"),
+    ("cast_spell", "casts a spell"),
+    ("celebrate", "cheers"),
+    ("charge", "charges"),
+    ("damage", "cracks"),
+    ("dash", "dashes"),
+    ("dash_land", "dashes"),
+    ("dash_ready", "has its breath back"),
+    ("dash_ready_land", "has its breath back"),
+    ("deactivate", "stands still"),
+    ("death", "dies"),
+    ("deflect", "throws something back"),
+    ("destroy_egg", "tramples an egg"),
+    ("drink_milk", "drinks milk"),
+    ("eat", "eats"),
+    ("eats", "eats"),
+    ("egg_break", "egg breaks"),
+    ("egg_crack", "egg cracks"),
+    ("eject", "lets a block go"),
+    ("equip", "gets a harness"),
+    ("flop", "flops about"),
+    ("fly", "flutters"),
+    ("freeze", "stops"),
+    ("freeze_hurt", "freezes"),
+    ("grow_up", "grows up"),
+    ("growl", "growls"),
+    ("happy", "is happy"),
+    ("harness_goggles_up", "is ready to fly"),
+    ("hit", "is hit"),
+    ("horn_break", "horn breaks off"),
+    ("hurt", "is hurt"),
+    ("hurt_baby", "is hurt"),
+    ("hurt_land", "is hurt"),
+    ("hurt_reduced", "shrugs off a blow"),
+    ("hurts", "is hurt"),
+    ("idle", "chirps"),
+    ("idle_air", "calls"),
+    ("idle_water", "calls"),
+    ("inhale", "draws breath"),
+    ("item_thrown", "throws something"),
+    ("jealous", "looks on jealously"),
+    ("jump", "jumps"),
+    ("land", "lands"),
+    ("lay_spawn", "lays eggs"),
+    ("long_jump", "leaps"),
+    ("milk", "is milked"),
+    ("no", "disagrees"),
+    ("no_item_no_get", "finds nothing"),
+    ("paddle_land", "is rowed on land"),
+    ("pant", "pants"),
+    ("place", "is put down"),
+    ("pollinate", "gathers pollen"),
+    ("pre_sneeze", "is about to sneeze"),
+    ("prepare_ram", "scrapes the ground"),
+    ("push", "is pushed"),
+    ("ram_impact", "rams something"),
+    ("retreat", "runs away"),
+    ("retrieve", "is reeled in"),
+    ("roll", "rolls up"),
+    ("scenting", "smells something"),
+    ("screaming.ambient", "screams"),
+    ("scute_drop", "sheds a scute"),
+    ("shamble_baby", "shuffles"),
+    ("shoot", "shoots"),
+    ("sit", "sits down"),
+    ("sneeze", "sneezes"),
+    ("sniff", "sniffs"),
+    ("sniffing", "sniffs"),
+    ("spawn", "comes to life"),
+    ("spin", "spins its head"),
+    ("spit", "spits"),
+    ("suspicious_milk", "is milked"),
+    ("swag", "gets a carpet"),
+    ("sway", "sways"),
+    ("swim", "swims"),
+    ("tendril_clicks", "hears something"),
+    ("throw", "is thrown"),
+    ("trade", "trades"),
+    ("unequip", "loses its harness"),
+    ("unfreeze", "moves again"),
+    ("unroll_finish", "is out again"),
+    ("unroll_start", "peeks out"),
+    ("whine", "whines"),
+    ("wind_burst", "lets wind loose"),
+    ("work_cartographer", "draws a map"),
+    ("work_farmer", "works in the field"),
+    ("work_fisherman", "guts fish"),
+    ("work_librarian", "writes"),
+    ("work_mason", "cuts stone"),
+    ("work_toolsmith", "hammers"),
+    ("worried_ambient", "whimpers"),
+    ("yes", "agrees"),
+]
+
+/// What has a text of its own, sorted.
+const TEXTS: [(str, str); 116] = [
+    ("block.amethyst_block.resonate", "Amethyst hums along"),
+    ("block.barrel.close", "A barrel closes"),
+    ("block.barrel.open", "A barrel opens"),
+    ("block.beehive.exit", "A bee flies out"),
+    ("block.beehive.shear", "Honeycomb is cut"),
+    ("block.big_dripleaf.tilt_down", "A dripleaf bends down"),
+    ("block.big_dripleaf.tilt_up", "A dripleaf comes up again"),
+    ("block.brittle_ice.crack", "Ice cracks"),
+    ("block.cake.add_candle", "A candle goes into a cake"),
+    ("block.candle.extinguish", "A candle goes out"),
+    ("block.composter.empty", "A composter is emptied"),
+    ("block.composter.fill", "A composter is filled"),
+    ("block.copper_bulb.turn_off", "A copper bulb goes off"),
+    ("block.copper_bulb.turn_on", "A copper bulb goes on"),
+    ("block.creaking_heart.hurt", "A creaking heart groans"),
+    ("block.creaking_heart.spawn", "A creaking heart wakes"),
+    ("block.decorated_pot.insert", "Something goes into a pot"),
+    ("block.decorated_pot.insert_fail", "A pot wobbles"),
+    ("block.decorated_pot.shatter", "A pot breaks into pieces"),
+    ("block.eyeblossom.open", "An eyeblossom opens"),
+    ("block.frogspawn.hatch", "Tadpoles hatch"),
+    ("block.generic.fall", "Something lands on the ground"),
+    ("block.hanging_sign.waxed_interact_fail", "A sign wobbles"),
+    ("block.pumpkin.carve", "A pumpkin is carved"),
+    ("block.sculk.spread", "Sculk grows"),
+    ("block.sculk_sensor.clicking", "A sculk sensor clicks"),
+    ("block.shelf.activate", "A shelf gets power"),
+    ("block.shelf.deactivate", "A shelf loses power"),
+    ("block.shelf.multi_swap", "Everything on a shelf is swapped"),
+    ("block.shelf.place_item", "Something is put on a shelf"),
+    ("block.shelf.single_swap", "Something on a shelf is swapped"),
+    ("block.shelf.take_item", "Something is taken off a shelf"),
+    ("block.shelf_mushroom.bounce", "A shelf mushroom springs back"),
+    ("block.sign.waxed_interact_fail", "A sign wobbles"),
+    ("block.smithing_table.use", "A smith is at work"),
+    ("block.sniffer_egg.crack", "A sniffer egg cracks"),
+    ("block.sniffer_egg.hatch", "A sniffer hatches"),
+    ("block.sponge.absorb", "A sponge fills up"),
+    ("block.straw_bed.break_leave", "A straw bed falls apart"),
+    ("block.sweet_berry_bush.pick_berries", "Berries are picked"),
+    ("block.trial_spawner.close_shutter", "A trial spawner closes"),
+    ("block.vault.close_shutter", "A vault closes"),
+    ("block.vault.insert_item", "A key turns in a vault"),
+    ("block.vault.insert_item_fail", "A vault stays shut"),
+    ("block.vault.reject_rewarded_player", "A vault turns a player away"),
+    ("chiseled_bookshelf.insert", "A book goes into a bookshelf"),
+    ("chiseled_bookshelf.insert_enchanted", "An enchanted book goes into a bookshelf"),
+    ("chiseled_bookshelf.take", "A book comes out of a bookshelf"),
+    ("chiseled_bookshelf.take_enchanted", "An enchanted book comes out of a bookshelf"),
+    ("entity.copper_golem_become_statue", "A copper golem turns into a statue"),
+    ("entity.cushion.break", "A cushion is taken away"),
+    ("entity.cushion.get_up", "Someone gets up from a cushion"),
+    ("entity.cushion.sit", "Someone sits down on a cushion"),
+    ("entity.wind_charge.wind_burst", "A wind charge bursts"),
+    ("item.armor.equip_copper", "Copper armor is put on"),
+    ("item.armor.equip_nautilus", "A nautilus gets armor"),
+    ("item.armor.equip_netherite", "Netherite armor is put on"),
+    ("item.armor.equip_turtle", "A turtle shell is put on"),
+    ("item.armor.equip_wolf", "A wolf gets armor"),
+    ("item.armor.unequip_nautilus", "A nautilus loses its armor"),
+    ("item.armor.unequip_wolf", "A wolf loses its armor"),
+    ("item.axe.scrape", "Copper is scraped clean"),
+    ("item.axe.strip", "Bark is cut off"),
+    ("item.axe.wax_off", "Wax is scraped off"),
+    ("item.book.page_turn", "A page is turned"),
+    ("item.book.put", "A book is put down"),
+    ("item.bottle.empty", "A bottle is emptied"),
+    ("item.brush.brushing.generic", "Someone brushes"),
+    ("item.brush.brushing.gravel", "Gravel is brushed"),
+    ("item.brush.brushing.gravel.complete", "Something shows in the gravel"),
+    ("item.brush.brushing.sand", "Sand is brushed"),
+    ("item.brush.brushing.sand.complete", "Something shows in the sand"),
+    ("item.bucket.fill_axolotl", "An axolotl goes into a bucket"),
+    ("item.bucket.fill_fish", "A fish goes into a bucket"),
+    ("item.bucket.fill_sulfur_cube", "A sulfur cube goes into a bucket"),
+    ("item.bucket.fill_tadpole", "A tadpole goes into a bucket"),
+    ("item.bundle.drop_contents", "A bundle is emptied"),
+    ("item.bundle.insert", "Something goes into a bundle"),
+    ("item.bundle.insert_fail", "A bundle is full"),
+    ("item.bundle.remove_one", "Something comes out of a bundle"),
+    ("item.crossbow.charge", "A crossbow is drawn"),
+    ("item.crossbow.load", "A crossbow is loaded"),
+    ("item.crossbow.shoot", "A crossbow shoots"),
+    ("item.dye.use", "Something is dyed"),
+    ("item.glow_ink_sac.use", "Glow ink is smeared"),
+    ("item.golden_dandelion.unuse", "A golden dandelion lets go"),
+    ("item.golden_dandelion.use", "A golden dandelion takes hold"),
+    ("item.honey_bottle.drink", "Someone drinks honey"),
+    ("item.honeycomb.wax_on", "Something is waxed"),
+    ("item.horse_armor.unequip", "A horse loses its armor"),
+    ("item.ink_sac.use", "Ink is smeared"),
+    ("item.lead.break", "A lead snaps"),
+    ("item.lead.tied", "A lead is tied"),
+    ("item.lead.untied", "A lead is let go"),
+    ("item.llama_carpet.unequip", "A llama loses its carpet"),
+    ("item.mace.smash_air", "A mace comes down"),
+    ("item.ominous_bottle.dispose", "A bottle breaks"),
+    ("item.saddle.unequip", "A saddle is taken off"),
+    ("item.spear.attack", "A spear is thrust"),
+    ("item.spear.hit", "A spear hits"),
+    ("item.spear.lunge", "Someone lunges with a spear"),
+    ("item.spear.use", "A spear is lowered"),
+    ("item.spear_wood.attack", "A wooden spear is thrust"),
+    ("item.spear_wood.hit", "A wooden spear hits"),
+    ("item.spear_wood.use", "A wooden spear is lowered"),
+    ("item.spyglass.stop_using", "A spyglass is put away"),
+    ("item.spyglass.use", "A spyglass is held up"),
+    ("item.trident.hit", "A trident hits"),
+    ("item.trident.hit_ground", "A trident gets stuck"),
+    ("item.trident.throw", "A trident is thrown"),
+    ("item.wolf_armor.break", "Wolf armor falls apart"),
+    ("item.wolf_armor.crack", "Wolf armor cracks"),
+    ("item.wolf_armor.damage", "Wolf armor takes a blow"),
+    ("item.wolf_armor.repair", "Wolf armor is mended"),
+    ("ui.cartography_table.take_result", "A map is drawn"),
+    ("ui.stonecutter.take_result", "Stone is cut"),
+]
+
+const MOB: str = "entity."
+const IMITATES: str = "imitate."
+
+/// The English subtitle for `key`, which is without its `subtitles.`, or none if nobody wrote one.
+pub fn subtitle(key: String) -> String? {
+    if let text = among(TEXTS[..], key) { return some(String(text)) }
+    if not key.starts_with(MOB) { return none }
+    let rest = key[MOB.len()..].copy()
+    let dot = rest.find(".") else return none
+    let (mob, what) = (sentence(rest[..dot].copy()), rest[dot + 1..].copy())
+    if what.starts_with(IMITATES) {
+        return some("{mob} sounds like a {what[IMITATES.len()..].replace("_", " ")}")
+    }
+    let does = among(DOES[..], what) else return none
+    return some("{mob} {does}")
+}
+
+// The text for `key` in a sorted list.
+fn among(list: List<(str, str)>, key: String) -> str? {
+    var (lo, hi) = (0usize, list.len())
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let (there, text) = list[mid]
+        if there == key { return some(text) }
+        if String(there) < key { lo = mid + 1 } else { hi = mid }
+    }
+    return none
+}
+
+@test
+fn the_lists_are_sorted() {
+    for list in [DOES[..], TEXTS[..]] {
+        for i in 1usize..list.len() { assert(String(list[i - 1].0) < String(list[i].0), "{list[i].0}") }
+    }
+}
+
+@test
+fn a_mob_has_its_name_and_what_it_does() {
+    assert(subtitle("entity.sniffer.hurt") == some(String("Sniffer is hurt")))
+    assert(subtitle("entity.baby_cat.beg_for_food") == some(String("Baby cat begs for food")))
+    assert(subtitle("entity.goat.screaming.ambient") == some(String("Goat screams")))
+    assert(subtitle("entity.parrot.imitate.piglin_brute") == some(String("Parrot sounds like a piglin brute")))
+    assert(subtitle("item.brush.brushing.sand.complete") == some(String("Something shows in the sand")))
+    assert(subtitle("entity.sniffer.sings") == none and subtitle("entity") == none and subtitle("") == none)
+}

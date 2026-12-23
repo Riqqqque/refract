@@ -25,7 +25,8 @@
 /// rather than add to the shared file at the same lines.
 module steps.s777_778.chunk
 
-import steps.s777_778.maps.{is_fire}
+import std.bytes.{i64_be}
+import steps.s777_778.maps.{FIRE_FIRST, FIRE_LAST, is_fire}
 import steps.s777_778.obstacles.{Found, shape_of}
 import types.chunk.{bits_for}
 import types.fires.{Burning}
@@ -94,22 +95,27 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
     if bits <= BLOCK_INDIRECT_MAX {
         let n = try r.count(BLOCKS)
         w.varint(i32.wrap(n))
-        var burns = List<bool>()
-        var shapes = List<i32>()
+        let palette = r.mark()
+        let blocks = try r.varints(n)
+        r.seek(palette)
+        for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
+            w.varint(try ids.state(try r.varint()))
+        }
         var (any, solid) = (false, false)
-        for _ in 0usize..n {
-            let id = try r.varint()
-            w.varint(try ids.state(id))
-            burns.push(is_fire(id))
-            any = any or is_fire(id)
-            let shape = shape_of(client, id)
-            shapes.push(shape)
-            solid = solid or shape >= 0
+        for id in blocks {
+            any = any or (id >= FIRE_FIRST and id <= FIRE_LAST)
+            solid = solid or shape_of(client, id) >= 0
         }
         let start = r.mark()
         try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
         if not any and not solid {
             return none
+        }
+        var burns = List<bool>()
+        var shapes = List<i32>()
+        for id in blocks {
+            burns.push(is_fire(id))
+            shapes.push(shape_of(client, id))
         }
         // Both are rare enough to read the section's blocks a second time.
         let end = r.mark()
@@ -136,8 +142,8 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
         r.seek(end)
         return if any { some(found) } else { none }
     }
-    if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
-        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
+    if bits != bits_for(ids.maps.value.states.len()) or bits != bits_for(ids.maps.value.states.dst_len) {
+        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.maps.value.states.len()} states and {ids.to} has {ids.maps.value.states.dst_len}"
     }
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1
@@ -199,32 +205,25 @@ fn biomes(r: mut Reader, w: mut Writer) ! Error {
     var palette = List<i32>()
     if bits <= BIOME_INDIRECT_MAX_778 {
         let n = try r.count(BLOCK_BIOMES)
-        for _ in 0usize..n {
-            palette.push(try r.varint())
-        }
+        palette = try r.varints(n)
     } else if bits > 32 {
         fail "a biome container of {bits} bits"
     }
-    var data = List<i64>()
-    for _ in 0usize..longs(BLOCK_BIOMES, bits) {
-        data.push(try r.i64())
-    }
+    let data = try r.bytes(longs(BLOCK_BIOMES, bits) * 8usize)
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1
     var cells = List<i32>()
-    for qy in 0usize..4usize {
-        for qz in 0usize..4usize {
-            for qx in 0usize..4usize {
-                let i = ((qy * 4usize + 2usize) * 16usize + qz * 4usize + 2usize) * 16usize + qx * 4usize + 2usize
-                let v = i32.wrap((data[i / per] >> i64.wrap((i % per) * usize(bits))) & mask)
-                if palette.len() == 0usize {
-                    cells.push(v)
-                } else if usize.wrap(v) < palette.len() {
-                    cells.push(palette[usize.wrap(v)])
-                } else {
-                    fail "biome palette index {v} of {palette.len()}"
-                }
-            }
+    cells.reserve(64usize)
+    for cell in 0usize..64usize {
+        let (qx, qz, qy) = (cell % 4usize, cell / 4usize % 4usize, cell / 16usize)
+        let i = ((qy * 4usize + 2usize) * 16usize + qz * 4usize + 2usize) * 16usize + qx * 4usize + 2usize
+        let v = i32.wrap((i64_be(data, i / per * 8usize) >> i64.wrap((i % per) * usize(bits))) & mask)
+        if palette.len() == 0usize {
+            cells.push(v)
+        } else if usize.wrap(v) < palette.len() {
+            cells.push(palette[usize.wrap(v)])
+        } else {
+            fail "biome palette index {v} of {palette.len()}"
         }
     }
     write_biomes(cells, mut w)
@@ -237,7 +236,13 @@ fn write_biomes(cells: List<i32>, w: mut Writer) {
     var used = List<i32>()
     var index = List<i32>()
     var top = 0
+    // Where the cell before is in `used`: most cells are as the one beside them.
+    var last = -1
     for id in cells {
+        if last >= 0 and used[usize.wrap(last)] == id {
+            index.push(last)
+            continue
+        }
         var at = -1
         for (j, u) in used.enumerate() {
             if u == id {
@@ -248,6 +253,7 @@ fn write_biomes(cells: List<i32>, w: mut Writer) {
             at = i32.wrap(used.len())
             used.push(id)
         }
+        last = at
         index.push(at)
         if id > top {
             top = id

@@ -13,6 +13,13 @@ const BOAT: i32 = -1
 // The object ID of a leash knot, likewise.
 const LEASH_KNOT: i32 = -77
 
+// A shulker's type in 1.9, and 1.8's magma cube, which is a box a block wide at size 2 (`EntitySlime.setSlimeSize`, 1.8.9
+// jar) and sits as still. Its size is entry 16, a byte.
+const SHULKER: u8 = 69
+const MAGMA_CUBE: u8 = 62
+const SLIME_SIZE: u8 = 16
+const A_BLOCK_WIDE: u8 = 2
+
 // No entity has this ID.
 const NOBODY: i32 = -1
 
@@ -68,11 +75,15 @@ impl Handler<Store> for Mob {
         let kind = try ctx.r.u8()
         var entity = Entity { kind: i32(kind) }
         ctx.w.varint(id)
-        ctx.w.u8(if kind == 69 { 90 } else { kind })
+        ctx.w.u8(if kind == SHULKER { MAGMA_CUBE } else { kind })
         try position(mut entity, mut ctx.r)
         coords(entity, mut ctx.w)
         try angles(mut entity, mut ctx.r, mut ctx.w)
         try ctx.r.copy_to(mut ctx.w, 7usize)
+        if kind == SHULKER {
+            ctx.w.u8(SLIME_SIZE)
+            ctx.w.u8(A_BLOCK_WIDE)
+        }
         try convert(ctx.store, mut entity, mut ctx.r, mut ctx.w)
         ctx.store.entities.insert(id, entity)
     }

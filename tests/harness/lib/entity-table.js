@@ -13,7 +13,7 @@ import { runInGame, TO_CLIENT } from './semantic-prelude.js'
 import { spawnPacket, sweepMetadata } from './semantic-metadata.js'
 import { eachClient } from './workers.js'
 import { entityFields, entityTypes, oldBox, registry } from './semantics.js'
-import { draws, ELSEWHERE, KINDS, KNOWN, MADE, SEEN, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
+import { draws, ELSEWHERE, KINDS, KNOWN, MADE, SEEN, SIZES, SLOTS, UNSEEN, WEARS, WORN } from './entity-looks.js'
 
 const minecraftData = createRequire(import.meta.url)('minecraft-data')
 export const NEWEST = PROTOCOLS.at(-1)
@@ -36,6 +36,12 @@ export function box (type, protocol) {
   // minecraft-data's 1.14 has the iron golem with a brace too many.
   const b = boxes.get(protocol)
   return b.get(type) ?? b.get(type + '}') ?? null
+}
+
+/** The hit box of what a row of the sweep is shown as: its type's, unless it is there in another size. */
+export function shownBox ({ type, as, came }, protocol) {
+  const size = SIZES.find(s => s.as === as && (!s.type || s.type === type) && protocol >= (s.from ?? 0) && protocol < s.to && (!s.field || Number(came[s.field]) === s.value))
+  return size?.size ?? box(as, protocol)
 }
 
 export const fits = (a, b) => [0, 1].every(i => a[i] === b[i] || Math.max(a[i], b[i]) / Math.min(a[i], b[i]) <= FITS)
@@ -108,7 +114,7 @@ export async function clientRows (xlate, protocol) {
     }
     const made = r.spawned && MADE[r.type]?.find(m => m.as === r.as)
     if (made) return { type: r.type, as: r.as, itself: false, spawned: true, named: false, real: box(r.type, NEWEST), box: box(r.type, NEWEST), lost: {}, problems: r.problems, made }
-    return { type: r.type, as: r.as, itself: r.spawned && (r.as === r.type || isKind(r, protocol)), spawned: r.spawned, named: r.spawned && protocol < namedBefore.get(r.type), real: box(r.type, NEWEST), box: r.as && box(r.as, protocol), lost, problems: r.problems }
+    return { type: r.type, as: r.as, itself: r.spawned && (r.as === r.type || isKind(r, protocol)), spawned: r.spawned, named: r.spawned && protocol < namedBefore.get(r.type), real: box(r.type, NEWEST), box: r.as && shownBox(r, protocol), lost, problems: r.problems }
   })
 }
 

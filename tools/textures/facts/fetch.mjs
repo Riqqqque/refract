@@ -4,12 +4,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { CLIENTS } from '../clients.js'
-import { BRIEF, half, put } from '../places.js'
+import { half, put } from '../places.js'
+import { BRIEF, classes } from './java.mjs'
 import { clientOf } from './mojang.mjs'
 
-const HERE = fileURLToPath(new URL('./', import.meta.url))
 const [to, ...asked] = process.argv.slice(2)
 const folder = path.resolve(to)
 fs.mkdirSync(folder, { recursive: true })
@@ -20,7 +19,7 @@ for (const version of asked.length ? asked : all) {
   const out = path.join(folder, `${version}.json`)
   const written = half(out)
   try {
-    execFileSync('java', [...BRIEF, '-Xmx1500m', '-cp', jars.join(path.delimiter), path.join(HERE, 'BlockFacts.java'), written, ...names ? [names] : []], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
+    execFileSync('java', [...BRIEF, '-Xmx1500m', '-cp', [...jars, classes()].join(path.delimiter), 'refract.BlockFacts', written, ...names ? [names] : []], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
     put(written, out)
     console.log(version, Object.keys(JSON.parse(fs.readFileSync(out, 'utf8')).blocks).length, 'blocks')
   } catch (e) {
