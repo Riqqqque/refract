@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {"command": "setblock 2 -60 0 minecraft:brewing_stand{Items:[{Slot:0b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:3b,id:\"minecraft:nether_wart\",count:1},{Slot:4b,id:\"minecraft:blaze_powder\",count:1}]}"},
+    {"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, 0.5]},
+    {"wait": 700},
+    {"right": 80},
+    {"wait": 1500},
+    {"shot": "a brewing stand opened"},
+    {"wait": 9000},
+    {"shot": "half brewed"},
+    {"wait": 11500},
+    {"expect": "items block 2 -60 0 container.0 minecraft:potion[minecraft:potion_contents={potion:\"minecraft:awkward\"}]"},
+    {"shot": "a potion brewed to the end"},
+    {"key": "Escape"},
+    {"command": "setblock 2 -60 0 minecraft:air"},
+    {"command": "setblock 2 -60 0 minecraft:brewing_stand{Items:[{Slot:0b,id:\"minecraft:potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:water\"}}},{Slot:3b,id:\"minecraft:nether_wart\",count:1},{Slot:4b,id:\"minecraft:blaze_powder\",count:1,components:{\"minecraft:brewing_fuel\":{uses:4,speed_multiplier:2.0f}}}]}"},
+    {"wait": 700},
+    {"right": 80},
+    {"wait": 5000},
+    {"shot": "half brewed with a fuel twice as fast, three of its four uses left"},
+    {"wait": 6500},
+    {"expect": "items block 2 -60 0 container.0 minecraft:potion[minecraft:potion_contents={potion:\"minecraft:awkward\"}]"},
+    {"shot": "the second one done"},
+    {"key": "Escape"},
+    {"wait": 500},
+    {"expect": "entity {player}"}
+  ]
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { creativeStacks, sentBack } from '../lib/creative-stacks.js'
 import { everyValue, isSent } from '../lib/every-value.js'
-import { channelPackets } from '../lib/old-channels.js'
+import { channelPackets, clickPackets } from '../lib/channels.js'
 import { parsePacket } from '../lib/protocol.js'
 import { loadVersion } from '../lib/versions.js'
 
@@ -31,8 +31,18 @@ test('what no player sends is left out', () => {
 })
 
 test('the old games have a channel for what later ones have a packet for', () => {
-  assert.equal(channelPackets(loadVersion(393)).length, 0)
   const said = protocol => new Set(channelPackets(loadVersion(protocol)).map(c => c.at))
+  assert.equal([...said(393)].some(name => /[^a-z0-9:_]/.test(name)), false)
   assert.equal(said(47).has('MC|AdvCdm') && !said(47).has('MC|Struct'), true)
   assert.equal(said(340).has('MC|AdvCmd') && said(340).has('MC|Struct'), true)
+})
+
+test('a game says who it is before it is in the world as soon as it can', () => {
+  const states = packets => [...new Set(packets.map(c => c.state))]
+  assert.deepEqual(states(channelPackets(loadVersion(763))), ['play'])
+  assert.deepEqual(states(channelPackets(loadVersion(764))), ['configuration', 'play'])
+  assert.deepEqual(states(clickPackets(loadVersion(770))), [])
+  assert.deepEqual(states(clickPackets(loadVersion(771))), ['configuration', 'play'])
+  // The number, the name, and one byte after its length: nothing.
+  assert.equal(clickPackets(loadVersion(771))[0].payload.subarray(-2).toString('hex'), '0100')
 })
