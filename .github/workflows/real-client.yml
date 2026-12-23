@@ -91,6 +91,7 @@ jobs:
       machines: ${{ steps.plan.outputs.machines }}
       bots: ${{ steps.plan.outputs.bots }}
       calcite: ${{ steps.calcite.outputs.key }}
+      changed: ${{ steps.changed.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -154,7 +155,15 @@ jobs:
 
       # The server the plugin is built and tested against, from the same line the SDK comes from.
       - name: Read the Calcite commit
-        run: echo "COMMIT=$(sed -n 's/^COMMIT=//p' refract/plugin/get-sdk.sh)" >> "$GITHUB_ENV"
+        run: echo "COMMIT=acf958d2ec35b07dbee0edd0eaccafc8a941f199" >> "$GITHUB_ENV"
+
+      # Only on this branch, which is for measuring.
+      - name: Get the changed Calcite
+        id: changed
+        uses: ./harness/.github/actions/calcite
+        with:
+          commit: 27e2f6d335c4c59b0cacdad23e169cac15e86600
+      - run: rm -rf calcite-bin
 
       # The client jobs take it from the cache.
       - name: Get Calcite
@@ -381,6 +390,12 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: calcite-bin
+          key: ${{ needs.build.outputs.changed }}
+          fail-on-cache-miss: true
+      - run: mv calcite-bin calcite-changed
+      - uses: actions/cache/restore@v4
+        with:
+          path: calcite-bin
           key: ${{ needs.build.outputs.calcite }}
           fail-on-cache-miss: true
 
@@ -407,7 +422,7 @@ jobs:
 
       - if: contains(matrix.run, '--count')
         run: sudo apt-get update -qq && sudo apt-get install -qq -y valgrind > /dev/null
-      - if: contains(matrix.run, '--perf')
+      - if: true
         run: sudo apt-get update -qq && sudo apt-get install -qq -y linux-tools-common "linux-tools-$(uname -r)" > /dev/null && perf --version
 
       - name: Run
