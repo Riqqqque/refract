@@ -6,7 +6,8 @@ module steps.s769_770.clientbound
 import mappings.lookup.{IdMap}
 import nbt.tag.{Form, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, ITEM, MOOSHROOM, Orb, PIG, STRIDER, Store, horse_like, minecart, needs_speed, vanilla_sections}
 import types.chunk.{sections_counted}
 import types.item.{SetOf}
@@ -253,6 +254,14 @@ impl Handler<Store> for EntityMetadata {
         if let speed = ctx.store.items.remove(entity) {
             ctx.to_client("entity_velocity", velocity(entity, speed))
         }
+    }
+}
+
+// An orb and a dropped item wait for their metadata, and an orb has its value in it.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.kind(entity) == EXPERIENCE_ORB or store.items.contains(entity) { Seen.Full } else { Seen.Same }
     }
 }
 

@@ -18,6 +18,7 @@ final class Unnamed {
   /** The states of a connection, each of which makes an empty packet from its number. */
   private static Object play;
   private static Object toClient;
+  private static Object toServer;
   private static Method make;
   private static Method read;
   private static Method write;
@@ -43,6 +44,7 @@ final class Unnamed {
     Arrays.stream(start.getDeclaredMethods()).filter(m -> Modifier.isPublic(m.getModifiers()) && takesNothing(m)).min(Comparator.comparing(Method::getName)).orElseThrow().invoke(null);
     play = value(states, "PLAY");
     toClient = value(ways, "CLIENTBOUND");
+    toServer = value(ways, "SERVERBOUND");
     for (Method m : states.getDeclaredMethods()) if (Arrays.equals(m.getParameterTypes(), new Class<?>[] { ways, int.class })) make = m;
     make.setAccessible(true);
     // A packet reads itself from a buffer and writes itself to one, in that order in the code and so in the jar's names.
@@ -69,10 +71,10 @@ final class Unnamed {
     return Arrays.stream(of.getEnumConstants()).filter(e -> ((Enum<?>) e).name().equals(name)).findFirst().orElseThrow();
   }
 
-  /** The packet of play that `bytes` hold. */
-  static Object read(Object bytes) throws Exception {
+  /** The packet of play that `bytes` hold, on its way to the server if it is `up`. */
+  static Object read(Object bytes, boolean up) throws Exception {
     int id = number(bytes);
-    Object packet = make.invoke(play, toClient, id);
+    Object packet = make.invoke(play, up ? toServer : toClient, id);
     if (packet == null) throw new IllegalStateException("no packet " + id);
     read.invoke(packet, buffer.newInstance(bytes));
     return packet;

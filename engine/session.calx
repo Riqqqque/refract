@@ -37,6 +37,11 @@ pub enum Effect {
     /// The same toward the client, but a few steps at a time (`Ctx.to_client_later`). It `replaces`
     /// the last one of that name still waiting.
     ToClientLater { name: str, start: usize, end: usize, replaces: bool }
+    /// The same toward the client, for a packet that is like all others of its `kind` (`Ctx.to_client_alike`). Its body has its places
+    /// in front (`alike.put`).
+    ToClientAlike { name: str, start: usize, end: usize, kind: i32 }
+    /// What was learned of such packets no longer holds (`Ctx.forget_alike`).
+    ForgetAlike
     /// Send the packet being handled on unchanged.
     Pass
     /// Put one side of the step in another state.

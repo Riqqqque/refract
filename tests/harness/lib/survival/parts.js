@@ -11,7 +11,7 @@ export const CLIENTS = [47, 110, 210, 316, 340, 404, 498, 578, 754, 756, 758, 75
 const SECONDS = {
   'used-once': 128, stacks: 118, storage: 82, 'long-ride': 73, shelves: 72, stand: 58, dig: 56, mounts: 48, guesses: 42, 'recipe-book': 42, 'fast-clicks': 39,
   hoard: 35, 'block-looks': 34, closing: 34, 'new-blocks': 33, holding: 31, 'steady-clicks': 30, crafting: 29, text: 27, furnaces: 27, protected: 26,
-  stonecutter: 24, brewing: 24, wearing: 24, 'own-worlds': 40, 'other-hand': 22, pickup: 22, pockets: 19, 'newer-texts': 17, riding: 17, workshop: 16, 'rider-clicks': 15
+  stonecutter: 24, brewing: 24, wearing: 24, 'own-worlds': 40, 'other-hand': 22, pickup: 22, pockets: 19, 'newer-texts': 17, riding: 17, 'teleport-kinds': 17, workshop: 16, 'rider-clicks': 15
 }
 /** They need a server with data packs, whose recipes and texts would be in the way of the others. */
 const ALONE = new Set(['own-worlds'])

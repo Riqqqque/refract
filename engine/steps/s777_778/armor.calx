@@ -1,12 +1,13 @@
-/// Armor on somebody that is newer than the client's game: copper armor before 1.21.9, netherite armor before 1.16 and on a horse before
-/// 1.21.11, and a turtle shell before 1.13.
+/// Armor that is newer than the client's game: copper armor before 1.21.9, netherite armor before 1.16 and on a horse before 1.21.11, and a
+/// turtle shell before 1.13.
 ///
 /// What armor looks like on a player, a mob or a stand goes with the item, and the stand-ins are iron and diamond armor. Refract's pack
 /// shows some of it as what it is (`ItemLooks.dressed`). Wherever it can't, `set_equipment` has leather armor instead, dyed in the armor's
 /// color: all of them have nearly the same shape, and only a strap, a belt and the soles stay brown. The game takes nothing but the picture
 /// from that packet, so the stack needs no mark. A trim or a glint of its own stays on it.
 ///
-/// Only others are in `set_equipment`. What the player has on is in their inventory, where it stays the stand-in under its own name.
+/// Only others are in `set_equipment`. What the player has on goes by the stack in their inventory, so there the stack itself is the leather
+/// (`own_leather`), with a mark and the armor's name as any stand-in. That is up to 1.19.4. From 1.20 on a trim can show it.
 module steps.s777_778.armor
 
 import wire.{Writer}
@@ -27,11 +28,24 @@ const COPPER: i32 = 0xff875f
 const NETHERITE: i32 = 0x5e4e57
 const TURTLE: i32 = 0x47b656
 
+/// 1.8, where the armor bar goes by the items themselves: leather in place of netherite would empty most of it.
+const COUNTS_ITEMS: i32 = 47
+
+/// From 1.17 on the game lets who has leather boots on walk on powder snow. The first protocol that shows copper armor by itself is 1.20's.
+const HAS_POWDER_SNOW_FROM: i32 = 755
+const SHOWS_COPPER_FROM: i32 = 763
+
+/// From 1.16.2 on a stack can hide that it is dyed.
+pub const HIDES_DYE_FROM: i32 = 751
+
+/// What a stack is called that is leather in the player's own window. All of them are common.
+const NAMES: [(i32, str); 8] = [
+    (1095, "Copper Helmet"), (1096, "Copper Chestplate"), (1097, "Copper Leggings"), (1098, "Copper Boots"),
+    (1115, "Netherite Helmet"), (1116, "Netherite Chestplate"), (1117, "Netherite Leggings"), (1118, "Netherite Boots"),
+]
+
 /// The first and the last of the armor for a horse among the items of 26.4 (registry report).
 const HORSE_ARMOR: (i32, i32) = (1431, 1436)
-
-/// `dyed_color` among the components of 26.4 (registry report).
-pub const DYED_COLOR: i32 = 48
 
 // Among the items of 26.4 (registry report): the armor, the leather for it and its dye, and the first protocol that has the armor.
 const PIECES: [(i32, i32, i32, i32); 11] = [
@@ -63,4 +77,16 @@ pub fn leather_for(item: i32, client: i32) -> (i32, Writer)? {
     var w = Writer.new()
     w.i32(dye)
     return some((leather, w))
+}
+
+/// The leather that `item` is in the player's own windows with a client of protocol `client`, with the body of its `dyed_color` and its name,
+/// if it is armor that game would show as another. A turtle shell stays what it is there, whose look goes by its wear.
+pub fn own_leather(item: i32, client: i32) -> (i32, Writer, str)? {
+    let at = NAMES.position(|n| n.0 == item) else return none
+    let (leather, dye) = leather_for(item, client) else return none
+    let copper = item <= 1098
+    if if copper { client >= SHOWS_COPPER_FROM or (leather == BOOTS and client >= HAS_POWDER_SNOW_FROM) } else { client <= COUNTS_ITEMS } {
+        return none
+    }
+    return some((leather, dye, NAMES[at].1))
 }

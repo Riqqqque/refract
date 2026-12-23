@@ -92,6 +92,8 @@ What `ctx` gives a handler:
 | `ctx.dir`, `ctx.bound`, `ctx.state` | The direction, the bound and the state the packet was sent in. |
 | `ctx.to_client(name, writer)` | Sends a packet toward the client. |
 | `ctx.to_client_later(name, writer, replaces)` | The same for a large packet that can wait, such as every recipe a player knows. It goes through a few steps in each call, and other packets pass it (`engine/later.calx`). Packets sent this way keep their order. With `replaces` it takes the place of the last one of that name if that one still waits here. |
+| `ctx.to_client_alike(kind, name, writer, places)` | The same for a packet you send hundreds of that differ only in their ID, their place or the like. Only the first of each `kind` goes through the steps (ARCHITECTURE.md, "The engine"). `places` are up to three of `alike.number(at)`, `alike.half(at)`, `alike.doubles(at)`, `alike.floats(at)` and `alike.ids(at)`, with where each begins. Everything else has to be the same in all of a kind. |
+| `ctx.forget_alike()` | What the steps below make of those kinds may be another from now on, as after a respawn, when they forget the entities there were. |
 | `ctx.ask_block(at)` | Asks the host to send the client the block that is at `at` in the server's world. The answer comes later as a `block_change` from the server, or not at all. |
 | `ctx.remember(what)` | Has the host remember a short text about this player, also until another day. |
 | `ctx.recall()` | Asks the host for that text. The answer comes later as a `custom_payload` from the server on the channel `step.MEMORY`, or not at all. |
@@ -147,6 +149,27 @@ impl Quick<Store> for StepBy {
   handler also has to manage what the quick one can. It runs alone while later chunks wait (`engine/later.calx`).
 - It can't send a second packet, write a text or read a setting. Use it only for what `node tests/harness/bin/slowest.js` or an
   evening's report shows to come often.
+
+### Plain metadata
+
+Most `entity_metadata` packets say how much air a mob has left (1) or its health (9), and most steps change neither. So a step
+says below which index it leaves plain entries alone (a byte, an int, a float or a boolean, `engine/types/plain.calx`), and the
+engine looks at the packet once and passes it by the handlers of those steps:
+
+```calx
+t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+// A boat's wood and a minecart's block are at 11.
+t.plain_below(down, play, cb, "entity_metadata", 11)
+```
+
+- The number is the lowest index the step moves, drops, reads or changes for **any** entity, among plain entries.
+  `plain.ODD` stands for a step that only changes other kinds of entries, such as items and texts.
+- If the step has to see every packet of some entities, add a quick handler that says `Full` for those and `Same` for the rest.
+  It is only asked about packets that could go by.
+- The living entity's flags (8) never count as plain. 1.21.10 needs them for what the player itself does with its hands.
+- If you handle a new index in a step, look at its number here too. A test with that index, as in the step's other metadata
+  tests, shows if it was forgotten.
 
 ### Storage
 

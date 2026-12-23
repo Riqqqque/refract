@@ -49,7 +49,7 @@ silence: no sound is better than a wrong one. Without the pack those it has are 
 from the block it shows. So deepslate that looks like stone sounds like stone under your own feet, and like deepslate under everybody else's.
 
 1.8 calls its sounds something else altogether, and this tool can't tell its own from a stand-in. It plays something for
-1,496 of them.
+1,497 of them.
 
 ## What is heard in place of what
 
@@ -523,7 +523,7 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `item.armor` | equip_netherite | nothing (1.9 to 1.15.2) |
 | `item.armor` | equip_turtle | nothing (1.9 to 1.12.2) |
 | `item.armor` | equip_nautilus, equip_wolf, unequip_nautilus, unequip_wolf | nothing (1.9 to 1.20.2) |
-| `item.axe` | strip | nothing (1.9 to 1.12.2) |
+| `item.axe` | strip | `block.wood.hit` (1.9 to 1.12.2) |
 | `item.axe` | scrape, wax_off | nothing (1.9 to 1.16.5) |
 | `item.bone_meal` | use | nothing (1.9 to 1.16.5) |
 | `item.book` | page_turn, put | nothing (1.9 to 1.13.2) |

@@ -23,7 +23,7 @@ Never edit these files by hand. Change the generator or its input and run it aga
 From the repository root, with a minecraft-data checkout:
 
 ```sh
-calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data
+CALX_LTO=0 calx run --release tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data
 ```
 
 Options:

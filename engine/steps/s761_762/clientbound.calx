@@ -484,6 +484,14 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// A display is shown by something else.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.displays.has(entity) { Seen.Full } else { Seen.Same }
+    }
+}
+
 /// `entity_effect` (vanilla `update_mob_effect`): 1.19.4 says with -1 that an effect has no end
 /// (`MobEffectInstance.INFINITE_DURATION`). To 1.19.3 such an effect is at its end, so its icon fades and
 /// night vision flickers (`Gui.renderEffects`, `GameRenderer.getNightVisionScale`). It gets the

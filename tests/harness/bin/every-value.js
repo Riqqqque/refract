@@ -9,8 +9,10 @@ import { pathToFileURL } from 'node:url'
 import { defaultCalcite } from '../lib/backend.js'
 import { cli, shareOf } from '../lib/cli.js'
 import { givenTwice } from '../lib/entity-ids.js'
-import { everyValue } from '../lib/every-value.js'
+import { creativeStacks, sentBack } from '../lib/creative-stacks.js'
+import { everyValue, isSent } from '../lib/every-value.js'
 import { readVarInt } from '../lib/framing.js'
+import { channelPackets, clickPackets } from '../lib/channels.js'
 import { repoRoot } from '../lib/paths.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { fetchGame } from '../lib/real-client/mojang.js'
@@ -23,6 +25,10 @@ const tool = name => import(pathToFileURL(path.join(repoRoot(), 'tools', 'texts'
 const { games, VERSIONS } = await tool('games.mjs')
 
 const NEWEST = 779
+/** The first version that is configured before it is in the world. */
+const CONFIGURES = 764
+/** How `ReadPackets.java` is told where a packet to the server belongs. */
+const letter = state => state === 'configuration' ? 'k' : 'u'
 const USAGE = `usage: node bin/every-value.js <xlate> [<version> ...] [options]
 
 Makes a packet for every value a server of 26.4.1 can send, sends them through Refract, and has the code of each older game read
@@ -41,10 +47,11 @@ what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one,
   --part <i>/<n>     every n-th of the games, from the i-th on
   --own              instead, whether each game reads what is made from the schema the bots have of its version: what it can't
                      read at all, the schema has wrong
+  --up               the other way: what each of these games can send a server, which 26.4.1's own code reads after Refract
   --out <file>       everything that was refused, as JSON`
 
 const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
-  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packs: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '4' }, again: { type: 'boolean' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
+  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packs: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '4' }, again: { type: 'boolean' }, up: { type: 'boolean' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
 
@@ -63,13 +70,16 @@ async function each (list, fn) {
   await Promise.all(Array.from({ length: Number(values.jobs) }, async () => { while (todo.length) await fn(todo.shift()) }))
 }
 
-/** The packets of a session, as `ReadPackets.java` takes them, and as a client of `protocol` answers them. */
-function joining (session, protocol) {
+/**
+ * The packets of a session, as `ReadPackets.java` takes them, and as a client of `protocol` answers them. It says `greeting` as the
+ * server configures it.
+ */
+function joining (session, protocol, greeting = []) {
   const last = session.findLastIndex(l => l[0] === 'c')
   return session.flatMap((line, i) => {
     const packet = { way: TO_CLIENT, payload: Buffer.from(line.slice(2), 'hex') }
     if (i !== last || protocol < 764) return [packet]
-    return [packet, { way: TO_SERVER, payload: serializePacket(loadVersion(protocol), 'configuration', 'toServer', 'finish_configuration', {}) }]
+    return [...greeting, packet, { way: TO_SERVER, payload: serializePacket(loadVersion(protocol), 'configuration', 'toServer', 'finish_configuration', {}) }]
   })
 }
 
@@ -96,6 +106,17 @@ async function translated (session, protocol, cases) {
     if (join[i]?.way === TO_SERVER) state = 'p'
   })
   return { lines, from, faults }
+}
+
+/** Each place there is a fault at, with the values there and what was said of the first. */
+function byPlace (faults) {
+  const places = new Map()
+  for (const [c, said] of faults) {
+    const place = c ? at(c) : 'the join itself'
+    if (!places.has(place)) places.set(place, { place, picks: [], why: said.slice(0, 400) })
+    if (c) places.get(place).picks.push(plainly(c.pick))
+  }
+  return [...places.values()]
 }
 
 /** The cases the newest game reads as they are. A number it takes for another one no server sends. */
@@ -152,6 +173,42 @@ try {
       report[p] = [...new Map(cases.flatMap((c, i) => read.has(form(c)) ? [] : [[form(c), answers[i]]]))].map(([place, why]) => ({ place, why }))
       console.log(`${VERSIONS[p]}: ${cases.length} packets, ${report[p].length} places it can't read at all`)
     })
+  } else if (values.up) {
+    await each(protocols, async p => {
+      const version = loadVersion(p)
+      const states = p >= CONFIGURES ? ['configuration', 'play'] : ['play']
+      const made = states.map(state => everyValue(version, { only, direction: 'toServer', state }))
+      const [single, unmade] = ['cases', 'unmade'].map(what => made.flatMap(m => m[what]))
+      const stacks = !only || only.test('set_creative_slot') ? [...sentBack(version, everyValue(version, { only: /^set_slot$/ }).cases), ...creativeStacks(version)] : []
+      for (const c of new Map(stacks.filter(c => c.failed).map(c => [c.at, c])).values()) console.log(`${VERSIONS[p]}, not made: ${c.packet} ${c.at}: ${c.failed}`)
+      const clicks = !only || only.test('custom_click_action') ? clickPackets(version) : []
+      const channels = !only || only.test('custom_payload') ? channelPackets(version) : []
+      const cases = [...single, ...channels, ...clicks, ...stacks.filter(c => !c.failed)].filter(isSent)
+      for (const u of unmade) console.log(`${VERSIONS[p]}, not made: ${u.packet} ${u.where}: ${u.why}`)
+      // What the game's own server can't read, no player of it sends.
+      const start = await translated(session, p, [])
+      const own = (await ask(VERSIONS[p], 'ReadPackets.java', [...start.lines, ...cases.map(c => `${letter(c.state)} ${hex(c)}`)])).slice(start.lines.length)
+      const good = cases.filter((_, i) => own[i] === 'ok')
+      const places = new Set(good.map(form))
+      for (const [place, why] of new Map(cases.map((c, i) => [form(c), own[i]]))) if (!places.has(place)) console.log(`${VERSIONS[p]}, none of it read by itself: ${place}: ${why.slice(0, 160)}`)
+      const [early, late] = [true, false].map(first => good.filter(c => (c.state === 'configuration') === first).map(c => ({ way: TO_SERVER, payload: c.payload, case: c })))
+      const all = [...joining(session, p, early), ...late]
+      const results = await runBoth(xlate, NEWEST, p, 'join', all)
+      const faults = []
+      const lines = []
+      const from = []
+      results.forEach((r, i) => {
+        const own = all[i].case
+        if (!own) return
+        for (const f of r.problems) faults.push([own, `Refract: ${f.kind} ${f.message}`])
+        for (const o of r.out) if (o.way === TO_SERVER) { lines.push(`${letter(own.state)} ${o.payload.toString('hex')}`); from.push(own) }
+      })
+      const answers = (await ask(VERSIONS[NEWEST], 'ReadPackets.java', [...session, ...lines])).slice(session.length)
+      const names = Object.fromEntries(['configuration', 'play'].map(state => [state, packetTable(loadVersion(NEWEST, { prefer: 'supplement' }), state, 'toServer').byId]))
+      answers.forEach((a, i) => { if (a !== 'ok') faults.push([from[i], `${names[from[i].state].get(readVarInt(Buffer.from(lines[i].slice(2, 14), 'hex')).value)} ${a}`]) })
+      report[p] = byPlace(faults)
+      console.log(`${VERSIONS[p]}: ${good.length} of ${cases.length} packets are its own, ${lines.length} come out, ${faults.length ? `${faults.length} REFUSED` : 'all read'}, after ${passed()}`)
+    })
   } else {
     const { cases, unmade } = everyValue(loadVersion(NEWEST, { prefer: 'supplement' }), { only })
     const all = [...cases, ...everyText(loadVersion(NEWEST)).filter(c => !only || only.test(c.packet))]
@@ -164,13 +221,7 @@ try {
       const answers = await ask(VERSIONS[p], 'ReadPackets.java', lines)
       const names = packetTable(loadVersion(p), 'play', 'toClient').byId
       answers.forEach((a, i) => { if (a !== 'ok') faults.push([from[i], `${names.get(readVarInt(Buffer.from(lines[i].slice(2, 14), 'hex')).value)} ${a}`]) })
-      const places = new Map()
-      for (const [c, said] of faults) {
-        const place = c ? at(c) : 'the join itself'
-        if (!places.has(place)) places.set(place, { place, picks: [], why: said.slice(0, 400) })
-        if (c) places.get(place).picks.push(plainly(c.pick))
-      }
-      report[p] = [...places.values()]
+      report[p] = byPlace(faults)
       console.log(`${VERSIONS[p]}: ${lines.length} packets, ${faults.length ? `${faults.length} REFUSED` : 'all read'}${answers.before ? ' the last time it got the same' : ''}, after ${passed()}`)
     })
   }

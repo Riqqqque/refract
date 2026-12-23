@@ -8,6 +8,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { largeClient } from '../lib/large-client.js'
 import { largeServer } from '../lib/large-server.js'
+import { PACK_URL, town } from '../lib/town.js'
 import { gameVersionOf, PROTOCOLS, toProtocol } from '../lib/versions.js'
 
 const USAGE = 'usage: slowest.js path/to/xlate [--ms] [--all] [clients ...]\n  xlate has to be built with calx build --release --fuel\n  --ms   go by the processor time instead of loop turns, the least of three runs\n  --all  print every case, not just the slowest'
@@ -32,6 +33,10 @@ const GROWTH = 1
 // Nothing else comes as often and is as large as a chunk, so on a server with many players this is where the time goes. In thousands of
 // turns, for a chunk of the walk. Up to 1.15.2 the blocks of a chunk are packed anew one by one.
 const chunkLimit = protocol => protocol < 735 ? 280 : 65
+
+// A sprint through a town of newer blocks, by a player whose pack lays displays over them: the nearest thousand change with every block they
+// go. In thousands of turns for each tick. It was 150 before the displays went past the steps (`engine/alike.calx`).
+const SPRINT = 20
 
 const { join, cases, stay } = largeServer()
 const walk = [...join, ...stay(160)]
@@ -85,6 +90,17 @@ async function measure (protocol) {
   return [...await login(protocol), { name: 'the join itself', often: false, spent: Math.max(...spent.slice(0, join.length)) }, ...rows, ...theirs]
 }
 
+// The calls of a player who comes to a town and walks through it, and what the walk takes for each tick. Nothing where no block has displays.
+async function visit (protocol) {
+  const there = town(protocol)
+  if (!there) return null
+  const spent = await spentOn(protocol, 'both', there.input, ['--pack', PACK_URL])
+  const { from, to } = there.parts.find(p => p.name === 'a walk')
+  const each = spent.slice(from, to).reduce((a, b) => a + b, 0) / there.ticks
+  if (!ms && each < 2) throw new Error(`${protocol}: the town has no displays, a tick of the walk takes ${each}k turns`)
+  return { each, rows: there.parts.map(({ name, from, to }) => ({ name: `a town of newer blocks: ${name}`, often: name !== 'the town comes', spent: Math.max(...spent.slice(from, to)) })) }
+}
+
 // How much more a player's heap has taken after 160 new chunks than after 40, how much it has then, and what the dearest of them took.
 function heap (protocol) {
   return new Promise((resolve, reject) => {
@@ -108,11 +124,14 @@ function heap (protocol) {
 const queue = (clients.length ? clients.map(toProtocol) : PROTOCOLS).filter(p => p < 779)
 const results = new Map()
 const heaps = new Map()
+const visits = new Map()
 const waiting = [...queue]
 try {
   await Promise.all(Array.from({ length: ms ? 1 : Math.min(4, os.availableParallelism()) }, async () => {
     for (let next; (next = waiting.shift()) !== undefined;) {
-      results.set(next, await measure(next))
+      const seen = await visit(next)
+      if (seen) visits.set(next, seen.each)
+      results.set(next, [...await measure(next), ...seen?.rows ?? []])
       if (!ms) heaps.set(next, await heap(next))
     }
   }))
@@ -124,7 +143,7 @@ const show = n => ms ? `${n.toFixed(1)} ms` : `${Math.round(n)}k turns`
 let over = 0
 for (const protocol of queue) {
   const rows = results.get(protocol).sort((a, b) => b.spent - a.spent)
-  console.log(`${gameVersionOf(protocol)} (${protocol}): ${show(rows[0].spent)}, ${rows[0].name}${heaps.has(protocol) ? `; a heap of ${heaps.get(protocol).taken} MiB after 160 chunks of at most ${show(heaps.get(protocol).chunk)}` : ''}`)
+  console.log(`${gameVersionOf(protocol)} (${protocol}): ${show(rows[0].spent)}, ${rows[0].name}${heaps.has(protocol) ? `; a heap of ${heaps.get(protocol).taken} MiB after 160 chunks of at most ${show(heaps.get(protocol).chunk)}` : ''}${visits.has(protocol) ? `; ${ms ? `${visits.get(protocol).toFixed(3)} ms` : show(visits.get(protocol))} a tick in a town of newer blocks` : ''}`)
   if (all) for (const r of rows.slice(1)) console.log(`    ${show(r.spent)}, ${r.name}`)
   for (const r of rows) {
     const limit = (KNOWN[r.name] ?? (r.login ? LOGIN : r.often ? OFTEN : LIMIT))[ms ? 'ms' : 'turns']
@@ -141,5 +160,10 @@ for (const [protocol, { grew, taken, chunk }] of heaps) {
   if (grew <= GROWTH) continue
   over++
   console.error(`  KEEPS GROWING ${gameVersionOf(protocol)}: the heap took ${grew} MiB more from the 40th chunk to the 160th and has ${taken}, and the limit is ${GROWTH}`)
+}
+for (const [protocol, each] of visits) {
+  if (ms || each <= SPRINT) continue
+  over++
+  console.error(`  TOO SLOW ${gameVersionOf(protocol)}: a tick of a sprint through a town of newer blocks takes ${show(each)}, and the limit is ${SPRINT}k turns`)
 }
 if (over) process.exitCode = 1

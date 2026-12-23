@@ -187,6 +187,14 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// A painting that waits for its picture gets it with its metadata.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if entity == store.bare { Seen.Full } else { Seen.Same }
+    }
+}
+
 // A 1.21.1 painting variant holder (the ID plus one, or 0 and the variant: width, height, asset)
 // as a 1.20.6 painting ID.
 fn painting(s: Store, r: mut Reader) -> i32 ! Error {
