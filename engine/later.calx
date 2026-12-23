@@ -23,6 +23,8 @@ pub struct Late {
     /// Its kind, if it is one of many like it whose body has its places in front (`alike.calx`). `FORGET` stands for none of them, but
     /// for the word that what was learned of them no longer holds.
     pub kind: i32 = 0
+    /// How many of `WORK` one of its bytes counts for.
+    pub weight: i64 = 1
 }
 
 pub const FORGET: i32 = -1

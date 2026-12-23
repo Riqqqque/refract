@@ -97,7 +97,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   spyglass.calx         The narrow view through a spyglass, for a client that has none.
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
-  unheard.calx          The thunder and the gear that breaks, which today's server leaves to the game and an older game to the server.
+  unheard.calx          The thunder, the gear that breaks and, on 1.8, what is picked up, which today's server leaves to the game and an older game to the server.
   own_hands.calx        What 1.8 doesn't hear of the player's own hands: blocks put down (gen/places.calx), buttons, a hoe; and up to 1.12.2 an axe on a log.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
@@ -311,7 +311,8 @@ the game never shows, end in step s772_773, but a data pack can have a thousand 
 takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it.
 It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
-(`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
+(`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. The list of recipes goes that way
+too: it has only 4 KB, but each recipe makes a stack that every step reads and writes anew. A test keeps an eye on the slowest call of
 each version ([TESTING.md](TESTING.md#the-slowest-call)).
 
 Some packets a step sends by the hundred, and they differ only in a few places: the displays over a town's newer blocks have an ID and a

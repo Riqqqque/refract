@@ -108,7 +108,7 @@ run(async () => {
     const early = await runEarly({ protocols: values.early.split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'early'), log })
     firstStarts.push(early)
     log(`players who come while the packs are made: ${early.ok ? 'PASS' : 'FAIL'} ${early.problems.join(' | ')}`)
-    for (const r of early.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, in the world after ${r.times?.spawn} ms`)
+    for (const r of early.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, in the world after ${r.times?.spawn} ms${r.times?.pack ? `, and the pack after ${r.times.pack}` : ''}`)
   }
   let sounds = { ok: true, runs: [], problems: [] }
   if (values.sounds !== 'none') {

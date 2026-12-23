@@ -3,9 +3,9 @@
 For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), for its tests [TESTING.md](TESTING.md), and for what GitHub runs [CI.md](CI.md). How a server owner installs and
 sets it is in [the guide](../../plugin/README.md).
 
-The SDK and the test server come from [Calcite at 1fe34cec](https://github.com/ellipog/calcite/commit/1fe34cecc82611364120aa51e3d54500521fa626),
-pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.15. The plugin asks for 1.14 in `plugin.toml` and uses nothing newer, so the first public build
-that can load it is still `nightly-2026-12-22`. An older Calcite can't.
+The SDK and the test server come from [Calcite at 326e10a2](https://github.com/ellipog/calcite/commit/326e10a2f9eb14104a5392b84776d567d4201525),
+pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.16, and the plugin asks for it in `plugin.toml` since it uses `connection_resend`, so the first public build that can load it is
+`nightly-2026-12-23`. An older Calcite can't.
 
 ## Build
 
@@ -64,7 +64,7 @@ Without that call a translator has the defaults.
 2. **The file, and everything that plays it**, is one run of GitHub's workflow, from one commit of `main` on which `ci` is green:
 
    ```sh
-   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.2.0
+   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-23 -f before=v0.2.0
    ```
 
    It builds both libraries, packs them with the public Calcite named there, and checks that the Linux one runs wherever Calcite's own nightly does and that neither needs AVX2. Then **that very file**

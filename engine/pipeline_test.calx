@@ -862,7 +862,7 @@ fn book_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
         return [String("login_start")]
     }
     if state == State.Play and bound == Bound.Clientbound {
-        return [String("time"), String("recipe_book_add"), String("recipe_book_remove"), String("advancements"), String("select_advancement_tab")]
+        return [String("time"), String("recipe_book_add"), String("recipe_book_remove"), String("advancements"), String("select_advancement_tab"), String("declare_recipes")]
     }
     return []
 }
@@ -877,6 +877,7 @@ fn book_steps(lo: i32, hi: i32) -> Step? {
     var t = Table<Nothing>.new(lo, hi)
     t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "recipe_book_add")
     t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "advancements")
+    t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "declare_recipes")
     return some(t.build(nothing))
 }
 
@@ -922,6 +923,24 @@ fn the_advancements_of_somebody_who_knows_all_recipes_take_one_step_in_each_call
     assert(out.to_client[1].end - out.to_client[1].start == all.len())
     _ = t.clientbound(0, [1], mut out)
     assert(out.to_client.map(|p| p.id) == [0, 4])
+}
+
+// It is short, but dear.
+@test
+fn the_list_of_recipes_goes_down_a_few_steps_in_each_call() {
+    var a = Atlas.new([760, 761, 762, 763, 764, 765], book_names, book_steps)
+    var t = in_play(mut a, 760, 765)
+    var out = Output.new()
+    var list = List<u8>()
+    for _ in 0..4100 { list.push(7) }
+    _ = t.clientbound(5, list, mut out)
+    assert(out.to_client.is_empty() and out.problems.is_empty())
+    // What the player knows of them comes after it. A packet as long that isn't dear needs no second call.
+    _ = t.clientbound(1, list, mut out)
+    assert(out.to_client.map(|p| p.id) == [5, 1])
+    assert(out.to_client[0].end - out.to_client[0].start == list.len())
+    _ = t.clientbound(1, list, mut out)
+    assert(out.to_client.map(|p| p.id) == [1])
 }
 
 fn probe_names(_protocol: i32, state: State, bound: Bound) -> List<String> {

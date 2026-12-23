@@ -277,17 +277,6 @@ impl Handler<Store> for OpenWindow {
     }
 }
 
-/// `craft_progress_bar` (vanilla `container_set_data`): a smithing table's says that the items make
-/// nothing (`SmithingMenu.hasRecipeError`, 1.19.4 jar). A hopper has none, and the client fails on it.
-pub struct ContainerSetData {}
-
-impl Handler<Store> for ContainerSetData {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        if ctx.store.smithing.is(i32(try ctx.r.u8())) { return }
-        ctx.pass()
-    }
-}
-
 fn pane() -> List<u8> {
     var name = LinkedMap<String, Tag>()
     name.insert(String("Name"), Tag.String(String(PANE_NAME)))
