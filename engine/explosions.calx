@@ -48,7 +48,7 @@ pub struct Explosions {
 }
 
 /// None if the client's game shows them as the newest does, or if the server isn't the newest.
-pub fn explosions(client: i32, server: i32, names: List<String>) -> Explosions? {
+pub fn explosions(client: i32, server: i32, names: List<str>) -> Explosions? {
     if server != NEWEST or client >= SMOKES { return none }
     return some(Explosions { client, explosion: place(names, "explosion"), sound: place(names, "sound_effect"), particles: place(names, "world_particles") })
 }
@@ -152,7 +152,7 @@ fn read(r: mut Reader) -> Explosion ! Error {
 
 @test
 fn an_explosion_has_its_own_sound_and_cloud() ! Error {
-    let names: List<String> = [String("explosion"), String("sound_effect"), String("world_particles")]
+    let names: List<str> = ["explosion", "sound_effect", "world_particles"]
     var chance = Chance {}
     // The cloud, the sound's number and one, or 0 for none, the blocks blown up, and what a client up to 1.20.2 and one up to 1.21.8 get.
     for (cloud, sound, blocks, old, later) in [
@@ -199,7 +199,7 @@ fn body_of(cloud: i32, sound: i32, blocks: i32) -> List<u8> {
 
 @test
 fn it_is_where_it_was_and_as_loud_as_the_game_has_it() ! Error {
-    let names: List<String> = [String("explosion"), String("sound_effect"), String("world_particles")]
+    let names: List<str> = ["explosion", "sound_effect", "world_particles"]
     var chance = Chance {}
     let out = explosions(340, NEWEST, names)!.instead(body_of(29, 502, 300), mut chance)!
     var sound = Reader.new(out[0].body.copy())

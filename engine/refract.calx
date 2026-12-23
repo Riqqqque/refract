@@ -14,7 +14,7 @@ import gen.packets.{packet_names}
 import gen.versions.{protocols}
 import pipeline.{Atlas, Mode, Output, ProblemKind, Routed, Translator}
 import state.{Bound, State}
-import step.{Step}
+import step.{Step, expect_complete}
 import steps.all.{step_between}
 import wire.{from_hex, to_hex}
 
@@ -24,10 +24,21 @@ pub const VERSION: str = "0.2.0"
 /// steps between them. Make one and keep it, one per thread: it caches every table it builds
 /// and shares them between the translators made from it.
 pub fn atlas() -> Atlas {
-    return Atlas.new(protocols(), packet_names, step_between)
+    return Atlas.tested(protocols(), packet_names, step_between)
 }
 
 fn stub_between(lo: i32, hi: i32) -> Step? { return some(Step.stub(lo, hi)) }
+
+// `atlas` doesn't look the steps over again for each player.
+@test
+fn every_step_is_there_and_has_no_mistakes() ! Error {
+    let all = protocols()
+    for k in 1usize..all.len() {
+        let step = step_between(all[k - 1usize], all[k]) else panic("there is no step from {all[k - 1usize]} to {all[k]}")
+        assert(step.lo == all[k - 1usize] and step.hi == all[k], step.name())
+        try expect_complete(step, packet_names)
+    }
+}
 
 @test
 fn a_stub_chain_translates_what_has_the_same_name() {

@@ -68,7 +68,7 @@ pub struct Eye {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
 /// `serverbound`. None if it has a spyglass.
-pub fn spyglass(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Spyglass? {
+pub fn spyglass(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Spyglass? {
     if client >= HAS_ONE_FROM or server != NEWEST { return none }
     let login = clientbound.position(|n| n == "login") else return none
     let respawn = clientbound.position(|n| n == "respawn") else return none
