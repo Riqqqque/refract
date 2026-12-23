@@ -4,12 +4,18 @@
 /// there takes an owner of colour codes alone, which draws nothing, and writes the line in the prefix. From 1.13 on that
 /// can be as long as it likes, but 1.12.2 reads 16 characters. So such a line goes on in the suffix, and if that isn't
 /// enough, in the owner before it (`legacy.row`). The client then knows the owner by a longer name, in its team and in
-/// its scores, which are kept here for that. Teams of players are none of this.
+/// its scores, which are kept here for that. Teams of players are none of this. A figure that isn't a player at all
+/// (`s772_773.figures`) has such an owner and a text too, but keeps its name, because it is in the list of players by it.
 module steps.s340_393.sidebar
 
 import steps.s340_393.legacy.{Row, TEXT, is_blank, prefix, row, suffix, team_look}
 
+/// How the teams of figures are called, before a number.
+pub const FIGURES: str = "rf."
+
 pub struct Team {
+    /// Whether its owners can get longer names.
+    pub grows: bool = true
     pub title: String = ""
     pub friendly: u8 = 0
     pub visibility: String = "always"
@@ -97,7 +103,7 @@ impl Team {
             }
             if owner.utf16_len() > longest.utf16_len() { longest = owner.copy() }
         }
-        if longest != "" { return row(self.prefix, self.suffix, look, longest) }
+        if longest != "" { return row(self.prefix, self.suffix, look, longest, self.grows) }
         return Row { prefix: prefix(self.prefix, look, TEXT), suffix: suffix(self.suffix, look, TEXT) }
     }
 }

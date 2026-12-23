@@ -9,6 +9,8 @@
   {"up_to": "1.21.10", "from": "1.20.5", "what": "with Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds", "how": "measured"},
   {"up_to": "1.21.10", "what": "the game doesn't show a spear being charged", "how": "read in code", "readme": true},
   {"up_to": "1.21.10", "what": "a nautilus opens its window only with the sneak key held", "how": "measured"},
+  {"up_to": "1.21.8", "what": "the line below a mannequin's name doesn't show", "how": "read in code"},
+  {"up_to": "1.21.8", "what": "with Refract 0.2.0 a mannequin is an armor stand", "how": "measured"},
   {"up_to": "1.21.5", "what": "a dialog the server opens is a question in the chat, with words to click", "how": "measured"},
   {"up_to": "1.21.5", "what": "with Refract 0.2.0 a dialog the server opens doesn't show", "how": "measured"},
   {"up_to": "1.21.3", "what": "in survival, a middle click on a newer block doesn't take it in hand", "how": "read in code"},
