@@ -1516,6 +1516,25 @@ gh workflow run real-client.yml --ref <branch> -f versions=none -f bots="evening
 | `--crowd 18` | With `--weigh`: among so many players who get each packet in turn, so that little is still in the processor's cache. With `--perf` also function by function. |
 | `--count 1.8.9` | With `--weigh`: the instructions of each function, counted by valgrind, which are the same every time. |
 
+### What older players cost
+
+*Measured* on 23 December 2026 on GitHub's machines with 4 processors, the players on the same machine. Everybody builds, digs, fights and flies
+over new land all the time, which is more than on most evenings.
+
+| Who plays | The server's memory | A tick | Refract in it |
+|---|---|---|---|
+| 20 of seven versions, 1.8.9 to 26.4.1 (runs 51243068002 and 51252742885) | 1.03 to 1.08 GB, level from the second minute on | 47 to 85 ms | 8.6 to 18.5 ms |
+| 20 on 26.4.1 without Refract (51211061129) | 0.84 GB, level | 34 ms | |
+| 50 of seven versions (51252768981) | 1.5 GB | 124 ms | 29 ms |
+| 50 on 26.4.1 without Refract (51252768981) | 1.1 GB | 96 ms | |
+| 20 on 1.16.5 to 1.20.1 in a town of displays and armor stands (51252742885) | 0.54 GB, level | 18 ms | 5.7 ms |
+
+- **Memory**: what Refract keeps of a player is 16 MiB on 1.8.9, 15 on 1.12.2, 12 on 1.16.5, 11 on 1.20.1, 9 on 1.21.1, 6 on 1.21.8 and 1 on 26.3
+  (`--weigh`). It is given back when they leave.
+- **Time**: 0.3 to 0.9 ms of each tick for a player, most of it for chunks. A machine like this one is full with 20 such players also without Refract.
+- **More than 20 ms in one call** costs a player the connection. It happened 10 times in 63 evenings with 197 million calls, always with a chunk
+  ([what is known](ROADMAP.md#remaining-work)).
+
 ## The meaning of every field
 
 `semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each

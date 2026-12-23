@@ -12,9 +12,9 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   grants the bundle in `plugins/` its requested `raw_packets` access unless denied.
   See [the guide](../../plugin/README.md#servers-with-strict-trust) for strict mode.
 - A native instance is created lazily for each claimed connection. Its memory is bounded by
-  the plugin heap limit per connection and the runtime has a finite number of heap slots.
-  Treat concurrent player capacity as unmeasured. The heap is released on close, failure or
-  disable. This feature is native only.
+  the plugin heap limit per connection, and there are at most 256 of them (`MAX_CONNECTION_HEAPS`): whoever comes on
+  another version than 26.4.1 after that is closed out, and the log says why. [How much memory one takes](TESTING.md#what-older-players-cost).
+  The heap is released on close, failure or disable. This feature is native only.
 - Calcite owns authentication and access checks. Refract translates legacy hello and success
   packets, starts compression at the older protocol's boundary and acknowledges login on
   behalf of clients predating configuration. With [Calcite #1350](https://github.com/ellipog/calcite/pull/1350),

@@ -158,7 +158,8 @@ out. All *read in the client's files* unless it says otherwise.
   nobody has tuned.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
-- **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
+- **Many players at once** are *measured* with bots, up to 50 of seven versions for some minutes ([what they cost](TESTING.md#what-older-players-cost)). Left: 100, an hour or
+  more, and joins of so many in the same second. With 50 of them on one of GitHub's machines most of the 1.8.9 players weren't in within a minute.
 - **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
   connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
   known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
@@ -207,8 +208,8 @@ Three rounds of ten simultaneous joins passed. Separate tests added one player
 every 250 ms on a fresh flat world at each size. Groups of 10, 50, 100 and
 200 players passed player list, group chat, keep-alive and disconnect checks
 with zero reported translator faults. These tests rotated ten protocols from
-47 to 775. Heavy gameplay, world generation, sustained memory use and real
-accounts at these player counts are still unmeasured.
+47 to 775. Heavy play is measured with
+up to 50 ([what they cost](TESTING.md#what-older-players-cost)), real accounts at these player counts are not.
 
 ## One-file install
 
