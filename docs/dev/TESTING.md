@@ -1341,6 +1341,41 @@ made without the room it needs: use `Writer.room` for it.
 The same walk says what a chunk takes: at most 234,000 turns up to 1.15.2 and 49,000 from 1.16 on, with a limit a little above. With many
 players on a server most of the time goes there ([how to write such a loop](STEPS.md#what-comes-many-times)).
 
+## An evening with many players
+
+`evening.js` answers what many older players cost a server: its memory, its processor time and Refract's part of every tick. It starts a
+server with a world the game made and a village in it. Players of the versions people use build and dig, open chests, fight a zombie, walk
+and fly over new land, go to the Nether, leave and come back, all with ordinary packets. They look at little of what they are sent, so this
+is no test of what a player sees: that is what the [survival suite](#survival-gameplay) is for.
+
+```sh
+node tests/harness/bin/evening.js --task <name> --players 7 --minutes 4 --stay 90 --rest 15             # does the tool itself still work
+node tests/harness/bin/evening.js --task <name> --players 20 --minutes 4                                # what older players cost
+node tests/harness/bin/evening.js --task <name> --players 20 --minutes 4 --clients 26.4.1 --no-plugin   # the same evening without Refract
+```
+
+**Numbers come from GitHub's machines**, never from a computer somebody works on. Several programs go in one run, each on a machine of its
+own, and an evening of 4 minutes is done in ten:
+
+```sh
+evening="evening.js --players 20 --minutes 4"
+gh workflow run real-client.yml --ref <branch> -f versions=none -f bots="$evening;$evening --perf 60;$evening --clients 26.4.1 --no-plugin"
+node tests/harness/bin/wait.js <run>
+```
+
+The players run on the same machine as the server, which has 4 processors, so they slow it down as well. The report says how long each of
+the server's threads ran and how long it waited for a processor, for each tick. Compare evenings with each other and with the one without
+Refract, not with a server of your own. Two evenings with the same code differ by about a tenth.
+
+| Option | What it is for |
+|---|---|
+| `--perf 60` | Looks for so many seconds at what the server spends its time on, with Linux's `perf`: `perf.txt` in the run's file has the share of every function. |
+| `--at-once` | Everybody joins in the same second, as after a restart. |
+| `--record` | Keeps what the server sent the first 26.4.1 player, for `weigh.js` and `xlate`. Such a file has the game's world in it: never put it in the repository or in an artifact. |
+| `--weigh` | Sends that through the translator for each older version, in a heap like the one Calcite gives a player: what the heap holds, how long a packet takes, and which were the largest and the dearest. `weigh.js` does the same with a file you kept. |
+| `--crowd 18` | With `--weigh`: among so many players who get each packet in turn, so that little is still in the processor's cache. With `--perf` also function by function. |
+| `--count 1.8.9` | With `--weigh`: the instructions of each function, counted by valgrind, which are the same every time. |
+
 ## The meaning of every field
 
 `semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each
