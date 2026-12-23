@@ -348,7 +348,8 @@ jobs:
           FILES: ${{ join(fromJSON(needs.reach.outputs.node), ' ') }}
         run: |
           read -ra files <<< "$FILES"
-          node --test "${files[@]}"
+          # Without that, a file whose test fails before it has closed its server never ends.
+          node --test --test-force-exit "${files[@]}"
 
       - name: Check the compatibility chart and publish the protocol table
         if: ${{ !cancelled() && needs.reach.outputs.docs == 'true' }}

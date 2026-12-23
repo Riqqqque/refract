@@ -32,11 +32,15 @@ function strings (data) {
 }
 
 /** What a client hears for a packet, by the names of `list`, its game's own; null for another packet. */
-export function played (list, name, p) {
+export function played (list, name, p, protocol) {
   if (name === 'named_sound_effect') return plain(p.soundName)
   if (name !== 'sound_effect' && name !== 'entity_sound_effect') return null
   const event = p.sound ?? p.soundId
-  if (typeof event === 'number') return list[event] ?? `number ${event}`
+  if (typeof event === 'number') {
+    // In 1.19.3 and 1.19.4 it is one more than the sound's own number, which the library doesn't know of this packet.
+    const number = name === 'entity_sound_effect' && [761, 762].includes(protocol) ? event - 1 : event
+    return list[number] ?? `number ${number}`
+  }
   return event.soundId !== undefined ? list[event.soundId] ?? `number ${event.soundId}` : plain(event.data.soundName)
 }
 
@@ -72,7 +76,7 @@ export default {
     const list = load('sound').get(protocol)?.list ?? []
     const heard = []; const stops = []; const clicks = []
     const stop = listen(client, (name, p) => {
-      const sound = played(list, name, p); if (sound) heard.push(sound)
+      const sound = played(list, name, p, protocol); if (sound) heard.push(sound)
       // The pitch is a byte up to 1.9.4, and 63 is 1 there.
       if (Object.values(PLATE).includes(sound)) clicks.push([p.volume, p.pitch / (protocol < 210 ? 63 : 1)].map(n => Math.round(n * 10) / 10).join(' and '))
       const s = stopped(protocol, name, p); if (s) stops.push(s)

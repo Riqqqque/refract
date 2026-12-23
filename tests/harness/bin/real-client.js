@@ -544,6 +544,7 @@ run(async () => {
     if (scene.items) scene.items = itemsOf(scene.items, version)
     for (const part of ['gallery', 'clicks']) if (scene[part]) scene[part] = galleryOf(scene[part], version)
     if (scene.world) Object.assign(world, worldOf(scene.world))
+    if (scene.protected) world['spawn-protection'] = scene.protected
     if (scene.operator) operator = NAME
     for (const id of scene.beside ?? []) beside.push(path.join(path.dirname(path.resolve(values.plugin)), `${id}.calcite`))
     if (scene.subtitles) options.showSubtitles = true

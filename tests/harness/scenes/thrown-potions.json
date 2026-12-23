@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [3.5, 0.9, 0.5]},
+    {"wait": 500},
+    {"command": "summon minecraft:item 3.5 -59.5 -0.5 {NoGravity:1b,PickupDelay:32767,Item:{id:\"minecraft:diamond\",count:1}}"},
+    {"wait": 1000},
+    {"command": "summon minecraft:splash_potion 3.5 -58.6 0.3 {NoGravity:1b,Item:{id:\"minecraft:splash_potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:healing\"}}}}"},
+    {"command": "summon minecraft:splash_potion 3.5 -58.6 0.9 {NoGravity:1b,Item:{id:\"minecraft:splash_potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:swiftness\"}}}}"},
+    {"command": "summon minecraft:lingering_potion 3.5 -58.6 1.6 {NoGravity:1b,Item:{id:\"minecraft:lingering_potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:poison\"}}}}"},
+    {"wait": 120},
+    {"shot": "a dropped item, then potions: red, light blue, and a lingering green one"},
+    {"wait": 300},
+    {"shot": "the same a moment later"},
+    {"wait": 2000},
+    {"expect": "entity {player}"}
+  ]
+}

@@ -57,7 +57,7 @@ export async function clientSounds (xlate, protocol) {
       const { name, data, error } = parsePacket(version, 'play', 'toClient', payload)
       if (error) throw new Error(`${sounds[from]}: ${error}`)
       // The pitch is a byte up to 1.9.4, and 63 is 1 there.
-      heard.set(from, { is: played(soundsOf(protocol), name, data) ?? `a packet ${name}`, loud: [data.volume, data.pitch / (protocol < 210 ? 63 : 1)] })
+      heard.set(from, { is: played(soundsOf(protocol), name, data, protocol) ?? `a packet ${name}`, loud: [data.volume, data.pitch / (protocol < 210 ? 63 : 1)] })
     }
     return heard
   }

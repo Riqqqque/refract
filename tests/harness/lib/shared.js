@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { drop as dropFolder } from './own-temp.js'
 import { repoRoot } from './paths.js'
 import { graph, needs, readSources } from './reach.js'
 
@@ -24,6 +25,9 @@ export function bash () {
   const own = path.join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe')
   return fs.existsSync(own) ? own : 'bash'
 }
+
+/** Notes that a file or a folder is in use, so that `tidy` leaves it. */
+const used = (file) => { const now = new Date(); try { fs.utimesSync(file, now, now) } catch { /* only the time */ } }
 
 /** The release of Calx that `ci` builds with, such as v0.1.0-nightly.202612201104. */
 export const calxRelease = (root = repoRoot()) => /^ {2}CALX_RELEASE: (\S+)$/m.exec(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'))[1]
@@ -65,6 +69,7 @@ export function calx (root = repoRoot()) {
     const dest = process.platform === 'win32' ? home.replaceAll('\\', '/') : home
     execFileSync(bash(), [path.join(root, '.github', 'scripts', 'install-calx.sh')], { env: { ...env, CALX_RELEASE: release, CALX_DEST: dest }, stdio: ['ignore', 'ignore', 'inherit'] })
   }
+  used(home)
   return { exe, env, release }
 }
 
@@ -95,7 +100,7 @@ export async function calcite ({ log = () => {}, turn = async () => null } = {})
   const commit = /^COMMIT=([0-9a-f]{40})$/m.exec(fs.readFileSync(path.join(root, 'plugin', 'get-sdk.sh'), 'utf8'))[1]
   const home = path.join(sharedRoot(), `calcite-${commit}`)
   const exe = path.join(home, process.platform === 'win32' ? 'calcite.exe' : 'calcite')
-  if (fs.existsSync(exe)) return exe
+  if (fs.existsSync(exe)) { used(home); return exe }
   const has = await turn()
   const mine = `${home}.${process.pid}`
   try {
@@ -140,7 +145,8 @@ export const hasPassed = (key, said) => writeWhole(passedFile(key), JSON.stringi
 
 /**
  * The plugin made from this worktree's sources, packed by `calcite`: its path in the shared folder, from where any number of servers
- * can take it. The same sources are built once, whichever worktree has them. `turn` is asked for before a build.
+ * can take it. The same sources are built once, whichever worktree has them. `turn` is asked for before a build. It is linked without
+ * ThinLTO, as the translator is for the sweeps: a tenth slower than the plugin that is released, and built in seconds after an edit.
  */
 export async function builtPlugin (calcite, { log = () => {}, turn = async () => null } = {}) {
   const root = repoRoot()
@@ -148,15 +154,15 @@ export async function builtPlugin (calcite, { log = () => {}, turn = async () =>
   const { exe, env, release } = calx(root)
   const sources = readSources(root)
   const files = new Set([...needs('plugin/refract_plugin.calx', graph(sources)), ...Object.keys(sources).filter(f => /^plugin\/|^(LICENSE|NOTICE)$|^engine\/calx\.\w+$/.test(f))])
-  const key = sumOf(root, files, ['plugin', release, process.platform, process.arch, stamp(calcite)])
+  const key = sumOf(root, files, ['plugin', 'without ThinLTO', release, process.platform, process.arch, stamp(calcite)])
   const kept = path.join(sharedRoot(), 'built', `${key}.calcite`)
-  if (fs.existsSync(kept)) { const now = new Date(); fs.utimesSync(kept, now, now); return kept }
+  if (fs.existsSync(kept)) { used(kept); return kept }
   const has = await turn()
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-built-'))
   try {
     const began = Date.now()
     const PATH = path.isAbsolute(exe) ? `${path.dirname(exe)}${path.delimiter}${process.env.PATH}` : process.env.PATH
-    await promisify(execFile)(bash(), ['plugin/build.sh'], { cwd: root, env: { ...env, PATH, CALCITE: calcite.replaceAll('\\', '/'), REFRACT_OUT: out.replaceAll('\\', '/') }, maxBuffer: 2 ** 26 })
+    await promisify(execFile)(bash(), ['plugin/build.sh'], { cwd: root, env: { ...env, CALX_LTO: '0', PATH, CALCITE: calcite.replaceAll('\\', '/'), REFRACT_OUT: out.replaceAll('\\', '/') }, maxBuffer: 2 ** 26 })
       .catch(e => { throw new Error(`the plugin doesn't build:\n${`${e.stdout}\n${e.stderr}`.trim().split('\n').slice(-40).join('\n')}`) })
     if (!unchanged(root, files)) throw new Error('a source was edited while the plugin was built, so it is neither the old one nor the new one: start again')
     writeWhole(kept, fs.readFileSync(path.join(out, 'refract.calcite')))
@@ -170,7 +176,7 @@ export async function builtPlugin (calcite, { log = () => {}, turn = async () =>
 
 /**
  * Deletes what nobody has used for two weeks, once a day, and all but the thirty newest plugins. It looks only for what these programs
- * have made themselves: names that are a sum.
+ * have made themselves: names that are a sum, and the folder of a compiler or a Calcite.
  */
 export function tidy (now = Date.now()) {
   const shared = sharedRoot()
@@ -182,6 +188,7 @@ export function tidy (now = Date.now()) {
   const files = (dir) => fs.readdirSync(dir).filter(n => /^[0-9a-f]{64}(\.|$)/.test(n)).map(n => path.join(dir, n))
   const at = (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? now
   for (const dir of [...list('passed'), ...list('again'), ...list('again', 'inputs')].filter(d => /^[0-9a-f]{2}$/.test(path.basename(d)))) for (const file of files(dir)) if (now - at(file) > 14 * DAY) drop(file)
+  for (const folder of list()) if (/^(calcite-[0-9a-f]{40}|calx-v\d[\w.-]*)$/.test(path.basename(folder)) && now - at(folder) > 14 * DAY) dropFolder(folder)
   // One a server has just been told of is among the newest.
   const plugins = fs.existsSync(path.join(shared, 'built')) ? files(path.join(shared, 'built')).sort((a, b) => at(b) - at(a)) : []
   for (const [i, file] of plugins.entries()) if (i >= 30 || now - at(file) > 14 * DAY) drop(file)

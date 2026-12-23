@@ -16,6 +16,42 @@ const PLAYER = [0.5, 0, 0.5]
 const TARGET = [2, 0, 0]
 const HALF = 12
 
+const item = (slot, id, count = 1, components = '') => `{Slot:${slot}b,id:"minecraft:${id}",count:${count}${components && `,components:{${components}}`}}`
+const holds = (...items) => `{Items:[${items.join(',')}]}`
+/** Where the page of an open book is, beside its text and over the lectern behind it. Up to 1.13.2 a book leaves the world as bright as it was. */
+const PAGE = [30, -125]
+const paper = ([r, g, b]) => r > 200 && g > 190 && b > 150 && r > b
+
+/**
+ * Every kind of window that the parts before don't open: the block that has it, with what sets its numbers going, or the
+ * animal or villager. An older game gets the nearest window it knows (docs/WINDOWS.md).
+ */
+const WINDOWS = [
+  { what: 'furnace', block: `furnace[facing=west]${holds(item(0, 'raw_iron', 3), item(1, 'coal'))}` },
+  { what: 'blast furnace', block: `blast_furnace[facing=west]${holds(item(0, 'raw_iron', 3), item(1, 'coal'))}` },
+  { what: 'smoker', block: `smoker[facing=west]${holds(item(0, 'beef', 3), item(1, 'coal'))}` },
+  // 1.8 takes a click on its foot only.
+  { what: 'brewing stand', aim: 0.1, block: `brewing_stand${holds(item(0, 'potion', 1, '"minecraft:potion_contents":{potion:"minecraft:water"}'), item(3, 'nether_wart'), item(4, 'blaze_powder'))}` },
+  { what: 'crafter', block: `crafter{disabled_slots:[I;4],Items:[${item(0, 'copper_ingot', 2)}]}` },
+  { what: 'enchanting table', block: 'enchanting_table' },
+  { what: 'anvil', block: 'anvil' },
+  { what: 'grindstone', block: 'grindstone[face=floor]' },
+  { what: 'smithing table', block: 'smithing_table' },
+  { what: 'stonecutter', block: 'stonecutter' },
+  { what: 'loom', block: 'loom' },
+  { what: 'cartography table', block: 'cartography_table' },
+  { what: 'lectern', block: 'lectern[facing=west,has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"Book",author:"Refract",pages:["A page"]}}}}', book: true },
+  { what: 'beacon', block: 'beacon{primary_effect:"minecraft:speed"}', under: 'iron_block' },
+  { what: 'hopper', block: `hopper${holds(item(0, 'resin_brick', 5))}` },
+  { what: 'dispenser', block: `dispenser${holds(item(4, 'wind_charge', 5))}` },
+  { what: 'shulker box', block: `shulker_box${holds(item(0, 'resin_brick', 5))}` },
+  { what: 'jukebox', block: 'jukebox', above: `chest[facing=west]${holds(item(0, 'resin_brick', 5))}` },
+  { what: 'villager', mob: 'villager', tag: 'VillagerData:{type:"minecraft:plains",profession:"minecraft:farmer",level:2},Offers:{Recipes:[{buy:{id:"minecraft:emerald",count:1},sell:{id:"minecraft:resin_brick",count:3},maxUses:9,uses:0,rewardExp:1b,xp:1}]}' },
+  { what: 'donkey', mob: 'donkey', tag: 'Tame:1b,ChestedHorse:1b', sneaks: true },
+  { what: 'llama', mob: 'llama', tag: 'Tame:1b,ChestedHorse:1b,Strength:3', sneaks: true },
+  { what: 'nautilus', mob: 'nautilus', tag: 'Owner:[I;1,2,3,4],equipment:{saddle:{id:"minecraft:saddle",count:1}}', sneaks: true }
+]
+
 /** The front and the top of a block a player at `PLAYER` sees who looks at `look`. */
 const block = (spot, look) => ({ front: ofBlock(spot, PLAYER, look, 'front'), top: ofBlock(spot, PLAYER, look, 'top') })
 
@@ -153,6 +189,47 @@ export async function tour (t) {
     await soon('the sticks coming', async () => { notes.sticks = await t.count('stick'); return notes.sticks }).catch(() => {})
     expect(notes.sticks === 4 && await t.count('pale_oak_planks') === 0, `the server counts ${notes.sticks} sticks`)
     await t.sameInventory('after crafting')
+  })
+
+  await t.check('open every other kind of window', async (notes) => {
+    const wrong = []
+    const page = fromMiddle(display, PAGE)
+    notes.windows = 0
+    server.command(`clear ${t.name}`)
+    for (const { what, block, aim = 0.5, above, under, mob, tag, sneaks, book } of WINDOWS) {
+      const at = t.at([2, 1, 0])
+      server.command('kill @e[type=!minecraft:player]')
+      server.command(`setblock ${at} minecraft:air`)
+      server.command(`setblock ${t.at(TARGET)} minecraft:air`)
+      if (under) server.command(`fill ${t.at([1, -1, -1])} ${t.at([3, -1, 1])} minecraft:${under}`)
+      if (block) server.command(`setblock ${t.at(TARGET)} minecraft:${block}`)
+      if (above) server.command(`setblock ${at} minecraft:${above}`)
+      if (mob) server.command(`summon minecraft:${mob} 2.8 ${y} 0.5 {NoAI:1b,Silent:1b,Rotation:[90f,0f],${tag}}`)
+      await t.stand(PLAYER, [mob ? 2.8 : 2.5, above ? 1.5 : aim, 0.5])
+      if (sneaks) {
+        display.keyDown('shift')
+        await t.sleep(200)
+      }
+      await client.rightClick()
+      if (sneaks) display.keyUp('shift')
+      const opened = book ? await t.sees(page, paper, 3000) : await t.seesWindow()
+      // Its numbers come with it and after it: how far the furnace is, what the enchantments cost.
+      await t.sleep(250)
+      t.shot(`window of a ${what}`, { look: !opened })
+      if (t.isOut()) throw new Error(`the ${what} threw the player out: ${t.isOut()}`)
+      if (opened) {
+        notes.windows++
+        display.key('Escape')
+        const closed = book ? await t.sees(page, colour => !paper(colour), 3000) : await t.seesGame(3000)
+        if (!closed) wrong.push(`the window of the ${what} stays open`)
+      } else wrong.push(`the ${what} opens no window`)
+      if (under) server.command(`fill ${t.at([1, -1, -1])} ${t.at([3, -1, 1])} minecraft:grass_block`)
+      // It falls over for a second when it dies, and would take the click meant for the next one.
+      if (mob) await t.tell('tp @e[type=!minecraft:player] 0 -200 0', 'Teleported', 500)
+    }
+    server.command('kill @e[type=!minecraft:player]')
+    server.command(`setblock ${t.at([2, 1, 0])} minecraft:air`)
+    expect(!wrong.length, wrong.join(', '))
   })
 
   await t.check('hit a cow', async (notes) => {
