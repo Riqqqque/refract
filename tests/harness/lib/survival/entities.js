@@ -47,6 +47,19 @@ export async function summon (ctx, heard, type, { x, y = -60, z, nbt = '' }) {
 /** What the client takes entity `id` for, in small letters and without underscores ('undefined' if it doesn't know it). */
 export const typeOf = (client, id) => String(client.bot ? client.bot.entities[id]?.name : client.world.mobs.get(id)?.kind?.name).toLowerCase().replaceAll('_', '')
 
+/** What a game draws no hearts or smoke for, whatever the server says of it by a number. */
+const COLD = ['bat', 'vex', 'squid', 'silverfish', 'salmon', 'cod']
+
+/**
+ * Whether the client has shown since `at` that `mob` is in love (18), tamed (7) or refuses to be (6): by the server's
+ * number, if its game has hearts for what it takes the mob for, or by particles around it.
+ */
+export function moodShown (ctx, heard, mob, { x, z }, at, numbers = [18]) {
+  const told = heard.since(at, /^entity_status$/).some(({ data }) => data.entityId === mob.id && numbers.includes(data.entityStatus))
+  const cloud = heard.since(at, /^world_particles$/).some(({ data }) => Math.hypot(data.x - x, data.z - z) < 0.5 && [3, 7].includes(data.particles ?? data.amount ?? data.count))
+  return cloud || (told && !COLD.includes(typeOf(ctx.client, mob.id)))
+}
+
 /** One swing of the main arm, as the client tells of it. From 26.3 on that is a punch. */
 export function swing (client) {
   if (client.wire) client.wire.write('arm_animation', { hand: 0 })
