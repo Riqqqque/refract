@@ -420,9 +420,10 @@ fn gone(old: Shown, out: mut List<Said>) {
     for i in 0..32 { if (old.there >> i) & 1 == 1 { out.push(Said.Goes(old.first + i)) } }
 }
 
-// What a client of 1.21.1 with the pack has, whose player is at `at`.
+// The default of `newer_textures_displays`.
 const MOST: usize = 1024
 
+// What a client of 1.21.1 with the pack has, whose player is at `at`.
 fn dressed(at: Place) -> Laid {
     let looks = looks_for(767)
     var laid = Laid.new()
