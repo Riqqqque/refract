@@ -33,7 +33,7 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
 |---|:---:|---:|---:|---:|---:|---:|---|
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
-| 26.1 to 26.3 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | After a restart of the server players have to join again themselves |
+| 26.1 to 26.3 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | After a restart of the server players have to join again themselves; with Refract 0.2.0 a brewing stand throws the player out as it opens (1.21.3 to 26.2) |
 | 1.21.9 to 1.21.11 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
 | 1.21.2 to 1.21.8 | ✅ | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟩 97 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
@@ -105,6 +105,9 @@ Players get the pack from your server, on the address and port they play on.
   a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits for the answer, 30 seconds at most.
 - The game remembers a no for your server, for every later pack too. The player changes it by editing the server in their list.
+- From 1.14 on, some newer blocks, such as stairs, slabs and fences, are drawn with something Refract lays over them: displays, or on 1.14 to
+  1.19.3 armor stands nobody sees. Only the nearest get one. If players with weak computers find a town of such blocks slow, lower
+  `newer_textures_displays` in [the settings](#settings), or set it to 0.
 - On 1.16.5 and older the pack also takes the clouds away. These games draw them [right above the sea](#true-heights), as white boxes on every beach.
 
 To turn the pack off, set `newer_textures = false` in [the settings](#settings). How it works, and what can't be shown and why, is in
@@ -220,6 +223,7 @@ startup. New settings are added to your file by themselves.
 |---|---|---|
 | `newer_textures` | `true` | Offers players on older versions a resource pack that shows [newer blocks and items](#newer-textures) as themselves. |
 | `newer_sounds` | `true` | Gives them [the newer sounds](#newer-sounds) with that pack, up to 5 MB more for each player, once. Needs `newer_textures`. |
+| `newer_textures_displays` | `1024` | How many displays at most each player on 1.19.4 to 26.3 gets over newer blocks near them, 0 to 1024. Players on 1.14 to 1.19.3 get half as many armor stands, which are slower to draw. With 0 these blocks look like the closest old ones. |
 | `newer_textures_1_8` | `false` | Offers the pack to everyone on 1.8 as they join. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_1_8_message` | `true` | While `newer_textures_1_8` is `false`, tells players on 1.8 about the pack in the chat and lets [each of them turn it on](#newer-textures-on-18). |
 | `newer_textures_joined_mb` | `25` | How large [your own resource pack](#a-resource-pack-of-your-own) may be, in MB, for players on 1.20.2 and older to get it and the newer textures in one file. 0 to 50, and 0 turns it off. |

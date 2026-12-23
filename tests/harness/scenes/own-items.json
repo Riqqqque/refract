@@ -1,0 +1,42 @@
+{
+  "commands": [
+    "difficulty peaceful",
+    "gamerule advance_time false",
+    "time set 6000",
+    "gamerule spawn_mobs false",
+    "gamerule random_tick_speed 0",
+    "kill @e[type=!player]",
+    "fill -5 -60 -5 5 -58 5 air",
+    "setblock 0 -61 3 stone",
+    "summon pig 3.0 -60 0.5 {NoAI:1b}",
+    "item replace entity {player} armor.head with air",
+    "item replace entity {player} hotbar.0 with minecraft:flint_and_steel",
+    "item replace entity {player} hotbar.1 with minecraft:iron_helmet",
+    "item replace entity {player} hotbar.2 with minecraft:saddle",
+    "item replace entity {player} hotbar.3 with minecraft:golden_apple"
+  ],
+  "steps": [
+    {"key": "1"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 0, 3.5]},
+    {"wait": 1000},
+    {"right": 60},
+    {"hears": "item.flintandsteel.use", "times": 1},
+    {"shot": "a fire"},
+    {"key": "2"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 6, -8]},
+    {"wait": 500},
+    {"right": 60},
+    {"hears": "item.armor.equip_iron", "times": 1},
+    {"key": "3"},
+    {"stand": [0.5, 0, 0.5], "look": [3.0, 0.5, 0.5]},
+    {"wait": 500},
+    {"right": 60},
+    {"hears": "entity.pig.saddle", "times": 1},
+    {"shot": "a pig with a saddle"},
+    {"key": "4"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 6, -8]},
+    {"wait": 500},
+    {"right": 2300},
+    {"hears": "entity.player.burp", "times": 1}
+  ]
+}

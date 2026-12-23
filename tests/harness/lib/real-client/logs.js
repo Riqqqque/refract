@@ -91,12 +91,17 @@ export function withoutUnread (lines, left) {
 
 /**
  * What the game's sound engine now and then logs as the player changes worlds, word for word, and the versions that did so on
- * Mojang's own server, with no Refract near. From 1.14 on it came 10 times in 2,200 changes there, and on 1.13.2 the two lines once
- * in 200 (runs 51070342787, 51074217805 and 51077097785). Another version is added when it has done so there too, and not before.
+ * Mojang's own server, with no Refract near. From 1.14 on it came 34 times in 8,600 changes there, and on 1.13.2 the two lines once
+ * in 200 (runs 51070342787, 51074217805, 51077097785 and 51243011228). In the last of them 32 versions had 200 changes each, and those
+ * that aren't here didn't say it. Another version is added when it has done so there too, and not before.
  */
 const SOUND_ENGINE = [
   { words: ["Error in class 'Source'", "Channel null in method 'stop'"], versions: ['1.13', '1.13.1', '1.13.2'] },
-  { words: ['Stop: Invalid name parameter.'], versions: ['1.14.1', '1.14.3', '1.16.3', '1.16.5', '1.19.3'] }
+  {
+    words: ['Stop: Invalid name parameter.'],
+    versions: ['1.14', '1.14.1', '1.14.2', '1.14.3', '1.15', '1.15.1', '1.16', '1.16.1', '1.16.2', '1.16.3', '1.16.5', '1.17', '1.18.1', '1.19', '1.19.3',
+      '1.20.4', '1.21.5', '1.21.6', '1.21.8']
+  }
 ]
 /** How many seconds from a change of world those lines may be. */
 const NEAR = 5
@@ -166,7 +171,7 @@ export function inWords (found, heard, version) {
     const versions = heard[t.text] === t.count ? SOUND_ENGINE.find(s => s.words.includes(t.text)).versions : []
     return versions.includes(version) ? [] : versions
   }
-  const error = found.map(t => t.text.slice(0, 200) + (knownOn(t).length ? ` (seen without Refract on ${knownOn(t).join(', ')}, not on this one)` : '')).join('; ')
+  const error = found.map(t => t.text.slice(0, 200) + (knownOn(t).length ? ` (seen without Refract on ${knownOn(t).length} other versions, not on this one)` : '')).join('; ')
   return { error: error || null, onlySound: found.length > 0 && found.every(t => knownOn(t).length) }
 }
 

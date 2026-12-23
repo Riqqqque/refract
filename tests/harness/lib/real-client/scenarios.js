@@ -245,7 +245,7 @@ async function showItems (t, items, names) {
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'beside', 'operator', 'subtitles', 'max_fps', 'own', 'commands', 'gallery', 'pages', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
+  const known = ['world', 'protected', 'beside', 'operator', 'subtitles', 'max_fps', 'own', 'commands', 'gallery', 'pages', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -279,7 +279,7 @@ async function play (t, steps) {
         case 'stand': await t.stand(step.stand, step.look); break
         case 'wait': await t.sleep(step.wait); break
         case 'shot': t.shot(step.shot); break
-        case 'hears': notes.heard = await hears(t, step.hears, from, step.within); break
+        case 'hears': notes.heard = await hears(t, step.hears, from, step.within, step.times); break
         case 'key': display.key(step.key); await t.sleep(300); break
         case 'hold': display.keyDown(step.hold); await t.sleep(step.ms); display.keyUp(step.hold); break
         case 'press': (BUTTONS[step.press] ? display.buttonDown(BUTTONS[step.press]) : display.keyDown(step.press)); break
