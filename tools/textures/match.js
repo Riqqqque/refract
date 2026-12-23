@@ -128,6 +128,24 @@ export const PRESSED = 0.15
 // The same for a click right on the middle of the look, from 1.14 on.
 const MIDDLE = 0.45
 
+// Why `look` can't go on `carrier` by the space the two take, or nothing. It is the same for all carriers of one likeness.
+const likeness = c => [c.is.key, draws(c), !!c.only, about(c.block, c.facts).type === 'FireBlock'].join()
+function unlike (block, look, carrier, now, protocol) {
+  const how = way(look, carrier, protocol)
+  if (how !== 'whole' && how !== 'pieces') return how
+  const [real, is] = [look.is, carrier.is]
+  // Where the server has something and the client nothing, a step ends with a jerk back. Not on what is as low as a carpet:
+  // the server is told that the player walks on top of it (engine/steps/s777_778/obstacles.calx).
+  const [bump, before] = [apart(real.collision, is.collision), apart(real.collision, now.is.collision)]
+  if ((bump[0] > before[0] + 1e-6 && !(protocol >= OWN && low(real.collision))) || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
+  // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
+  // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
+  const past = missed(atRest(real), atRest(is))
+  const fire = about(carrier.block, carrier.facts).type === 'FireBlock'
+  if (past > (about(block.name, block.facts).type === 'ButtonBlock' ? PRESSED : PAST) && !fire) return 'shape'
+  if (protocol >= OWN && !fire && besideMiddle(atRest(real), atRest(is)) > MIDDLE) return 'shape'
+}
+
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
  * `now` is the state the version shows for it today, as an entry of `carriers().states`, and `protocol`
@@ -137,22 +155,13 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   const { is, facts } = carrier
   const real = look.is
   const [mine, its] = [about(block.name, block.facts), about(carrier.block, facts)]
-  const how = way(look, carrier, protocol)
-  if (how !== 'whole' && how !== 'pieces') return how
+  const no = unlike(block, look, carrier, now, protocol)
+  if (no) return no
   if (carrier.only && !(mine.type === its.type && Object.entries(carrier.props).every(([k, v]) => carrier.free?.includes(k) || (look.props[k] ?? v) === v))) return 'shape'
   if (carrier.wet !== look.wet && carrier.wet !== now.wet) return 'shape'
-  // Where the server has something and the client nothing, a step ends with a jerk back. Not on what is as low as a carpet:
-  // the server is told that the player walks on top of it (engine/steps/s777_778/obstacles.calx).
-  const [bump, before] = [apart(real.collision, is.collision), apart(real.collision, now.is.collision)]
-  if ((bump[0] > before[0] + 1e-6 && !(protocol >= OWN && low(real.collision))) || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
   if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
-  // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
-  // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
-  const past = missed(atRest(real), atRest(is))
-  if (past > (mine.type === 'ButtonBlock' ? PRESSED : PAST) && its.type !== 'FireBlock') return 'shape'
-  if (protocol >= OWN && its.type !== 'FireBlock' && besideMiddle(atRest(real), atRest(is)) > MIDDLE) return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
@@ -167,12 +176,12 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (carrier.by === 'two slabs') sum += 0.25
   if (carrier.turns) sum += 0.1
   if (is.moved) sum += real.moved ? 0 : 3
-  sum += 4 * Math.min(1, past + apart(real.outline, is.outline)[1]) + 8 * volume(bump)
+  sum += 4 * Math.min(1, missed(atRest(real), atRest(is)) + apart(real.outline, is.outline)[1]) + 8 * volume(apart(real.collision, is.collision))
   // One color in every biome.
   if (tint && !its.tint) sum += 0.5
   sum += Math.abs(real.light - is.light) / 15
   // More to draw than a model has.
-  if (how === 'pieces') sum += 0.3
+  if (way(look, carrier, protocol) === 'pieces') sum += 0.3
   // Leaves and the like are few, and the only ones for what light gets through.
   if (!is.solid && look.opaque) sum += 2.5
   return sum > MOST ? 'shape' : sum
@@ -240,19 +249,41 @@ export function match (blocks, spare, now, protocol) {
     if (!free.has(kind)) free.set(kind, [])
     free.get(kind).push(c)
   }
-  const kinds = [...free].map(([kind, list]) => [kind, list[0]])
+  // Those kinds by likeness, so that what a look can't go on is asked once for all that are alike.
+  const kinds = new Map()
+  let at = 0
+  for (const [kind, [one]] of free) {
+    const alike = likeness(one)
+    if (!kinds.has(alike)) kinds.set(alike, [])
+    kinds.get(alike).push({ kind, one, at: at++ })
+  }
   const shared = new Map()
   const [shown, left, later] = [[], [], []]
-  // What a look costs on a kind of carrier is asked again and again while others make room.
-  const known = new Map()
-  const priced = (block, look, one, slowly) => {
-    let its = known.get(look)
-    if (!its) known.set(look, its = [])
-    const at = kindOf(one) * 2 + (slowly ? 1 : 0)
-    its[at] ??= cost(block, look, one, now(look), protocol, slowly)
-    return its[at]
+  // The kinds of carrier a look can go on, the best first, what each costs, and what the others lack. That is asked again and
+  // again while others make room.
+  const asked = [new Map(), new Map()]
+  const offers = (block, look, slowly) => {
+    const before = asked[slowly ? 1 : 0].get(look)
+    if (before) return before
+    const [state, fits, said] = [now(look), [], new Set()]
+    for (const all of kinds.values()) {
+      const no = unlike(block, look, all[0].one, state, protocol)
+      if (no) {
+        said.add(no)
+        continue
+      }
+      for (const { kind, one, at } of all) {
+        const sum = cost(block, look, one, state, protocol, slowly)
+        if (typeof sum === 'number') fits.push({ kind, one, at, cost: sum })
+        else said.add(sum)
+      }
+    }
+    fits.sort((a, b) => a.cost - b.cost || a.at - b.at)
+    const made = { said, fits, known: new Map(fits.map(o => [o.kind, o.cost])) }
+    asked[slowly ? 1 : 0].set(look, made)
+    return made
   }
-  const pick = (block, slowly) => choose(block, kinds, free, shared, priced, slowly)
+  const pick = (block, slowly) => choose(block, free, shared, offers, slowly)
   const give = (block, last) => {
     // One that can do with fewer looks begins with the fewest.
     const less = protocol >= OWN && !block.why ? fewer(block).at(-1) : null
@@ -323,8 +354,7 @@ export function match (blocks, spare, now, protocol) {
       for (const to of open) {
         let more = -Infinity
         for (const { block, l } of those) {
-          const sum = priced(block, l.look, to, true)
-          more = typeof sum === 'number' ? Math.max(more, sum - l.cost) : Infinity
+          more = Math.max(more, (offers(block, l.look, true).known.get(kindOf(to)) ?? Infinity) - l.cost)
           if (more > WORSE) break
         }
         more += its.get(kindOf(carrier)) / 100
@@ -334,7 +364,7 @@ export function match (blocks, spare, now, protocol) {
     if (!best) return null
     const { carrier, those, to } = best
     const key = sameness(those[0].l.look)
-    const costs = those.map(({ block, l }) => priced(block, l.look, to, true))
+    const costs = those.map(({ block, l }) => offers(block, l.look, true).known.get(kindOf(to)))
     const before = those.map(({ l }) => ({ ...l }))
     const swap = (from, on) => {
       shared.get(key).delete(from)
@@ -371,17 +401,9 @@ function doubled (block, shared, now, protocol) {
 // Two blocks may share a carrier when it shows both of them right: copper with wax and without.
 const sameness = look => look.drawn
 
-function choose (block, kinds, free, shared, priced, slowly) {
+function choose (block, free, shared, offers, slowly) {
   const options = block.looks.map(look => {
-    const fits = []
-    const said = new Set()
-    for (const [kind, one] of kinds) {
-      const sum = priced(block, look, one, slowly)
-      if (typeof sum === 'number') fits.push({ kind, one, cost: sum })
-      else said.add(sum)
-    }
-    fits.sort((a, b) => a.cost - b.cost)
-    const known = new Map(fits.map(o => [o.kind, o.cost]))
+    const { said, fits, known } = offers(block, look, slowly)
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }
   })

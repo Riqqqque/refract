@@ -146,6 +146,12 @@ fn a_pack_answer_names_the_pack() {
     let answer = id_of(765, State.Configuration, Bound.Serverbound, "resource_pack_receive")
     assert(up(mut t, State.Configuration, "resource_pack_receive", String("03")) == ["{answer}:{uuid}03"])
     assert(up(mut t, State.Configuration, "resource_pack_receive", String("00")) == ["{answer}:{uuid}00"])
+    // One nobody is waiting for ends there, in play too: a proxy brings it along from the server the player goes to.
+    var playing = translator(State.Play)
+    for action in ["03", "00"] {
+        assert(up(mut t, State.Configuration, "resource_pack_receive", String(action)).len() == 0usize)
+        assert(up(mut playing, State.Play, "resource_pack_receive", String(action)).len() == 0usize)
+    }
     // remove_resource_pack has no counterpart.
     assert(down(mut t, State.Configuration, "remove_resource_pack", String("00")).len() == 0usize)
 }

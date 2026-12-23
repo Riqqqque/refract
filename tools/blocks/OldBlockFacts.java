@@ -31,7 +31,7 @@ import java.util.zip.ZipFile;
  * What each block state of 1.8 to 1.13.2 is to the player: what they bump into and aim at, how long it takes to dig
  * and with what, and whether a click does something. The same answers BlockFacts.java gives for 1.14.4 and newer.
  *
- *     java OldBlockFacts.java <server.jar> <out.json>
+ *     java -cp classes OldBlockFacts <server.jar> <out.json>
  *
  * Those jars have no names, so every method is found by the types it takes and gives, and checked against blocks
  * whose answer is known. Each state stands alone at 0 64 0 with air around it. Nothing but the registries is started.
@@ -411,7 +411,7 @@ public final class OldBlockFacts {
     for (var e : lists.entrySet()) out.add(quote(e.getKey()) + ": {" + heads.get(e.getKey()) + ",\"states\":" + e.getValue() + "}");
     Files.writeString(Path.of(args[1]), out + "\"shapes\": [\n" + String.join(",\n", SHAPES.keySet()) + "\n]\n}\n");
     System.err.println(lists.size() + " blocks, " + states.size() + " states, " + failed + " failed");
-    System.exit(0);
+    System.exit(failed > 0 ? 1 : 0);
   }
 
   /** 1.8's bounds, which a block keeps in itself: the first six numbers of the kind in Block. */

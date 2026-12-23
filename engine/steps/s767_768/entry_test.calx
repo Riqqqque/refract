@@ -3,8 +3,10 @@
 module steps.s767_768.entry_test
 
 import gen.packets.{packet_names}
+import nbt.tag.{Form, write}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
 import state.{Bound, State}
+import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s767_768.entry.{step, table}
 import steps.s767_768.store.{Store, new_store, serve}
@@ -408,6 +410,38 @@ fn instruments_are_built_in_and_their_tags_mapped() {
     tw.varint(1)
     let tags = down(mut t, State.Configuration, "tags", to_hex(tw.into_bytes()))
     assert(tags.len() == 1usize and tags[0].ends_with("0b6d696e6563726166743a61020400"), "{tags}")
+}
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (key, value) in pairs { m.insert(String(key), value.copy()) }
+    return Tag.Compound(m)
+}
+
+@test
+fn an_instrument_of_a_data_pack_comes_with_its_item() {
+    var t = translator(State.Configuration)
+    // A pack's with a sound of the game, one with a sound of a resource pack, and a horn of the game.
+    let bell = Tag.String(String("a:b"))
+    let song = compound([("sound_id", Tag.String(String("a:c"))), ("range", Tag.Float(40.0))])
+    var w = Writer.new()
+    w.string("minecraft:instrument", 32767)
+    w.varint(3)
+    for (name, sound) in [("my:bell", bell), ("my:song", song)] {
+        w.string(name, 32767)
+        w.present(true)
+        write(mut w, Form.Nameless, some(compound([("description", Tag.String(String("A bell"))), ("range", Tag.Float(64.0)), ("sound_event", sound.copy()), ("use_duration", Tag.Float(2.0))])))
+    }
+    w.string("minecraft:admire_goat_horn", 32767)
+    w.present(false)
+    assert(down(mut t, State.Configuration, "registry_data", to_hex(w.into_bytes())).len() == 0usize)
+    t.set_state(State.Play)
+    // A stone in slot 36 with component 50, the instrument, and what 1.21.1 reads after its 40: the instrument and
+    // its sound, each with a 0 for one that comes along.
+    for (id, wanted) in [("01", "000003613a62002842800000"), ("02", "000003613a6301422000002842800000"), ("03", "05")] {
+        let sent = down(mut t, State.Play, "set_slot", "000000240101010032{id}")
+        assert(sent.len() == 1usize and sent[0].ends_with(":000000240101010028{wanted}"), "{sent}")
+    }
 }
 
 // What the engine sends each way for the client's packet, as "<id:hex" to the client and ">id:hex".

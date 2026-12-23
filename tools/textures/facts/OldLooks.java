@@ -23,7 +23,7 @@ import java.util.zip.ZipFile;
 /**
  * Which line of which blockstates file draws each block state of 1.8 to 1.12.2, and in which render layer.
  *
- *     java OldLooks.java <out.json> <client.jar> <its libraries...>
+ *     java -cp classes OldLooks <out.json> <client.jar> <its libraries...>
  *
  * In these versions the client's code picks the file and leaves out properties before it looks the state up, so the
  * files alone don't tell. The jars have no names: a class is found by the texts in it, a method by its types.

@@ -211,6 +211,8 @@ struct Routes {
     // For each table, by the ID a packet enters with: the ID it leaves with, or -1 if it can't
     // just be forwarded.
     fast: List<List<i32>>
+    // For each table: where a packet that is at a node next meets something that happens to it.
+    legs: List<Legs>
     // The mobs the client only has stand-ins for, if there are any.
     stand_ins: StandIns?
     // The packets with the player's stacks, if the client can't keep all of one (`whole`).
@@ -278,6 +280,61 @@ fn build_fast(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
         }
     }
     return fast
+}
+
+// For one table, where a packet with an ID at a node is the next time something happens to it: a step that changes it or drops
+// it, a trigger, or the chain's end. A chain has up to fifty steps, and most of them leave most packets alone. Going past those
+// one by one reads each step's own table, and with many players on a server none of that is still in the processor's cache.
+struct Legs {
+    // By node: where its packets begin in `to`, and at the end how long `to` is.
+    rows: List<i32>
+    // The node times 65536 and the ID there.
+    to: List<i32>
+}
+
+impl Legs {
+    // The node and the ID there, or none for an ID the node doesn't have.
+    fn next(self, node: usize, id: i32) -> (usize, i32)? {
+        let row = self.rows[node]
+        if id < 0 or id >= self.rows[node + 1usize] - row { return none }
+        let leg = self.to[usize.wrap(row + id)]
+        return some((usize.wrap(leg >> 16), leg & 0xFFFF))
+    }
+}
+
+fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<Legs> {
+    var all = List<Legs>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let t = table_index(state, bound)
+            let clientbound = bound == Bound.Clientbound
+            var rows = List<i32>()
+            var size = 0
+            for node in nodes {
+                rows.push(size)
+                size += i32.wrap(node.value.names[t].len())
+            }
+            rows.push(size)
+            var to: List<i32> = [0; usize.wrap(size)]
+            // From the end the packets leave at, so that where the next node leads is known.
+            for i in 0usize..nodes.len() {
+                let node = if clientbound { i } else { nodes.len() - 1usize - i }
+                let next = if i == 0usize { node } else if clientbound { node - 1usize } else { node + 1usize }
+                let row = usize.wrap(rows[node])
+                for id in 0usize..nodes[node].value.names[t].len() {
+                    to[row + id] = i32.wrap((node << 16) | id)
+                    if i == 0usize or nodes[node].value.triggers[t][id] != Trigger.None { continue }
+                    let k = if clientbound { next } else { node }
+                    let far = steps[k].value.tables[t][id].dest_id
+                    if far >= 0 and is_forward(steps[k].value.tables[t][id].action) {
+                        to[row + id] = to[usize.wrap(rows[next] + far)]
+                    }
+                }
+            }
+            all.push(Legs { rows: rows, to: to })
+        }
+    }
+    return all
 }
 
 /// Why a translator couldn't be made.
@@ -556,7 +613,8 @@ impl Atlas {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let legs = build_legs(nodes, steps)
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1117,6 +1175,8 @@ impl Translator {
 
     // Has the server dig on at a block the client has broken at one click.
     fn dig_on(mut self, digs: DigSpeeds, out: mut Output) {
+        let done = digs.rest(mut self.digger)
+        self.send_all(done, mut out)
         let next = digs.turn(mut self.digger)
         for body in next.digs { out.push(Bound.Serverbound, digs.dig, body) }
         self.send_all(next.shown, mut out)
@@ -1641,6 +1701,17 @@ impl Translator {
         loop {
             let state = self.session.state(node, way)
             let t = table_index(state, way)
+            // While all of the chain is in one state, the nodes where nothing happens can be passed over. Each still counts.
+            if self.session.aligned(way) {
+                if let (there, as_id) = self.routes.value.legs[t].next(node, id) {
+                    let past = i32.wrap(if clientbound { node - there } else { there - node })
+                    if past < self.hops_left {
+                        self.hops_left -= past
+                        node = there
+                        id = as_id
+                    }
+                }
+            }
             if id < 0 or usize.wrap(id) >= self.routes.value.nodes[node].value.names[t].len() {
                 let protocol = self.routes.value.nodes[node].value.protocol
                 self.problem(mut out, ProblemKind.UnknownPacket, String(""), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet with ID {id} in state {state_name(state)}")

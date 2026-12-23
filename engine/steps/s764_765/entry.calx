@@ -31,7 +31,7 @@ pub fn step() -> Step {
         t.rewrite_as<AddPack>(down, state, cb, "add_resource_pack", "resource_pack_send")
         t.discard(down, state, cb, "remove_resource_pack")
         t.rewrite<UpdateTags>(down, state, cb, "tags")
-        t.rewrite<PackAnswer>(down, state, sb, "resource_pack_receive")
+        t.custom<PackAnswer>(down, state, sb, "resource_pack_receive")
     }
     t.rewrite<Text>(down, config, cb, "disconnect")
     t.rewrite<FeatureFlags>(down, config, cb, "feature_flags")

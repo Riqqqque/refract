@@ -314,7 +314,8 @@ the steps translate them. It watches the server's own effects and modifiers to p
 back afterwards, so the host has to tell the engine the time (`clock`) while `times` says so. A block the
 client breaks at one click is gone before any speed gets there. For that one the engine tells the server at
 once that the dig is done, which has the server dig on by itself until its own time is up, and shows the
-client the block again if that takes long. How hard every block of every version is comes from the games ([tools/blocks](../../tools/blocks/README.md)).
+client the block again if that takes long. From then on a speed does help: a player who keeps the button down digs it, with cracks,
+for as long as the server still needs. From 1.19 on the client puts every such block back by itself, so there that goes for the quicker ones too. How hard every block of every version is comes from the games ([tools/blocks](../../tools/blocks/README.md)).
 
 A third is what a game does by itself when its player clicks a mob. It goes by the item it shows: an orange candle
 shown as a dye colors a sheep up to 1.15.2, and a bucket of powder snow becomes milk at a cow on every version that shows it as a

@@ -66,12 +66,18 @@ node tests/harness/bin/check.js
 checks what your branch and your uncommitted changes can have broken ([below](#what-a-change-reaches)), and nothing else: formatting, `calx check`, the Calx and Node tests, the sweeps, the tables and the pages. The
 nearest tests go first, and the first fault ends it and is printed. When all is well it prints one line, and one every half minute until then. It is what you run before a push. `ci` checks the same on both systems, and `main` everything.
 
+**When a change reaches more than 16 versions, the sweeps look at one of each kind here** (`KINDS` in `lib/reach.js`, twelve of them, and the newest), and the last line says how many are left and to whom. When something other than steps has changed, `ci` sweeps them all before anything is merged.
+When only steps have, `ci` takes the same few and `main` sweeps the rest minutes after the merge ([why](CI.md#only-what-a-change-reaches)). With `--every-version` you see them before. All of them for every change took most of the time of a machine that ten threads share. The tests of the engine run for every version as ever.
+
 | Option | What |
 |---|---|
 | `--list` | What it would run |
 | `--files a,b` | As if only these had changed |
 | `--keep-going` | The rest too, after a fault |
+| `--seconds 40` | Begins nothing more after so long: the nearest tests and some of the sweeps, for when the machine is full. The last line says how many are left to `ci`, which runs them before anything is merged |
 | `--again` | Also what has passed before |
+| `--every-version` | The sweeps of every version, where the change reaches more than 16 |
+| `--games <folder>` | The code of the games in it reads [every value a server can send](#what-the-games-themselves-read) too, for the versions that are swept. `REFRACT_GAMES` says the same. `ci` doesn't run this for a pull request, only the nightly does. It needs Java 25 |
 | `--all` | Everything `ci` runs, on this system |
 
 **It does nothing twice.** What passed is remembered by the sum of every file the check hangs on, the compiler and its options, and all worktrees of a machine share that. So a check another worktree has run on the same
@@ -80,7 +86,7 @@ more than the 64 programs Calx keeps by itself. A test that fails is run once mo
 
 **A sweep whose answers are the same doesn't run again** (`lib/calls.js`, `lib/again.js`). A sweep reads files and what `tools/xlate` puts out, and nothing else, and most of its time goes into reading that. So when one passes, what it asked the
 translator is written down with the sum of each answer and of each file it opened. After a change in the engine the new translator is asked the same first. When every answer is the same byte for byte, and the files are too, the sweep would say what it
-said, and it has passed. When one differs, it runs. Every version is by itself, so all versions the change reaches are checked each time, and only those that get something else take long.
+said, and it has passed. When one differs, it runs. Every version is by itself, so only those that get something else take long.
 
 It uses the compiler `ci` uses. When the machine's own `calx` is another release, it fetches that one into the shared folder and leaves the machine's alone. The folder is `refract-dev` in `%LOCALAPPDATA%` or `~/.cache`, or
 `REFRACT_SHARED`: up to 8 GB of programs and as much of compiled files (`CALX_CACHE_MB`), a compiler, a Calcite, the last thirty plugins, and what has passed. All of it can be deleted at any time.
@@ -89,7 +95,7 @@ It runs as many at a time as there are processors and memory for, at low priorit
 it through the queue.
 
 **How long it takes** (22 December, on a machine with 16 threads that others used too): a fault in the step you work on is found after 1 to 3 seconds. Everything a change in `s107_108` reaches, 67 checks with all sweeps, takes 31 seconds after an edit that
-changes no answer, and 1 second when nothing has changed. One wrong sound number there, which no test looks at, was found by `sounds.js` after 35 seconds. A change that reaches every version takes 7 to 8 minutes the first time.
+changes no answer, and 1 second when nothing has changed. One wrong sound number there, which no test looks at, was found by `sounds.js` after 35 seconds.
 
 ## A round of bots
 
@@ -514,7 +520,30 @@ Velocity logged that the server answered counts then.
 `--clients` and `--stages` choose the versions and what they do once in. `--online-mode` sets `online-mode=true` on
 the server, which Calcite ignores behind Velocity. It needs a Calcite with
 [#1436](https://github.com/ellipog/calcite/pull/1436): before it, the server closes every older client's
-connection without a word. The bots have no accounts, so this says nothing about a Velocity in online mode.
+connection without a word.
+
+**A visit through a Velocity in online mode, with two servers behind it:**
+
+```sh
+node bin/velocity-play.js --task <name>                  # every version from 1.13 on, about 90 seconds
+node bin/velocity-play.js --task <name> --signed         # signed chat, on servers that kept online-mode=true
+node bin/velocity-play.js --task <name> --no-pack-url    # without plugin-resource-pack-url
+```
+
+A login service of ours stands in for Mojang's, and Velocity asks it (`-Dmojang.sessionserver`). Each player logs in, takes Refract's pack from the server's own address, gets an item whose look is in
+the pack, walks and says something. Then `/server second`, where all of it has to work again and nothing may come along, and back, where their things have to be. Both servers must have the UUID of the account
+and the address Velocity forwards, and the player the account's skin. A player the service doesn't know is refused by Velocity, and no server hears of them. The bots for 26.2 and newer
+can't log in online, so they come through a second Velocity in offline mode.
+
+*Verified end to end* on 23 December 2026 with Velocity 4.4.1 and Calcite 1fe34cec: all 41 versions from 1.13 to 26.4.1. With `--signed` the 37 from 1.13 to 26.1.2: 1.19.3 and newer sign and are heard on both servers,
+older ones are told why nobody hears them.
+
+Mojang's own client goes between two such servers too ([REAL_CLIENTS](REAL_CLIENTS.md#between-two-servers-behind-velocity)). *Verified end to end* on 23 December 2026 on 20 versions from 1.13.2 to 26.4.1
+(runs 51199897553, 51202304243 and 51204687047): newer blocks and items had their own look on both servers, before and after each change, and nobody was asked about the pack twice. 1.20.2 loads it again at every
+change, without a question. No real account has been behind a Velocity.
+
+**One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
+server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.
 
 ## Proving the harness
 
@@ -726,7 +755,7 @@ with the thirteen stages from `storage` on.
 |---|---|
 | `dig` | Every block breaks after the time the client itself needs, is gone on the server within 1.2 s and stays gone on the client for a second. Birch and oak logs and planks by hand and every other wood with an iron axe; leaves of every kind, soil, glass, wool and plants by hand; stone and ores with an iron pickaxe. |
 | `new-blocks` | Nineteen blocks the client may be shown another for, such as a lantern and an amethyst cluster, are dug as long as the client thinks it takes, which can be one click. Each is gone on both sides within four seconds. So are three in a row, and a lantern the player clicks in passing. |
-| `one-click` | The player clicks once on seven small blocks, such as a lantern by hand and with a pickaxe, amethyst, a rod, a candle and bamboo, and stands still. Each is gone on both sides when the server's own time for it is up, no more than 0.6 s later. One the client breaks at that click and the server needs over 1.5 s for is in sight again within 0.6 s. Then three lanterns with a pickaxe, three turtle eggs and three candles, a quarter of a second apart: all go, and none the client has broken is in sight again. Mojang's own client plays `tests/harness/scenes/one-click.json`, which holds the button too. |
+| `one-click` | The player clicks once on seven small blocks, such as a lantern by hand and with a pickaxe, amethyst, a rod, a candle and bamboo, and stands still. Each is gone on both sides when the server's own time for it is up, no more than 0.6 s later. One the client breaks at that click and the server needs over 1.5 s for is in sight again within 0.6 s. Then three lanterns with a pickaxe, three turtle eggs and three candles, a quarter of a second apart: all go, and none the client has broken is in sight again. Last the button is held at a copper chest, with a golden axe and so much haste that a chest breaks at one click: the client may break it three times at most, and digs at its own speed afterwards. Mojang's own client plays `tests/harness/scenes/one-click.json`, and `button-held.json` for that chest. |
 | `block-looks` | Only with `--packs`, and on versions whose pack has blocks. Every state that has its own look, and every real one that lends its own, reaches the client in a chunk as the pack expects. One block for each kind of borrowed state is placed by the player, shows its look, and is gone on both sides within four seconds of the dig the client thinks it takes. Up to 1.18.2 a block the client changed by itself, beside one it placed, is put right. |
 | `stand` | The player walks over fifteen blocks in the floor and into twenty-one in the way, each one a kind the client may have another shape for, with that client's own boxes, and climbs a ladder. The server never puts them back. |
 | `walk-through` | The player walks, runs and jumps through what an older game has nothing small and solid for: a lantern, candles, amethyst, a rod, bamboo and a sign on a wall, alone, hanging, in a row and in a narrow passage. The server never puts them back, and has them where the client does afterwards. 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.18.2, 1.19.4, 1.20.1 and 1.21.11 pass it and `stand` (run 51186063751), and six of them with 100 ms there and back (51186069182). The bot for 26.1 and newer knows no walls and skips both. Mojang's own 1.8.9, 1.12.2, 1.14.4 and 1.16.5 play `tests/harness/scenes/small-blocks.json`. |
@@ -1426,7 +1455,7 @@ With `--secure-chat` the server asks for signed chat, as it does by default. Eac
 tell the player why it doesn't. With `--any-chat` the server doesn't ask for it, as the README tells an owner to set it. What each version says has to come through then, and the
 server's log has to mark it `[Not Secure]` through 1.19.2 and no later.
 
-All three run every night and in the round before a release. For a branch: `gh workflow run real-client.yml --ref <branch> -f versions=none -f control=false -f bots="online.js; online.js --secure-chat; online.js --any-chat"`. The last line says how long Refract's slowest
+`--every-way` does all three, one after the other, in two minutes and a half on GitHub. That is what runs every night and in the round before a release. For a branch: `node tests/harness/bin/bots.js online.js --every-way --github --machines 1`. The last line says how long Refract's slowest
 call took. All versions join the same server, one after the other. With four servers side by side, each still making its packs, the first login on one took 20.8 ms where Calcite allows 20, and the
 player was thrown out (run 51072922504).
 
@@ -1476,6 +1505,7 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
 | 1.21.2, 1.21.3 | `explosion.playerKnockback` | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: the position and the movement | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: `yaw` and `pitch` | A float | A byte |
+| 1.21.11 | `chat_command_signed.checksum`, from the client | A signed byte, so a bot that signs falls silent at the first one above 127 | An unsigned one, as in the versions around it |
 | 1.21.9 to 26.4.1 | `bees.bees[]` | Begins with the bee's NBT | The number of the entity type comes first |
 | 26.1 | `instrument`, `jukebox_playable`, `provides_trim_material`, `damage_type` | A flag in front, and a name without it | No flag |
 | 26.1 to 26.4.1 | `damage_resistant`, `provides_banner_patterns`, `blocks_attacks.bypassedBy` | The name of a tag | A set: a tag, or a list of numbers |
@@ -1488,6 +1518,8 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
   whatever was in memory. The harness serializes into zeroed buffers to stay deterministic. A
   mineflayer client sending such a field would send garbage; no serverbound packet the bot sends
   has one.
+- minecraft-protocol gives an unsigned message the salt 1. The game leaves it 0 (1.19), and Velocity ends a 1.19 connection that has a salt and no signature. `correctPackets` in `lib/bot.js` mends it.
+- minecraft-protocol opens one chat session for a connection. The game begins a new one on each server a proxy takes it to, and so does `signChat` in `lib/bot.js`.
 - flying-squid 1.12.0: see "Proving the harness".
 - Calcite's protocol bot says in its comment that its record numbers states as vanilla's
   `ConnectionProtocol` orders them; the records it writes use handshake 0, status 1, login 2,

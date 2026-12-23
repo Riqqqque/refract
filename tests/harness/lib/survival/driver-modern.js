@@ -95,6 +95,8 @@ export class ModernDriver {
       case 'login':
         this.id = p.entityId
         this.mode = p.worldState.gamemode
+        // Again, from the server a proxy has moved them to.
+        if (this.timer) this.waiting = true
         break
       case 'respawn':
         this.mode = p.worldState.gamemode

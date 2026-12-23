@@ -9,10 +9,10 @@ run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 until=$((SECONDS + 600))
 while [ "$SECONDS" -lt "$until" ]; do
   # A run that is started again keeps what it made the first time, so the newest counts. An answer that doesn't come is asked for again.
-  if id="$(gh api "$run/artifacts?name=$name" --jq '.artifacts | sort_by(.created_at) | last | .id // empty')" && [ -n "$id" ]; then
-    gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$name.zip"
-    mkdir -p "$into"
-    unzip -qo "$RUNNER_TEMP/$name.zip" -d "$into"
+  # So is a file that is in the list and not there yet, which GitHub answers with a 404.
+  if id="$(gh api "$run/artifacts?name=$name" --jq '.artifacts | sort_by(.created_at) | last | .id // empty')" && [ -n "$id" ] &&
+    gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$name.zip" &&
+    mkdir -p "$into" && unzip -qo "$RUNNER_TEMP/$name.zip" -d "$into"; then
     rm "$RUNNER_TEMP/$name.zip"
     echo "$name came after $SECONDS s"
     exit 0
