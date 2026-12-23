@@ -668,6 +668,16 @@ fn a_client_without_a_stonecutter_chooses_from_a_chest() ! Error {
 }
 
 @test
+fn a_smithing_table_has_no_number_before_1_21_2() {
+    var t = translator(State.Play, false)
+    assert(down(mut t, State.Play, "open_window", String("0715080000")) == ["{cb("open_window")}:0715080000"])
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0700000001")).is_empty())
+    // An anvil's, what it costs, is there as before.
+    _ = down(mut t, State.Play, "open_window", String("0808080000"))
+    assert(down(mut t, State.Play, "craft_progress_bar", String("0800000005")) == ["{cb("craft_progress_bar")}:0800000005"])
+}
+
+@test
 fn a_client_without_a_lectern_reads_the_book_in_its_hand() {
     var t = translator(State.Play, true)
     assert(exchange(mut t, Bound.Clientbound, "held_item_slot", String("04")) == ["<{cb("held_item_slot")}:04"])

@@ -13,7 +13,7 @@ const named = id => (names ??= new Map([...newest].map(([name, i]) => [i.id, nam
  * The block states of the pack for `protocol`, as pairs of 26.4's IDs: `looks` are newer blocks, each with
  * the state it borrows, and `real` are states that lent theirs, each with the one that looks the same. `items` are the
  * names of the items that go as another one because of the pack, name => name. `coats` are the newer blocks that stay their stand-in and
- * have displays over it (coats.js): for each block which models each of its states has, { first, states: [[model * 8 + side]], pattern }, where blocks
+ * have displays over it (coats.js): for each block which models each of its states has, { first, model, states: [[model * 8 + side]], pattern }, where blocks
  * with the same `pattern` have the same.
  */
 export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
@@ -54,9 +54,9 @@ export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
     const coats = list(() => {
       block += varint()
       const pattern = varint()
+      const model = varint()
       varint()
-      varint()
-      return { first: block, pattern, states: patterns[pattern] }
+      return { first: block, pattern, model, states: patterns[pattern] }
     })
     return { looks: pairs.filter(p => lent.has(p[1])), real: pairs.filter(p => !lent.has(p[1])), items, coats }
   }

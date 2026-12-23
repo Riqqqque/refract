@@ -11,8 +11,19 @@ import { bare, lastOf, resolve, shaped, text, turnedBy } from './files.js'
 import { DEFINED, NAMED } from './items.js'
 import { PLACES, UV, alphaOf, facing, leaning, lock, locks, partsOf, texture, turned } from './states.js'
 
-/** The first protocol with items on display. */
-export const COATS = 762
+/** The first protocol that can have coats: 1.14, whose items can say which model they have. */
+export const COATS = 477
+
+/** The first protocol with items on display. Before it an armor stand nobody sees wears the item on its head. */
+const DISPLAYS = 762
+
+// A small stand is less than a block high. That matters from 1.16 on, where a stand is as bright as the brightest place it reaches into. What it wears on its
+// head has 0.7 * 0.625 of its size (`CustomHeadLayer`), and its middle is so high above the stand's feet: 1.501 (`LivingEntityRenderer`) less the way down to the joint
+// of its head, and up again by a quarter of a block (1.14.4, 1.16.5, 1.17.1 and 1.19.3 jars). The feet are that much above the floor of their place (`FEET` in
+// engine/steps/s777_778/coats.calx).
+const WORN = 0.7 * 0.625
+const MIDDLE = 1.501 - 0.03125 - 0.7 * 1.0625 + 0.7 * 0.25
+const FEET = 20 / 4096
 
 /** The number of a coat's model, in `custom_model_data`, is this plus its place among those of its pack. */
 export const COAT_NUMBERS = 14100000
@@ -201,6 +212,16 @@ function dressed (files, part) {
   return all.get(key)
 }
 
+// What a model says for a head, so that it fills the block it is for: the one whose `side` the stand is beside, or its own. In sixteenths of a block.
+function onHead ({ protocol }, side = 0) {
+  if (protocol >= DISPLAYS) return {}
+  const [axis, end] = FACES[SIDES[side - 1]] ?? [0, 8]
+  const by = [0, 0.5 - FEET - MIDDLE, 0]
+  by[axis] -= (end - 8) / 8
+  const round = n => Math.round(n * 1e6) / 1e6
+  return { display: { head: { translation: by.map(n => round(n / WORN * 16)), scale: [1, 1, 1].map(n => round(n / WORN)) } } }
+}
+
 function dress (files, part) {
   const out = []
   const { newest } = files
@@ -208,7 +229,7 @@ function dress (files, part) {
   for (const [side, [picture, turn]] of Object.entries(own)) {
     const shape = `coat/${side}${turn ? turn * 90 : ''}`
     const g = GROW / 1000
-    files.put(`assets/refract/models/${shape}.json`, text({ textures: { particle: '#all' }, elements: [{ from: BLOCK.from.map(n => n - g), to: BLOCK.to.map(n => n + g), faces: { [side]: { uv: [0, 0, 16, 16], texture: '#all', ...(turn && { rotation: turn * 90 }) } } }] }))
+    files.put(`assets/refract/models/${shape}.json`, text({ textures: { particle: '#all' }, elements: [{ from: BLOCK.from.map(n => n - g), to: BLOCK.to.map(n => n + g), faces: { [side]: { uv: [0, 0, 16, 16], texture: '#all', ...(turn && { rotation: turn * 90 }) } } }], ...onHead(files, SIDES.indexOf(side) + 1) }))
     files.texture(picture)
     const name = `coat/${side}${turn ? turn * 90 : ''}/${bare(picture).replace(/^block\//, '')}`
     files.put(`assets/refract/models/${name}.json`, text({ parent: `refract:${shape}`, textures: { all: picture } }))
@@ -234,7 +255,7 @@ function rest (files, { model, x = 0, y = 0, uvlock }, without) {
   const pictures = Object.fromEntries(keys.map(key => [key, textures[lastOf(textures, key)]]))
   for (const t of Object.values(pictures)) files.texture(t)
   const own = `coat/${bare(model).replace(/^block\//, '')}${mark}`
-  files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:${shape}`, textures: pictures }))
+  files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:${shape}`, textures: pictures, ...onHead(files) }))
   return `refract:${own}`
 }
 

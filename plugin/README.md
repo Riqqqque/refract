@@ -4,7 +4,7 @@ Refract lets players on Minecraft Java 1.8 to 26.3 join your Calcite 26.4.1 serv
 
 ## Install
 
-1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one. An older Calcite doesn't load Refract. **On a processor without AVX2**, where you run
+1. Use **Calcite 26.4.1**, the nightly build of 23 December 2026 or a newer one. An older Calcite doesn't load Refract. **On a processor without AVX2**, where you run
    Calcite's Legacy build (most from Intel before 2013 and from AMD before 2015), leave Refract 0.2.0 out: the server crashes as it starts. The version after 0.2.0 runs there.
 2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/latest/download/refract.calcite) in `plugins/`. Keep only one copy.
 3. Start the server. The log says `Loaded plugin refract 0.2.0`.
@@ -37,9 +37,9 @@ How much of 26.4.1 they see or hear as itself, once they said yes to the pack:
 | 1.21.9 to 1.21.11 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
 | 1.21.2 to 1.21.8 | ✅ | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
 | 1.19.4 to 1.21.1 | ✅ | 🟩 97 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
-| 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
-| 1.17 to 1.18.2 | ✅ | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 95 % | The same |
-| 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 TNT, creepers and all other explosions make no sound (up to 1.14.4) |
+| 1.19 to 1.19.3 | ✅ | 🟩 94 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.17 to 1.18.2 | ✅ | 🟩 94 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 TNT, creepers and all other explosions make no sound (up to 1.14.4) |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
 | 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
 | 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and with Refract 0.2.0 blocks the player puts down and what they pick up make no sound; the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
@@ -97,7 +97,7 @@ What that changes:
 
 The pack shows newer blocks and items with Minecraft's own textures. They are not in Refract. On its first start your server
 fetches them from Mojang (2 MB), makes the packs and keeps them in `plugins/refract/files/textures`. That takes a few seconds.
-Who joins before it is done waits up to ten seconds for theirs. If it takes longer, they are let in with the old blocks and items, and get the pack the next time they join. If it fails, the log says why in one line and the next start tries again.
+Who joins before it is done waits up to ten seconds for theirs. If it takes longer, they are let in with the old blocks and items, and the game asks about the pack as soon as it is there. After a yes the blocks and items around them change. If it fails, the log says why in one line and the next start tries again.
 
 Players get the pack from your server, on the address and port they play on.
 
@@ -148,8 +148,8 @@ The server can't tell who has the folder. So when a player on 1.8 joins, the cha
 - **No thanks** ends it.
 
 Who has answered doesn't get the message again, and who said yes is offered the pack at each join. If a game closes before it has the pack, its player gets
-the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items change at once, and blocks
-already in sight at the next join. What they get for it is [56 newer blocks](../docs/BLOCK_LOOKS.md#18-to-189), such as leaf litter, moss, deepslate and
+the message the next time and not the pack. `/refract textures` brings the message back. After a yes, items and blocks change at once.
+What they get for it is [56 newer blocks](../docs/BLOCK_LOOKS.md#18-to-189), such as leaf litter, moss, deepslate and
 copper ore, and six of them as items too.
 
 `newer_textures_1_8_message = false` turns the message off, and then nobody on 1.8 gets the pack. `newer_textures_1_8 = true` offers it to all of

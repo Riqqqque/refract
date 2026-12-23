@@ -5,7 +5,7 @@
   {"up_to": "26.3", "from": "1.9", "what": "with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play", "how": "measured"},
   {"up_to": "26.3", "what": "with Refract 0.2.0 many newer stairs, slabs, walls and doors have another color than they should, and without the texture pack many whole blocks too", "how": "measured"},
   {"up_to": "26.3", "from": "1.20.5", "what": "with Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome", "how": "measured"},
-  {"up_to": "26.3", "from": "1.19.4", "what": "with the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them", "how": "measured"},
+  {"up_to": "26.3", "from": "1.14", "what": "with the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them", "how": "measured"},
   {"up_to": "26.3", "from": "1.16.2", "what": "particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there", "how": "measured"},
   {"up_to": "26.1.2", "what": "with Refract 0.2.0 a minecart with TNT doesn't flash before it goes off", "how": "measured"},
   {"up_to": "1.21.10", "from": "1.20.5", "what": "with Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds", "how": "measured"},
