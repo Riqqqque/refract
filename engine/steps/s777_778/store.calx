@@ -7,6 +7,7 @@ import steps.s777_778.items.{Items}
 import steps.s777_778.laid.{Laid}
 import steps.s777_778.looks.{Look}
 import steps.s777_778.obstacles.{Obstacles, body_of}
+import steps.s777_778.shelved.{Shelves}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
 import types.fires.{Fires}
 import wire.{Position}
@@ -55,6 +56,8 @@ pub struct Store {
     pub hand: Hand = Hand {}
     /// The newer blocks that look like themselves only with something laid over them.
     pub coats: Laid
+    /// What lies on the shelves, for a game that has none.
+    pub shelves: Shelves
 }
 
 pub fn new_store() -> Store {
@@ -62,7 +65,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Maps.between(778, 777)!)
     let up = Items.new(Maps.between(777, 778)!)
-    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], obstacles: Obstacles.new(), cursor_sent: false, coats: Laid.new() }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], obstacles: Obstacles.new(), cursor_sent: false, coats: Laid.new(), shelves: Shelves.new() }
 }
 
 /// Tells the storage which client it is for, whose texts the codecs write.
@@ -72,6 +75,7 @@ pub fn serve(store: mut Store, client: i32) {
     store.up.client = client
     store.hand.serve(client)
     store.obstacles.serve(client)
+    store.shelves.serve(client)
     store.coats.serve(client)
 }
 
@@ -84,6 +88,7 @@ impl Store {
         self.hand.start()
         self.obstacles.clear()
         self.coats.leave()
+        self.shelves.leave()
         self.mount = -1
     }
 

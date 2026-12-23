@@ -21,7 +21,7 @@ import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s340_393.items.{egg_mob}
 import steps.s765_766.store.{Store, named}
-import textures.trims.{copper_tag, is_copper}
+import textures.trims.{UNKNOWN_TRIM, copper_tag, is_copper}
 import types.heads.{give_id}
 import types.inside.{Held}
 import types.json_text.{stored_json, stored_page}
@@ -536,8 +536,8 @@ fn component(s: Store, kind: i32, r: mut Reader, p: mut Parts, depth: i32) ! Err
                 if let pa = pattern {
                     var trim = LinkedMap<String, Tag>()
                     trim.insert(String("material"), Tag.String(m))
-                    trim.insert(String("pattern"), Tag.String(pa))
-                    p.tag.insert(String("Trim"), Tag.Compound(trim))
+                    trim.insert(String("pattern"), Tag.String(pa.copy()))
+                    p.tag.insert(String(if s.knows_trim(pa) { "Trim" } else { UNKNOWN_TRIM }), Tag.Compound(trim))
                 }
             }
         },

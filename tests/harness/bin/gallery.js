@@ -5,6 +5,7 @@ import { startCalcite } from '../lib/backend.js'
 import { runBot } from '../lib/bot.js'
 import { runModernBot } from '../lib/modern-bot.js'
 import { consoleLiftFor, translationFaults } from '../lib/e2e.js'
+import { ownTemp } from '../lib/own-temp.js'
 import { portsFor } from '../lib/ports.js'
 import { blocks, biomes, animals, installGallery, auditGallery, blockName, mobName } from '../lib/gallery.js'
 import { PROTOCOLS, toProtocol, gameVersionOf } from '../lib/versions.js'
@@ -13,6 +14,7 @@ const [plugin, output, task, ...clients] = process.argv.slice(2)
 if (!task) throw new Error('usage: gallery.js plugin.calcite output-dir task [clients ...]')
 const protocols = clients.length ? clients.map(toProtocol) : [...PROTOCOLS].reverse()
 fs.mkdirSync(output, { recursive: true })
+ownTemp()
 const port = portsFor(task).backend
 const server = await startCalcite({
   plugin, port, gamemode: 'creative', copyLogTo: path.join(output, 'backend.log'),

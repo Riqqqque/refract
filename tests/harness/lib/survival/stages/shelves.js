@@ -3,7 +3,9 @@
 // nothing when clicked. It then goes on as its own game does and uses the held item as well, in the
 // same tick, and after that the off hand's.
 import { at, describe } from '../context.js'
+import { listen } from '../entities.js'
 import { serverStack } from '../server.js'
+import { seats } from './riders.js'
 
 const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, x]) => [k, sorted(x)])) : v
 /** A server stack without its count, as a key. A written book somebody has opened is `resolved`. */
@@ -26,6 +28,8 @@ export default {
   timeoutMs: 240000,
   async run (ctx) {
     const { server, client, protocol } = ctx
+    const heard = listen(client)
+    const began = Date.now()
     const seen = {}
     let pos, inside
 
@@ -59,6 +63,37 @@ export default {
       await ctx.idle(300)
       same(what, before, await owned())
       await ctx.compare(300)
+    }
+    /**
+     * A game that has no shelves is shown what lies on one: an item on display for each thing, in its place. The things the client sees
+     * there, by place.
+     */
+    const shows = protocol < 773
+    const lying = () => {
+      if (protocol < 762) return new Map(hovering().map((_id, n) => [n, 'something']))
+      const [on, item, moved] = [new Map(), protocol < 764 ? 22 : 23, protocol < 764 ? 10 : 11]
+      for (const { name, data } of heard.since(began, /^(?:spawn_entity|entity_metadata|entity_destroy)$/)) {
+        if (name === 'spawn_entity' && Math.hypot(data.x - pos.x - 0.5, data.y - pos.y, data.z - pos.z - 0.5) < 0.01) on.set(data.entityId, {})
+        for (const id of name === 'entity_destroy' ? data.entityIds : []) on.delete(id)
+        const known = name === 'entity_metadata' && on.get(data.entityId)
+        for (const { key, value } of known ? data.metadata : []) {
+          if (key === item) known.item = ctx.shownRaw(value)
+          if (key === moved) known.at = [value.x, value.y, value.z]
+        }
+      }
+      // It faces north, with the first place on the right of who looks at it from behind.
+      return new Map([...on.values()].map(({ item, at }) => [at && Math.abs(at[2] - 0.25) < 0.07 ? 1 - at[0] / 0.3125 : `out of place at ${at}`, item]))
+    }
+    // Before 1.19.4 it is a dropped item that rides a stand.
+    const hovering = () => [...seats(heard.since(began, /./))].filter(([rider, mount]) => {
+      const [thing, stand] = [client.bot.entities[rider], client.bot.entities[mount]]
+      return thing && stand && /^item(_stack)?$/i.test(thing.name) && Math.hypot(stand.position.x - pos.x - 0.5, stand.position.z - pos.z - 0.5) < 0.6
+    }).map(([id]) => id)
+    const shown = async what => {
+      if (!shows) return
+      const wanted = await server.items(pos)
+      const right = () => { const now = lying(); return now.size === wanted.size && (protocol < 762 || [...wanted].every(([n, s]) => now.get(n)?.includes(s.name))) }
+      if (!await ctx.until(right, 2000)) ctx.problem(`${what}: the client is shown ${JSON.stringify([...lying()])} on the shelf, not ${JSON.stringify([...wanted].map(([n, s]) => [n, s.name]))}`, ctx.packets(/spawn_entity|entity_metadata|entity_destroy|tile_entity_data/))
     }
     const boxed = async () => [...(await server.items(pos)).values()]
 
@@ -121,6 +156,7 @@ export default {
       await click(what, knows, NORTH, spotOn(place, 1), SHELF[slot]?.[2]?.block && mine?.name === SHELF[slot][0])
       const [now, there] = [(await server.inventory())[36 + slot], (await server.items(pos)).get(place)]
       if (JSON.stringify([now ?? null, there ?? null]) !== JSON.stringify([its ?? null, mine ?? null])) ctx.problem(`${what}: the player now has ${describe(now)} and the shelf ${describe(there)}`)
+      await shown(what)
     }
     for (const n of [0, 1, 2]) await swap(n, n)
     for (const n of [0, 1, 2]) await swap(n + 3, n)
@@ -134,6 +170,11 @@ export default {
     for (const n of [0, 1, 2]) {
       if (JSON.stringify([now[n], there.get(n) ?? null]) !== JSON.stringify([kept.get(n) ?? null, hotbar[n]])) ctx.problem(`spot ${n} of the shelf with power has ${describe(there.get(n))} and the player ${describe(now[n])}`)
     }
+    await shown('three stacks at once')
+    if (shows && !lying().size) ctx.problem('nothing lies on the shelf for the client')
+    ctx.touch(pos, 'air')
+    await server.setBlock(pos, 'air')
+    if (shows && !await ctx.until(() => !lying().size, 2000)) ctx.problem(`the shelf is gone, and the client is still shown ${JSON.stringify([...lying()])}`)
     return { seen }
   }
 }

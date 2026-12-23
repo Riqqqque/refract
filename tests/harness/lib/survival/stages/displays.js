@@ -7,8 +7,8 @@ import { seats } from './riders.js'
 /** How high the middle of what a stand wears is above its feet, and of what a small one wears. */
 const WORN = 1.6885
 const WORN_SMALL = 0.90075
-/** How far a dropped item hovers above its place. */
-const HOVERS = 0.35
+/** How far below an item display that lies on a block the stand is that its dropped item rides: high enough for the item to be lit from the block it is in. */
+const BELOW = 0.1725
 const NEAR = 0.05
 
 /** What `packets` put on the head of each entity, by its ID, as the client reads it. */
@@ -74,7 +74,7 @@ export default {
       await server.order(`summon item_display ${x} ${y} ${z} {Tags:["show"],item:{id:"minecraft:diamond",count:1}}`)
       const riding = () => {
         const seated = seats(all())
-        return stands().find(e => Math.abs(e.position.y - client.lift + HOVERS - y) < NEAR && [...seated].some(([rider, mount]) => mount === e.id && /^item(_stack)?$/i.test(client.bot.entities[rider]?.name)))
+        return stands().find(e => Math.abs(e.position.y - client.lift + BELOW - y) < NEAR && [...seated].some(([rider, mount]) => mount === e.id && /^item(_stack)?$/i.test(client.bot.entities[rider]?.name)))
       }
       const diamond = () => heard.since(then, /^entity_metadata$/).some(p => /diamond/.test(p.data.metadata.map(m => m.value && typeof m.value === 'object' ? ctx.shownRaw(m.value) : '').join()))
       if (!await ctx.until(() => riding() && diamond(), 1500)) ctx.problem('the client has no diamond that hovers where the item display is', lines())

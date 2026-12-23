@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CASES, oldForm, tag } from '../lib/text-cases.js'
-import { faults, plain } from '../lib/strict-text.js'
+import { faults, plain, textFaults } from '../lib/strict-text.js'
 import { missing } from '../lib/text-places.js'
 
 const refused = JSON.parse(fs.readFileSync(new URL('../../../tools/texts/refused.json', import.meta.url)))
@@ -25,4 +25,9 @@ test('a long among the arguments of a text is a number', () => {
   const text = { type: 'compound', value: { translate: { type: 'string', value: 'commands.time.query' }, with: { type: 'list', value: { type: 'long', value: [[0, 52]] } } } }
   assert.deepEqual(plain(text), { translate: 'commands.time.query', with: [52] })
   assert.deepEqual(faults(plain(text), 765), [])
+})
+
+test('how darkness dims the light is no text', () => {
+  const factorCodec = { type: 'compound', value: { padding_duration: { type: 'int', value: 22 }, factor_start: { type: 'float', value: 0 } } }
+  assert.deepEqual(textFaults(765, 'play', 'entity_effect', { entityId: 1, effectId: 32, factorCodec }), [])
 })
