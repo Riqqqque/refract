@@ -10,6 +10,7 @@ import { fewer } from './fewer.js'
 import { FLAT } from './old.js'
 import { reach } from './states.js'
 import { tintOf } from './tint.js'
+import { LAST } from './wanted.js'
 
 /** Why a block has no look, as the report counts them. */
 export const WHY = {
@@ -285,6 +286,7 @@ export function match (blocks, spare, now, protocol) {
   }
   const pick = (block, slowly) => choose(block, free, shared, offers, slowly)
   const give = (block, last) => {
+    if (!last && block.name === LAST) return later.push({ block })
     // One that can do with fewer looks begins with the fewest.
     const less = protocol >= OWN && !block.why ? fewer(block).at(-1) : null
     let found = block.why ? block : pick(less ?? block, last)
@@ -452,7 +454,7 @@ function assign (options, free, family, sparing) {
 }
 
 // Blocks the game draws more of than their models: what is written on a sign or lies on a shelf.
-const BY_CODE = /Sign|Shelf|Skull|Head|Chest|Banner|Pot$|Statue|DecoratedPot|EndPortal|EndGateway/
+const BY_CODE = /Sign|Shelf$|Skull|Head|Chest|Banner|Pot$|Statue|DecoratedPot|EndPortal|EndGateway/
 
 /** Says of each block of wanted.js what the choice goes by, and why it can't have a look if it can't. */
 export function prepare (block) {

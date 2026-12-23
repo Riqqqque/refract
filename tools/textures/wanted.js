@@ -73,6 +73,9 @@ function wordsOf (path) {
   return words.flatMap((_, i) => words.slice(i).map((_, n) => words.slice(i, i + n + 1).join('_')))
 }
 
+// It gets what is left when all others have been served: six poplar trees name it, and all of them are in one forest.
+export const LAST = 'shelf_mushroom'
+
 /**
  * Puts the blocks players meet most first: what the ground is made of, what stands on it or lies in it,
  * what is built from recipes, and the rest. Among those of one place, the more files name a block for
@@ -82,13 +85,14 @@ function wordsOf (path) {
  */
 export function inOrder (list, often, scarce = false, needs = b => b.looks.length) {
   const at = new Map(list.map((b, i) => [b.name, i]))
+  const last = (a, b) => (a.name === LAST) - (b.name === LAST)
   if (scarce) {
     const rank = b => { const { place, wild, files } = often.get(b.name); return [place === 1 && !wild ? 1.5 : place, -(place === 1 && wild ? wild : files) / b.looks.length] }
-    return [...list].sort((a, b) => { const [x, y] = [rank(a), rank(b)]; return x[0] - y[0] || x[1] - y[1] || at.get(a.name) - at.get(b.name) })
+    return [...list].sort((a, b) => { const [x, y] = [rank(a), rank(b)]; return last(a, b) || x[0] - y[0] || x[1] - y[1] || at.get(a.name) - at.get(b.name) })
   }
   return [...list].sort((a, b) => {
     const [x, y] = [often.get(a.name), often.get(b.name)]
-    return x.place - y.place || (y.files + 1) / needs(b) - (x.files + 1) / needs(a) || at.get(a.name) - at.get(b.name)
+    return last(a, b) || x.place - y.place || (y.files + 1) / needs(b) - (x.files + 1) / needs(a) || at.get(a.name) - at.get(b.name)
   })
 }
 
