@@ -88,6 +88,8 @@ more than the 64 programs Calx keeps by itself. A test that fails is run once mo
 translator is written down with the sum of each answer and of each file it opened. After a change in the engine the new translator is asked the same first. When every answer is the same byte for byte, and the files are too, the sweep would say what it
 said, and it has passed. When one differs, it runs. Every version is by itself, so only those that get something else take long.
 
+**Import `minecraft-data` only for what you use of it.** `minecraftData(version)` reads all it has of a version, up to 5 MB, and until 23 December every program of the harness read 80 MB of 24 versions as it began, to put a few packets right. `loadVersion` in `lib/versions.js` reads the one file with the packets, already put right.
+
 It uses the compiler `ci` uses. When the machine's own `calx` is another release, it fetches that one into the shared folder and leaves the machine's alone. The folder is `refract-dev` in `%LOCALAPPDATA%` or `~/.cache`, or
 `REFRACT_SHARED`: up to 8 GB of programs and as much of compiled files (`CALX_CACHE_MB`), a compiler, a Calcite, the last thirty plugins, and what has passed. All of it can be deleted at any time.
 
@@ -126,7 +128,7 @@ node tests/harness/bin/wait.js 51181749832    # a run
 ```
 
 ends at the first red job and prints the end of the step that failed, without what passed, or one line when all is well. Its exit status is 1 or 0. It says at once when there is nothing to wait for: the branch isn't pushed, or it conflicts with `main`, and then
-GitHub runs no checks and doesn't say so. Run it in the background and do something else. `--all` goes on to the end. Asking again for what hasn't changed doesn't count against GitHub's hourly limit, which all threads share, so use this and no loop of your own.
+GitHub runs no checks and doesn't say so. A green pull request that conflicts by the end stays open whatever it was told, so that is an error too, and one that isn't told to merge is named. Run it in the background and do something else. `--all` goes on to the end. Asking again for what hasn't changed doesn't count against GitHub's hourly limit, which all threads share, so use this and no loop of your own.
 
 ## What a change reaches
 
@@ -536,7 +538,11 @@ and the address Velocity forwards, and the player the account's skin. A player t
 can't log in online, so they come through a second Velocity in offline mode.
 
 *Verified end to end* on 23 December 2026 with Velocity 4.4.1 and Calcite 1fe34cec: all 41 versions from 1.13 to 26.4.1. With `--signed` the 37 from 1.13 to 26.1.2: 1.19.3 and newer sign and are heard on both servers,
-older ones are told why nobody hears them. Mojang's own client hasn't been behind a Velocity.
+older ones are told why nobody hears them.
+
+Mojang's own client goes between two such servers too ([REAL_CLIENTS](REAL_CLIENTS.md#between-two-servers-behind-velocity)). *Verified end to end* on 23 December 2026 on 20 versions from 1.13.2 to 26.4.1
+(runs 51199897553, 51202304243 and 51204687047): newer blocks and items had their own look on both servers, before and after each change, and nobody was asked about the pack twice. 1.20.2 loads it again at every
+change, without a question. No real account has been behind a Velocity.
 
 **One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
 server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.
@@ -1004,6 +1010,11 @@ it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the on
 restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 
+`--sounds 1.12.2,1.16.5,1.20.4 --fresh none --clients none --fetch none --no-asked` is about [the newer sounds](LEGACY_TEXTURES.md#the-newer-sounds), in about a minute. A player of each version comes to a new server, which fetches the
+recordings from Mojang and makes the pack while they are there, and then they come back: to take it, to say no, to lose it on the way, after the server was stopped and started, and with `newer_sounds` off.
+Each time it looks at which packs they are offered, at the SHA-1 of every recording in them, and at the name by which they are told to play a sound their game lacks. The report says how long the pack took and how many
+calls Calcite dropped. In every other test the newer sounds are off, unless the server is one nobody has set up: each version that joins costs Mojang up to 5 MB.
+
 `--update-from <refract.calcite>` starts a server with an older Refract, waits until that one has made its packs, stops it, puts the new file in its place and starts it again. The bots must get
 their packs, and the report says how many files were kept, made and deleted. A pack that is still right must be kept as it is, none may be missing, and none that nothing uses may be left. It does so a second time with
 what the owner allowed the older version written down in `capabilities.toml`, and that time it doesn't wait for the older version's packs.
@@ -1283,8 +1294,8 @@ flags in other bits, and the page says nothing about that. Nor does it know what
 
 ## Every sound
 
-`sounds.js` sends each sound of 26.4.1 to every older client and reads what arrives by that game's own list. It takes about seven
-seconds.
+`sounds.js` sends each sound of 26.4.1 to every older client, once as to a player who took the pack with [the newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) and once as to one who didn't, and
+reads what arrives by that game's own list.
 
 ```sh
 node tests/harness/bin/sounds.js build/xlate            # writes docs/SOUNDS.md
@@ -1293,7 +1304,7 @@ node tests/harness/bin/sounds.js build/xlate --check    # what CI runs
 
 [docs/SOUNDS.md](../SOUNDS.md) is the result. The check fails when the page is out of date, when a client hears something else, or
 nothing, for a sound whose recordings it has, when it is told a sound it doesn't know, and when it hears the click of a button for
-anything else. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
+anything else. It fails too when a client with the pack isn't told to play a sound the pack has by its name there. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
 
 This is a schema check. Nobody has listened to every stand-in.
 
@@ -1326,6 +1337,8 @@ On some versions it also watches the memory. A player's heap gives nothing back 
 bit leaves holes behind that nothing else fits in. The player gets 160 new chunks and a cow with each, inside a heap like the one Calcite gives
 (`xlate --memory`), and the heap may not take more than 1 MiB from the 40th chunk to the 160th. `KEEPS GROWING` means that something large is
 made without the room it needs: use `Writer.room` for it.
+The same walk says what a chunk takes: at most 234,000 turns up to 1.15.2 and 49,000 from 1.16 on, with a limit a little above. With many
+players on a server most of the time goes there ([how to write such a loop](STEPS.md#what-comes-many-times)).
 
 ## The meaning of every field
 

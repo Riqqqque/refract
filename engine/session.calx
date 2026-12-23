@@ -47,6 +47,7 @@ pub enum Effect {
     Release
     /// From here on the client has the blocks of Refract's pack, or no longer (`Ctx.dressed`).
     Dressed(bool)
+    Sounding(bool)
     /// Close the connection, with a reason.
     Close(String)
     /// Have the host send the client the block at a position of the server's world.

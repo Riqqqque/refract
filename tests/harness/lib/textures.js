@@ -478,7 +478,7 @@ export async function runUpdate ({ protocols, before, plugin, grant, task, calci
   const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
   const report = { grant: !!grant, ok: false, problems: [], runs: [] }
   const loaded = backend => backend.proc.lines.find(l => /Loaded plugin refract/.test(l))?.replace(/^.*?Loaded/, 'Loaded')
-  const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
+  const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, sounds: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
   try {
     let done = false
     let backend = await start('before', { plugin: before, capabilities: grant ? GRANT_OF_0_1_0 : undefined })

@@ -1,0 +1,401 @@
+/// The newer sounds an older client can play, because the pack it gets from Refract has their recordings (`textures.gathering`
+/// makes it). Such a sound has a name of Refract's own there, `refract:block.deepslate.step`, so it never stands in the way of
+/// the game's sounds or of a server's pack, and the client is told to play it by that name.
+///
+/// `gen/sounds.bin` is written by tools/textures/sounds.js from Mojang's lists. A recording is its name, its size and its SHA-1, under
+/// which Mojang hands it out; none of them is in Refract. Numbers are VarInts unless it says otherwise, and texts have their
+/// length first:
+///
+/// ```text
+/// "RFSN", 1 byte format, 4 u32: where each of these sections starts
+/// 1 numbers:    u16 how many sounds the newest game has, and a u16 for each: its place among those below plus 1, or 0
+/// 2 sounds:     u16 how many, u32 for each: where it is behind these, then each, in the order of the bytes of their names:
+///                 text name, text subtitle without `subtitles.`, how many times a recording is named, and for each:
+///                 recording, 1 byte: 1 volume, 2 pitch, 4 weight and 8 long; then those of the first three it has, volume
+///                 and pitch in thousandths
+/// 3 packs:      bytes each: protocols, a bit for each sound it has, a bit for each recording that is in it, a bit for
+///                 each that the game has itself, and how many of those it calls otherwise: recording, text name there
+/// 4 recordings: 20 bytes SHA-1, size, text name
+/// ```
+module textures.sounds
+
+import gen.sounds.{SOUNDS}
+import std.bytes.{hex}
+import std.json.{Json, parse}
+import textures.subtitles.{subtitle}
+import wire.{MAX_STRING, Reader, WireError}
+import words.lookup.{Known, find}
+
+const FORMAT: u8 = 1
+const HEAD: usize = 5
+const MOST: usize = 65536
+const VOLUME: u8 = 1
+const PITCH: u8 = 2
+const WEIGHT: u8 = 4
+const LONG: u8 = 8
+
+/// Whose the sounds are, before the colon of their names.
+pub const OURS: str = "refract"
+const GAMES: str = "minecraft:"
+
+// The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
+
+fn u16_at(at: usize) -> usize {
+    return usize(SOUNDS[at]) << 8 | usize(SOUNDS[at + 1])
+}
+
+fn u32_at(at: usize) -> usize {
+    return u16_at(at) << 16 | u16_at(at + 2)
+}
+
+// Where section `n` starts, from 1.
+fn section(n: usize) -> usize {
+    return u32_at(HEAD + 4 * (n - 1))
+}
+
+fn count_of_sounds() -> usize {
+    return u16_at(section(2))
+}
+
+// Where the sound at `place` of section 2 starts.
+fn sound_at(place: usize) -> usize {
+    let start = section(2)
+    return start + 2 + 4 * count_of_sounds() + u32_at(start + 2 + 4 * place)
+}
+
+fn has(bits: usize, n: usize) -> bool {
+    return (u32(SOUNDS[bits + n / 8]) >> u32.wrap(n % 8)) & 1 == 1
+}
+
+fn bytes_for(bits: usize) -> usize {
+    return (bits + 7) / 8
+}
+
+/// Where the host serves the pack with a client's newer sounds. A client that holds one pack of a server's has Refract's textures in it too.
+pub struct Served {
+    pub url: String
+    pub sha1: String
+}
+
+/// Which newer sounds a client has with its pack.
+pub struct Newer {
+    // Where the pack's bits are, one for each sound.
+    bits: usize
+}
+
+/// The newer sounds for a client of `protocol`, if there are any for it.
+pub fn newer_for(protocol: i32) -> Newer? {
+    let at = pack_at(protocol) else return none
+    return some(Newer { bits: at })
+}
+
+impl Newer {
+    /// What the client calls the newest game's sound number `id` if its pack has it.
+    pub fn by_number(self, id: i32) -> String? {
+        let numbers = section(1)
+        if id < 0 or usize.wrap(id) >= u16_at(numbers) { return none }
+        let place = u16_at(numbers + 2 + 2 * usize.wrap(id))
+        if place == 0 or not has(self.bits, place - 1) { return none }
+        return some("{OURS}:{name_at(place - 1)}")
+    }
+
+    /// The same for the sound `name`, with or without the game's own namespace.
+    pub fn by_name(self, name: String) -> String? {
+        let wanted = (if name.starts_with(GAMES) { name[GAMES.len()..].copy() } else { name.copy() }).to_bytes()
+        var (lo, hi) = (0usize, count_of_sounds())
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            let order = compare(wanted, sound_at(mid))
+            if order == 0 {
+                return if has(self.bits, mid) { some("{OURS}:{name_at(mid)}") } else { none }
+            }
+            if order < 0 { hi = mid } else { lo = mid + 1 }
+        }
+        return none
+    }
+}
+
+fn name_at(place: usize) -> String {
+    let at = sound_at(place)
+    // No name has more than 127 bytes, which the tool sees to.
+    return String.from_utf8(SOUNDS[at + 1..at + 1 + usize(SOUNDS[at])]) ?? String()
+}
+
+// Below 0 if `wanted` sorts before the name of the sound at `at`, above 0 if after it.
+fn compare(wanted: List<u8>, at: usize) -> i32 {
+    let len = usize(SOUNDS[at])
+    for i in 0usize..wanted.len().min(len) {
+        let there = SOUNDS[at + 1 + i]
+        if wanted[i] != there { return i32(wanted[i]) - i32(there) }
+    }
+    return i32.wrap(wanted.len()) - i32.wrap(len)
+}
+
+// The VarInt at `at`, and where the next thing starts. A fetched recording has this module look through the table once more, so it is read
+// where it lies.
+fn varint_at(at: usize) -> (usize, usize) {
+    var (value, shift, next) = (0usize, 0u32, at)
+    loop {
+        let byte = SOUNDS[next]
+        value |= usize(byte & 0x7F) << shift
+        next += 1
+        if byte < 0x80 { break }
+        shift += 7
+    }
+    return (value, next)
+}
+
+// Where the bits of the pack for `protocol` start.
+fn pack_at(protocol: i32) -> usize? {
+    var (packs, at) = varint_at(section(3))
+    while packs > 0 {
+        packs -= 1
+        let (len, from) = varint_at(at)
+        at = from + len
+        var (protocols, next) = varint_at(from)
+        var is_it = false
+        while protocols > 0 {
+            protocols -= 1
+            let (one, after) = varint_at(next)
+            is_it = is_it or i32.wrap(one) == protocol
+            next = after
+        }
+        if is_it { return some(next) }
+    }
+    return none
+}
+
+/// A recording to fetch.
+pub struct Recording {
+    pub sha1: String
+    pub size: usize
+    /// Its name in the pack.
+    pub path: String
+}
+
+/// Where the file lies in a pack that says which sound plays which of them.
+pub const LIST: str = "assets/refract/sounds.json"
+
+/// A piece of that file for `protocol`: what it says of the `SOUNDS_A_PIECE` sounds from `from` on. The pieces one after another
+/// are the file, and after the last there is none.
+pub fn list_for(protocol: i32, piece: usize) -> String? {
+    let at = pack_at(protocol) else return none
+    match listed(protocol, at, piece * SOUNDS_A_PIECE) {
+        ok(text) => return text,
+        err(e) => panic("gen/sounds.bin: {e.message}. Run node tools/textures/sounds.js --write"),
+    }
+}
+
+/// So many that a piece is written well within a call of the plugin.
+const SOUNDS_A_PIECE: usize = 200
+
+/// How many recordings the pack for `protocol` has.
+pub fn count_for(protocol: i32) -> usize {
+    let at = pack_at(protocol) else return 0
+    let there = at + bytes_for(count_of_sounds())
+    var count = 0usize
+    for i in 0usize..varint_at(section(4)).0 {
+        if has(there, i) { count += 1 }
+    }
+    return count
+}
+
+/// The recordings the pack for `protocol` has, or `most` of them from number `from` on.
+pub fn recordings_for(protocol: i32, from: usize = 0, most: usize = MOST) -> List<Recording> {
+    var out = List<Recording>()
+    let bits = pack_at(protocol) else return out
+    let there = bits + bytes_for(count_of_sounds())
+    let (all, first) = varint_at(section(4))
+    var (at, before) = (first, 0usize)
+    for i in 0usize..all {
+        if out.len() == most { break }
+        let (size, name) = varint_at(at + 20)
+        let (len, text) = varint_at(name)
+        if has(there, i) {
+            before += 1
+            if before > from {
+                out.push(Recording { sha1: hex(SOUNDS[at..at + 20]), size: size, path: "assets/{OURS}/sounds/{String.from_utf8(SOUNDS[text..text + len]) ?? String()}.ogg" })
+            }
+        }
+        at = text + len
+    }
+    return out
+}
+
+fn listed(protocol: i32, bits: usize, first: usize) -> String? ! WireError {
+    let sounds = count_of_sounds()
+    if first >= sounds { return none }
+    let last = (first + SOUNDS_A_PIECE).min(sounds)
+    var r = Reader.new(SOUNDS[section(4)..])
+    let files = try r.count(MOST)
+    let there = bits + bytes_for(sounds)
+    let its = there + bytes_for(files)
+    // What each recording is called in the client, or nothing if it doesn't have it.
+    var names = List<String>()
+    for i in 0usize..files {
+        try r.skip(20)
+        _ = try r.varint()
+        let name = try r.string(MAX_STRING)
+        names.push(if has(there, i) { "{OURS}:{name}" } else if has(its, i) { "{GAMES}{name}" } else { String() })
+    }
+    let from = its + bytes_for(files)
+    var other = Reader.new(SOUNDS[from..section(4)])
+    for _ in 0usize..(try other.count(MOST)) {
+        let i = usize.wrap(try other.varint())
+        names[i] = "{GAMES}{try other.string(MAX_STRING)}"
+    }
+    var out = String()
+    var begun = false
+    for place in 0usize..first { begun = begun or has(bits, place) }
+    if first == 0 { out.push_str("\{") }
+    for place in first..last {
+        if not has(bits, place) { continue }
+        let at = sound_at(place)
+        let end = if place + 1 < sounds { sound_at(place + 1) } else { section(3) }
+        if begun { out.push_str(",\n") }
+        begun = true
+        try write_sound(mut out, Reader.new(SOUNDS[at..end]), protocol, names)
+    }
+    if last == sounds { out.push_str("\}\n") }
+    return some(out)
+}
+
+fn write_sound(out: mut String, given: own Reader, protocol: i32, names: List<String>) ! WireError {
+    var r = given
+    out.push_str("\"{try r.string(MAX_STRING)}\":\{")
+    let key = try r.string(MAX_STRING)
+    if not key.is_empty() {
+        out.push_str("\"subtitle\":\"{quoted(shown(key, protocol))}\",")
+    }
+    out.push_str("\"sounds\":[")
+    var first = true
+    for _ in 0usize..(try r.count(MOST)) {
+        let name = names[usize.wrap(try r.varint())].copy()
+        let how = try r.u8()
+        var line = "\{\"name\":\"{name}\""
+        if how & VOLUME != 0 { line.push_str(",\"volume\":{thousandths(try r.varint())}") }
+        if how & PITCH != 0 { line.push_str(",\"pitch\":{thousandths(try r.varint())}") }
+        if how & WEIGHT != 0 { line.push_str(",\"weight\":{try r.varint()}") }
+        if how & LONG != 0 { line.push_str(",\"stream\":true") }
+        if name.is_empty() { continue }
+        if not first { out.push_str(",") }
+        first = false
+        out.push_str(line)
+        out.push_str("\}")
+    }
+    out.push_str("]\}")
+}
+
+// The key of the subtitle `key` if the client has a text for it, or else the text in English: the game shows what it has no key
+// for. `key` is without its `subtitles.`.
+fn shown(key: String, protocol: i32) -> String {
+    let whole = "subtitles.{key}"
+    return match find(whole, protocol) {
+        Known.Same => whole,
+        Known.As { key: other, order: _ } => other.copy(),
+        _ => subtitle(key) ?? whole,
+    }
+}
+
+fn quoted(text: String) -> String {
+    return text.replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+fn thousandths(n: i32) -> String {
+    let rest = "{1000 + n % 1000}"
+    return "{n / 1000}.{rest[1..]}"
+}
+
+@test
+fn the_table_has_its_format() {
+    assert(SOUNDS[..5] == [82, 70, 83, 78, FORMAT])
+    assert(section(1) == HEAD + 16 and section(4) < SOUNDS.len())
+}
+
+@test
+fn a_client_with_the_pack_hears_a_newer_sound_by_a_name_of_ours() {
+    let old = newer_for(754)!
+    var id = 0
+    while old.by_number(id) != some(String("refract:block.deepslate.step")) { id += 1 }
+    assert(old.by_name("minecraft:block.deepslate.step") == some(String("refract:block.deepslate.step")))
+    assert(old.by_name("block.deepslate.step") == some(String("refract:block.deepslate.step")))
+    // One it has, one nobody has, and the ends of the list.
+    assert(old.by_name("minecraft:block.stone.step") == none and old.by_name("minecraft:block.deepslate.stepp") == none)
+    assert(old.by_name("") == none and old.by_name("zzz") == none and old.by_name("shop:bell") == none)
+    assert(old.by_number(-1) == none and old.by_number(1 << 20) == none)
+    // 1.17 has deepslate.
+    assert(newer_for(755)!.by_number(id) == none)
+    // 1.8 has no list to compare with, and the newest lacks nothing.
+    assert(newer_for(47) == none and newer_for(779) == none)
+}
+
+/// The whole of the file.
+pub fn whole_list(protocol: i32) -> String {
+    var out = String()
+    var piece = 0usize
+    while let text = list_for(protocol, piece) {
+        out.push_str(text)
+        piece += 1
+    }
+    return out
+}
+
+@test
+fn every_pack_has_what_its_list_names() {
+    for protocol in [107, 340, 404, 498, 754, 758, 763, 765, 769, 774, 777] {
+        let recordings = recordings_for(protocol)
+        var weight = 0usize
+        for one in recordings { weight += one.size }
+        assert(recordings.len() > 20usize and recordings.len() == count_for(protocol) and weight < 5100000usize)
+        let some_of_them = recordings_for(protocol, from: 7, most: 3)
+        assert(some_of_them.len() == 3usize and some_of_them[0].sha1 == recordings[7].sha1 and some_of_them[2].path == recordings[9].path)
+        assert(recordings_for(protocol, from: recordings.len() - 1, most: 3).len() == 1usize)
+        let json = match parse(whole_list(protocol)) { ok(read) => read, err(e) => panic("{protocol}: {e}") }
+        var files = Map<String, bool>()
+        for one in recordings {
+            assert(one.sha1.len() == 40usize and one.size > 0usize)
+            files.insert(one.path.copy(), false)
+        }
+        let newer = newer_for(protocol)!
+        let Json.Object(all) = json else panic("{protocol} has no list")
+        for (name, sound) in all {
+            assert(newer.by_name(name) == some("refract:{name}"))
+            let Json.Array(plays) = sound.get(String("sounds"))! else panic("{protocol}: {name} plays nothing")
+            assert(not plays.is_empty(), "{protocol}: {name}")
+            for one in plays {
+                let file = (one.get(String("name"))!).as_str()!
+                if file.starts_with("refract:") {
+                    let path = "assets/refract/sounds/{file[8..]}.ogg"
+                    assert(files.contains(path), "{protocol}: {file}")
+                    files.insert(path, true)
+                } else {
+                    assert(file.starts_with("minecraft:"))
+                }
+            }
+        }
+        // Nothing is fetched for nothing.
+        for (path, used) in files { assert(used, "{protocol}: {path}") }
+    }
+}
+
+@test
+fn a_subtitle_is_the_clients_own_or_english() {
+    let list = whole_list(754)
+    // 1.16.5 has steps, and no sniffer.
+    assert(list.contains("\"block.deepslate.step\":\{\"subtitle\":\"subtitles.block.generic.footsteps\""))
+    assert(list.contains("\"entity.sniffer.hurt\":\{\"subtitle\":\"Sniffer is hurt\""))
+    // Nobody is shown a key.
+    for protocol in [107, 210, 316, 340, 404, 498, 578, 754, 756, 758, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778] {
+        if newer_for(protocol) == none { continue }
+        let Json.Object(all) = parse(whole_list(protocol))! else panic("{protocol} has no list")
+        for (name, sound) in all {
+            let text = sound.get(String("subtitle")) else continue
+            let its = text.as_str()!
+            if not its.starts_with("subtitles.") { continue }
+            match find(its, protocol) {
+                Known.Same | Known.Foreign => {},
+                _ => panic("{protocol}: {name} has no words for {its}"),
+            }
+        }
+    }
+}

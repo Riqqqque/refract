@@ -124,6 +124,35 @@ export function withoutSoundEngine (lines, changes, version) {
 }
 
 /**
+ * What a game logs when it draws a frame between the two packets a dropped item comes in, the entity and then what it is, and the
+ * versions that did so on Mojang's own server, with no Refract near. It shows a block of stone for that frame. There it was 29 items of
+ * 90,000 on 1.8.9 (run 51202901760), some 50, 13 and 10 on 1.9.1, 1.9.2 and 1.9 (run 51204222573), and 11 and 1 of 30,000 on 1.9.4 and
+ * 1.10.2 (run 51199443667).
+ */
+const LATE_ITEM = { words: /^Item entity (\d+) has no item\?!$/, versions: ['1.8.9', '1.9', '1.9.1', '1.9.2', '1.9.4', '1.10.2'] }
+// One frame says it once to three times for an item. An item that says it more often waited longer than chance has it.
+const ONE_FRAME = 3
+// So many items of a visit may be late.
+const MOST_LATE = 2
+
+/**
+ * `lines` without those of an item that was late for one frame, and how many items were: `{ kept, late }`. One that is late for longer,
+ * or never told what it is, is an error like any other, and so are more than two of them.
+ */
+export function withoutLateItems (lines, version) {
+  const said = new Map()
+  for (const line of lines) {
+    const [, , level, text] = HEAD.exec(line) ?? []
+    const id = level === 'ERROR' && LATE_ITEM.words.exec(text)?.[1]
+    if (id) said.set(id, [...said.get(id) ?? [], line])
+  }
+  const late = [...said.values()].filter(l => l.length <= ONE_FRAME)
+  if (!LATE_ITEM.versions.includes(version) || late.length > MOST_LATE) return { kept: lines, late: late.length }
+  const gone = new Set(late.flat())
+  return { kept: lines.filter(line => !gone.has(line)), late: late.length }
+}
+
+/**
  * What is wrong in `found`, in words, for a visit whose sound engine said `heard`: `{ error, onlySound }`. A line of the sound engine
  * at a change of world, on a version that hasn't said it without Refract, says so. `onlySound` is whether there is nothing else.
  */

@@ -11,35 +11,9 @@ import { repoRoot } from './paths.js'
 const require = createRequire(import.meta.url)
 const minecraftData = require('minecraft-data')
 
-// minecraft-data gives 1.20.5 to 1.21.1 a potion name that came with 1.21.2 (`PotionContents` of the
-// 1.20.6, 1.21.1 and 1.21.3 jars), and a banner recipe that numbers every recipe type after it one too
-// high (registry reports of 1.20.6 and 1.21.1). minecraft-protocol reads the same objects.
-for (const version of ['1.20.5', '1.20.6', '1.21', '1.21.1']) {
-  const data = minecraftData(version)?.protocol
-  const potion = data?.types.SlotComponent[1].find(f => f.name === 'data').type[1].fields.potion_contents[1]
-  const name = potion?.findIndex(f => f.name === 'customName') ?? -1
-  if (name >= 0) potion.splice(name, 1)
-  const recipe = data?.play.toClient.types.packet_declare_recipes[1][0].type[1].type[1].find(f => f.name === 'type').type[1]
-  const kinds = recipe ? Object.values(recipe.mappings) : []
-  const banner = kinds.indexOf('minecraft:crafting_special_banneraddpattern')
-  if (banner >= 0) recipe.mappings = Object.fromEntries(kinds.toSpliced(banner, 1).map((kind, id) => [id, kind]))
-}
-
-// Two item components it gives in the form of another release: 1.21.2 and 1.21.3 have one number for a
-// model (`CustomModelData` of the 1.21.3 jar), and 26.1 has no flag in front of an instrument
-// (`InstrumentComponent` of the 26.1.2 jar).
-const components = version => minecraftData(version)?.protocol.types.SlotComponent[1].find(f => f.name === 'data').type[1].fields
-for (const version of ['1.21.2', '1.21.3']) if (components(version)) components(version).custom_model_data = 'varint'
-if (components('26.1')) components('26.1').instrument = components('1.21.4').instrument
-
-// In 1.20.3 and 1.20.4 the sound of an explosion is a name, where minecraft-data has a number, and where a vibration goes is a
-// number, where it has a name (`ClientboundExplodePacket` and `PositionSourceType` of the 1.20.4 jar).
-for (const version of ['1.20.3', '1.20.4']) {
-  const sound = minecraftData(version)?.protocol.play.toClient.types.packet_explosion[1].find(f => f.name === 'sound')
-  if (sound) sound.type = ['container', [{ name: 'soundName', type: 'string' }, { name: 'fixedRange', type: ['option', 'f32'] }]]
-  const kinds = minecraftData(version)?.protocol.types.particleData[1].fields
-  if (kinds) kinds[43] = minecraftData('1.20.5').protocol.types.Particle[1][1].type[1].fields.vibration
-}
+// Its files, each read when it is asked for. `minecraftData(version)` reads all of a version, megabytes of shapes and commands.
+const FILES = require('minecraft-data/data').pc
+const filesOf = version => FILES[version] ?? FILES[minecraftData.versionsByMinecraftVersion.pc[version]?.majorVersion]
 
 const field = (container, name) => container[1].find(f => f.name === name)
 const leaveOut = (container, name) => { container[1] = container[1].filter(f => f.name !== name) }
@@ -101,16 +75,51 @@ const CORRECTIONS = [
   [777, 779, types => { types.ItemConsumeEffect[1].find(f => f.anon).type[1].fields.teleport_randomly[1].push({ name: 'directionalParticles', type: 'bool' }) }]
 ]
 
-function correct (protocol, json) {
-  for (const [first, last, mend] of CORRECTIONS) if (protocol >= first && protocol <= last) mend(json.types, json.play.toClient.types, json.play.toServer.types)
+function correct (protocol, json, list = CORRECTIONS) {
+  for (const [first, last, mend] of list) if (protocol >= first && protocol <= last) mend(json.types, json.play.toClient.types, json.play.toServer.types)
 }
-// The bots read minecraft-data's own objects.
-for (const version of ['1.17.1', '1.18.1', '1.18.2', '1.19', '1.19.2', '1.19.3', '1.19.4', '1.20.1', '1.20.2', '1.20.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.11', '26.1']) {
-  const data = minecraftData(version)
-  if (data?.protocol && !data.protocol.corrected) {
-    correct(data.version.version, data.protocol)
-    Object.defineProperty(data.protocol, 'corrected', { value: true })
-  }
+
+/** What minecraft-data alone has wrong: the first and the last protocol, and what is right there. */
+const ITS_OWN = [
+  // A potion name that came with 1.21.2 (`PotionContents` of the 1.20.6, 1.21.1 and 1.21.3 jars), and a banner recipe that numbers
+  // every recipe type after it one too high (registry reports of 1.20.6 and 1.21.1).
+  [766, 767, (types, play) => {
+    leaveOut(parts(types).potion_contents, 'customName')
+    const recipe = field(play.packet_declare_recipes[1][0].type[1].type, 'type').type[1]
+    recipe.mappings = Object.fromEntries(Object.values(recipe.mappings).filter(kind => kind !== 'minecraft:crafting_special_banneraddpattern').map((kind, id) => [id, kind]))
+  }],
+  // One number for a model (`CustomModelData` of the 1.21.3 jar), and the push of an explosion as three doubles (`Vec3.STREAM_CODEC`).
+  [768, 768, (types, play) => {
+    parts(types).custom_model_data = 'varint'
+    field(play.packet_explosion, 'playerKnockback').type = ['option', 'vec3f64']
+  }],
+  // No flag in front of an instrument (`InstrumentComponent` of the 26.1.2 jar).
+  [775, 775, types => { parts(types).instrument = parts(FILES['1.21.4'].protocol.types).instrument }],
+  // The sound of an explosion is a name, not a number, and where a vibration goes a number, not a name (`ClientboundExplodePacket` and
+  // `PositionSourceType` of the 1.20.4 jar).
+  [765, 765, (types, play) => {
+    field(play.packet_explosion, 'sound').type = ['container', [{ name: 'soundName', type: 'string' }, { name: 'fixedRange', type: ['option', 'f32'] }]]
+    types.particleData[1].fields[43] = FILES['1.20.5'].protocol.types.Particle[1][1].type[1].fields.vibration
+  }]
+]
+
+// The bots read minecraft-data's own objects, so what is wrong there is put right the first time a version's protocol is asked for, whoever asks.
+const mended = new WeakSet()
+for (const files of Object.values(FILES)) {
+  const { get } = Object.getOwnPropertyDescriptor(files, 'protocol') ?? {}
+  if (!get) continue
+  Object.defineProperty(files, 'protocol', {
+    enumerable: true,
+    get () {
+      const json = get.call(files)
+      if (!mended.has(json)) {
+        mended.add(json)
+        correct(files.version.version, json, ITS_OWN)
+        correct(files.version.version, json)
+      }
+      return json
+    }
+  })
 }
 
 /** protocol -> game versions that speak it, oldest first. The last one is the newest. */
@@ -230,20 +239,6 @@ export function supplementVersions (root = supplementRoot()) {
 }
 
 /**
- * minecraft-data of a game version, with its known mistakes put right in the object that minecraft-protocol
- * reads too. 1.21.3 writes the push of an explosion as three doubles (`Vec3.STREAM_CODEC` in its jar), where
- * minecraft-data has floats.
- */
-function gameData (gameVersion) {
-  const md = minecraftData(gameVersion)
-  if (md?.version?.version === 768) {
-    const push = md.protocol.play.toClient.types.packet_explosion[1].find(f => f.name === 'playerKnockback')
-    push.type = ['option', 'vec3f64']
-  }
-  return md
-}
-
-/**
  * Loads the version data for a protocol or game version:
  * `{ protocol, gameVersion, source, dataName, protocolJson }`. minecraft-data is used when it has
  * the version, and `data/supplement/pc` otherwise. `prefer: 'supplement'` reverses that.
@@ -254,9 +249,8 @@ export function loadVersion (v, { prefer = 'minecraft-data' } = {}) {
   const gameVersion = gameVersionOf(protocol)
   const fromMcData = () => {
     for (const gv of [...RELEASES.get(protocol)].reverse().concat(MCDATA_ALIASES.get(protocol) ?? [])) {
-      let md = null
-      try { md = gameData(gv) } catch { md = null }
-      if (md && md.protocol && md.version && md.version.version === protocol) {
+      const md = filesOf(gv)
+      if (md?.version?.version === protocol) {
         // A copy: minecraft-protocol, in the same process, may change minecraft-data's object.
         return { protocol, gameVersion, source: 'minecraft-data', dataName: md.version.minecraftVersion, protocolJson: structuredClone(md.protocol) }
       }
@@ -286,11 +280,9 @@ export function loadVersion (v, { prefer = 'minecraft-data' } = {}) {
  */
 export function clientLibrary (protocol) {
   const gameVersion = gameVersionOf(protocol)
-  let md = null
-  try { md = gameData(gameVersion) } catch { md = null }
-  if (md && md.protocol && md.version?.version === protocol) return { version: gameVersion, announce: protocol, derived: false }
+  if (filesOf(gameVersion)?.version?.version === protocol) return { version: gameVersion, announce: protocol, derived: false }
   for (const version of MCDATA_ALIASES.get(protocol) ?? []) {
-    if (minecraftData(version)?.version?.version === protocol) return { version, announce: protocol, derived: false }
+    if (filesOf(version)?.version?.version === protocol) return { version, announce: protocol, derived: false }
   }
   const hit = supplementVersions().find(s => s.protocol === protocol && s.derivedFrom)
   if (hit) return { version: hit.derivedFrom, announce: protocol, derived: true }

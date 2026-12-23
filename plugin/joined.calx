@@ -10,7 +10,7 @@ import refract.settings.{Settings}
 import refract.steps.s777_778.packs.{setting_for}
 import refract.textures.joined.{Joined, Own}
 import refract.textures.joining
-import refract.textures.joining.{Answer, Ask, FOLDER, Host, KNOWN, STEP, sha1_of}
+import refract.textures.joining.{Answer, Ask, Host, KNOWN, STEP, sha1_of}
 import refract.textures.looks.{pack_for}
 
 /// The callback number of `watch`, and how many ticks lie between two looks.
@@ -39,7 +39,7 @@ impl Host for Server {
         if let Ask.Fetch(_, _, _) = what {
             let ok(true) = self.g.has_capability(CAP_NET_HTTP) else fail String("Refract isn't granted `net_http`")
         }
-        if let err(e) = self.does(what, number) { fail "Calcite answered {e.name()}" }
+        if let err(e) = does(self.g, what, number, "Server and newer textures.zip") { fail "Calcite answered {e.name()}" }
     }
 
     fn withdraw(mut self, name: String) {
@@ -71,21 +71,20 @@ impl Host for Server {
     }
 }
 
-impl Server {
-    fn does(self, what: Ask, number: u32) ! AbiError {
-        _ = match what {
-            List => try file(self.g, FileOp.List, String(FOLDER), [], number),
-            Read(path) => try file(self.g, FileOp.Read, path, [], number),
-            Write(path, bytes) => try file(self.g, FileOp.Write, path, bytes, number),
-            Append(path, bytes) => try file(self.g, FileOp.Append, path, bytes, number),
-            Delete(path) => try file(self.g, FileOp.Delete, path, [], number),
-            Serve(name, path) => try publish_pack(self.g, name, PackSource.File(path.copy()), number, file_name: "Server and newer textures.zip"),
-            Fetch(url, from, to) => {
-                var request = Request.get(url.copy())
-                request.headers.push((String("Range"), "bytes={from}-{to - 1}"))
-                try http(self.g, request, number)
-            },
-        }
+/// Has the server do one thing for `refract.textures.joining`, or for `sounds`. `shown` is what a pack's file is called where a player sees it.
+pub fn does(g: GlobalCtx, what: Ask, number: u32, shown: str) ! AbiError {
+    _ = match what {
+        List(folder) => try file(g, FileOp.List, folder, [], number),
+        Read(path) => try file(g, FileOp.Read, path, [], number),
+        Write(path, bytes) => try file(g, FileOp.Write, path, bytes, number),
+        Append(path, bytes) => try file(g, FileOp.Append, path, bytes, number),
+        Delete(path) => try file(g, FileOp.Delete, path, [], number),
+        Serve(name, path) => try publish_pack(g, name, PackSource.File(path.copy()), number, file_name: shown),
+        Fetch(url, from, to) => {
+            var request = Request.get(url.copy())
+            request.headers.push((String("Range"), "bytes={from}-{to - 1}"))
+            try http(g, request, number)
+        },
     }
 }
 

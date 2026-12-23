@@ -15,55 +15,55 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 |---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---:|---|
 | 26.4.1 | 779 | ✅ | ✅ 26.4.1 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
 | 26.4 | 778 | ✅ | ✅ 26.4 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
-| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 97 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3) |
-| 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 93 % | 🟩 100 % | 🟩 96 % | 🟩 96 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 90 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | The game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
-| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 84 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
-| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 81 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In creative, picking a newer block can give another one |
-| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; worn copper armor looks like iron armor |
-| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟨 77 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should |
-| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser |
-| 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
-| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown |
-| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
-| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟥 35 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
-| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
-| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟩 98 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | A shulker box opens as a chest |
-| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 98 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3); with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play (1.9 to 26.3) |
+| 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 93 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
+| 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
+| 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
+| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | The game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
+| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
+| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In creative, picking a newer block can give another one |
+| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; worn copper armor looks like iron armor; with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
+| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory |
+| 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should; who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4) |
+| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser |
+| 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
+| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
+| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
+| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown |
+| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
+| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
+| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 73 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
+| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 73 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟩 98 % | 🟧 52 % | 🟧 73 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | A shulker box opens as a chest |
+| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
 | 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | The pack is off until the player turns it on; there is no off hand and no attack cooldown to see; powder snow can be stood on; a mount shows one rider, and elytra can't be steered |
 
 Versions in one row speak the same protocol. The last column adds up: a player on 1.12.2 has what stands in that row and in every row above it, but for what names
@@ -78,7 +78,7 @@ other versions. 26.4 and 26.4.1 have all of it.
 - **Blocks**: of the 1,311 blocks, those the game has or [the pack shows](BLOCK_LOOKS.md). What was looked at in Mojang's own game is in [LEGACY_TEXTURES](dev/LEGACY_TEXTURES.md#how-it-works).
 - **Items**: of the 1,685 items, those that look like themselves in a slot and in the hand. [Every item](ITEMS.md).
 - **Mobs**: of the 163 kinds of mobs, boats, arrows and everything else that moves, those that are themselves. The pack changes none. [Every one](ENTITIES.md).
-- **Sounds**: of the 2,049 sounds, those that play the same recordings. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).
+- **Sounds**: of the 2,049 sounds, those a player hears with the same recordings, from their game or from the pack, which has them from a player's second visit on. A game plays the steps and the digging of its own player by itself, and there the block it shows decides. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).
 - **Use: blocks**: of the 1,311 blocks, those a player bumps into, aims at and breaks just as the server does, to the pixel. [What the others do](BLOCKS.md).
 - **Use: items**: of the 1,685 items, those that place, stack, wear out and are used like the real one. [What the others do](ITEMS.md#stand-ins-that-arent-like-the-real-thing).
 - **Use: windows**: of the 24 kinds of window, such as a chest or an anvil, those that open as themselves. The others open as another one and work. ▸ means that bots also played
@@ -94,6 +94,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | After a restart of the server players have to join again themselves | 1.8 to 26.3 | measured |
 | With Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection | 1.21.5 to 26.3 | measured |
 | On a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it | 1.17 to 26.3 | measured |
+| With Refract 0.2.0 the pack has no newer sounds, and the closest old ones play | 1.9 to 26.3 | measured |
 | The game doesn't show a spear being charged | 1.8 to 1.21.10 | read in code |
 | A nautilus opens its window only with the sneak key held | 1.8 to 1.21.10 | measured |
 | A dialog the server opens is a question in the chat, with words to click | 1.8 to 1.21.5 | measured |
@@ -101,7 +102,10 @@ has seen every one of them there. What was played is in the two columns behind t
 | In creative, picking a newer block can give another one | 1.8 to 1.21.3 | read in code |
 | Lines a plugin adds to the player list can be in another order | 1.8 to 1.21.1 | measured |
 | Worn copper armor looks like iron armor | 1.8 to 1.21.1 | read in code |
+| With Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out | 1.21 to 1.21.1 | measured |
+| With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory | 1.8 to 1.20.6 | measured |
 | A few newer items stack higher or lower than they should | 1.8 to 1.20.4 | measured |
+| Who blows a goat horn with a melody of the server's data pack hears one of the game's own | 1.19 to 1.20.4 | read in code |
 | A crafter opens as a dispenser | 1.8 to 1.20.2 | measured |
 | The smithing table opens as a hopper | 1.8 to 1.19.3 | measured |
 | With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |

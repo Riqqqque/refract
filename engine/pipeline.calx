@@ -79,6 +79,7 @@ import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, stat
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.parts.{Parts}
+import textures.sounds.{Newer, newer_for}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
@@ -886,6 +887,8 @@ pub struct Translator {
     whole: Whole? = none
     // What the player digs with, for `dig_speeds`.
     digger: Digger = Digger {}
+    // The newer sounds the client has from Refract's pack, for `sounds`.
+    newer: Newer? = none
     // What the player holds, for `clicks`.
     hands: Hands
     // What the client shows, for `steady`.
@@ -940,6 +943,11 @@ impl Translator {
     /// A translator nobody configures has the catalog's defaults.
     pub fn configure(mut self, settings: own Settings) {
         self.session.configure(settings)
+    }
+
+    /// Whether the client has the recordings of the newer sounds from its pack, and so is told to play them by their names there.
+    pub fn sounding(mut self, on: bool) {
+        self.newer = if on { newer_for(self.routes.value.nodes[0].value.protocol) } else { none }
     }
 
     /// The connection's settings.
@@ -1272,7 +1280,7 @@ impl Translator {
         var r = Reader.new(body)
         var w = Writer.new()
         // A packet that can't be read is reported by the step that reads it.
-        return match sounds.turn(id, mut r, mut w) {
+        return match sounds.turn(id, mut r, mut w, newer: self.newer) {
             ok(true) => some(w.into_bytes()),
             ok(false) => none,
             err(_) => some(r.into_bytes()),
@@ -1954,6 +1962,7 @@ impl Translator {
                     }
                 },
                 Effect.Dressed(on) => self.digger.dressed = on,
+                Effect.Sounding(on) => self.sounding(on),
                 Effect.Close(reason) => {
                     if out.close == none {
                         out.close = some(reason.copy())

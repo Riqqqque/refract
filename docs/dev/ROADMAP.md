@@ -125,9 +125,12 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
-  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
-  misses 17 sounds that 1.8 has.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Since [the pack has newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) this is about
+  players who say no to it, about their first visit, about 1.8, and about a quarter of the sounds on 1.9 to 1.12.2 that the 5 MB have no room for. 1.8's own
+  table is made by hand and misses 17 sounds that 1.8 has.
+- **What the pack's sounds don't reach yet**: a block that breaks (`world_event` 2001, which a game turns into the sound of the block it shows), an explosion's own
+  sound, sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
+  *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags
@@ -164,14 +167,11 @@ out. All *read in the client's files* unless it says otherwise.
 - **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
   `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
   with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
-- **Mojang's own client behind a Velocity** is not tried, and neither is a real account. Bots on every version from 1.13 are, with a login service of ours
+- **A real account behind a Velocity** is not tried. Bots on every version from 1.13 are, and Mojang's own client on 20 of them, with a login service of ours
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
-- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
-  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list. It is the game's own (*read in the client's
-    files*). A dropped item comes in two packets, the entity and then its data with the stack, and 1.8.9 takes in what has arrived once a frame. If only the first is there, it draws the item as a stone
-    block for that frame and logs this. No rule lets the line through yet.
+- **An error in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves it out on most versions. The other parts of those visits passed.
   - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
     every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
     Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.

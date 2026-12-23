@@ -100,12 +100,12 @@ pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
     var lower = Ids.between(770, 769)!
-    lower.particles.map[TINTED_LEAVES_770] = PALE_OAK_LEAVES_769
+    lower.maps.value.particles.map[TINTED_LEAVES_770] = PALE_OAK_LEAVES_769
     var types = List<i32>()
     for id in 0..BLOCK_ENTITY_TYPES_770 {
         types.push(if id < BLOCK_ENTITY_TYPES_769 { id } else { -1 })
     }
-    lower.block_entities = some(IdMap { map: types, dst_len: usize.wrap(BLOCK_ENTITY_TYPES_769) })
+    lower.maps.value.block_entities = some(IdMap { map: types, dst_len: usize.wrap(BLOCK_ENTITY_TYPES_769) })
     return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, Orb>(), items: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
 }
 

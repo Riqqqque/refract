@@ -33,6 +33,11 @@
 /// Both are done for the server's own pack only, which comes in configuration. After any other Refract takes its look
 /// back.
 ///
+/// The newer sounds go out in the same offer (`textures.sounds`), if the host has them by then: up to 1.20.2 in one pack with
+/// the textures, from 1.20.3 on in a second one right behind, which the game asks about and loads together with the
+/// first. A client that can't fetch that one pack is offered the textures alone. The client is only told to play
+/// newer sounds once it says it has them (`Ctx.sounding`).
+///
 /// From `login` until the client has answered, the engine keeps back what the server sends
 /// (`Ctx.hold`): a chunk that left before the answer would show the old stand-ins until the client
 /// loads it again, and one sent for the pack would show a client without it the wrong blocks.
@@ -66,6 +71,9 @@ pub const READY: str = "refract:pack"
 
 /// Refract's pack, in the packets that name it.
 pub const PACK: Uuid = Uuid { most: 0x5E7A0C1B6F2D4E83, least: -0x5B2C7D1E4F3A6B99 }
+
+/// And the one with the newer sounds, where that is another.
+pub const SOUNDS: Uuid = Uuid { most: 0x5E7A0C1B6F2D4E83, least: -0x5B2C7D1E4F3A6B98 }
 
 // `ServerboundResourcePackPacket.Action`: loaded, declined, failed, accepted, downloaded...
 const LOADED: i32 = 0
@@ -181,20 +189,35 @@ fn arrived(ctx: mut Ctx<Store>) ! Error {
 }
 
 fn offer(ctx: mut Ctx<Store>) {
+    let sounds = ctx.sound_pack()
+    let several = ctx.words.client >= SEVERAL_PACKS
+    if several or sounds == none { offer_textures(mut ctx) }
+    if let served = sounds {
+        push(mut ctx, if several { SOUNDS } else { PACK }, served.url, served.sha1)
+        ctx.store.look.sounds = not several
+    }
+    ctx.store.look.phase = Phase.Offered
+    if ctx.store.look.invited {
+        ctx.remember(String(TRYING))
+    }
+}
+
+fn offer_textures(ctx: mut Ctx<Store>) {
     let pack = pack_for(ctx.words.client) else return
+    let url = address(ctx)
+    push(mut ctx, PACK, url, pack.sha1)
+}
+
+fn push(ctx: mut Ctx<Store>, id: Uuid, url: String, sha1: String) {
     var w = Writer.new()
-    w.uuid(PACK)
-    w.string(address(ctx), MAX_STRING)
-    w.string(pack.sha1, 40)
+    w.uuid(id)
+    w.string(url, MAX_STRING)
+    w.string(sha1, 40)
     // Not required, and why.
     w.bool(false)
     w.present(true)
     write(mut w, Form.Nameless, some(Tag.String(String(PROMPT))))
     ctx.to_client("add_resource_pack", w)
-    ctx.store.look.phase = Phase.Offered
-    if ctx.store.look.invited {
-        ctx.remember(String(TRYING))
-    }
 }
 
 /// `chunk_batch_start`: the offer, if it is due, or the question about the server's own. The player is in the server's
@@ -318,6 +341,8 @@ impl Handler<Store> for OtherPack {
         } else {
             finish(mut ctx, false)
             ctx.store.look.alone = none
+            // It takes the place of the one with the sounds in it.
+            if client < SEVERAL_PACKS { ctx.sounding(false) }
             if first and ctx.state == State.Configuration and has_one(ctx) and ctx.number("newer_textures_joined_mb") > 0 and (try joined_offer(mut ctx, id, url)) {
                 return
             }
@@ -445,7 +470,13 @@ pub struct Answer {}
 
 impl Handler<Store> for Answer {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        if (try ctx.r.uuid()) != PACK {
+        let id = try ctx.r.uuid()
+        if id == SOUNDS {
+            let action = try ctx.r.varint()
+            if action != ACCEPTED and action != DOWNLOADED { ctx.sounding(action == LOADED) }
+            return
+        }
+        if id != PACK {
             if ctx.store.look.alone != none {
                 let action = try ctx.r.varint()
                 joined_answer(mut ctx, action)
@@ -461,6 +492,15 @@ impl Handler<Store> for Answer {
         if action == LOADED and ctx.store.look.beneath and ctx.store.look.hidden == none {
             ctx.store.look.phase = Phase.Beneath
             return
+        }
+        if ctx.store.look.sounds {
+            ctx.store.look.sounds = false
+            if action == FAILED {
+                // It is many times as large as the one without them.
+                offer_textures(mut ctx)
+                return
+            }
+            ctx.sounding(action == LOADED)
         }
         finish(mut ctx, action == LOADED)
         if ctx.store.look.invited {
@@ -494,7 +534,7 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
     } else {
         ctx.store.look.phase = Phase.Off
         ctx.store.look.turns = false
-        ctx.store.look.undress(mut ctx.store.down.maps.ids.states)
+        ctx.store.look.undress(mut ctx.store.down.maps.ids.maps.value.states)
         ctx.store.down.looks = none
         ctx.store.up.looks = none
     }
@@ -506,7 +546,7 @@ fn wear(ctx: mut Ctx<Store>) {
     ctx.store.look.phase = Phase.On
     var looks = looks_for(ctx.words.client)
     if let hidden = ctx.store.look.hidden { looks = hidden.from(looks) }
-    ctx.store.look.dress(mut ctx.store.down.maps.ids.states, looks.states)
+    ctx.store.look.dress(mut ctx.store.down.maps.ids.maps.value.states, looks.states)
     ctx.store.look.turns = looks.turns
     ctx.store.down.looks = some(ItemLooks.of(looks))
     ctx.store.up.looks = some(ItemLooks.of(looks))

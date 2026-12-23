@@ -93,7 +93,8 @@ export function howMuch (acts) {
   const lacksItems = byVersion('docs/ITEMS.md', 'Version', 'Not in that game')
   const usedAlike = byVersion('docs/ITEMS.md', 'Version', 'Used alike')
   const itself = byVersion('docs/ENTITIES.md', 'Client', 'Itself')
-  const recordings = byVersion('docs/SOUNDS.md', 'Client', 'The same recordings')
+  const [recordings, brought] = ['The same recordings', 'From the pack'].map(head => byVersion('docs/SOUNDS.md', 'Client', head))
+  for (const [id, n] of brought) recordings.set(id, recordings.get(id) + n)
   const sums = { mobs: total('docs/ENTITIES.md', /each of the ([\d,]+) entity types/), sounds: total('docs/SOUNDS.md', /Each of the ([\d,]+) sounds/), items: total('docs/ITEMS.md', /Each of the ([\d,]+) items/) }
   const kinds = items.size - 1 // but for air
   if (sums.items !== kinds) throw new Error(`docs/ITEMS.md counts ${sums.items} items, and there are ${kinds}`)

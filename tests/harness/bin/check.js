@@ -19,7 +19,7 @@ import { repoRoot } from '../lib/paths.js'
 import { startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
 import { ASKS_ALL, changedFiles, graph, mergeBase, needs, oneOfEach, QUICK, reach, readSources } from '../lib/reach.js'
-import { bash, calcite, calx, calxRelease, hasPassed, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
+import { bash, calcite, calx, calxRelease, hasPassed, linkingLess, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
 import { toProtocol } from '../lib/versions.js'
 
 const { values } = parseArgs({
@@ -97,7 +97,7 @@ for (const file of nearest(checked)) add(form, `calx check ${file}`, { command: 
 for (const file of SAFE_ONLY) if (answer.plugin) add(form, `calx check --safe-only ${file}`, { command: exe, args: ['check', '--safe-only', file] }, file)
 // Without the marks of its lines a program's C is the same in every worktree, so one compiles it for all of them. The file and line of
 // a failed assertion are there without them too. A test that fails is run once more with them, for the whole trace.
-for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { command: exe, args: ['test', '--no-line', file], instead: ['test', file] }, file)
+for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { command: exe, args: ['test', '--no-line', file], env: linkingLess(env), instead: ['test', file] }, file)
 for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, node('--test', file), file)
 if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/compatibility.js', '--check'), 'tests/harness/bin/compatibility.js')
 
@@ -142,7 +142,7 @@ async function room () {
   begun.push(Date.now())
 }
 /** Runs one program. It ends when this one does, however that comes. */
-async function run ({ command, args, xlate: needsXlate }, { instead, its = env } = {}) {
+async function run ({ command, args, xlate: needsXlate, env: own = env }, { instead, its = instead ? env : own } = {}) {
   const given = [...(instead ?? args)]
   // The sweeps take the translator first and what they are to do with it after that.
   if (needsXlate) given.splice(1, 0, xlate)

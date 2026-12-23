@@ -50,8 +50,8 @@ export function worldOf (name) {
   return { 'level-type': 'minecraft:normal', 'generator-settings': '{}', 'generate-structures': true, 'view-distance': 8, 'simulation-distance': 4 }
 }
 
-/** `beside` are other plugins on the server, as .calcite files. */
-export async function calciteServer ({ port, dir, calcite, plugin, beside, settings, operator, logFile, properties, args }) {
+/** `beside` are other plugins on the server, as .calcite files. With a `forwardingSecret` only Velocity gets in. */
+export async function calciteServer ({ port, dir, calcite, plugin, beside, settings, operator, logFile, properties, args, forwardingSecret, calciteProperties }) {
   if (settings) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), settings)
@@ -61,7 +61,7 @@ export async function calciteServer ({ port, dir, calcite, plugin, beside, setti
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{ uuid: offlineUuid(operator), name: operator, level: 4, bypassesPlayerLimit: false }]))
   }
-  const backend = await startCalcite({ port, calcite, plugin, beside, dir, gamemode: 'survival', copyLogTo: logFile, properties, args })
+  const backend = await startCalcite({ port, calcite, plugin, beside, dir, gamemode: 'survival', copyLogTo: logFile, properties, args, forwardingSecret, calciteProperties })
   return translating(backend, { port, dir, feet: -60 })
 }
 

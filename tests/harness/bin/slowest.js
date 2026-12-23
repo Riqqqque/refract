@@ -29,6 +29,9 @@ const KNOWN = { 'a chest with 27 Chinese books of 50 pages': { turns: 5200, ms: 
 // A player's heap gives nothing back before they leave, so what it takes has to stop growing. In MiB, from the 40th chunk of a walk to
 // the 160th.
 const GROWTH = 1
+// Nothing else comes as often and is as large as a chunk, so on a server with many players this is where the time goes. In thousands of
+// turns, for a chunk of the walk. Up to 1.15.2 the blocks of a chunk are packed anew one by one.
+const chunkLimit = protocol => protocol < 735 ? 280 : 65
 
 const { join, cases, stay } = largeServer()
 const walk = [...join, ...stay(160)]
@@ -82,7 +85,7 @@ async function measure (protocol) {
   return [...await login(protocol), { name: 'the join itself', often: false, spent: Math.max(...spent.slice(0, join.length)) }, ...rows, ...theirs]
 }
 
-// How much more a player's heap has taken after 160 new chunks than after 40, and how much it has then.
+// How much more a player's heap has taken after 160 new chunks than after 40, how much it has then, and what the dearest of them took.
 function heap (protocol) {
   return new Promise((resolve, reject) => {
     const child = spawn(xlate, ['--server', '779', '--client', String(protocol), '--state', 'join', '--bound', 'clientbound', '--memory'], { stdio: ['pipe', 'pipe', 'pipe'] })
@@ -92,9 +95,11 @@ function heap (protocol) {
     child.on('error', reject)
     child.stdin.on('error', () => {})
     child.on('close', code => {
-      const taken = said.trim().split('\n').map(l => Number(l.split(' ')[1]) / 1048576)
+      const rows = said.trim().split('\n').map(l => l.split(' ').map(Number))
+      const taken = rows.map(r => r[1] / 1048576)
       if (code || taken.length !== walk.length + 1) return reject(new Error(`${protocol}: the walk ended with ${code} after ${taken.length - 1} of ${walk.length} packets: ${problems.slice(0, 400)}`))
-      resolve({ grew: taken.at(-1) - taken[join.length + 80], taken: taken.at(-1) })
+      const chunk = Math.max(...rows.slice(join.length + 1).map(r => r[3])) / 1000
+      resolve({ grew: taken.at(-1) - taken[join.length + 80], taken: taken.at(-1), chunk })
     })
     child.stdin.end(Buffer.concat(walk))
   })
@@ -119,7 +124,7 @@ const show = n => ms ? `${n.toFixed(1)} ms` : `${Math.round(n)}k turns`
 let over = 0
 for (const protocol of queue) {
   const rows = results.get(protocol).sort((a, b) => b.spent - a.spent)
-  console.log(`${gameVersionOf(protocol)} (${protocol}): ${show(rows[0].spent)}, ${rows[0].name}${heaps.has(protocol) ? `; a heap of ${heaps.get(protocol).taken} MiB after 160 chunks` : ''}`)
+  console.log(`${gameVersionOf(protocol)} (${protocol}): ${show(rows[0].spent)}, ${rows[0].name}${heaps.has(protocol) ? `; a heap of ${heaps.get(protocol).taken} MiB after 160 chunks of at most ${show(heaps.get(protocol).chunk)}` : ''}`)
   if (all) for (const r of rows.slice(1)) console.log(`    ${show(r.spent)}, ${r.name}`)
   for (const r of rows) {
     const limit = (KNOWN[r.name] ?? (r.login ? LOGIN : r.often ? OFTEN : LIMIT))[ms ? 'ms' : 'turns']
@@ -128,7 +133,11 @@ for (const protocol of queue) {
     console.error(`  TOO SLOW ${gameVersionOf(protocol)}: ${r.name} takes ${show(r.spent)}, and the limit is ${show(limit)}`)
   }
 }
-for (const [protocol, { grew, taken }] of heaps) {
+for (const [protocol, { grew, taken, chunk }] of heaps) {
+  if (chunk > chunkLimit(protocol)) {
+    over++
+    console.error(`  TOO SLOW ${gameVersionOf(protocol)}: a chunk of the walk takes ${show(chunk)}, and the limit is ${chunkLimit(protocol)}k turns`)
+  }
   if (grew <= GROWTH) continue
   over++
   console.error(`  KEEPS GROWING ${gameVersionOf(protocol)}: the heap took ${grew} MiB more from the 40th chunk to the 160th and has ${taken}, and the limit is ${GROWTH}`)

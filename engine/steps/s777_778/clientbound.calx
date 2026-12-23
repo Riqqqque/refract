@@ -93,7 +93,7 @@ impl Handler<Store> for Login {
         ctx.store.enter(try spawn_info(mut ctx.r, mut ctx.w))
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
-        send_alike(mut ctx.store.down.maps.ids.states, sent_as(ctx.words.client))
+        send_alike(mut ctx.store.down.maps.ids.maps.value.states, sent_as(ctx.words.client))
         joined(mut ctx)
     }
 }

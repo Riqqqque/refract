@@ -140,6 +140,6 @@ fn the_mapping_data_agrees_with_the_registry_reports() ! Error {
     assert((try s.down.entity(SHULKER)) == 70 and (try s.down.entity(FALLING_BLOCK)) == 26 and (try s.down.entity(111)) == 106)
     assert((try s.down.entity(AXOLOTL)) == 68 and (try s.down.entity(GOAT)) == 69)
     assert((try s.down.particle(4)) == 3 and (try s.down.particle(36)) == 34)
-    assert(s.down.items.len() == 1100usize and s.down.items.dst_len == 976usize)
-    assert(s.down.states.len() == 20342usize and s.down.states.dst_len == 17112usize)
+    assert(s.down.maps.value.items.len() == 1100usize and s.down.maps.value.items.dst_len == 976usize)
+    assert(s.down.maps.value.states.len() == 20342usize and s.down.maps.value.states.dst_len == 17112usize)
 }

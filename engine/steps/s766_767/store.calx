@@ -55,11 +55,11 @@ pub fn ids(from: i32, to: i32) -> Ids ! Error {
     let new = ATTRIBUTES_767.split(" ")
     if from == 767 {
         var made = try Ids.between(from, to)
-        made.attributes = some(by_name(new, old))
+        made.maps.value.attributes = some(by_name(new, old))
         return made
     }
     var made = try Ids.between(from, to)
-    made.attributes = some(by_name(old, new))
+    made.maps.value.attributes = some(by_name(old, new))
     return made
 }
 
@@ -88,8 +88,8 @@ impl Store {
             server.push(plain(n))
         }
         let old = ENCHANTMENTS_766.split(" ")
-        self.down.ids.enchantments = some(by_name(server, old))
-        self.up.ids.enchantments = some(by_name(old, server))
+        self.down.ids.maps.value.enchantments = some(by_name(server, old))
+        self.up.ids.maps.value.enchantments = some(by_name(old, server))
     }
 
     /// Sets the painting maps from the server's `painting_variant` registry: each entry's name
@@ -107,8 +107,8 @@ impl Store {
             })
             server.push(name)
         }
-        self.down.ids.paintings = some(IdMap { map: down, dst_len: old.len() })
-        self.up.ids.paintings = some(by_name(old, server))
+        self.down.ids.maps.value.paintings = some(IdMap { map: down, dst_len: old.len() })
+        self.up.ids.maps.value.paintings = some(by_name(old, server))
     }
 
     /// Sets the server's `jukebox_song` registry, by name in its order.

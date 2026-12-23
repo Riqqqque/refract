@@ -98,7 +98,7 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
         let palette = r.mark()
         let blocks = try r.varints(n)
         r.seek(palette)
-        for _ in r.map_states(mut w, n, ids.states.map)..n {
+        for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
             w.varint(try ids.state(try r.varint()))
         }
         var (any, solid) = (false, false)
@@ -142,8 +142,8 @@ fn states(ids: Ids, client: i32, r: mut Reader, w: mut Writer, section: i32, obs
         r.seek(end)
         return if any { some(found) } else { none }
     }
-    if bits != bits_for(ids.states.len()) or bits != bits_for(ids.states.dst_len) {
-        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.states.len()} states and {ids.to} has {ids.states.dst_len}"
+    if bits != bits_for(ids.maps.value.states.len()) or bits != bits_for(ids.maps.value.states.dst_len) {
+        fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.maps.value.states.len()} states and {ids.to} has {ids.maps.value.states.dst_len}"
     }
     let per = 64usize / usize(bits)
     let mask = (1i64 << i64(bits)) - 1

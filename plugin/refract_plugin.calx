@@ -15,9 +15,11 @@ import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
+import refract.textures.gathering
 import std.nbt.{Tag}
 import textures
 import joined
+import sounds
 import theirs
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
 import unsigned
@@ -41,6 +43,9 @@ fn load(ctx: u64) -> i32 {
     if let err(e) = textures.start(g, settings) {
         say_global(g, LOG_LEVEL_WARN, "Could not start fetching newer textures ({e.name()})")
     }
+    if let err(e) = sounds.start(g, settings) {
+        say_global(g, LOG_LEVEL_WARN, "Could not look for the newer sounds ({e.name()})")
+    }
     if settings.flag("debug") {
         let traced = if settings.flag("trace") { " with the packet trace" } else { "" }
         say_global(g, LOG_LEVEL_INFO, "Debug mode is on{traced}: see docs/dev/DEBUG.md")
@@ -58,6 +63,11 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
         let g = GlobalCtx { token: ctx }
         if let ok(true) = theirs.done(g, target) { return STATUS_OK }
         if let ok(true) = joined.done(g, target) { return STATUS_OK }
+        if u32.wrap(target) & 0xFF000000 == gathering.STEP {
+            // One that fails here is asked for again.
+            if let err(_) = sounds.done(g, target) { return STATUS_OK }
+            return STATUS_OK
+        }
         if let err(e) = textures.done(g, target) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
@@ -68,6 +78,10 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     }
     if kind == CALL_KIND_TASK and target == u64(joined.WATCH) {
         joined.watch(GlobalCtx { token: ctx })
+        return STATUS_OK
+    }
+    if kind == CALL_KIND_TASK and target == u64(sounds.WATCH) {
+        if let err(_) = sounds.watch(GlobalCtx { token: ctx }) { return STATUS_OK }
         return STATUS_OK
     }
     if kind == CALL_KIND_TASK and target == u64(theirs.WATCH) {
@@ -83,6 +97,8 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
             if let err(_) = theirs.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
         } else if target == textures.WAITS {
             if let err(_) = textures.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
+        } else if target == sounds.WANTED {
+            if let err(_) = sounds.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
         } else if target == unsigned.REFUSED {
             unsigned.told(GlobalCtx { token: ctx })
         } else {
@@ -184,6 +200,7 @@ impl Session {
             if not t.stubs().is_empty() { fail invalid() }
             var settings = self.settings.take() ?? Settings.defaults()
             textures.find(net, CURRENT, self.protocol, mut settings)
+            sounds.find(net, CURRENT, self.protocol, mut settings)
             settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
             t.configure(settings)
             if self.debug.on { t.diagnose() }

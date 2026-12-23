@@ -216,10 +216,10 @@ pub fn new_store() -> Store {
     // build fault.
     let maps = load()
     var down = Ids.between(759, 758)!
-    down.effects = maps.table(759, 758, Registry.Effect)
-    down.enchantments = maps.table(759, 758, Registry.Enchantment)
+    down.maps.value.effects = maps.table(759, 758, Registry.Effect)
+    down.maps.value.enchantments = maps.table(759, 758, Registry.Enchantment)
     var up = Ids.between(758, 759)!
-    up.effects = maps.table(758, 759, Registry.Effect)
+    up.maps.value.effects = maps.table(758, 759, Registry.Effect)
     return Store { down: down, up: up, dimensions: Map<String, Tag>(), sections: -1, chat: Map<i32, ChatKind>(), kinds: Map<i32, Kind>(), enchanting: -1, player: -1, endless: Map<i32, (u8, u8)>(), beats: 0, sequence: 0, digs: Digs.new(), clock: 0i64 }
 }
 

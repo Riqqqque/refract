@@ -80,13 +80,13 @@ export function byMark (lines) {
 
 /**
  * For a player with the game `version`, from Mojang's lists: `judge`, and `has`, whether our table says that this game has the
- * recordings of a sound.
+ * recordings of a sound, or gets them with its pack, which brings those of `newer`.
  */
-export async function earsFor (version) {
+export async function earsFor (version, newer = []) {
   const [here, newest] = await Promise.all([version, gameVersionOf(NEWEST)].map(soundFiles))
   const known = (sound) => sameAs(sound, toProtocol(version))
   // A few sounds are there and silent, such as a cod's, and the steps on roots before 1.18.
-  return { judge: judgeOf(here, newest, known), has: (sound) => [here.sounds.get(known(sound)), newest.sounds.get(sound)].every(files => files?.length) }
+  return { judge: judgeOf(here, newest, known), has: (sound) => newer.includes(sound) || [here.sounds.get(known(sound)), newest.sounds.get(sound)].every(files => files?.length) }
 }
 
 const KINDS = ['right', 'own', 'another', 'nothing']

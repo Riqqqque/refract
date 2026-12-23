@@ -32,7 +32,7 @@ run(async () => {
   const { values, positionals } = cli(USAGE, { all: { type: 'boolean' } }, { allowPositionals: true })
   const said = positionals[0] ?? ''
   const asRun = /^\d{8,}$/.test(said) ? said : /\/actions\/runs\/(\d+)/.exec(said)?.[1]
-  let what, ids
+  let what, ids, number
   if (asRun) {
     ids = [asRun]
     const { name, head_branch: branch, head_sha: sha } = await api(`actions/runs/${asRun}`)
@@ -44,7 +44,8 @@ run(async () => {
     const mine = said ? pull.headRefOid : git('rev-parse', 'HEAD')
     if (mine !== pull.headRefOid) throw new Error(`#${pull.number} is at ${pull.headRefOid.slice(0, 8)} on GitHub, and you are at ${mine.slice(0, 8)}: push first`)
     ids = await runsOf(mine, pull.number)
-    what = `#${pull.number} (${mine.slice(0, 8)})`
+    number = pull.number
+    what = `#${number} (${mine.slice(0, 8)})`
   }
   const began = Date.now()
   const red = []
@@ -58,5 +59,10 @@ run(async () => {
   console.log(bad
     ? `RED: ${what}, ${red.map(j => j.name).join(', ') || runs.map(r => r.state.conclusion).join(', ')}${left ? `; ${count(left, 'job')} not waited for` : ''}`
     : `ok: ${what}, ${count(jobs.filter(j => j.conclusion === 'success').length, 'job')} in ${minutes(took)}, waited ${minutes(Date.now() - began)}`)
-  return bad ? 1 : 0
+  if (bad || !number) return bad ? 1 : 0
+  // Green is not in main yet, and one that conflicts stays open whatever it was told.
+  const { mergeable, state, autoMergeRequest: auto } = JSON.parse(await gh('pr', 'view', String(number), '--json', 'mergeable,state,autoMergeRequest'))
+  if (state === 'OPEN' && mergeable === 'CONFLICTING') { console.log(`CONFLICT: #${number} stays open. Merge main into it.`); return 1 }
+  if (state === 'OPEN' && !auto) console.log(`#${number} isn't told to merge: gh pr merge ${number} --auto --squash`)
+  return 0
 })

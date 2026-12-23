@@ -51,6 +51,9 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   ([how it's tested](TESTING.md#drag-and-drop-and-the-resource-packs)). Windows has no hot restart: the server tells
   everyone to join again and ends, unless `restart-transfer-address` names another server, and whatever runs it has
   to start it again.
+- **On Windows Calcite can't load Refract in a folder whose path has 115 characters or more.** It unpacks the library to `cache/plugins/bundles/`, which makes a path of 260, and the log says
+  `Plugin refract didn't load: its library didn't open: cache/plugins/bundles/…: not found`. A shorter folder helps. The fault is Calx's, which measures a relative path without the folder it counts from
+  ([Calx #228](https://github.com/ellipog/calx/pull/228), open). Paths longer than that work once it is in.
 - The native client is left alone. The plugin claims implemented older release protocols,
   using the announced version for status. Other versions follow Calcite's built-in refusal.
 

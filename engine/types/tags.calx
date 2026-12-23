@@ -88,11 +88,11 @@ pub const TAG_LISTS: [str; 4] = ["minecraft:block", "minecraft:item", "minecraft
 pub fn members(registry: String, down: Ids, up: Ids, r: mut Reader, w: mut Writer, scratch: mut Writer) ! Error {
     let n = try r.count(MAX_LIST)
     if registry == "minecraft:block" {
-        try mapped(n, down.blocks, up.blocks, "block", down.from, up.from, mut r, mut w, mut scratch)
+        try mapped(n, down.maps.value.blocks, up.maps.value.blocks, "block", down.from, up.from, mut r, mut w, mut scratch)
     } else if registry == "minecraft:item" {
-        try mapped(n, down.items, up.items, "item", down.from, up.from, mut r, mut w, mut scratch)
+        try mapped(n, down.maps.value.items, up.maps.value.items, "item", down.from, up.from, mut r, mut w, mut scratch)
     } else if registry == "minecraft:entity_type" {
-        try mapped(n, down.entities, up.entities, "entity type", down.from, up.from, mut r, mut w, mut scratch)
+        try mapped(n, down.maps.value.entities, up.maps.value.entities, "entity type", down.from, up.from, mut r, mut w, mut scratch)
     } else {
         w.varint(i32.wrap(n))
         try r.copy_varints(mut w, n)
@@ -105,11 +105,11 @@ pub fn every_member(registry: String, down: Ids, r: mut Reader, w: mut Writer) !
     let n = try r.count(MAX_LIST)
     w.varint(i32.wrap(n))
     if registry == "minecraft:block" {
-        try every(n, down.blocks, "block", down.from, mut r, mut w)
+        try every(n, down.maps.value.blocks, "block", down.from, mut r, mut w)
     } else if registry == "minecraft:item" {
-        try every(n, down.items, "item", down.from, mut r, mut w)
+        try every(n, down.maps.value.items, "item", down.from, mut r, mut w)
     } else if registry == "minecraft:entity_type" {
-        try every(n, down.entities, "entity type", down.from, mut r, mut w)
+        try every(n, down.maps.value.entities, "entity type", down.from, mut r, mut w)
     } else {
         try r.copy_varints(mut w, n)
     }
@@ -317,8 +317,8 @@ fn member_counts_handle_collisions_duplicates_and_empty_tags() ! Error {
     var up = try Ids.between(772, 773)
     // 1 is a fallback for 2. Keep both occurrences of 0 in order and
     // canonicalize the overlong encodings on the way out.
-    down.blocks = IdMap { map: [1, 0, 0], dst_len: 2usize }
-    up.blocks = IdMap { map: [1, 0], dst_len: 3usize }
+    down.maps.value.blocks = IdMap { map: [1, 0, 0], dst_len: 2usize }
+    up.maps.value.blocks = IdMap { map: [1, 0], dst_len: 3usize }
     var r = Reader.new(from_hex("8400 8000 02 01 00  01 02  00  01 01  02 ffffffff0f 8100"))
     var w = Writer.new()
     var scratch = Writer.new()
@@ -411,7 +411,7 @@ fn every_lost_tag_has_members_that_can_be_read() ! Error {
 fn malformed_members_keep_the_original_error_and_cursor() ! Error {
     var down = try Ids.between(773, 772)
     let up = try Ids.between(772, 773)
-    down.blocks.map[0] = -1
+    down.maps.value.blocks.map[0] = -1
     var scratch = Writer.new()
     let cases = [
         ("minecraft:block", "0100", "block -1 doesn't exist in protocol 772"),

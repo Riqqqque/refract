@@ -121,7 +121,7 @@ pub fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         let n = try r.count(1usize << usize(bits))
         if n == 0usize { fail "empty local block palette" }
         w.count(n)
-        for _ in r.map_states(mut w, n, ids.states.map)..n { w.varint(try ids.state(try r.varint())) }
+        for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n { w.varint(try ids.state(try r.varint())) }
         let words = try r.count(512usize)
         if words != 64usize * usize(bits) { fail "{words} longs in a {bits}-bit section" }
         w.count(words)

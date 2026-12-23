@@ -61,6 +61,8 @@ pub struct Look {
     /// The server's own offer as it was, while the client has one with both packs in it (`textures.joined`) and
     /// hasn't said what became of it.
     pub alone: List<u8>? = none
+    /// Whether the pack the client was offered has the newer sounds in it (`textures.sounds`).
+    pub sounds: bool = false
     /// The player decides in the chat (`invite`), and has just clicked, so they are waiting to hear.
     pub invited: bool = false
     pub clicked: bool = false
