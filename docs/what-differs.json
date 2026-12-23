@@ -3,6 +3,7 @@
   {"up_to": "26.3", "from": "1.21.5", "what": "with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection", "how": "measured"},
   {"up_to": "26.3", "from": "1.17", "what": "on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it", "how": "measured"},
   {"up_to": "26.3", "from": "1.9", "what": "with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play", "how": "measured"},
+  {"up_to": "26.3", "from": "1.19.4", "what": "with the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them", "how": "measured"},
   {"up_to": "1.21.10", "what": "the game doesn't show a spear being charged", "how": "read in code", "readme": true},
   {"up_to": "1.21.10", "what": "a nautilus opens its window only with the sneak key held", "how": "measured"},
   {"up_to": "1.21.5", "what": "a dialog the server opens is a question in the chat, with words to click", "how": "measured"},

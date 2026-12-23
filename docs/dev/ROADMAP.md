@@ -20,11 +20,14 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
-  1.16.5 213 of 548, 1.18.2 164 of 413, 1.20.1 115 of 308, 1.21.1 72 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
+- **Up to 1.19.3 most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
+  1.16.5 213 of 548, 1.18.2 164 of 413, and the games before
   1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
   ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
-  [BLOCK_LOOKS](../BLOCK_LOOKS.md).
+  [BLOCK_LOOKS](../BLOCK_LOOKS.md). An armor stand with the block on its head could do there what a display does from 1.19.4 on. Nobody has tried it. Start: `tools/textures/coats.js`.
+- **From 1.19.4 on the rest is shown by [displays](LEGACY_TEXTURES.md#displays-over-a-stand-in)**, for the nearest blocks up to 32 blocks away and at most 1,024 displays. Farther off, or in a
+  city of newer stairs, a player sees the stand-ins. *Seen* in Mojang's own game. What still goes as something else is what the game draws by code (signs, copper chests, shelves), brittle ice,
+  a sulfur spike and an icicle.
 - **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
   stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
   right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
