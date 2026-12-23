@@ -381,6 +381,7 @@ test('digging times follow vanilla\'s formula', () => {
   assert.equal(breakMs({ hardness: 2, material: 'mineable/axe' }, 'axe', 5), 500)
   assert.equal(breakMs({ hardness: 3, material: 'incorrect_for_wooden_tool', harvestTools: { 9: true } }, 'pickaxe', 9), 750)
   assert.equal(breakMs({ hardness: 1.5, material: 'mineable/pickaxe', harvestTools: { 9: true } }), 7500)
+  assert.equal(breakMs({ hardness: 3, material: 'mineable/pickaxe', harvestTools: { 9: true } }, 'axe', 5, 27), 2350)
   assert.equal(breakMs({ hardness: 0 }), 0)
 })
 

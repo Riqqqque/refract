@@ -6,5 +6,5 @@
 /// (`textures/looks.calx`).
 module gen.looks
 
-pub const RECIPE: [u8; 1213656] = embed("textures.bin")
-pub const LOOKS: [u8; 341218] = embed("looks.bin")
+pub const RECIPE: [u8; 1270886] = embed("textures.bin")
+pub const LOOKS: [u8; 358476] = embed("looks.bin")

@@ -13,7 +13,7 @@ module steps.s775_776.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s775_776.clientbound.{Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, LoginFinished, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Teams, UpdateAttributes, UpdateRecipes}
+import steps.s775_776.clientbound.{Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, EntityStatus, Explode, LevelEvent, LevelParticles, Login, LoginFinished, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, Respawn, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Teams, UpdateAttributes, UpdateRecipes}
 import steps.s775_776.registries.{RegistryData, UpdateTags}
 import steps.s775_776.serverbound.{ContainerClick, SetCreativeModeSlot, SpectateEntity}
 import steps.s775_776.store.{Store, new_store}
@@ -38,6 +38,7 @@ pub fn step() -> Step {
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<EntityStatus>(down, play, cb, "entity_status")
     // What a slime has moves from 16 on.
     t.plain_below(down, play, cb, "entity_metadata", 16)
     t.rewrite<Teams>(down, play, cb, "teams")

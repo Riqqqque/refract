@@ -80,6 +80,8 @@ pub struct Settings {
     pub sounds: Served? = none
     /// Nor this: who the player is, once the server has let them in.
     pub me: Uuid? = none
+    /// Nor this: whether they come through a Velocity (`Ctx.waits_for_login`).
+    pub proxied: bool = false
 }
 
 impl Settings {

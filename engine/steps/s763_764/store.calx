@@ -22,6 +22,7 @@ pub enum Kept {
     Payload
     Features
     Tags
+    Pack
 }
 
 /// A packet the server sent in configuration, kept for after `login`.

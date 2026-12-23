@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util'
 import { repoRoot } from '../lib/paths.js'
 import { startProcess } from '../lib/proc.js'
 import { calx, forAllTests } from '../lib/shared.js'
-import { chosen, runAll, testProgram } from '../lib/test-program.js'
+import { chosen, ofSource, runAll, testProgram } from '../lib/test-program.js'
 
 const { values: { confirm }, positionals } = parseArgs({ options: { confirm: { type: 'boolean' } }, allowPositionals: true })
 // Compiling everything takes about a minute on GitHub, and no test takes half a minute.
@@ -49,8 +49,7 @@ async function test (args, env) {
   wait()
   await running.exited
   clearTimeout(timer)
-  // What it says of the copy is of the source, line for line.
-  return { said: running.lines.join('\n').replaceAll(`${into.replaceAll('\\', '/')}/`, ''), ended }
+  return { said: ofSource(running.lines.join('\n'), into), ended }
 }
 
 const { passed, all, failed } = await runAll(some, {

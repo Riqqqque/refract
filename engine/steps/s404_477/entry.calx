@@ -4,7 +4,7 @@ module steps.s404_477.entry
 import gen.packets.{packet_names}
 import state.{Bound, Dir, State}
 import step.{Ctx, Handler, Step, Table, expect_complete}
-import steps.s404_477.entities.{Difficulty, Effect, EntityMetadata, LevelParticles, Login, RemoveEntities, Respawn, SpawnEntity, SpawnLiving, SpawnPlayer}
+import steps.s404_477.entities.{Difficulty, Effect, EntityMetadata, EntityStatus, LevelParticles, Login, RemoveEntities, Respawn, SpawnEntity, SpawnLiving, SpawnPlayer}
 import steps.s404_477.items.{BookData, OpenBook, Unlock, Advancements, Cooldown, CreativeSlot, DeclareRecipes, EditBook, Equipment, SetSlot, TradeList, WindowClick, WindowItems}
 import steps.s404_477.store.{Store, new_store}
 import steps.s404_477.world.{AfterId, AtPosition, BlockAction, BlockChange, LevelEvent, MapData, MultiBlockChange, Painting, Place, TileEntity}
@@ -31,6 +31,7 @@ pub fn step() -> Step {
     t.custom<SpawnPlayer>(down, play, cb, "named_entity_spawn")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.rewrite<EntityStatus>(down, play, cb, "entity_status")
     // The pose is at 6 since 1.14.
     t.plain_below(down, play, cb, "entity_metadata", 6)
     t.custom<Equipment>(down, play, cb, "entity_equipment")

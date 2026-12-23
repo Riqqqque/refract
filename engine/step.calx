@@ -39,7 +39,7 @@ import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import textures.joined.{Joined, mark_of}
 import textures.sounds.{Served}
-import version.{step_name}
+import version.{CONFIGURATION_FROM, step_name}
 import wire.{Position, Reader, Uuid, Writer, to_hex}
 import words.component.{Words}
 
@@ -332,6 +332,15 @@ impl<S> Ctx<S> {
         return none
     }
 
+    /// Whether the client gets nothing before the server's first `login` but the connection's own packets. A Velocity
+    /// in front throws away all else for a client without a configuration, up to 1.20.1.
+    pub fn waits_for_login(self) -> bool {
+        if let s = self.settings {
+            return s.value.proxied and self.words.client < CONFIGURATION_FROM
+        }
+        return false
+    }
+
     /// Whether the host may have a pack for this client in a while (`await_pack`).
     pub fn pack_coming(self) -> bool {
         if let s = self.settings {
@@ -346,12 +355,13 @@ impl<S> Ctx<S> {
         return if s.value.flag("newer_sounds") { s.value.sounds.copy() } else { none }
     }
 
-    /// The pack made of the server's own at `url` and Refract's for this client, if the host has it.
-    pub fn joined_pack(self, url: String) -> Joined? {
+    /// The pack made of the server's own at `url` with the SHA-1 `sha1` and Refract's for this client, if the host has it, or
+    /// the client from before a restart (`kept_packs`).
+    pub fn joined_pack(self, url: String, sha1: String) -> Joined? {
         if let s = self.settings {
             let mark = mark_of(url)
             for j in s.value.joined {
-                if j.mark == mark { return some(j.copy()) }
+                if j.mark == mark and (j.of.is_empty() or j.of == sha1) { return some(j.copy()) }
             }
         }
         return none

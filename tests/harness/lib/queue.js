@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { refRoot, repoRoot } from './paths.js'
+import { killTrees } from './proc.js'
 import { bash } from './shared.js'
 
 /** The queue's script, or null. */
@@ -17,9 +18,10 @@ export function queueScript () {
 /**
  * Waits for a turn. The answer's `giveBack` ends it, and so does the end of this program, however it comes. With `server`, a number no
  * other of ours has at the same time, it is one for a server with its bot: there are fewer of those, and they aren't slowed down.
- * `job` is what it is for, as two of the same kind in one worktree wait for each other. `log` hears of it when it takes a while.
+ * `job` is what it is for, as two of the same kind in one worktree wait for each other. `log` hears of it when it takes a while. `signal`
+ * leaves the line again.
  */
-export async function takeTurn (who = process.env.REFRACT_THREAD ?? path.basename(repoRoot()), { server, job = 'check', log = () => {} } = {}) {
+export async function takeTurn (who = process.env.REFRACT_THREAD ?? path.basename(repoRoot()), { server, job = 'check', log = () => {}, signal } = {}) {
   const script = queueScript()
   // A job the queue started has its turn already.
   if (!script || process.env.REFRACT_TURN) return { giveBack () {} }
@@ -35,6 +37,13 @@ export async function takeTurn (who = process.env.REFRACT_THREAD ?? path.basenam
   await new Promise((resolve, reject) => {
     child.stdout.on('data', d => { if (String(d).includes('turn')) resolve() })
     child.on('error', reject)
+    // What the queue's script has started may hold on to its output for longer, and nobody listens to that any more.
+    signal?.addEventListener('abort', () => {
+      killTrees([child])
+      for (const stream of child.stdio) stream.destroy()
+      child.unref()
+      reject(new Error('left the line'))
+    })
     child.on('close', code => reject(Object.assign(new Error(`no turn on this machine: ${said.trim() || `the queue ended with ${code}`}`), { code })))
   }).finally(() => clearTimeout(slow))
   return { giveBack () { child.stdin.end() } }

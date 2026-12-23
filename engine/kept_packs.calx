@@ -15,8 +15,15 @@
 ///
 /// Games up to 1.20.1 hold on to a server's pack until they disconnect, and so do those from 1.20.3 on. 1.20.2 lets go of it
 /// when it goes back to configuration, so its packs aren't followed.
+///
+/// A game that holds one pack may have the one the host made of the server's own and Refract's (`textures.joined`). The players are
+/// back before a process that has just started has that one again. So what goes over the restart says too which pack of the
+/// server's it stands for, and Refract offers it in that one's place as if the host had it (`Packs.joined`). It holds for the
+/// same pack of the server's, by address and SHA-1, and the same one of Refract's.
 module kept_packs
 
+import textures.joined.{Joined, mark_of}
+import textures.looks.{pack_for}
 import wire.{MAX_STRING, Reader, Uuid, WireError, Writer}
 
 /// 1.20.2, the first game with configuration.
@@ -39,6 +46,8 @@ pub struct PackPackets {
     client: i32
     game: Places
     configuration: Places
+    // What the server offers one with, in the game and in configuration.
+    server: (i32, i32)
 }
 
 // The IDs in one state, or -1.
@@ -61,11 +70,11 @@ fn places(sent: List<String>, said: List<String>) -> Places {
     return Places { offer: if one >= 0 { one } else { place(sent, "add_resource_pack") }, removal: place(sent, "remove_resource_pack"), answer: place(said, ANSWER) }
 }
 
-/// For a client on `client`, with the names of what it is sent and says in the game and in configuration. None if it
-/// doesn't keep its packs.
-pub fn pack_packets(client: i32, sent: List<String>, said: List<String>, set_up: List<String>, setting_up: List<String>) -> PackPackets? {
+/// For a client on `client`, with the names of what it is sent and says in the game and in configuration, and of what the
+/// server sends in both. None if it doesn't keep its packs.
+pub fn pack_packets(client: i32, sent: List<String>, said: List<String>, set_up: List<String>, setting_up: List<String>, server: List<String>, server_sets_up: List<String>) -> PackPackets? {
     if client == FORGETS { return none }
-    return some(PackPackets { client: client, game: places(sent, said), configuration: places(set_up, setting_up) })
+    return some(PackPackets { client: client, game: places(sent, said), configuration: places(set_up, setting_up), server: (place(server, OFFERS[0]), place(server_sets_up, OFFERS[0])) })
 }
 
 impl PackPackets {
@@ -111,8 +120,20 @@ struct Pack {
     // Zero where packs have none.
     id: Uuid
     sha1: String
+    url: String
+    // What it stands for, if it was made of that and Refract's.
+    of: Own? = none
     // Whether the client has it from before the restart, and the server hasn't offered it since.
     before: bool = false
+}
+
+// A pack of the server's own.
+struct Own {
+    // `mark_of` its address.
+    mark: String
+    sha1: String
+    // The SHA-1 of Refract's that went into the one with both.
+    ours: String
 }
 
 /// What one connection's client has.
@@ -120,12 +141,35 @@ pub struct Packs {
     has: List<Pack> = []
     // Offered, and not answered to the end yet.
     asked: List<Pack> = []
+    // The server's own that it offered last, until the client is offered that or what it became. Behind a Velocity that is
+    // some packets later.
+    theirs: Own? = none
     // Two were offered at once to a client whose answers don't say which they are about.
     unsure: bool = false
     changed: bool = false
 }
 
 impl Packs {
+    /// A packet from either side, before the chain has it: notes the pack in one from the server (`way_down`).
+    pub fn comes(mut self, packets: PackPackets, way_down: bool, in_game: bool, id: i32, body: List<u8>) {
+        if not way_down or packets.several() or id != (if in_game { packets.server.0 } else { packets.server.1 }) { return }
+        self.theirs = none
+        let ours = pack_for(packets.client) else return
+        let ok(pack) = offered(true, body) else return
+        if not pack.sha1.is_empty() { self.theirs = some(Own { mark: mark_of(pack.url), sha1: pack.sha1, ours: ours.sha1.copy() }) }
+    }
+
+    /// The packs of both that the client has from before the restart and that would be made the same way today.
+    pub fn joined(self, packets: PackPackets) -> List<Joined> {
+        var out = List<Joined>()
+        let ours = pack_for(packets.client) else return out
+        for p in self.has {
+            let from = p.of else continue
+            if p.before and from.ours == ours.sha1 { out.push(Joined { mark: from.mark.copy(), url: p.url.copy(), sha1: p.sha1.copy(), of: from.sha1.copy() }) }
+        }
+        return out
+    }
+
     /// A packet to the client that `follows`. Gives the client's answers if it isn't to be sent, in order.
     pub fn sent(mut self, packets: PackPackets, in_game: bool, id: i32, body: List<u8>) -> List<List<u8>>? {
         // The client is the one to complain of a packet that can't be read.
@@ -133,9 +177,12 @@ impl Packs {
             if let ok(which) = removed(body) { self.forget(which) }
             return none
         }
-        let ok(pack) = offered(packets.several(), body) else return none
+        let ok(read) = offered(packets.several(), body) else return none
+        var pack = read
+        if let from = self.theirs.take() { if from.sha1 != pack.sha1 { pack.of = some(from) } }
         if let at = self.has.position(|p| p.before and p.id == pack.id and p.sha1 == pack.sha1) {
             self.has[at].before = false
+            self.has[at].url = pack.url.copy()
             return some(packets.said_of(pack))
         }
         if packets.several() {
@@ -183,6 +230,9 @@ impl Packs {
         for p in self.has {
             w.uuid(p.id)
             w.string(p.sha1, MAX_STRING)
+            w.string(p.url, MAX_STRING)
+            w.present(p.of != none)
+            if let from = p.of { for part in [from.mark.copy(), from.sha1.copy(), from.ours.copy()] { w.string(part, MAX_STRING) } }
         }
         return some(w.into_bytes())
     }
@@ -198,8 +248,8 @@ impl Packs {
 fn offered(several: bool, body: List<u8>) -> Pack ! WireError {
     var r = Reader.new(body.copy())
     let id = if several { try r.uuid() } else { Uuid { most: 0, least: 0 } }
-    _ = try r.string(MAX_STRING)
-    return Pack { id: id, sha1: try r.string(MAX_STRING) }
+    let url = try r.string(MAX_STRING)
+    return Pack { id: id, sha1: try r.string(MAX_STRING), url: url }
 }
 
 // Which pack goes, or none for all of them.
@@ -222,7 +272,9 @@ fn read_kept(kept: List<u8>) -> List<Pack> ! WireError {
     var r = Reader.new(kept.copy())
     if (try r.u8()) != FORMAT { return out }
     for _ in 0usize..(try r.count(MOST)) {
-        out.push(Pack { id: try r.uuid(), sha1: try r.string(MAX_STRING), before: true })
+        var pack = Pack { id: try r.uuid(), sha1: try r.string(MAX_STRING), url: try r.string(MAX_STRING), before: true }
+        if try r.present() { pack.of = some(Own { mark: try r.string(MAX_STRING), sha1: try r.string(MAX_STRING), ours: try r.string(MAX_STRING) }) }
+        out.push(pack)
     }
     return out
 }
@@ -246,7 +298,7 @@ fn test_answer(client: i32, id: Uuid?, action: i32) -> List<u8> {
 @test
 fn a_client_with_one_pack_at_a_time_keeps_it() {
     for client in [47, 110, 210, 763] {
-        let packets = PackPackets { client: client, game: Places { offer: 1, removal: -1, answer: 2 }, configuration: Places { offer: -1, removal: -1, answer: -1 } }
+        let packets = PackPackets { client: client, game: Places { offer: 1, removal: -1, answer: 2 }, configuration: Places { offer: -1, removal: -1, answer: -1 }, server: (3, 4) }
         assert(packets.follows(true, 1) and not packets.follows(true, 2) and not packets.follows(false, -1) and packets.answers(true, 2))
         var p = Packs {}
         assert(p.sent(packets, true, 1, test_offer(none, "ab")) == none and p.news() == none)
@@ -285,7 +337,7 @@ fn a_client_with_one_pack_at_a_time_keeps_it() {
 
 @test
 fn a_client_with_several_packs_keeps_each() {
-    let packets = PackPackets { client: 765, game: Places { offer: 1, removal: 0, answer: 2 }, configuration: Places { offer: 7, removal: 6, answer: 5 } }
+    let packets = PackPackets { client: 765, game: Places { offer: 1, removal: 0, answer: 2 }, configuration: Places { offer: 7, removal: 6, answer: 5 }, server: (3, 4) }
     let (a, b) = (some(Uuid { most: 1, least: 2 }), some(Uuid { most: 3, least: 4 }))
     var p = Packs {}
     assert(p.sent(packets, false, 7, test_offer(a, "ab")) == none and p.sent(packets, false, 7, test_offer(b, "cd")) == none)
@@ -316,6 +368,33 @@ fn a_client_with_several_packs_keeps_each() {
     var empty = Packs {}
     empty.go_on(kept)
     assert(empty.sent(packets, true, 0, [0]) == none and empty.sent(packets, true, 1, test_offer(a, "ab")) == none)
+}
+
+@test
+fn a_pack_made_of_the_servers_own_says_so_after_a_restart() {
+    let packets = PackPackets { client: 340, game: Places { offer: 1, removal: -1, answer: 2 }, configuration: Places { offer: -1, removal: -1, answer: -1 }, server: (3, 4) }
+    let theirs = test_offer(some(Uuid { most: 1, least: 2 }), "cd")
+    // Which of the server's packets, and whether the client gets the one with both.
+    for (id, sha1, made) in [(4, "ab", true), (4, "cd", false), (3, "ab", false)] {
+        var p = Packs {}
+        p.comes(packets, true, false, id, theirs)
+        // Other packets may come before the client is asked.
+        p.comes(packets, true, false, 9, [])
+        p.comes(packets, false, false, 2, [])
+        assert(p.sent(packets, true, 1, test_offer(none, sha1)) == none)
+        p.comes(packets, false, false, 2, test_answer(340, none, LOADED))
+        p.answered(packets, test_answer(340, none, LOADED))
+        var here = Packs {}
+        here.go_on(p.news()!)
+        let all = here.joined(packets)
+        assert(all.len() == (if made { 1usize } else { 0usize }))
+        if made { assert(all[0].mark == mark_of("http://a/") and all[0].url == "http://a/" and all[0].sha1 == "ab" and all[0].of == "cd") }
+        // Refract's own is another by now.
+        if made {
+            here.has[0].of = some(Own { mark: String(), sha1: String("cd"), ours: String("old") })
+            assert(here.joined(packets).is_empty())
+        }
+    }
 }
 
 @test

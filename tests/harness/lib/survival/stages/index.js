@@ -82,6 +82,7 @@ import usedOnce from './used-once.js'
 import stacks from './stacks.js'
 import hidden from './hidden.js'
 import holding from './holding.js'
+import signs from './signs.js'
 import creative from './creative.js'
 import pickBlock from './pick-block.js'
 import otherHand from './other-hand.js'
@@ -156,7 +157,7 @@ export const STAGES = [
   riding,
   mounts,
   longRide,
-  husbandry,
+  husbandry, signs,
   thereAndBack,
   lectern,
   workshop,

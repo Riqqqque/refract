@@ -1,0 +1,37 @@
+{
+  "commands": [
+    "gamerule spawn_mobs false",
+    "gamerule advance_time false",
+    "time set noon",
+    "kill @e[type=!player]"
+  ],
+  "blocks": [
+    "oak_shelf[facing=south]", "cherry_shelf[facing=south]", "warped_shelf[facing=south]", "pale_oak_shelf[facing=north]", "bamboo_shelf[facing=east]", "crimson_shelf[facing=west]", "spruce_shelf[facing=south]",
+    "copper_golem_statue[facing=south]", "exposed_copper_golem_statue[facing=south]", "weathered_copper_golem_statue[facing=south]", "waxed_oxidized_copper_golem_statue[facing=south]", "dried_ghast[facing=south]", "honey_block", "bell[attachment=floor,facing=south]",
+    "stonecutter[facing=south]", "grindstone[face=floor,facing=south]", "grindstone[face=floor,facing=east]", "sweet_berry_bush[age=1]", "sweet_berry_bush[age=3]", "cherry_sapling", "poppy",
+    "cornflower", "lily_of_the_valley", "wither_rose", "torchflower", "warped_roots", "crimson_roots", "nether_sprouts",
+    "potted_cornflower", "potted_lily_of_the_valley", "potted_wither_rose", "potted_warped_roots", "potted_crimson_fungus", "potted_cherry_sapling", "potted_azalea_bush"
+  ],
+  "steps": [
+    {"command": "fill -2 -60 -4 2 -58 2 minecraft:air"},
+    {"command": "setblock 0 -59 -3 minecraft:stone"},
+    {"command": "setblock 0 -59 -2 minecraft:oak_shelf[facing=south]"},
+    {"command": "item replace entity {player} hotbar.0 with minecraft:diamond 3"},
+    {"command": "item replace entity {player} hotbar.1 with minecraft:stone 3"},
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 1.5, -1.8]},
+    {"key": "1"},
+    {"wait": 800},
+    {"shot": "the shelf before the click"},
+    {"right": 60},
+    {"wait": 900},
+    {"shot": "the shelf after a click with diamonds"},
+    {"expect": "items block 0 -59 -2 container.* minecraft:diamond"},
+    {"key": "2"},
+    {"wait": 300},
+    {"right": 60},
+    {"wait": 900},
+    {"shot": "the shelf after a click with stone"},
+    {"expect": "items block 0 -59 -2 container.* minecraft:stone"},
+    {"expect": "block 0 -59 -1 minecraft:air"}
+  ]
+}

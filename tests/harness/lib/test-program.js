@@ -89,6 +89,32 @@ const [ALONE, STUCK] = [20, 3]
 const list = (names) => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '')
 
 /**
+ * The lines of `calx test` that tell of a test that failed, or `''`: its own, and what it wrote, which is indented. With `names` only of
+ * those tests, and not of one that couldn't start, which says nothing about the test.
+ */
+export function whatFailed (said, names) {
+  let failing = false
+  return said.split('\n').filter(line => {
+    if (!line.startsWith('    ')) failing = names ? names.some(name => line.startsWith(`FAIL  ${name}:`)) && !line.endsWith("it couldn't start") : line.startsWith('FAIL  ')
+    return failing
+  }).join('\n')
+}
+
+/** Is given the lines of the one program as they come, and says so when a test has failed and all tests of its file have been heard. */
+export function faultHeard () {
+  let failing
+  return (line) => {
+    const [, how, file] = /^(ok|FAIL) +(f\d+_of_)/.exec(line) ?? []
+    if (failing) return file !== undefined && file !== failing
+    if (how === 'FAIL' && !line.endsWith("it couldn't start")) failing = file
+    return false
+  }
+}
+
+/** What the compiler and the tests say of the copy in `into`, said of the source, which is the same line for line. */
+export const ofSource = (said, into) => said.replaceAll(`${into.replaceAll('\\', '/')}/`, '')
+
+/**
  * Those of `names` whose file is one of `files`, or all of them when there are none, with the tests that have one of `pieces` in their
  * name. Where a whole file is one process, all its tests run when one of them is meant.
  */
@@ -121,8 +147,7 @@ export async function runAll (names, { together, alone, say, jobs = 4 }) {
     const { said, ended } = await together([...now.values()].flatMap(({ pick, picks }) => picks ?? [pick]))
     for (const [file, failed] of cameOf(said, now)) if (!failed) left.get(file).clear(); else if (failed.length) left.set(file, new Set(failed))
     // What failed and why, or all of it when it doesn't even compile.
-    const why = said.split('\n').filter((line, i, lines) => line.startsWith('FAIL') || (line.startsWith('    ') && lines.slice(0, i).findLast(l => !l.startsWith('    '))?.startsWith('FAIL')))
-    if (why.length) say(why.join('\n'))
+    if (whatFailed(said)) say(whatFailed(said))
     else if (missing().length === names.size) say(`Nothing has passed. It said:\n${said.trim().split('\n').slice(0, 40).join('\n')}`)
     if (ended) break
     const heard = new Set(said.split('\n').flatMap(line => /^(?:ok {4}|FAIL {2})(\w+)/.exec(line)?.[1] ?? []))

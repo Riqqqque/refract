@@ -67,7 +67,7 @@ fn preexisting_ids_round_trip_and_new_content_uses_known_stand_ins() ! Error {
     for offset in 0..32 {
         assert((try s.down.state(11198 + offset)) == 11198 + offset / 2)
     }
-    for (src, dst) in [(698, 725), (878, 617), (879, 13), (880, 13), (881, 687), (882, 321), (883, 299)] {
+    for (src, dst) in [(698, 725), (878, 617), (879, 13), (880, 13), (881, 687), (882, 330), (883, 299)] {
         assert((try s.down.item(src)) == dst, "item {src}")
         assert((try s.member(1, src)) == none)
     }

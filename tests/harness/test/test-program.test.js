@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { cameOf, chosen, opened, rootOf, runAll, testProgram } from '../lib/test-program.js'
+import { cameOf, chosen, faultHeard, opened, rootOf, runAll, testProgram, whatFailed } from '../lib/test-program.js'
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tests-'))
 
@@ -125,4 +125,15 @@ test('by hand a test is found by a piece of its name, and what failed is said on
   assert.deepEqual([two.passed, two.all, two.failed, two.asked], [0, 2, ['engine/wire.calx'], ['f1_of_']])
   assert.equal(two.said, `FAIL  ${wire}: exit status 101\n    panic at engine/wire.calx:5:3: 1 is not 2`)
   assert.equal(chosen(new Map([['engine/wire.calx', { tests: ['reads'], all: [wire] }]]), [], ['nothing']).size, 0)
+})
+
+test('the first file with a fault ends the run, once all of its tests have been heard', () => {
+  const said = [`ok    ${shows}`, `FAIL  ${hides}: exit status 101`, '    panic at engine/steps/looks_test.calx:5:3: 1 is not 2', 'ok    f0_of_glows', `ok    ${wire}`]
+  const enough = faultHeard()
+  assert.deepEqual(said.map(line => enough(line)), [false, false, false, false, true])
+  assert.equal(whatFailed(said.join('\n')), said.slice(1, 3).join('\n'))
+  assert.equal(whatFailed(said.join('\n'), [wire]), '')
+  // One that couldn't start says nothing about the test.
+  const never = `FAIL  ${words}: it couldn't start`
+  assert.deepEqual([faultHeard()(never), whatFailed(never), whatFailed(never, [words])], [false, never, ''])
 })

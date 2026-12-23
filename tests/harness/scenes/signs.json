@@ -1,0 +1,40 @@
+{
+  "commands": [
+    "gamerule spawn_mobs false",
+    "gamerule advance_time false",
+    "gamerule mob_griefing false",
+    "time set 6000",
+    "kill @e[type=!player]",
+    "clear {player}",
+    "setblock 2 -61 -2 minecraft:redstone_block",
+    "setblock 2 -60 -2 minecraft:activator_rail[powered=true]",
+    "item replace entity {player} hotbar.1 with minecraft:iron_spear"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [2.5, 0.5, -1.5]},
+    {"wait": 800},
+    {"command": "summon minecraft:tnt_minecart 2.5 -60 -1.5 {Tags:[\"lit\"]}"},
+    {"wait": 300},
+    {"shot": "a minecart with TNT is lit"},
+    {"shot": "and flashes"},
+    {"shot": "white and red"},
+    {"shot": "a few times"},
+    {"shot": "before it goes off"},
+    {"command": "kill @e[tag=lit]"},
+    {"command": "setblock 2 -60 -2 minecraft:air"},
+    {"command": "summon minecraft:villager 0.5 -60 -4.5 {Tags:[\"aim\"],NoAI:1b,Silent:1b}"},
+    {"stand": [0.5, 0, 6.5], "look": [0.5, 1.2, -4.5]},
+    {"key": "2"},
+    {"wait": 1000},
+    {"press": "right"},
+    {"press": "Control_L"},
+    {"press": "w"},
+    {"wait": 1700},
+    {"shot": "a charge with a spear"},
+    {"release": "w"},
+    {"release": "Control_L"},
+    {"release": "right"},
+    {"wait": 500},
+    {"expect": "entity @e[tag=aim,nbt=!{Health:20f}]"}
+  ]
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -56,6 +56,10 @@ const sources = {
   'docs/quiet.md': null
 }
 const of = (...changed) => reach(changed, sources)
+/** What `bin/reach.js` says. Each start of a program takes a while, so whoever asks for several asks for them all at once. */
+const says = (args, input = '') => new Promise(resolve => {
+  execFile(process.execPath, [path.join(import.meta.dirname, '../bin/reach.js'), ...args], { maxBuffer: 2 ** 26 }, (failed, stdout, stderr) => resolve({ status: failed ? failed.code : 0, stdout: stdout.trim(), stderr })).stdin.end(input)
+})
 
 test('a step reaches its own version and all older ones, and the tests of the whole chain', () => {
   assert.deepEqual(of('engine/steps/s047_107/entry.calx').versions, ['1.8.9'])
@@ -126,35 +130,38 @@ test('an import it cannot follow means everything', () => {
   assert.deepEqual([reach(['docs/quiet.md'], broken).all, reach(['docs/quiet.md'], broken).why], [true, ['engine/new.calx imports steps.s999_1000.entry, which is no file']])
 })
 
-test('it reads the repository as it is', () => {
+test('it reads the repository as it is', async () => {
   const real = readSources(repoRoot())
   const every = releases(real['tests/harness/lib/versions.js'])
   assert.deepEqual([every[0], every.length >= 52], [[47, '1.8.9'], true])
   assert.doesNotThrow(() => graph(real))
-  const run = (file, ...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, '../bin/reach.js'), '--files', '-', ...args], { input: `${file}\n`, encoding: 'utf8' }).stdout.trim()
-  assert.equal(run('engine/refract.calx', '--print', 'versions'), 'all')
-  assert.equal(run('docs/dev/CI.md', '--print', 'versions'), 'none')
-  assert.match(run('engine/steps/s107_108/entry.calx', '--print', 'versions'), /^1\.8\.9,1\.9$/)
+  const run = async (file, ...args) => (await says(['--files', '-', ...args], `${file}\n`)).stdout
+  const print = ['--print', 'versions']
+  const [whole, none, two, shown, its, step] = await Promise.all([run('engine/refract.calx', ...print), run('docs/dev/CI.md', ...print), run('engine/steps/s107_108/entry.calx', ...print),
+    run('tests/harness/plugins/shown/shown.calx'), run('tests/harness/plugins/shown/calx.toml'), run('engine/steps/s107_108/entry.calx')])
+  assert.deepEqual([whole, none], ['all', 'none'])
+  assert.match(two, /^1\.8\.9,1\.9$/)
   // A plugin that only a scene asks for, though it is of Calx.
-  const beside = JSON.parse(run('tests/harness/plugins/shown/shown.calx'))
+  const beside = JSON.parse(shown)
   assert.deepEqual([beside.all, beside.calx, beside.sweeps, beside.plugin], [false, [], [], false])
-  assert.equal(JSON.parse(run('tests/harness/plugins/shown/calx.toml')).all, false)
-  const { all, tests, sweeps } = JSON.parse(run('engine/steps/s107_108/entry.calx'))
+  assert.equal(JSON.parse(its).all, false)
+  const { all, tests, sweeps } = JSON.parse(step)
   assert.deepEqual([all, tests.includes('engine/steps/looks_test.calx'), tests.length < 100, sweeps], [false, true, true, SWEEPS])
 })
 
-test('what the checks opened is compared, and a check that opened only itself is no fault', () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reads-'))
-  const verify = () => spawnSync(process.execPath, [path.join(import.meta.dirname, '../bin/reach.js'), '--verify', folder], { encoding: 'utf8' })
-  const write = (name, ...lines) => fs.writeFileSync(path.join(folder, name), [...lines, ''].join('\n'))
-  try {
-    assert.match(verify().stderr, /nothing was written down/)
-    write('1.txt', 'tests/harness/test/versions.test.js', 'tests/harness/test/versions.test.js')
-    assert.equal(verify().status, 0)
-    write('2.txt', 'tests/harness/test/versions.test.js', 'docs/dev/CI.md')
-    const { status, stderr } = verify()
-    assert.deepEqual([status, /versions\.test\.js opens docs\/dev\/CI\.md/.test(stderr)], [1, true])
-  } finally { fs.rmSync(folder, { recursive: true, force: true }) }
+test('what the checks opened is compared, and a check that opened only itself is no fault', async () => {
+  const verify = async (...files) => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'reads-'))
+    try {
+      for (const [i, lines] of files.entries()) fs.writeFileSync(path.join(folder, `${i + 1}.txt`), [...lines, ''].join('\n'))
+      return await says(['--verify', folder])
+    } finally { fs.rmSync(folder, { recursive: true, force: true }) }
+  }
+  const itself = 'tests/harness/test/versions.test.js'
+  const [none, only, wrong] = await Promise.all([verify(), verify([itself, itself]), verify([itself, itself], [itself, 'docs/dev/CI.md'])])
+  assert.match(none.stderr, /nothing was written down/)
+  assert.equal(only.status, 0)
+  assert.deepEqual([wrong.status, /versions\.test\.js opens docs\/dev\/CI\.md/.test(wrong.stderr)], [1, true])
 })
 
 // That it knows every check of `ci` is tested where those are listed: .github/scripts/ci-plan.test.mjs.

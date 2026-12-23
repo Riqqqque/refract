@@ -11,7 +11,7 @@ import mapfmt.{Entry, data_source, encode}
 import maprules.{Rules, parse_rules}
 import mobnames.{MobStep, mobs_source, read_mobs}
 import games.{LISTS_DIR, Lists, differences, read_lists}
-import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, space_of_list, find_file, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
+import regdata.{BLOCK, BLOCK_STATE, ENTITY_TYPE, FILES, add_air, FLATTENING, Found, ITEM, Legacy, NO_OBJECTS, OBJECT_TYPE, REGISTRIES, SOUND, Space, space_of_list, find_file, parse_state, read_legacy, space_of, read_numeric, read_plain, read_states, forget}
 import report.{step_name}
 import soundnames.{Quiet, SoundStep, by_name, quiet_of, sound_step, sounds_source}
 import sources.{PROTOCOLS, game_versions}
@@ -239,12 +239,21 @@ fn apply_overrides(b: mut Built, rules: Rules, step: String, reg: usize, down: b
             fail "override {step} {REGISTRIES[reg]} `{o.src}` -> `{o.dst}`: no such entry on the {if from.is_empty() { "source" } else { "destination" }} side"
         }
         // A bare name to a bare name keeps the properties: each state goes to the nearest state
-        // of the new block. Otherwise everything goes to the one state named, or to a bare
-        // name's default.
-        let keep = reg == BLOCK_STATE and not o.src.contains("[") and not o.dst.contains("[") and not src.numeric and not dst.numeric
-        let dest = if o.dst.contains("[") { to[0] } else { dst.default.get(o.dst) ?? to[0] }
+        // of the new block. So does what a named state leaves out: a block in water stays in it. A bare name for
+        // some states only, or for a number, is its default.
+        let part = o.dst.contains("[")
+        let keep = reg == BLOCK_STATE and (part or not o.src.contains("[")) and not src.numeric and not dst.numeric
+        let (name, said) = parse_state(o.dst)
         for s in from {
-            b.table[usize.wrap(s)] = if keep { nearest(src.props[usize.wrap(s)], o.dst, dst, rules, []) } else { dest }
+            b.table[usize.wrap(s)] = if keep {
+                var want = said.copy()
+                for (k, v) in src.props[usize.wrap(s)] { if not said.any(|p| p.0 == k) { want.push((k.copy(), v.copy())) } }
+                nearest(want, name, dst, rules, [])
+            } else if part {
+                to[0]
+            } else {
+                dst.default.get(o.dst) ?? to[0]
+            }
         }
         b.overrides.push("`{o.src}` to `{o.dst}` ({from.len()} IDs): {o.why}")
     }
@@ -580,4 +589,23 @@ fn overrides_win() {
         ok => panic("an override of a missing name was accepted"),
         err(_) => {},
     }
+}
+
+@test
+fn an_override_keeps_what_it_does_not_name() {
+    var hi = space_of(["air", "shelf", "shelf"])
+    var lo = space_of(["air", "trapdoor", "trapdoor", "trapdoor", "trapdoor"])
+    for (i, wet) in ["true", "false"].enumerate() {
+        hi.props[i + 1] = [(String("facing"), String("north")), (String("waterlogged"), String(wet))]
+        for (j, half) in ["top", "bottom"].enumerate() {
+            lo.props[1 + j * 2 + i] = [(String("facing"), String("north")), (String("half"), String(half)), (String("waterlogged"), String(wet))]
+        }
+    }
+    lo.default.insert(String("trapdoor"), 4)
+    var rules = Rules.new()
+    parse_rules(mut rules, "t", "fallback block @default -> trapdoor\noverride s001_002 block down shelf[facing=north] -> trapdoor[facing=north] -- test\n")!
+    var down = build(hi, lo, BLOCK_STATE, String("s001_002"), true, rules)
+    apply_overrides(mut down, rules, String("s001_002"), BLOCK_STATE, true, hi, lo)!
+    // In water as before, and the half that is the default.
+    assert(down.table[1..] == [3, 4])
 }
