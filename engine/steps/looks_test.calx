@@ -312,7 +312,16 @@ fn a_mob_that_was_kept_back_still_gets_its_name() {
         w.raw([0; 5])
         assert(rig.server("spawn_entity", w).is_empty())
         _ = rig.server("chunk_batch_start", Writer.new())
-        assert(rig.answer(LOADED) == ["spawn_entity_living", "entity_metadata"], "{client}: {rig.names().join(" ")}")
+        var got = rig.answer(LOADED)
+        if client < 477 {
+            // It still waits for its chunk (`early`), of which only the start is read here.
+            assert(got.is_empty(), "{client}: {got.join(" ")}")
+            var chunk = Writer.new()
+            chunk.i32(0)
+            chunk.i32(0)
+            got = rig.server("map_chunk", chunk)
+        }
+        assert(got.len() >= 2usize and got[got.len() - 2usize..] == ["spawn_entity_living", "entity_metadata"], "{client}: {got.join(" ")}")
     }
 }
 
@@ -1235,6 +1244,33 @@ fn copper_armor_with_a_trim_of_its_own_keeps_that() ! Error {
             assert(to_hex(stack).contains(COPPER_TRIM) == copper, "{client}, {patch}: {to_hex(stack)}")
             // The server has it as it was.
             assert(back == untouched(COPPER_CHESTPLATE, sent), "{client}, {patch}: {back}")
+        }
+    }
+}
+
+// On somebody else copper armor is leather dyed like it where the pack doesn't show it (`steps.s777_778.copper`): with a trim of
+// its own up to 1.21.1. From 1.21.2 on the stack names the picture of its armor beside any trim.
+@test
+fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
+    for client in [762, 763, 765, 767, 768, 772] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        for trimmed in [false, true] {
+            var w = Writer.new()
+            // Somebody's chest.
+            w.varint(78)
+            w.u8(4)
+            for v in [1, COPPER_CHESTPLATE, if trimmed { 1 } else { 0 }, 0] { w.varint(v) }
+            if trimmed { w.raw(from_hex("3b0201")) }
+            rig.out = Output.new()
+            _ = rig.server("entity_equipment", w)
+            assert(rig.out.problems.is_empty() and rig.out.to_client.len() == 1usize, "{client}")
+            let sent = to_hex(rig.out.body(rig.out.to_client[0]))
+            let shown = client >= 768 or (client >= 763 and not trimmed)
+            assert(sent.contains("ff875f") != shown, "{client}, {trimmed}: {sent}")
+            assert(sent.contains(COPPER_TRIM) == (shown and client < 768) and sent.contains(hex_text("minecraft:copper")) == (client >= 768), "{client}, {trimmed}: {sent}")
         }
     }
 }

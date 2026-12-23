@@ -16,17 +16,17 @@ silence: no sound is better than a wrong one. Without the pack those it has are 
 
 | Client | The same recordings | From the pack | Stand-in | Nothing | The pack's sounds |
 |---|---|---|---|---|---|
-| 1.9 to 1.9.4 | 534 | 950 | 240 | 325 | 5.0 MB |
-| 1.10 to 1.10.2 | 551 | 947 | 233 | 318 | 5.0 MB |
-| 1.11 to 1.11.2 | 583 | 937 | 223 | 306 | 5.0 MB |
-| 1.12 to 1.12.2 | 612 | 927 | 221 | 289 | 5.0 MB |
+| 1.9 to 1.9.4 | 534 | 949 | 242 | 324 | 5.0 MB |
+| 1.10 to 1.10.2 | 551 | 944 | 235 | 319 | 5.0 MB |
+| 1.11 to 1.11.2 | 583 | 935 | 224 | 307 | 5.0 MB |
+| 1.12 to 1.12.2 | 612 | 926 | 222 | 289 | 5.0 MB |
 | 1.13 to 1.13.2 | 733 | 889 | 194 | 235 | 5.0 MB |
-| 1.14 to 1.14.4 | 868 | 830 | 171 | 182 | 5.0 MB |
-| 1.15 to 1.15.2 | 888 | 824 | 167 | 172 | 5.0 MB |
-| 1.16 to 1.16.5 | 1061 | 722 | 120 | 149 | 5.0 MB |
-| 1.17 to 1.17.1 | 1260 | 584 | 89 | 119 | 5.0 MB |
-| 1.18 to 1.18.2 | 1271 | 581 | 81 | 119 | 5.0 MB |
-| 1.19 to 1.19.2 | 1370 | 541 | 62 | 79 | 5.0 MB |
+| 1.14 to 1.14.4 | 868 | 829 | 173 | 181 | 5.0 MB |
+| 1.15 to 1.15.2 | 888 | 822 | 170 | 171 | 5.0 MB |
+| 1.16 to 1.16.5 | 1061 | 720 | 122 | 149 | 5.0 MB |
+| 1.17 to 1.17.1 | 1260 | 581 | 93 | 118 | 5.0 MB |
+| 1.18 to 1.18.2 | 1271 | 580 | 83 | 118 | 5.0 MB |
+| 1.19 to 1.19.2 | 1370 | 538 | 64 | 80 | 5.0 MB |
 | 1.19.3 | 1487 | 434 | 56 | 72 | 4.4 MB |
 | 1.19.4 | 1499 | 423 | 55 | 72 | 4.3 MB |
 | 1.20 to 1.20.1 | 1500 | 423 | 54 | 72 | 4.3 MB |
@@ -49,7 +49,7 @@ silence: no sound is better than a wrong one. Without the pack those it has are 
 from the block it shows. So deepslate that looks like stone sounds like stone under your own feet, and like deepslate under everybody else's.
 
 1.8 calls its sounds something else altogether, and this tool can't tell its own from a stand-in. It plays something for
-1,494 of them.
+1,496 of them.
 
 ## What is heard in place of what
 
@@ -317,8 +317,9 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.bee` | loop | `entity.bat.*` (1.9 to 1.14.4) |
 | `entity.boat` | paddle_land, paddle_water | nothing (1.9 to 1.11.2) |
 | `entity.bogged` | ambient, death, hurt, step | `entity.skeleton.*` (1.9 to 1.20.4) |
-| `entity.breeze` | charge, deflect, idle_air, idle_ground, inhale, jump, land, slide, whirl, wind_burst | nothing (1.9 to 1.20.2) |
+| `entity.breeze` | charge, deflect, idle_air, idle_ground, inhale, jump, land, slide, whirl | nothing (1.9 to 1.20.2) |
 | `entity.breeze` | death, hurt, shoot | `entity.blaze.*` (1.9 to 1.20.2) |
+| `entity.breeze` | wind_burst | `entity.enderdragon.flap` (1.9 to 1.12.2); `entity.ender_dragon.flap` (1.13 to 1.20.2) |
 | `entity.camel` | ambient, death, eat, hurt, step | `entity.horse.*` (1.9 to 1.19.2) |
 | `entity.camel` | dash | `entity.horse.jump` (1.9 to 1.19.2) |
 | `entity.camel` | dash_ready, sit, stand | nothing (1.9 to 1.19.2) |
@@ -493,7 +494,7 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.warden` | agitated, ambient, angry, attack_impact, dig, emerge, heartbeat, listening, listening_angry, nearby_close, nearby_closer, nearby_closest, roar, sniff, sonic_boom, sonic_charge | nothing (1.9 to 1.18.2) |
 | `entity.warden` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.18.2) |
 | `entity.warden` | tendril_clicks | nothing (1.9 to 1.16.5) |
-| `entity.wind_charge` | wind_burst | nothing (1.9 to 1.20.2) |
+| `entity.wind_charge` | wind_burst | `entity.enderdragon.flap` (1.9 to 1.12.2); `entity.ender_dragon.flap` (1.13 to 1.20.2) |
 | `entity.wolf_angry` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
 | `entity.wolf_angry` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
 | `entity.wolf_big` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |

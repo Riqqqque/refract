@@ -1,0 +1,279 @@
+/// Keeps a mob back until the client has the chunk it is in.
+///
+/// Up to 1.13.2 the game puts a mob that comes before its chunk in a queue. Ten times a tick it takes the first one out and tries
+/// again, and one whose chunk still isn't there goes back to the place it had (`WorldClient.tick`, read in the jars of 1.8.9, 1.12.2
+/// and 1.13.2). So nobody else gets a turn before that chunk is there. A mob the server takes away while it is in the queue stays
+/// there for good. If its chunk never comes, the player sees no mob that comes before its own chunk from then on, and can't
+/// click it either, until they change worlds. *Seen in Mojang's own 1.12.2*, a second after a teleport away and back.
+///
+/// A server of that time sent a mob behind its chunk. A newer one sends it once the chunk is due, because its own client
+/// keeps mobs and chunks apart. So for an older one the mob waits here, with all the server says of it meanwhile, in the server's format
+/// and before the first step. Behind its chunk come the mobs that wait for it, a few in each call.
+module early
+
+import hold.{Kept}
+import mappings.mobs.{NEWEST}
+import wire.{Reader, WireError, Writer}
+
+/// The last protocol (1.13.2) whose game has the queue.
+const QUEUES: i32 = 404
+
+/// What one call lets go: mobs until it is that many packets.
+pub const MAX_PACKETS: usize = 24
+/// A mob with more than this to tell, or more than that for all of them, goes on without its chunk. It is about ten seconds of walking.
+const MAX_ONE: usize = 200
+const MAX_ALL: usize = 8192
+/// The most numbers in one packet.
+const MAX_LIST: usize = 65536
+
+/// The packets that start with the number of the mob they are about, and that it needs in the end.
+const ABOUT: [str; 15] = ["rel_entity_move", "entity_move_look", "entity_look", "move_minecart", "entity_head_rotation", "entity_velocity", "add_entity_motion", "sync_entity_position", "entity_teleport", "entity_metadata", "entity_equipment", "entity_update_attributes", "entity_effect", "remove_entity_effect", "camera"]
+/// Those that show something for a moment. A mob nobody can see yet doesn't need them.
+const MOMENTS: [str; 5] = ["animation", "swing_animation", "damage_event", "hurt_animation", "collect"]
+/// Those of `ABOUT` that make an earlier one of the same kind needless, and those that say how a mob moves.
+const LATEST: [str; 4] = ["entity_look", "entity_head_rotation", "entity_velocity", "camera"]
+const MOVES: [str; 5] = ["rel_entity_move", "entity_move_look", "entity_look", "move_minecart", "entity_teleport"]
+
+/// What a (client, server) pair needs. Made once and shared by its connections.
+pub struct Early {
+    chunk: i32
+    unload: i32
+    login: i32
+    respawn: i32
+    spawn: i32
+    removed: i32
+    riders: i32
+    leash: i32
+    status: i32
+    place: i32
+    about: List<i32>
+    moments: List<i32>
+    latest: List<i32>
+    moves: List<i32>
+}
+
+// A mob that waits: its chunk, what the server has said of it, and whether it goes without its chunk.
+struct Waiting {
+    chunk: i64
+    packets: List<Told>
+    full: bool
+}
+
+// A packet, and the number it starts with.
+struct Told {
+    about: i32
+    packet: Kept
+}
+
+/// The chunks one connection's client has, and the mobs that wait for theirs.
+pub struct Arrivals {
+    /// Whether the player is in a world. Nobody waits before that.
+    joined: bool = false
+    chunks: Set<i64>
+    mobs: Map<i32, Waiting>
+    /// The mobs whose chunk is there now, in the order they leave in.
+    ready: Deque<i32>
+    /// The one that leaves right now.
+    leaving: i32? = none
+    kept: usize = 0
+}
+
+// What becomes of a packet.
+enum Fate {
+    Goes
+    /// It waits with this mob. It starts with the second number.
+    Waits(i32, i32)
+    Dropped
+    /// It goes with these numbers only.
+    Fewer(List<i32>)
+}
+
+fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+fn places(names: List<String>, wanted: List<str>) -> List<i32> {
+    var out: List<i32> = []
+    for name in wanted { out.push(place(names, name)) }
+    return out
+}
+
+fn key(x: i32, z: i32) -> i64 { return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF) }
+
+fn along(v: f64) -> i32 { return i32.saturate((v / 16.0).floor()) }
+
+/// What a client of protocol `client` needs on a server of protocol `server`, whose clientbound play packets are `packets`. None if
+/// its game has no such queue, or the server is one that this doesn't read.
+pub fn early(client: i32, server: i32, packets: List<String>) -> Early? {
+    if client > QUEUES or server != NEWEST { return none }
+    return some(Early {
+        chunk: place(packets, "map_chunk"),
+        unload: place(packets, "unload_chunk"),
+        login: place(packets, "login"),
+        respawn: place(packets, "respawn"),
+        spawn: place(packets, "spawn_entity"),
+        removed: place(packets, "entity_destroy"),
+        riders: place(packets, "set_passengers"),
+        leash: place(packets, "attach_entity"),
+        status: place(packets, "entity_status"),
+        place: place(packets, "sync_entity_position"),
+        about: places(packets, ABOUT.to_list()),
+        moments: places(packets, MOMENTS.to_list()),
+        latest: places(packets, LATEST.to_list()),
+        moves: places(packets, MOVES.to_list()),
+    })
+}
+
+impl Arrivals {
+    pub fn new() -> Arrivals { return Arrivals { chunks: Set<i64>(), mobs: Map<i32, Waiting>(), ready: Deque<i32>() } }
+
+    /// Whether any mob waits.
+    pub fn waits(self) -> bool { return not self.mobs.is_empty() }
+
+    /// The client forgets the world.
+    pub fn clear(mut self) {
+        self.chunks.clear()
+        self.forget()
+    }
+
+    fn forget(mut self) {
+        self.mobs.clear()
+        self.ready.clear()
+        self.kept = 0
+    }
+
+    /// What the server has said of the next mob whose chunk the client has, or nothing if there is none. It comes back through `Early.keep`,
+    /// because it can be about another mob that waits as well.
+    pub fn next(mut self) -> List<Kept> {
+        self.leaving = none
+        var out: List<Kept> = []
+        while out.is_empty() {
+            let mob = self.ready.pop_first() else break
+            let ready = if let waiting = self.mobs.find(mob) { waiting.full or self.chunks.contains(waiting.chunk) } else { false }
+            if not ready { continue }
+            let waiting = self.take(mob) else continue
+            for told in waiting.packets { out.push(Kept { id: told.packet.id, body: told.packet.body.copy() }) }
+            self.leaving = some(mob)
+        }
+        return out
+    }
+
+    // Takes a mob out, if it waits.
+    fn take(mut self, mob: i32) -> Waiting? {
+        let waiting = self.mobs.remove(mob) else return none
+        self.kept -= waiting.packets.len()
+        return some(waiting)
+    }
+
+    // The first of these mobs that waits.
+    fn first(self, mobs: List<i32>) -> i32? {
+        for mob in mobs { if self.mobs.contains(mob) { return some(mob) } }
+        return none
+    }
+}
+
+impl Early {
+    /// The packets that `keep` always has to see. It has to see every one while a mob waits.
+    pub fn watched(self) -> List<i32> { return [self.chunk, self.unload, self.login, self.respawn, self.spawn] }
+
+    /// The body of the server's packet `id` if it goes on now, whole or without the mobs the client doesn't know yet.
+    pub fn keep(self, a: mut Arrivals, id: i32, body: own List<u8>) -> List<u8>? {
+        if a.mobs.is_empty() and id != self.chunk and id != self.unload and id != self.login and id != self.respawn and id != self.spawn { return some(body) }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let fate = match self.fate(mut a, id, mut r) {
+            ok(found) => found,
+            err(_) => Fate.Goes,
+        }
+        let bytes = r.into_bytes()
+        match fate {
+            Fate.Goes => return some(bytes),
+            Fate.Dropped => return none,
+            Fate.Waits(mob, about) => {
+                self.add(mut a, mob, Told { about: about, packet: Kept { id: id, body: bytes } })
+                return none
+            },
+            Fate.Fewer(mobs) => {
+                var w = Writer.new()
+                w.varint(i32.wrap(mobs.len()))
+                for mob in mobs { w.varint(mob) }
+                return some(w.into_bytes())
+            },
+        }
+    }
+
+    fn fate(self, a: mut Arrivals, id: i32, r: mut Reader) -> Fate ! WireError {
+        if id == self.login or id == self.respawn {
+            a.clear()
+            a.joined = true
+        } else if id == self.chunk {
+            let chunk = key(try r.i32(), try r.i32())
+            a.chunks.insert(chunk)
+            for (mob, waiting) in a.mobs { if waiting.chunk == chunk { a.ready.push_last(mob) } }
+        } else if id == self.unload {
+            let z = try r.i32()
+            a.chunks.remove(key(try r.i32(), z))
+        } else if id == self.spawn {
+            let mob = try r.varint()
+            try r.skip(16usize)
+            _ = try r.varint()
+            let x = try r.f64()
+            _ = try r.f64()
+            let chunk = key(along(x), along(try r.f64()))
+            _ = a.take(mob)
+            if not a.joined or a.chunks.contains(chunk) or a.leaving == some(mob) { return Fate.Goes }
+            a.mobs.insert(mob, Waiting { chunk: chunk, packets: [], full: false })
+            return Fate.Waits(mob, mob)
+        } else if id == self.removed {
+            let count = try r.count(MAX_LIST)
+            var known: List<i32> = []
+            for _ in 0usize..count {
+                let mob = try r.varint()
+                if a.take(mob) == none { known.push(mob) }
+            }
+            return if known.len() == count { Fate.Goes } else if known.is_empty() { Fate.Dropped } else { Fate.Fewer(known) }
+        } else if id == self.riders or id == self.leash {
+            var mobs: List<i32> = []
+            if id == self.leash {
+                mobs = [try r.i32(), try r.i32()]
+            } else {
+                mobs.push(try r.varint())
+                for _ in 0usize..(try r.count(MAX_LIST)) { mobs.push(try r.varint()) }
+            }
+            // Who rode or was led before is no longer of interest, whoever that waits with.
+            for waiting in mut a.mobs.values() {
+                let before = waiting.packets.len()
+                waiting.packets.retain(|t| t.packet.id != id or t.about != mobs[0])
+                a.kept -= before - waiting.packets.len()
+            }
+            if let mob = a.first(mobs) { return Fate.Waits(mob, mobs[0]) }
+        } else if id == self.status {
+            let mob = try r.i32()
+            if a.mobs.contains(mob) { return Fate.Waits(mob, mob) }
+        } else if self.about.contains(id) or id == self.place {
+            let mob = try r.varint()
+            if a.mobs.contains(mob) { return Fate.Waits(mob, mob) }
+        } else if self.moments.contains(id) {
+            if a.mobs.contains(try r.varint()) { return Fate.Dropped }
+        }
+        return Fate.Goes
+    }
+
+    // Adds what the server says of a mob that waits, in place of what it makes needless.
+    fn add(self, a: mut Arrivals, mob: i32, told: own Told) {
+        var waiting = a.take(mob) else return
+        let id = told.packet.id
+        if id == self.place {
+            waiting.packets.retain(|t| t.packet.id != id and not self.moves.contains(t.packet.id))
+        } else if self.latest.contains(id) {
+            waiting.packets.retain(|t| t.packet.id != id)
+        }
+        waiting.packets.push(told)
+        a.kept += waiting.packets.len()
+        if not waiting.full and (waiting.packets.len() > MAX_ONE or a.kept > MAX_ALL) {
+            waiting.full = true
+            a.ready.push_last(mob)
+        }
+        a.mobs.insert(mob, waiting)
+    }
+}

@@ -130,11 +130,15 @@ export default {
       await ctx.idle(150)
       return shown
     }
+    // Up to 1.16.5 a walking speed below zero is what makes the game zoom (`engine/spyglass.calx`).
+    let walks = []
+    const deaf = listen(client, (name, p) => { if (name === 'abilities') walks.push(p.walkingSpeed) })
     try {
       // Begins with the button, and is over when it is let go.
       for (const item of ['spyglass', 'goat_horn[instrument="minecraft:ponder_goat_horn"]', 'iron_spear', 'shield']) {
         const what = item.replace(/\[.*/, '')
         await start(item)
+        walks = []
         const during = await hold(ctx, 900, { during: usesIt })
         // Refract tells for a spear up to 1.21.10. A game before 1.21.2 that stands quite still says something only
         // once a second, so there it takes up to two.
@@ -143,6 +147,9 @@ export default {
         seen[what] = during && !after
         if (!during) ctx.problem(`${what}: held for 0.9 s, and nobody sees it used`)
         if (after) ctx.problem(`${what}: still used ${patience / 1000} s after the button was let go`)
+        const zooms = walks.map(speed => speed < 0).join()
+        const expected = what === 'spyglass' && protocol < 755 ? 'true,false' : ''
+        if (zooms !== expected) ctx.problem(`${what}: walking speeds ${walks.join(', ') || 'none'} came for the view`)
       }
 
       await spears(ctx, start, seen)
@@ -193,7 +200,7 @@ export default {
       if (!seen.brush) ctx.problem('brush: the sand still hides what is in it after 6.5 s')
       await server.order(`clear ${ctx.username}`)
       await server.ask('kill @e[type=!minecraft:player]')
-    } finally { await eye.quit() }
+    } finally { deaf(); await eye.quit() }
     return seen
   }
 }

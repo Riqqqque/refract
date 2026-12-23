@@ -1,0 +1,42 @@
+{
+  "commands": [
+    "gamerule spawn_mobs false",
+    "gamerule advance_time false",
+    "time set 6000",
+    "kill @e[type=!player]",
+    "fill -6 -60 -24 6 -54 -24 minecraft:white_concrete",
+    "setblock 0 -57 -24 minecraft:gold_block",
+    "setblock 1 -57 -24 minecraft:red_concrete",
+    "setblock -1 -57 -24 minecraft:blue_concrete",
+    "setblock 0 -56 -24 minecraft:lime_concrete",
+    "setblock 0 -58 -24 minecraft:black_concrete",
+    "item replace entity {player} hotbar.0 with minecraft:spyglass",
+    "item replace entity {player} hotbar.1 with minecraft:stick",
+    "item replace entity {player} weapon.offhand with minecraft:air"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 3.5, -23]},
+    {"key": "1"},
+    {"wait": 1500},
+    {"shot": "before"},
+    {"right": 1500, "shot": "through the spyglass"},
+    {"wait": 1000},
+    {"shot": "after it is let go"},
+    {"right": 1500, "shot": "through it once more"},
+    {"press": "right"},
+    {"wait": 1200},
+    {"key": "2"},
+    {"wait": 1000},
+    {"shot": "with another item in the hand"},
+    {"release": "right"},
+    {"key": "1"},
+    {"command": "gamemode creative {player}"},
+    {"wait": 1000},
+    {"key": "space"},
+    {"key": "space"},
+    {"wait": 1000},
+    {"right": 1500, "shot": "flying with the spyglass"},
+    {"wait": 1000},
+    {"shot": "flying after it"}
+  ]
+}

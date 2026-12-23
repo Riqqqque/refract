@@ -100,8 +100,8 @@ pub struct Row {
 
 /// The prefix and suffix of a team around `owner`, a name of colour codes alone, which draws nothing. So the text can go
 /// on from one string to the next: 16 units, then what `owner` leaves of its 40, then 16. The middle one
-/// stays empty as long as the other two are enough, because a new owner is a new score.
-pub fn row(before: String, behind: String, team: Look, owner: String) -> Row {
+/// stays empty as long as the other two are enough, because a new owner is a new score, and always if `owner` can't have another name.
+pub fn row(before: String, behind: String, team: Look, owner: String, grows: bool) -> Row {
     var all = styled(before, team, ROW)
     for it in styled(behind, team, ROW) { all.push(it) }
     var first = Written { limit: TEXT, now: some(Look {}) }
@@ -111,7 +111,7 @@ pub fn row(before: String, behind: String, team: Look, owner: String) -> Row {
     var last = Written { limit: TEXT, now: some(after) }
     if pour(all, one, mut last) == all.len() { return Row { prefix: first.text, suffix: last.text } }
     let had = owner.utf16_len()
-    var middle = Written { limit: if had < OWNER { OWNER - had } else { 0usize }, now: some(after) }
+    var middle = Written { limit: if grows and had < OWNER { OWNER - had } else { 0usize }, now: some(after) }
     let two = pour(all, one, mut middle)
     last = Written { limit: TEXT, now: middle.now }
     _ = pour(all, two, mut last)
@@ -354,12 +354,12 @@ fn a_long_row_goes_on_in_the_owner_and_the_suffix() {
         ("\"abcdefghijklmnopqrstuvwxyz0123456789\"", ("abcdefghijklmnop", "qrstuvwxyz0123456789", "")),
         ("\{\"text\":\"abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-*/\",\"color\":\"red\"\}", ("§cabcdefghijklmn", "§copqrstuvwxyz0123456789ABCDEFGH", "IJKLMNOPQRSTUVWX")),
     ] {
-        let got = row(String(source), empty, plain, owner)
+        let got = row(String(source), empty, plain, owner, true)
         let (one, two, three) = expected
         assert(got.prefix == one and got.tail == two and got.suffix == three, "{source}: {got.prefix}|{got.tail}|{got.suffix}")
     }
     // A colour that the owner's codes leave on is not said again, and the suffix begins in the team's own.
-    let got = row(String("\{\"text\":\"sixteen letters.\",\"color\":\"red\"\}"), String("\"!\""), team_look(10), String("§1§a"))
+    let got = row(String("\{\"text\":\"sixteen letters.\",\"color\":\"red\"\}"), String("\"!\""), team_look(10), String("§1§a"), true)
     assert(got.prefix == "§csixteen letter" and got.suffix == "§cs.§a!", "{got.prefix}|{got.suffix}")
 }
 
