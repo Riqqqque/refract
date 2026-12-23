@@ -99,12 +99,11 @@ packets. What is left:
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
   server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
-  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
+  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
   On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
   does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
-  1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
 - A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
   could be one Calcite hides from the player. *Read in code.*
 

@@ -14,6 +14,7 @@ node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
 node tools/blocks/breaks.mjs <folder>             # engine/gen/breaks.calx, or with --check whether it is up to date
+node tools/blocks/colors.mjs                      # how far the color of each stand-in is off, and which would be closer
 ```
 
 The folder has to lie outside the repository. The first two need Java 25 and fetch from Mojang. The table takes ten seconds.
@@ -36,6 +37,12 @@ The folder has to lie outside the repository. The first two need Java 25 and fet
 Mojang's. With it [BLOCKS](../../docs/BLOCKS.md) and the [table of all versions](../../docs/COMPATIBILITY.md) are counted anywhere in a second, by
 `node tests/harness/bin/compatibility.js`. Its count was compared with the one through the real chain for 30 versions on 22 December 2026: the same blocks
 on each, but for the six infested stones, which the engine sends as plain stone to the versions that need it. Make it again for a new version of the game, or a new fact.
+
+## The colors
+
+`colors.mjs` compares each block's textures with those of the block it is shown as, on twelve versions, and with a pattern (`'_wool_stairs$'`) says which others would be
+closer. It writes nothing. Use it for the blocks of a new version of the game, before you choose their stand-ins. A number says nothing of the
+pattern: warped planks are as green as dark prismarine, and have boards.
 
 ## The digging speed
 

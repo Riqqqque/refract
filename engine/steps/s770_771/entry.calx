@@ -50,8 +50,8 @@ pub fn step() -> Step {
     // Clientbound play: entities, whose type this step keeps.
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
-    t.custom<StepBy>(down, play, cb, "rel_entity_move")
-    t.custom<StepBy>(down, play, cb, "entity_move_look")
+    t.quick<StepBy>(down, play, cb, "rel_entity_move")
+    t.quick<StepBy>(down, play, cb, "entity_move_look")
     t.custom<SyncEntityPosition>(down, play, cb, "sync_entity_position")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
     t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")

@@ -33,13 +33,13 @@ defaults:
 
 jobs:
   reads:
-    name: Every value, read by the games (${{ matrix.part }}/2)
+    name: Every value, read by the games (${{ matrix.part }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,4 +78,4 @@ jobs:
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --packs mine,newer --jobs 4 --part ${{ matrix.part }}/2
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --packs mine,newer --jobs 4 --part ${{ matrix.part }}/3

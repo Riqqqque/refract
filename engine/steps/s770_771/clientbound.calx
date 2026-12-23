@@ -4,7 +4,8 @@
 module steps.s770_771.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s770_771.ghastlings
 import steps.s770_771.store.{FALLING_BLOCK, Ghast, HAPPY_GHAST, SCALE_770, Store, custom_stat}
 import types.chunk.{sections}
@@ -83,14 +84,14 @@ impl Handler<Store> for RemoveEntities {
 /// `rel_entity_move` and `entity_move_look`: only watched, for happy ghasts.
 pub struct StepBy {}
 
-impl Handler<Store> for StepBy {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        if not ctx.store.ghasts.is_empty() {
-            let id = try ctx.r.varint()
-            let by = (try ctx.r.i16(), try ctx.r.i16(), try ctx.r.i16())
-            ghastlings.moves(mut ctx.store, id, by)
+impl Quick<Store> for StepBy {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        if not store.ghasts.is_empty() {
+            let id = try r.varint()
+            let by = (try r.i16(), try r.i16(), try r.i16())
+            ghastlings.moves(mut store, id, by)
         }
-        ctx.pass()
+        return Seen.Same
     }
 }
 

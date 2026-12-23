@@ -5,7 +5,8 @@ module steps.s766_767.clientbound
 
 import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s766_767.store.{ENCHANTMENT_MENU, Motion, PAINTING, Store, WIND_CHARGES, fallback_painting}
 import types.metadata
 import types.modifier.{uuid_for}
@@ -104,12 +105,12 @@ fn first_picture(s: Store, w: mut Writer) ! Error {
 /// `entity_velocity` (vanilla `set_entity_motion`): only watched, as `spawn_entity`.
 pub struct EntityVelocity {}
 
-impl Handler<Store> for EntityVelocity {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.r.varint()
-        let motion = Motion { x: try ctx.r.i16(), y: try ctx.r.i16(), z: try ctx.r.i16() }
-        ctx.store.moved(id, motion)
-        ctx.pass()
+impl Quick<Store> for EntityVelocity {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        let motion = Motion { x: try r.i16(), y: try r.i16(), z: try r.i16() }
+        store.moved(id, motion)
+        return Seen.Same
     }
 }
 
