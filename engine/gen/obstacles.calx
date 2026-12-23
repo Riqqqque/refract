@@ -74,15 +74,15 @@ pub const MARKED: [u64; 592] = [
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0xa800000000000000, 0xaaaaaaaaaaaaaaaa, 0xaaaaaaaaaaaaaaaa, 0xfaaaaaaaaaaaaaaa, 0xffffffffffffffff, 0x7ff, 0,
+    0, 0xa800000000000000, 0xaaaaaaaaaaaaaaaa, 0xaaaaaaaaaaaaaaaa, 0xfaaaaaaaaaaaaaaa, 0xffffffffffffffff, 0x7ff, 0x10,
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0xffffff8000000000, 0xffffffffffffff, 0, 0,
 ]
 
 /// Runs of states in order: the first, how many, the number of their shape, and the newest protocol that has less of them.
-pub const OBSTACLES: [(i32, i32, i32, i32); 358] = [
+pub const OBSTACLES: [(i32, i32, i32, i32); 360] = [
     (2286, 1, 0, 776), // straw_bed
     (2287, 1, 1, 776),
     (2288, 1, 0, 776),
@@ -441,10 +441,12 @@ pub const OBSTACLES: [(i32, i32, i32, i32); 358] = [
     (35711, 4, 97, 754),
     (35715, 4, 98, 754),
     (35719, 4, 99, 754),
+    (35780, 1, 100, 754), // moss_carpet
+    (37671, 81, 100, 767), // pale_moss_carpet
 ]
 
 /// Each shape: its first box in `BOXES`, how many it has, and how far it can stand from the middle of its place, in 64ths of a block.
-pub const SHAPES: [(i32, i32, i32); 100] = [
+pub const SHAPES: [(i32, i32, i32); 101] = [
     (0, 2, 0),
     (2, 1, 0),
     (3, 2, 0),
@@ -545,10 +547,11 @@ pub const SHAPES: [(i32, i32, i32); 100] = [
     (189, 1, 8),
     (190, 1, 8),
     (191, 1, 8),
+    (192, 1, 0),
 ]
 
 /// Boxes in 64ths of a block: the least x, y and z, and the most.
-pub const BOXES: [[i32; 6]; 192] = [
+pub const BOXES: [[i32; 6]; 193] = [
     [0, 0, 0, 64, 16, 64],
     [0, 16, 0, 64, 20, 32],
     [0, 0, 0, 64, 16, 64],
@@ -741,4 +744,5 @@ pub const BOXES: [[i32; 6]; 192] = [
     [16, 0, 16, 48, 64, 48],
     [12, 0, 12, 52, 64, 52],
     [8, 0, 8, 56, 64, 56],
+    [0, 0, 0, 64, 4, 64],
 ]

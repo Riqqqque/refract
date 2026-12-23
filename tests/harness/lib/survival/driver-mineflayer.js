@@ -4,7 +4,7 @@
 // client sends them, so a stage does not depend on what mineflayer happens to do.
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { correctPackets, droppedItem, entityName, prepareRegistry, traceClient, watchParser } from '../bot.js'
+import { correctPackets, droppedItem, entityName, prepareRegistry, signChat, traceClient, watchParser } from '../bot.js'
 import { clientLibrary, loadVersion } from '../versions.js'
 import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
@@ -12,6 +12,7 @@ import { blockNames } from './compare.js'
 import { OwnScreen, Screens, craftsItself, dragClicks, localResult, predictDrag, predictIn } from './menu.js'
 import { hashed } from './checksum.js'
 import { isEmpty, tellable } from './items.js'
+import { total } from './player.js'
 import { BlockPredictions } from './predictions.js'
 import { RecipeBook } from './recipe-book.js'
 import { shownText } from './text.js'
@@ -26,6 +27,18 @@ export const predictsDrop = protocol => protocol >= 401
 export const readsWindowMinusTwo = protocol => protocol >= 107
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
+
+/** What mining fatigue IV leaves of the speed of a dig. */
+const SLOWEST = 0.00081
+
+/**
+ * How long a dig takes at `speed` of a block that breaks at one click without it. mineflayer says of such a block only that, not by
+ * how much. `slowest` asks it with mining fatigue IV, which tells.
+ */
+export function pastOneClick (speed, slowest) {
+  const perTick = 50 / slowest() / SLOWEST * speed
+  return perTick >= 1 ? 0 : Math.ceil(1 / perTick - 0.01) * 50
+}
 
 /** The window slot of a player inventory index, as window -2 uses it. */
 export function inventoryIndexToWindow (n) {
@@ -95,8 +108,9 @@ const WINDOW = /^(?:open_window|open_horse_window|close_window|craft_progress_ba
 const hidden = (name, p) => WINDOW.test(name) || (/^(?:window_items|set_slot)$/.test(name) && p.windowId > 0)
 
 export class MineflayerDriver {
-  constructor ({ port, protocol, username, trace, report, log }) {
-    Object.assign(this, { port, protocol, username, trace, report, log })
+  /** `account` is `{ id, keys }` for a player who signs what they say. */
+  constructor ({ port, protocol, username, trace, report, log, account = null }) {
+    Object.assign(this, { port, protocol, username, trace, report, log, account })
     this.lift = consoleLiftFor('calcite', protocol)
     this.texts = []
     this.collects = []
@@ -132,6 +146,7 @@ export class MineflayerDriver {
     this.Item = require('prismarine-item')(bot.registry)
     const client = this.wire = bot._client
     correctPackets(client, protocol)
+    if (this.account) signChat(client, this.account.id, this.account.keys)
     let versionData = null
     try { versionData = loadVersion(protocol) } catch {}
     const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)
@@ -245,7 +260,25 @@ export class MineflayerDriver {
     await sleep(100)
   }
 
-  digMs (pos) { return this.bot.digTime(this.bot.blockAt(this.toClient(pos))) }
+  /** How long the game would dig at the block from now on, in milliseconds: 0 if it breaks at one click. */
+  digMs (pos) {
+    const { bot } = this
+    const block = bot.blockAt(this.toClient(pos))
+    const [ms, speed] = [bot.digTime(block), this.breakSpeed()]
+    if (ms > 0 || speed >= 1 || !block.hardness) return ms / speed
+    return pastOneClick(speed, () => {
+      const { effects } = bot.entity
+      const { id } = bot.registry.effectsByName.MiningFatigue
+      bot.entity.effects = { ...effects, [id]: { id, amplifier: 3 } }
+      try { return bot.digTime(block) } finally { bot.entity.effects = effects }
+    })
+  }
+
+  /** What the attribute `block_break_speed` (1.20.5 and newer) comes to. mineflayer leaves it out of its digging time. */
+  breakSpeed () {
+    const own = Object.entries(this.bot.entity.attributes ?? {}).find(([name]) => name.endsWith('block_break_speed'))
+    return own ? total(own[1]) : 1
+  }
 
   sequence () { return this.bot._nextSequence() }
 
@@ -352,6 +385,17 @@ export class MineflayerDriver {
     const next = predictDrag(screen, this.cursor(), slots, button)
     const clicks = dragClicks(slots, button)
     clicks.forEach(([slot, b], n) => this.clickAs(slot, b, 5, screen, n === clicks.length - 1 ? next : { slots: {}, cursor: this.cursor() }))
+  }
+
+  /** What the game puts in the hotbar for a middle click on its block at `pos`, or null if that has no item of its name. */
+  pick (pos) {
+    const block = this.bot.blockAt(this.toClient(pos))
+    const item = block && this.bot.registry.itemsByName[block.name]
+    if (!item) return null
+    // Up to 1.12.2 an item has the block's data, but for how it lies (`Block.damageDropped`).
+    const turns = /(?:log2?|slab\d?|leaves2?)$/.test(block.name)
+    const data = this.protocol >= 393 || /(?:stairs|fence|chest|furnace)$/.test(block.name) ? 0 : turns ? block.metadata & (/slab/.test(block.name) ? 7 : 3) : block.metadata
+    return this.Item.toNotch(new this.Item(item.id, 1, data))
   }
 
   /** The result a client before 1.12 works out for the 2x2 grid whenever a slot of it is set. */

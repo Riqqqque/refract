@@ -107,7 +107,7 @@ export function strangers (pack, client, newest, shown, list) {
   const both = drawer(files, true)
   const [older, newer] = [drawings(client, true), drawings(newest, true)]
   const looks = new Map()
-  for (const { block, looks: all } of shown) for (const { look, carrier, how } of all) looks.set(carrier.id, { look: [block.name, look.props], colored: block.facts?.tinted, colors: carrier.facts.tinted, cut: how === 'pieces' && look.parts })
+  for (const { block, looks: all } of shown) for (const { look, carrier, how } of all) looks.set(carrier.id, { look: [block.name, look.as ?? look.props], colored: block.facts?.tinted, colors: carrier.facts.tinted, cut: how === 'pieces' && look.parts })
   // What the game colors: faces with a number there. In the text of `drawings` it comes after the turn.
   const gray = drawn => drawn && drawn.replace(/,(\d+),\d+,(\\"[a-z0-9_/]+\\"\])/g, ',$1,null,$2')
   let found = 0

@@ -28,6 +28,11 @@ const CLUSTER: i32 = 27611
 /// A copper chest, which a pickaxe digs, and a chest to clients before 1.21.9, which an axe digs.
 const CHEST: i32 = 35002
 
+/// The first and the last thing a client says of a dig, as 26.4.1 counts them.
+const BEGIN: i32 = 0
+const LEAVE: i32 = 2
+const END: i32 = 3
+
 /// Attributes of 26.4.1.
 const BREAK_SPEED: i32 = 7
 const MINING_EFFICIENCY: i32 = 24
@@ -57,9 +62,12 @@ struct Player {
     got: i32 = 0
     /// What the engine has asked the host.
     asked: i32 = 0
-    /// The finishes the server got, and the blocks the client was shown.
+    /// The finishes the server got, the blocks the client was shown, and how fast it dug when it saw the last of them.
     finished: i32 = 0
     shown: i32 = 0
+    then: f64 = 1.0
+    /// Every dig the server got: what it says and the block's x.
+    digs: List<(i32, i32)> = []
 }
 
 impl Player {
@@ -97,12 +105,13 @@ impl Player {
         for packet in out.to_server {
             if packet.id != id_of(SERVER, Bound.Serverbound, "block_dig") { continue }
             var r = Reader.new(out.body(packet).copy())
-            if try r.varint() == 3 {
-                assert(try r.i64() == AT.pack_xzy() and try r.u8() == 1u8)
-                _ = try r.varint()
-                assert(r.left() == 0usize)
-                self.finished += 1
-            }
+            let action = try r.varint()
+            let at = Position.unpack_xzy(try r.i64())
+            assert(at.y == AT.y and at.z == AT.z and try r.u8() == 1u8)
+            _ = try r.varint()
+            assert(r.left() == 0usize)
+            self.digs.push((action, at.x))
+            if action == END { self.finished += 1 }
         }
     }
 
@@ -133,21 +142,26 @@ impl Player {
             if effect == HASTE { self.haste = -1 }
             if effect == FATIGUE { self.fatigue = -1 }
         } else if name == "entity_update_attributes" and self.client >= 766 {
-            assert(try r.varint() == ME and try r.varint() == 1)
+            assert(try r.varint() == ME)
+            // A game that doesn't know the attribute isn't told of it.
+            if try r.varint() == 0 { return }
             _ = try r.varint()
             _ = try r.f64()
             self.modifiers = try r.varint()
         } else if name == "block_change" {
             self.shown += 1
+            self.then = self.pace()
         } else {
             assert(name != "custom_payload", "the host's answer went to the client")
         }
     }
 
-    fn dig(mut self, action: u8) ! Error {
+    fn dig(mut self, action: u8) ! Error { try self.dig_at(AT.x, action) }
+
+    fn dig_at(mut self, x: i32, action: u8) ! Error {
         var body = Writer.new()
         body.u8(action)
-        body.position(AT, self.client)
+        body.position(Position { x: x, y: AT.y, z: AT.z }, self.client)
         body.u8(1)
         if self.client >= 759 { body.varint(1) }
         var out = Output.new()
@@ -157,11 +171,24 @@ impl Player {
         }
     }
 
+    // The block is air on the server.
+    fn gone(mut self, x: i32) ! Error { try self.there(x, 0) }
+
+    // The block is `state` on the server.
+    fn there(mut self, x: i32, state: i32) ! Error {
+        var body = Writer.new()
+        body.i64((Position { x: x, y: AT.y, z: AT.z }).pack_xzy())
+        body.varint(state)
+        try self.server("block_change", body)
+    }
+
     // What the plugin's `blocks.answer` sends.
-    fn answer(mut self, state: i32, item: str) ! Error {
+    fn answer(mut self, state: i32, item: str) ! Error { try self.answer_at(AT.x, state, item) }
+
+    fn answer_at(mut self, x: i32, state: i32, item: str) ! Error {
         var body = Writer.new()
         body.string(String(CHANNEL), 32767)
-        body.i64(AT.pack_xzy())
+        body.i64((Position { x: x, y: AT.y, z: AT.z }).pack_xzy())
         body.varint(state)
         body.string(String(item), 32767)
         try self.server("custom_payload", body)
@@ -518,6 +545,112 @@ fn the_server_is_told_at_once_to_finish_what_breaks_at_one_click() ! Error {
     }
 }
 
+// What the server is told of digs from here on.
+fn since(p: Player, n: usize) -> List<(i32, i32)> {
+    var out = List<(i32, i32)>()
+    out.extend(p.digs[n..p.digs.len()])
+    return out
+}
+
+// Three lanterns, clicked one after the other.
+fn three_clicks(client: i32) -> Player ! Error {
+    var p = try Player.join(client)
+    for x in [1, 2, 3] {
+        try p.dig_at(x, 0)
+        try p.answer_at(x, LANTERN, "minecraft:iron_pickaxe")
+    }
+    return p
+}
+
+@test
+fn clicks_in_a_row_wait_for_their_turn() ! Error {
+    for client in [47, 340, 404] {
+        var p = try three_clicks(client)
+        // The step finishes the first two as the next one starts, which is all a server busy with the first makes nothing of.
+        assert(since(p, 0) == [(BEGIN, 1), (END, 1), (END, 1), (BEGIN, 2), (END, 2), (BEGIN, 3)], "{client}: {since(p, 0)}")
+        // The server says that the second is still there as the third begins, and the client doesn't get to see it.
+        for x in [1, 2, 3] { try p.there(x, LANTERN) }
+        assert(p.shown == 0, "{client} is shown {p.shown}")
+        // It still knows the third, and has to be told of the second again.
+        var n = p.digs.len()
+        try p.gone(1)
+        assert(since(p, n) == [(END, 3)], "{client}: {since(p, n)}")
+        n = p.digs.len()
+        try p.gone(3)
+        assert(since(p, n) == [(BEGIN, 2), (END, 2)], "{client}: {since(p, n)}")
+        n = p.digs.len()
+        let shown = p.shown
+        try p.gone(2)
+        assert(since(p, n) == [], "{client}: {since(p, n)}")
+        p.t.clock(1000)
+        try p.gone(1)
+        // Its three blocks are gone, and nothing else is told.
+        assert(p.shown == shown + 2, "{client}: {p.shown} of {shown}")
+    }
+}
+
+@test
+fn a_click_that_goes_on_to_the_ground_is_not_begun_again() ! Error {
+    for client in [47, 340, 404] {
+        var p = try Player.join(client)
+        // The button is down a moment longer than the first lantern lasts, so the game begins on what is behind it (5).
+        try p.dig_at(1, 0)
+        try p.dig_at(5, 0)
+        try p.answer_at(1, LANTERN, "minecraft:iron_pickaxe")
+        try p.answer_at(5, STONE, "minecraft:iron_pickaxe")
+        try p.dig_at(5, 1)
+        assert(since(p, 0) == [(BEGIN, 1), (END, 1), (BEGIN, 5), (LEAVE, 5)], "{client}: {since(p, 0)}")
+        var n = p.digs.len()
+        try p.dig_at(2, 0)
+        try p.answer_at(2, LANTERN, "minecraft:iron_pickaxe")
+        try p.dig_at(5, 0)
+        try p.dig_at(5, 1)
+        assert(since(p, n) == [(BEGIN, 2), (END, 2), (BEGIN, 5), (LEAVE, 5)], "{client}: {since(p, n)}")
+        n = p.digs.len()
+        try p.gone(1)
+        assert(since(p, n) == [(BEGIN, 2), (END, 2)], "{client}: {since(p, n)}")
+    }
+}
+
+@test
+fn what_the_server_does_not_break_is_in_sight_again() ! Error {
+    for client in [47, 340, 404] {
+        var p = try three_clicks(client)
+        let shown = p.shown
+        // Nothing of the server's in five seconds, as when the player has gone too far away.
+        p.t.clock(1000)
+        try p.dig_at(4, 0)
+        assert(p.shown == shown + 3, "{client}: {p.shown} of {shown}")
+    }
+}
+
+@test
+fn a_click_on_what_is_gone_by_then_is_forgotten() ! Error {
+    var p = try three_clicks(340)
+    // Somebody else breaks the second one.
+    try p.gone(2)
+    try p.gone(1)
+    let n = p.digs.len()
+    try p.gone(3)
+    assert(since(p, n) == [], "{since(p, n)}")
+}
+
+@test
+fn a_click_waits_while_the_client_digs_and_not_for_ever() ! Error {
+    var p = try three_clicks(404)
+    try p.dig_at(4, 0)
+    try p.answer_at(4, STONE, "minecraft:iron_pickaxe")
+    var n = p.digs.len()
+    try p.gone(1)
+    assert(since(p, n) == [])
+    try p.dig_at(4, 2)
+    assert(since(p, n) == [(END, 4), (BEGIN, 2), (END, 2)], "{since(p, n)}")
+    n = p.digs.len()
+    p.t.clock(1000)
+    try p.gone(2)
+    assert(since(p, n) == [], "{since(p, n)}")
+}
+
 @test
 fn a_client_that_has_said_it_is_done_is_only_shown_the_block() ! Error {
     var p = try Player.join(404)
@@ -526,4 +659,119 @@ fn a_client_that_has_said_it_is_done_is_only_shown_the_block() ! Error {
     let before = p.finished
     try p.answer(LANTERN, "minecraft:air")
     assert(before == 1 and p.finished == before and p.shown == 1)
+}
+
+/// The levels less one of haste with which the best axe breaks a chest at one click. A copper chest, which it isn't meant for, takes
+/// the server 137 ticks with the first and 27 with the second.
+const HASTY: i32 = 5
+const HASTIEST: i32 = 50
+
+const BEST_AXE: str = "minecraft:netherite_axe"
+
+// A player with haste and the best axe.
+fn with_haste(client: i32, level: i32) -> Player ! Error {
+    var p = try Player.join(client)
+    try p.attribute(MINING_EFFICIENCY, 0.0, 26.0)
+    try p.effect(HASTE, level, 6000, 0u8)
+    p.modifiers = 0
+    return p
+}
+
+// Whether the client has got its own speed back.
+fn as_before(p: Player, level: i32) -> bool {
+    return p.haste == level and p.fatigue == -1 and p.modifiers == 0
+}
+
+@test
+fn what_breaks_at_one_click_is_dug_once_it_is_in_sight_again() ! Error {
+    for client in protocols() {
+        if client >= 773 { continue }
+        for (level, long) in [(HASTY, true), (HASTIEST, false)] {
+            var p = try with_haste(client, level)
+            try p.dig(0)
+            try p.answer(CHEST, BEST_AXE)
+            assert(p.finished == 1 and p.shown == (if long { 1 } else { 0 }), "{client}: {p.finished} finishes, shown {p.shown} times")
+            // From 1.19 on the client puts it back by itself, before that only a long one is shown again.
+            let again = long or client >= 759
+            assert(as_before(p, level) != again, "{client} with haste {level}: {p.haste} {p.fatigue} {p.modifiers}")
+            assert(not long or p.then == p.pace(), "{client} sees it before it has the speed")
+            if again and client < 766 {
+                // Of the time a click would do: a chest takes an axe 0.35 seconds without haste.
+                let ticks = 1.0 / (p.pace() * 35.0 / 30.0 / 2.5)
+                let server = 1.0 / ((1.0 + 0.2 * f64(level + 1)) / 100.0 / 3.0)
+                assert(ticks > server * 0.7 and ticks < server * 0.95, "{client}: {ticks} of {server}")
+            }
+            let (haste, fatigue, modifiers) = (p.haste, p.fatigue, p.modifiers)
+            for _ in 0..2 {
+                p.t.clock(i64(p.asked) * 3)
+                try p.dig(0)
+                try p.answer(CHEST, BEST_AXE)
+                // Up to 1.18.2 a step finishes a dig itself when the next one starts.
+                assert(client < 759 or p.finished == 1, "{client}: told {p.finished} times")
+                assert((p.haste, p.fatigue, p.modifiers) == (haste, fatigue, modifiers), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+            }
+            try p.gone(AT.x)
+            assert(as_before(p, level), "{client} keeps {p.haste} {p.fatigue} {p.modifiers}")
+        }
+    }
+}
+
+@test
+fn the_speed_stays_while_the_client_digs_what_is_behind() ! Error {
+    for client in [47, 404, 759, 767] {
+        var p = try with_haste(client, HASTY)
+        try p.dig_at(1, 0)
+        try p.answer_at(1, CHEST, BEST_AXE)
+        // The block behind, until the first is back in sight.
+        try p.dig_at(2, 0)
+        try p.answer_at(2, STONE, BEST_AXE)
+        assert(not as_before(p, HASTY), "{client} lost it")
+        p.t.clock(6)
+        try p.dig_at(2, 1)
+        try p.dig_at(1, 0)
+        try p.answer_at(1, CHEST, BEST_AXE)
+        p.t.clock(60)
+        try p.gone(9)
+        assert(not as_before(p, HASTY), "{client} lost it in the middle")
+        // Letting go gives it back.
+        try p.dig_at(1, 1)
+        assert(as_before(p, HASTY), "{client} keeps {p.haste} {p.fatigue} {p.modifiers}")
+
+        // Another block for longer than that.
+        try p.dig_at(3, 0)
+        try p.answer_at(3, CHEST, BEST_AXE)
+        try p.dig_at(4, 0)
+        try p.answer_at(4, STONE, BEST_AXE)
+        p.t.clock(71)
+        try p.gone(9)
+        assert(as_before(p, HASTY), "{client} digs stone with {p.haste} {p.fatigue} {p.modifiers}")
+    }
+}
+
+@test
+fn a_soon_done_dig_and_one_no_speed_slows_get_no_help() ! Error {
+    for client in protocols() {
+        // 1.21.2 has a creaking heart of its own.
+        if not helped(client) or client == 768 { continue }
+        var p = try with_haste(client, HASTY)
+        try p.dig(0)
+        try p.answer(HEART, BEST_AXE)
+        assert(p.finished == 1 and as_before(p, HASTY), "{client}: {p.finished} finishes, {p.haste} {p.fatigue} {p.modifiers}")
+        if client >= 477 { continue }
+        p = try Player.join(client)
+        try p.dig(0)
+        try p.answer(LANTERN, "minecraft:air")
+        assert(p.finished == 1 and p.shown == 1 and p.plain(), "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+    }
+}
+
+@test
+fn a_new_life_begins_without_the_speed() ! Error {
+    for client in [404, 759, 767] {
+        var p = try with_haste(client, HASTY)
+        try p.dig(0)
+        try p.answer(CHEST, BEST_AXE)
+        try p.respawn(1u8)
+        assert(p.modifiers == 0 and p.fatigue == -1, "{client}: {p.haste} {p.fatigue} {p.modifiers}")
+    }
 }

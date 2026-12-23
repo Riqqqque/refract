@@ -61,6 +61,8 @@ pub struct Look {
     /// The server's own offer as it was, while the client has one with both packs in it (`textures.joined`) and
     /// hasn't said what became of it.
     pub alone: List<u8>? = none
+    /// Whether the pack the client was offered has the newer sounds in it (`textures.sounds`).
+    pub sounds: bool = false
     /// The player decides in the chat (`invite`), and has just clicked, so they are waiting to hear.
     pub invited: bool = false
     pub clicked: bool = false
@@ -171,6 +173,12 @@ impl ItemLooks {
         }
         let other = found.goes_as else return none
         return some((other, found.title(), found.rarity()))
+    }
+
+    /// Whether `item` is its usual stand-in in the player's own hand, and not what `goes_as` says.
+    pub fn rests(self, item: i32) -> bool {
+        let found = self.find(item) else return false
+        return found.rests
     }
 
     /// What tells the client which model to draw for `item`: a component and its body.

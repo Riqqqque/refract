@@ -47,6 +47,7 @@ pub enum Effect {
     Release
     /// From here on the client has the blocks of Refract's pack, or no longer (`Ctx.dressed`).
     Dressed(bool)
+    Sounding(bool)
     /// Close the connection, with a reason.
     Close(String)
     /// Have the host send the client the block at a position of the server's world.
@@ -216,6 +217,11 @@ impl Session {
             Bound.Serverbound => return self.serverbound[node],
             Bound.Clientbound => return self.clientbound[node],
         }
+    }
+
+    /// The states of the nodes `lo` and `hi`: serverbound and clientbound for `lo`, then for `hi`.
+    pub fn around(self, lo: usize, hi: usize) -> (State, State, State, State) {
+        return (self.serverbound[lo], self.clientbound[lo], self.serverbound[hi], self.clientbound[hi])
     }
 
     /// Puts node `node` in `state` for packets going `bound`.

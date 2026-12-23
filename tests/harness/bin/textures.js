@@ -7,6 +7,7 @@ import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { slotFor, taskFrom } from '../lib/ports.js'
 import { runFetching } from '../lib/texture-fetch.js'
 import { runAsked } from '../lib/textures-asked.js'
+import { runSounds } from '../lib/textures-sounds.js'
 import { runEarly, runFirstStart, runFresh, runRestarts, runSlowAnswer, runTextures, runUpdate } from '../lib/textures.js'
 import { PROTOCOLS, toProtocol } from '../lib/versions.js'
 
@@ -32,6 +33,8 @@ keeps, and with 1.8 bots that are asked in the chat. One server runs at a time.
   --tight <a,b>      also join one that gave the plugin a tenth of the usual time while the packs were made
                      (default "none")
   --early <a,b>      also join one while it makes its packs, all at once (default "none")
+  --sounds <a,b>     also join one that makes the packs with the newer sounds, before and after they are there. It fetches
+                     the recordings from Mojang, up to 5 MB for each version (default "none")
   --fetch <a,b>      only these fetches, or "none" (default all)
   --no-asked         leave out the message on 1.8
   --plugin <path>    default build/plugin/refract.calcite
@@ -52,6 +55,7 @@ run(async () => {
     busy: { type: 'string', default: 'none' },
     tight: { type: 'string', default: 'none' },
     early: { type: 'string', default: 'none' },
+    sounds: { type: 'string', default: 'none' },
     fetch: { type: 'string' },
     'no-asked': { type: 'boolean' },
     plugin: { type: 'string' },
@@ -106,6 +110,11 @@ run(async () => {
     log(`players who come while the packs are made: ${early.ok ? 'PASS' : 'FAIL'} ${early.problems.join(' | ')}`)
     for (const r of early.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'}, in the world after ${r.times?.spawn} ms`)
   }
+  let sounds = { ok: true, runs: [], problems: [] }
+  if (values.sounds !== 'none') {
+    sounds = await runSounds({ protocols: values.sounds.split(',').map(v => toProtocol(v.trim())), task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'sounds'), log })
+    log(`the newer sounds: ${sounds.ok ? 'PASS' : 'FAIL'} ${sounds.dropped} calls dropped ${sounds.problems.join(' | ')}`)
+  }
   const fetching = values.fetch === 'none' ? { ok: true, cases: [] } : await runFetching({ task: slot, plugin, calcite: values.calcite, logDir: path.join(logDir, 'fetch'), log, only })
   const clients = []
   for (const client of values.clients.split(',').filter(c => c !== 'none')) {
@@ -121,7 +130,7 @@ run(async () => {
     log(`${c.protocol}: ${c.ok ? 'PASS' : 'FAIL'}${c.error ? ` ${c.error}` : ''}`)
     for (const r of c.runs) log(`  ${r.answer}: ${r.problems.length ? r.problems.slice(0, 6).join(' | ') : 'ok'} ${JSON.stringify(r.times)}`)
   }
-  const summary = { ok: fresh.ok && restarts.ok && updates.every(u => u.ok) && slow.ok && firstStarts.every(f => f.ok) && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, updates, slow, firstStarts, fetching, clients }
+  const summary = { ok: fresh.ok && restarts.ok && updates.every(u => u.ok) && slow.ok && firstStarts.every(f => f.ok) && sounds.ok && fetching.ok && clients.every(c => c.ok), logDir, fresh, restarts, updates, slow, firstStarts, sounds, fetching, clients }
   writeJson(values.out, summary)
   return summary.ok ? 0 : 1
 })

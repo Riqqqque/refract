@@ -8,9 +8,13 @@
 ///
 /// The blocks a player starts to dig (`Output.digs`) go the same way. What comes back is a packet of
 /// the plugin's own with the block and the tool, which the translator keeps (`dig_speed`).
-import calcite.{BlockPos, Connection, GAME_MODE_ADVENTURE, GAME_MODE_SURVIVAL, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, World}
+///
+/// And so does the question what a player in creative looks at (`Output.picks`). The answer has the blocks in their line of sight,
+/// up to the first they can't see past, and the translator keeps it as well (`picks`).
+import calcite.{BlockPos, Connection, GAME_MODE_ADVENTURE, GAME_MODE_CREATIVE, GAME_MODE_SURVIVAL, Location, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, World}
 import refract.dig_speed.{CHANNEL}
 import refract.gen.packets.{packet_names}
+import refract.picks
 import refract.state.{Bound, State}
 import refract.textures.looks.{turns}
 import refract.types.fires.{beside}
@@ -18,12 +22,12 @@ import refract.wire.{Position, Reader, Writer}
 import std.nbt.{Tag, decode_any}
 import translate.{NEW}
 
-// The channels of these messages, the only ones the plugin sends itself: blocks, places to look
-// around, and blocks the player has started to dig. All name the player first, and the second the
-// client's protocol after that.
-const BLOCKS: u64 = 1
-const AROUND: u64 = 2
-const DIGS: u64 = 3
+// The channels of these messages: blocks, places to look around, blocks the player has started to dig, and questions what
+// they look at. All name the player first, and the second and the last the client's protocol after that.
+pub const BLOCKS: u64 = 1
+pub const AROUND: u64 = 2
+pub const DIGS: u64 = 3
+pub const SIGHT: u64 = 9
 
 /// How far from the player's eyes a block may be, in blocks. The server lets a player dig as far as
 /// the `block_interaction_range`, 4.5 in survival, and 1 more. A plugin reads blocks as they are, also those
@@ -35,20 +39,36 @@ const REACH: f64 = 5.5
 // The block state of air, in every version.
 const AIR: u32 = 0
 
-// `Player.DEFAULT_EYE_HEIGHT`.
+// `Player.DEFAULT_EYE_HEIGHT`, and of who sneaks on the ground: `Pose.CROUCHING`'s from 1.14 (477) on, and 1.8.9's before.
 const EYES: f64 = 1.62
+const LOW_EYES: f64 = 1.27
+const OLD_LOW_EYES: f64 = 1.54
+const LOWER_FROM: i32 = 477
+
+// Bits of `EntitySnapshot.flags` and `Abilities.flags`.
+const SNEAKING: u32 = 2
+const FLYING: u32 = 2
 
 // A longer stack than any tool's isn't read.
 const MAX_STACK: usize = 65536
 
 /// Sends the positions to the player's region: blocks to tell the client of, places to tell it of
-/// what is `around`, and blocks the player `digs`. A host that refuses leaves the client as it was,
+/// what is `around`, blocks the player `digs`, and questions what they look at (`sights`). A host that refuses leaves the client as it was,
 /// which is no reason to fail the frame.
-pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Position>, around: own List<Position>, digs: own List<Position>) {
-    if blocks.is_empty() and around.is_empty() and digs.is_empty() {
+pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Position>, around: own List<Position>, digs: own List<Position>, sights: own List<i32>) {
+    if blocks.is_empty() and around.is_empty() and digs.is_empty() and sights.is_empty() {
         return
     }
     let ok(player) = net.connection_player(current) else return
+    if not sights.is_empty() {
+        var w = Writer.new()
+        w.u64(player.raw)
+        w.varint(protocol)
+        for question in sights { w.varint(question) }
+        if let err(_) = net.message_send(MESSAGE_TARGET_PLAYER, player.raw, u32.wrap(SIGHT), w.into_bytes(), 0) {
+            return
+        }
+    }
     for (channel, positions) in [(BLOCKS, blocks), (AROUND, around), (DIGS, digs)] {
         if positions.is_empty() {
             continue
@@ -70,20 +90,24 @@ pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Pos
 /// A message on `channel` that arrived in a region. The player may have left or moved since, so
 /// what can't be answered is left out: an error here would count as a fault of the plugin.
 pub fn answer(region: RegionCtx, channel: u64) {
-    if channel != BLOCKS and channel != AROUND and channel != DIGS {
+    if channel != BLOCKS and channel != AROUND and channel != DIGS and channel != SIGHT {
         return
     }
     let ok(input) = region.invocation_input() else return
     var r = Reader.new(input)
     let ok(raw) = r.u64() else return
     var protocol = 0
-    if channel == AROUND {
+    if channel == AROUND or channel == SIGHT {
         let ok(named) = r.varint() else return
         protocol = named
     }
     let player = Player { raw: raw }
     let ok(place) = region.player_location(player) else return
     let ok(connection) = region.player_connection(player) else return
+    if channel == SIGHT {
+        tell_sight(region, player, connection, protocol, place, mut r)
+        return
+    }
     let digs = channel == DIGS
     let id = packet_id(if digs { "custom_payload" } else { "block_change" }) else return
     var tool = String()
@@ -123,6 +147,41 @@ pub fn answer(region: RegionCtx, channel: u64) {
             }
         }
     }
+}
+
+// Answers the questions in `r` with the blocks a player in creative looks at, the nearest first and up to the first that fills its
+// place. Nobody sees past that one, so nothing is told that anti-xray hides.
+fn tell_sight(region: RegionCtx, player: Player, connection: Connection, protocol: i32, place: Location, r: mut Reader) {
+    let ok(mode) = region.player_game_mode(player) else return
+    if mode != GAME_MODE_CREATIVE { return }
+    let id = packet_id("custom_payload") else return
+    var states = List<i32>()
+    for p in picks.along(place.x, place.y + eyes(region, player, protocol), place.z, f64(place.yaw), f64(place.pitch)) {
+        let ok(state) = region.block_get(World { raw: place.world }, BlockPos { x: p.x, y: p.y, z: p.z }) else continue
+        if state == AIR { continue }
+        states.push(i32.wrap(state))
+        if picks.fills(i32.wrap(state)) { break }
+    }
+    while r.left() > 0 {
+        let ok(question) = r.varint() else return
+        var w = Writer.new()
+        w.string(String(picks.CHANNEL), 32767)
+        w.varint(question)
+        w.varint(i32.wrap(states.len()))
+        for state in states { w.varint(state) }
+        if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, id, w.into_bytes()) { return }
+    }
+}
+
+// How high the player's eyes are above their feet, on their own client.
+fn eyes(region: RegionCtx, player: Player, protocol: i32) -> f64 {
+    let ok(entity) = region.player_entity(player) else return EYES
+    let ok(seen) = region.entity_snapshot(entity) else return EYES
+    if seen.flags & SNEAKING == 0 { return EYES }
+    if let ok(may) = region.player_abilities(player) {
+        if may.flags & FLYING != 0 { return EYES }
+    }
+    return if protocol >= LOWER_FROM { LOW_EYES } else { OLD_LOW_EYES }
 }
 
 // Whether air is beside the block at `at`. Calcite's anti-xray hides the ores without from the player.

@@ -12,10 +12,12 @@ import { toolsReady } from '../lib/real-client/display.js'
 import { meeting, shared } from '../lib/real-client/several.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
-import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutSoundEngine } from '../lib/real-client/logs.js'
+import { asksWhatIsHeard, byMark, hears, judgeOf, playedIn } from '../lib/real-client/heard.js'
+import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutLateItems, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
 import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
-import { aim, fromMiddle, slotPoint } from '../lib/real-client/player.js'
+import { aim, fromMiddle, makePlayer, slotPoint } from '../lib/real-client/player.js'
+import { stopwatch, timesInWords } from '../lib/real-client/times.js'
 import { statesOf } from '../../../tools/textures/data.js'
 
 test('library rules are read as the launcher reads them', () => {
@@ -27,13 +29,16 @@ test('library rules are read as the launcher reads them', () => {
   assert.equal(allowed([{ action: 'allow', features: { is_demo_user: true } }], { features: { is_demo_user: true } }), true)
 })
 
-test('a text in the chat of 1.8 is found by the rows under it', () => {
+test('a text in the chat is found by the rows under it', () => {
   const display = { width: 1280, height: 720 }
   const log = ['[Client thread/INFO]: [CHAT] first', 'something else', '[Client thread/INFO]: [CHAT] [One] [Two]']
   const [x, y] = chatPoint(display, log, '[Two]')
   // "[One] " is 4 + 6 + 6 + 6 + 4 + 4 wide, "[Two]" 4 + 6 + 6 + 6 + 4, and the text starts at 2.
   assert.deepEqual([x, y], [2 * (2 + 30 + 13), 720 - 2 * 31])
   assert.equal(chatPoint(display, log, 'first')[1], y - 18)
+  // Twelve higher since 1.9, and behind a bar since 1.19.
+  assert.deepEqual(chatPoint(display, log, '[Two]', '1.12.2'), [x, y - 24])
+  assert.deepEqual(chatPoint(display, log, '[Two]', '1.21.1'), [x + 4, y - 24])
   assert.throws(() => chatPoint(display, log, 'none'), /has no none/)
   // 60 letters of 6 don't fit in 320.
   assert.deepEqual(rowsOf(`${'a'.repeat(30)} ${'b'.repeat(30)}`), ['a'.repeat(30), 'b'.repeat(30)])
@@ -138,6 +143,20 @@ test('what the sound engine says by itself at a change of world is let through, 
   }
 })
 
+test('an item drawn a frame before the game knows what it is is let through, and one that waits longer is not', () => {
+  const said = id => `[14:00:00] [Client thread/ERROR]: Item entity ${id} has no item?!`
+  const other = '[14:00:01] [Client thread/ERROR]: Something else'
+  assert.deepEqual(withoutLateItems([said(834), other, said(834)], '1.9.4'), { kept: [other], late: 1 })
+  // A version that hasn't said it on Mojang's own server.
+  assert.deepEqual(withoutLateItems([said(834)], '1.12.2'), { kept: [said(834)], late: 1 })
+  // Two frames or more, and never told what it is.
+  const never = Array(4).fill(said(5))
+  assert.deepEqual(withoutLateItems([...never, said(834)], '1.9.4'), { kept: never, late: 1 })
+  // Too many of them to be chance.
+  assert.deepEqual(withoutLateItems([said(1), said(2)], '1.9.4').kept, [])
+  assert.deepEqual(withoutLateItems([said(1), said(2), said(3)], '1.9.4'), { kept: [said(1), said(2), said(3)], late: 3 })
+})
+
 test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {
   const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
   const judge = (lines, version) => {
@@ -167,10 +186,13 @@ test('a packet left over when the player is gone is no error, and one in the gam
     '\tat java.util.concurrent.FutureTask.report(FutureTask.java:122) ~[?:1.8.0_202]',
     'Caused by: java.lang.NullPointerException', '\tat bcy.a(SourceFile:444) ~[1.8.9.jar:?]', '\t... 3 more']
   const other = '[12:01:03] [Client thread/ERROR]: Something else'
-  const lines = [...task(1), ...task(2), ...task(3), other, '[12:01:09] [Client thread/INFO]: Connecting to 127.0.0.1, 31001']
-  // The player left after the first.
-  const left = withoutUnread(lines, [[6, 19]])
-  assert.deepEqual(errors(troubles(left)).map(t => [t.text, t.count]), [['Error executing task', 1], ['Something else', 1]])
+  const again = '[12:01:05] [Client thread/INFO]: Connecting to 127.0.0.1, 31001'
+  const lines = [...task(1), ...task(2), ...task(3), other, again, ...task(6)]
+  const said = lines => errors(troubles(lines)).map(t => [t.text, t.count])
+  // The player left after the first and joined again before the last.
+  assert.deepEqual(said(withoutUnread(lines, [6])), [['Error executing task', 2], ['Something else', 1]])
+  // One that doesn't join again is gone to the end.
+  assert.deepEqual(said(withoutUnread(lines, [6, 20])), [['Error executing task', 1], ['Something else', 1]])
   assert.deepEqual(withoutUnread(lines, []), lines)
 })
 
@@ -185,11 +207,21 @@ test('a server with a pack of its own hands out one of both where the game holds
   for (const version of ['1.20.4', '1.21.4']) assert.deepEqual(expected(version, 'own'), { early: 1, late: 0, unasked: 0, fetched: 1, own: 1 }, version)
 })
 
+test('the newer sounds come in the one pack a game holds, or beside it with the same question', () => {
+  for (const version of ['1.9.4', '1.16.5', '1.20.2']) assert.deepEqual(expected(version, 'sounds'), { early: 0, late: 1, unasked: 0, fetched: 1 }, version)
+  for (const version of ['1.20.4', '26.2']) assert.deepEqual(expected(version, 'sounds'), { early: 0, late: 1, unasked: 0, fetched: 2 }, version)
+  // 1.8 gets none, and the newest needs none.
+  assert.equal(expected('1.8.9', 'sounds').fetched, 1)
+  assert.equal(expected('26.4.1', 'sounds').fetched, 0)
+})
+
 test("the server's own pack is written as each game reads it", () => {
   const changes = { items: ['saddle'], blocks: ['tnt'] }
   const [older, newer] = ['1.12.2', '1.16.5'].map(version => ownPack(version, changes).toString('latin1'))
   assert.ok(older.includes('"layer0":"minecraft:items/diamond"') && older.includes('textures/blocks/own.png') && older.includes('{"variants":{"normal":{"model":"own"}}}'))
   assert.ok(newer.includes('"layer0":"minecraft:item/diamond"') && newer.includes('textures/block/own.png') && newer.includes('{"variants":{"":{"model":"minecraft:block/own"}}}'))
+  const sounding = ownPack('1.16.5', { sounds: new Map([['block.new.step', { file: 'block/new/step1', bytes: Buffer.from('OggS') }]]) }).toString('latin1')
+  assert.ok(sounding.includes('assets/own/sounds.json{"block.new.step":{"sounds":["own:block/new/step1"]}}') && sounding.includes('assets/own/sounds/block/new/step1.oggOggS'))
 })
 
 test('the server list is written as the game reads it', () => {
@@ -373,4 +405,52 @@ test('players on one server ask its console one after the other', async () => {
   assert.deepEqual(answers.map(a => a.value ?? a.reason.message), ['one', 'no answer', 'two'])
   await server.stop()
   assert.equal(server.end(), 'stopped')
+})
+
+test('what a game played is read from its own log, in each form it has had', () => {
+  // 1.8.9, 1.12.2 and 1.21.4.
+  assert.deepEqual(playedIn('[23:10:01] [Client thread/DEBUG]: Playing sound minecraft:sounds/mob/cow/hurt1.ogg for event minecraft:mob.cow.hurt as channel 0f'), { event: 'minecraft:mob.cow.hurt', file: 'mob/cow/hurt1' })
+  assert.deepEqual(playedIn('[23:10:01] [Client thread/DEBUG]: Playing sound minecraft:mob/cow/hurt1 for event minecraft:entity.cow.hurt as channel 0f'), { event: 'minecraft:entity.cow.hurt', file: 'mob/cow/hurt1' })
+  assert.deepEqual(playedIn('[23:10:01] [Render thread/DEBUG]: Playing sound refract:block/deepslate/step1 for event refract:block.deepslate.step'), { event: 'refract:block.deepslate.step', file: 'block/deepslate/step1' })
+  assert.equal(playedIn('[23:10:01] [Render thread/INFO]: [System] [CHAT] Playing sound a'), null)
+})
+
+test('a recording is the right one by its name or by its bytes', () => {
+  const judge = judgeOf(
+    { files: new Map([['old/name', 'aa'], ['step/stone1', 'bb'], ['entity/old1', 'dd']]), sounds: new Map([['entity.old', ['entity/old1']]]) },
+    { files: new Map([['new/name', 'aa'], ['new/other', 'cc']]), sounds: new Map([['entity.new', ['new/name', 'new/other']]]) },
+    () => 'entity.old'
+  )
+  assert.equal(judge('entity.new', { file: 'new/other' }), 'right')
+  assert.equal(judge('entity.new', { file: 'old/name' }), 'right')
+  assert.equal(judge('entity.new', { file: 'step/stone1' }), 'another')
+  assert.equal(judge('entity.new', { file: 'entity/old1' }), 'own')
+  assert.equal(judge('entity.new', undefined), 'nothing')
+})
+
+test('each sound of a list gets what was played after its mark, and a step waits for the right one', async () => {
+  const lines = ['CHAT', '[CHAT] sound 0', ': Playing sound minecraft:a for event minecraft:x', '[CHAT] sound 1', '[CHAT] sound 2', ': Playing sound minecraft:b for event minecraft:y']
+  assert.deepEqual([...byMark(lines)].map(([n, played]) => [n, played.map(p => p.file)]), [[0, ['a']], [1, []], [2, ['b']]])
+  assert.ok(asksWhatIsHeard({ sounds: 'all' }) && asksWhatIsHeard({ steps: [{ wait: 1 }, { hears: 'x' }] }))
+  assert.ok(!asksWhatIsHeard({ subtitles: true, steps: [{ wait: 1 }] }))
+  const t = { client: { lines }, ears: { judge: (sound, p) => p.file === sound ? 'right' : 'another' }, sleep: () => new Promise(resolve => setTimeout(resolve, 5)) }
+  assert.equal(await hears(t, 'b', 0, 20), 'b')
+  await assert.rejects(hears(t, 'a', 4, 20), /played b for minecraft:y/)
+})
+
+test('a visit says how long each stage and check took, and how much of it was waiting for nothing', async () => {
+  let now = 1000
+  const stages = []
+  const stage = stopwatch(stages, () => now)
+  for (const [name, ms] of [['the server', 1500], ['the scenes', 200], [null, 0]]) { stage(name); now += ms }
+  assert.deepEqual(stages, [{ name: 'the server', ms: 1500 }, { name: 'the scenes', ms: 200 }])
+
+  const report = { stages, shots: [], checks: [] }
+  const t = makePlayer({ client: { name: 'A', alive: () => true }, server: { feet: 0, command () {} }, display: { shot () {} }, shotsDir: '', report, log () {} })
+  await t.check('waits', () => t.sleep(30))
+  await t.check('waits for something', async () => { let left = 1; await t.until('it', () => left-- === 0, 1000) })
+  assert.deepEqual(report.checks.map(c => [c.ok, c.waitedMs]), [[true, 30], [true, 0]])
+  assert.ok(report.checks[0].ms >= 25 && report.checks[1].ms >= 90)
+  const checks = [{ name: 'waits', ms: 31, waitedMs: 30 }, { name: 'waits for something', ms: 104, waitedMs: 0 }]
+  assert.equal(timesInWords({ stages, checks }), 'the server 1.5 s, the scenes 0.2 s. the longest checks: waits for something 0.1 s (0.0 s of it fixed waits), waits 0.0 s (0.0 s of it fixed waits). fixed waits in all checks: 0.0 s.')
 })

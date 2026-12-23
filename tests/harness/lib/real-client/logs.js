@@ -70,15 +70,20 @@ export function rawKeys (lines) {
 // stream to, and no packs from before to tidy.
 const ITS_OWN = [/yggdrasil public key/i, /verify authentication/i, /fetch user properties/i, /profile key pair/i, /realms/i, /twitch stream/, /narrator/i, /deleting old server resource pack/]
 
+/** What a game says as it goes to a server, so also when it has taken a click on one. */
+export const connects = line => /Connecting to /.test(line)
+
 /**
  * `lines` without what a game logs for the packets it had still to read when its player left. 1.8.9 logs an error for
- * each, as its world is gone. `gone` is the parts of the log from a leave to the next join, as [from, to].
+ * each, as its world is gone. `left` is where in the log the player left, and that lasts until the game goes to a server
+ * again. The list of servers on the screen isn't the end of it: 1.11 read them a moment after (run 51205788294).
  */
-export function withoutUnread (lines, gone) {
+export function withoutUnread (lines, left) {
+  const gone = left.map(from => [from, lines.findIndex((l, i) => i >= from && connects(l))])
   const kept = []
   let unread = false
   for (const [i, line] of lines.entries()) {
-    if (!more(line) && !/^[\w.$]+Exception\b/.test(line)) unread = /Error executing task/.test(line) && gone.some(([from, to]) => i >= from && i < to)
+    if (!more(line) && !/^[\w.$]+Exception\b/.test(line)) unread = /Error executing task/.test(line) && gone.some(([from, to]) => i >= from && (to < 0 || i < to))
     if (!unread) kept.push(line)
   }
   return kept
@@ -121,6 +126,35 @@ export function withoutSoundEngine (lines, changes, version) {
     return !own.versions.includes(version)
   })
   return { kept, heard }
+}
+
+/**
+ * What a game logs when it draws a frame between the two packets a dropped item comes in, the entity and then what it is, and the
+ * versions that did so on Mojang's own server, with no Refract near. It shows a block of stone for that frame. There it was 29 items of
+ * 90,000 on 1.8.9 (run 51202901760), some 50, 13 and 10 on 1.9.1, 1.9.2 and 1.9 (run 51204222573), and 11 and 1 of 30,000 on 1.9.4 and
+ * 1.10.2 (run 51199443667).
+ */
+const LATE_ITEM = { words: /^Item entity (\d+) has no item\?!$/, versions: ['1.8.9', '1.9', '1.9.1', '1.9.2', '1.9.4', '1.10.2'] }
+// One frame says it once to three times for an item. An item that says it more often waited longer than chance has it.
+const ONE_FRAME = 3
+// So many items of a visit may be late.
+const MOST_LATE = 2
+
+/**
+ * `lines` without those of an item that was late for one frame, and how many items were: `{ kept, late }`. One that is late for longer,
+ * or never told what it is, is an error like any other, and so are more than two of them.
+ */
+export function withoutLateItems (lines, version) {
+  const said = new Map()
+  for (const line of lines) {
+    const [, , level, text] = HEAD.exec(line) ?? []
+    const id = level === 'ERROR' && LATE_ITEM.words.exec(text)?.[1]
+    if (id) said.set(id, [...said.get(id) ?? [], line])
+  }
+  const late = [...said.values()].filter(l => l.length <= ONE_FRAME)
+  if (!LATE_ITEM.versions.includes(version) || late.length > MOST_LATE) return { kept: lines, late: late.length }
+  const gone = new Set(late.flat())
+  return { kept: lines.filter(line => !gone.has(line)), late: late.length }
 }
 
 /**

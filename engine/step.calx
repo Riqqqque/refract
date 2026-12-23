@@ -35,6 +35,7 @@ import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Substitutio
 import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import textures.joined.{Joined, mark_of}
+import textures.sounds.{Served}
 import version.{step_name}
 import wire.{Position, Reader, Writer, to_hex}
 import words.component.{Words}
@@ -177,6 +178,12 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.Dressed(on))
     }
 
+    /// Tells the engine whether the client has the recordings of the newer sounds (`textures.sounds`), so that it is told
+    /// to play them.
+    pub fn sounding(mut self, on: bool) {
+        self.effects.push(Effect.Sounding(on))
+    }
+
     /// Asks the host to close the connection. Packets sent before and after this call in the
     /// same handler are still delivered.
     pub fn close(mut self, reason: String) {
@@ -302,6 +309,12 @@ impl<S> Ctx<S> {
             return s.value.pack_coming
         }
         return false
+    }
+
+    /// The pack with the newer sounds for this client, if the host has it and the operator wants it.
+    pub fn sound_pack(self) -> Served? {
+        let s = self.settings else return none
+        return if s.value.flag("newer_sounds") { s.value.sounds.copy() } else { none }
     }
 
     /// The pack made of the server's own at `url` and Refract's for this client, if the host has it.

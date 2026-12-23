@@ -7,7 +7,7 @@ module steps.s754_755.clientbound
 import nbt.tag.{Form, read, write}
 import session.{Codec}
 import step.{Ctx, Handler, LoginHandler}
-import steps.s754_755.store.{FALLING_BLOCK, SHULKER, Store, old_custom_stat, old_index, watched}
+import steps.s754_755.store.{FALLING_BLOCK, GOAT, SHULKER, Store, old_custom_stat, old_index, watched}
 import steps.s754_755.world
 import types.map_colors.{copy_colors}
 import types.substitute.{note}
@@ -36,6 +36,8 @@ const STAT_CUSTOM: i32 = 8
 /// The shulker's attach position in 1.16.5 (`Shulker.DATA_ATTACH_POS_ID`): an optional block
 /// position, serializer 10.
 const ATTACH_POS: u8 = 16
+/// The sheep's wool in 1.17 (`Sheep.DATA_WOOL_ID`), a byte.
+const WOOL: u8 = 17
 const S_OPTIONAL_BLOCK_POS: i32 = 10
 
 /// Copies an x, a y and a z of `f64`, the y moved up by the world's lift (`world.lift`).
@@ -179,7 +181,9 @@ impl Handler<Store> for EntityMetadata {
         let kind = ctx.store.kinds.get(entity) ?? 0
         loop {
             let entry = try v116.next(mut ctx.r) else break
-            let index = old_index(kind, entry.index) else {
+            // `mob_clicks` gives a goat a sheep's wool, a byte where the goat has its screaming flag.
+            let wool = kind == GOAT and entry.index == WOOL and entry.serializer == v116.S_BYTE
+            let index = (if wool { some(WOOL - 1) } else { old_index(kind, entry.index) }) else {
                 try v116.skip_value(ctx.store.down, entry.serializer, mut ctx.r)
                 continue
             }

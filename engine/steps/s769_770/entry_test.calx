@@ -130,8 +130,8 @@ fn first_speed(kind: str, speed: str) -> String {
 
 @test
 fn what_is_not_a_mob_gets_its_first_speed_on_its_own() {
-    // An item (68), an arrow (6), a falling block (49), a minecart (81), a rocket (51).
-    for kind in ["44", "06", "31", "51", "33"] {
+    // An arrow (6), a falling block (49), a minecart (81), a rocket (51).
+    for kind in ["06", "31", "51", "33"] {
         assert(first_speed(kind, "010002000300") == "{cb("entity_velocity")}:07010002000300", "{kind}")
     }
     // A pig (94) reads it from the spawn, and llama spit (76) and an item frame (70) have none.
@@ -141,9 +141,22 @@ fn what_is_not_a_mob_gets_its_first_speed_on_its_own() {
 }
 
 @test
+fn an_item_is_told_what_it_is_before_its_speed() {
+    for speed in ["010002000300", "000000000000"] {
+        var t = translator(State.Play)
+        assert(down(mut t, State.Play, "spawn_entity", "{spawn("07", "44")[0usize..spawn("07", "44").len() - 12usize]}{speed}").len() == 1usize)
+        // Entry 8, an item stack: one stick (888 in 1.21.5, 879 in 1.21.4).
+        let sent = down(mut t, State.Play, "entity_metadata", String("07080701f8060000ff"))
+        assert(sent == ["{cb("entity_metadata")}:07080701ef060000ff", "{cb("entity_velocity")}:07{speed}"], "{sent}")
+        // Once only.
+        assert(down(mut t, State.Play, "entity_metadata", String("07080701f8060000ff")).len() == 1usize)
+    }
+}
+
+@test
 fn what_an_old_client_would_throw_itself_is_told_to_rest() {
-    // An item (68), lit TNT (126), a rocket (51); a resting arrow (6) needs nothing.
-    for kind in ["44", "7e", "33"] {
+    // Lit TNT (126), a rocket (51); a resting arrow (6) needs nothing.
+    for kind in ["7e", "33"] {
         assert(first_speed(kind, "000000000000") == "{cb("entity_velocity")}:07000000000000", "{kind}")
     }
     assert(first_speed("06", "000000000000") == "")

@@ -17,7 +17,8 @@ function together (commands, ...args) {
 }
 
 test('every command runs, no more at once than it is told, and what each said comes in order', () => {
-  const { status, stdout } = together([0, 1, 2, 3, 4].map(n => `mkdir run${n}; sleep 0.4; ls -d run* | wc -l | sed "s/ *//;s/^/${n} beside /"; sleep 0.2; rmdir run${n}`), '2')
+  // Counted by name alone: `ls` fails when the folder of another command goes as it looks.
+  const { status, stdout } = together([0, 1, 2, 3, 4].map(n => `mkdir run${n}; sleep 0.4; set -- run*; echo "${n} beside $#"; sleep 0.2; rmdir run${n}`), '2')
   assert.equal(status, 0, stdout)
   const said = [...stdout.matchAll(/^(\d) beside (\d+)$/gm)].map(([, n, beside]) => [Number(n), Number(beside)])
   assert.deepEqual(said.map(([n]) => n), [0, 1, 2, 3, 4])

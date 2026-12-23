@@ -13,7 +13,8 @@ module steps.s772_773.clientbound
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
-import steps.s772_773.store.{FALLING_BLOCK, PLAYER, Store, metadata_index}
+import steps.s772_773.golems
+import steps.s772_773.store.{COPPER_GOLEM, FALLING_BLOCK, PLAYER, Store, metadata_index}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.lpvec
@@ -100,25 +101,60 @@ impl Handler<Store> for Login {
 }
 
 /// `spawn_entity`: the entity type, remembered as 1.21.10's; a falling block's state; the
-/// velocity from its new place after the position back to three shorts at the end.
+/// velocity from its new place after the position back to three shorts at the end. A copper golem
+/// is a small iron golem (`golems`).
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        var w = Writer.new()
         let id = try ctx.r.varint()
-        ctx.w.varint(id)
-        try ctx.r.copy_to(mut ctx.w, 16usize)
+        w.varint(id)
+        try ctx.r.copy_to(mut w, 16usize)
         let kind = try ctx.r.varint()
         ctx.store.entities.insert(id, kind)
-        ctx.w.varint(try ctx.store.down.ids.entity(kind))
-        try ctx.r.copy_to(mut ctx.w, 24usize)
+        let mapped = try ctx.store.down.ids.entity(kind)
+        w.varint(if kind == COPPER_GOLEM { golems.shown_as(ctx.words.client, mapped) } else { mapped })
+        try ctx.r.copy_to(mut w, 24usize)
         var moving = Writer.new()
         try velocity(mut ctx.r, mut moving)
         // Pitch, yaw, head yaw.
-        try ctx.r.copy_to(mut ctx.w, 3usize)
+        try ctx.r.copy_to(mut w, 3usize)
         let data = try ctx.r.varint()
-        ctx.w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
-        ctx.w.raw(moving.into_bytes())
+        w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
+        w.raw(moving.into_bytes())
+        ctx.to_client("spawn_entity", w)
+        if kind == COPPER_GOLEM { golems.shrink(mut ctx, id) }
+    }
+}
+
+/// `entity_update_attributes`: only a copper golem's size is another.
+pub struct UpdateAttributes {}
+
+impl Handler<Store> for UpdateAttributes {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        if ctx.store.entities.get(id) != some(COPPER_GOLEM) {
+            ctx.pass()
+            return
+        }
+        var w = Writer.new()
+        w.varint(id)
+        let n = try ctx.r.count(MAX_LIST)
+        w.varint(i32.wrap(n))
+        for _ in 0usize..n {
+            let attribute = try ctx.r.varint()
+            w.varint(attribute)
+            let base = try ctx.r.f64()
+            w.f64(if attribute == golems.SCALE { golems.resize(ctx.words.client, base) } else { base })
+            let modifiers = try ctx.r.count(MAX_LIST)
+            w.varint(i32.wrap(modifiers))
+            for _ in 0usize..modifiers {
+                w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+                try ctx.r.copy_to(mut w, 9usize)
+            }
+        }
+        ctx.to_client("entity_update_attributes", w)
     }
 }
 
@@ -350,7 +386,7 @@ impl Handler<Store> for Chunk {
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
+        var out = Writer.room(data.left())
         try sections(ctx.store.down.ids, mut data, mut out)
         let bytes = out.into_bytes()
         ctx.w.varint(i32.wrap(bytes.len()))

@@ -45,6 +45,11 @@ export function readPng (png) {
   return { width, height, at: out }
 }
 
+/** The pixels in a part of a picture, as one text: equal pixels, equal text. */
+export function pixels ({ width, at }, x, y, w, h) {
+  return Array.from({ length: h }, (_, row) => at.toString('latin1', ((y + row) * width + x) * 3, ((y + row) * width + x + w) * 3)).join('')
+}
+
 /** The PNG of a picture as `readPng` gives it. */
 export function writePng ({ width, height, at }) {
   const chunk = (type, data) => {

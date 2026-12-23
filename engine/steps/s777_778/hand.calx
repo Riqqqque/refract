@@ -1,0 +1,298 @@
+/// What the player holds, for a client that tells items apart by how worn they are (`textures.worn`, 1.9 to
+/// 1.13.2).
+///
+/// Such a client gets a newer block as a tool that can't break, whose wear says which block to draw. A tool does
+/// nothing when it is used, where the block's usual stand-in is put down at once, as another item's is eaten or poured
+/// out. So these items (`textures.looks.Item.rests`) are themselves everywhere but in the slot the player holds
+/// and in the other hand, where they are their stand-in. When the player takes another slot, the one before and that one
+/// are sent again, so this keeps the ten stacks as the server sent them.
+///
+/// Two things the player's own game does by itself, and the server then says nothing of:
+///
+/// - **It throws the stack in the hand away**, or one of it (`toss`).
+/// - **In creative mode it moves stacks.** One that is in a hand now, or no longer, is sent again when the player closes
+///   the inventory, since no click can cross it then (`owed`).
+///
+/// Refract shows the loom and the stonecutter to these clients in a chest, and the step that does has to know what the
+/// player put in (`steps.s767_768.choices`). So these go as their stand-in there too.
+module steps.s777_778.hand
+
+import wire.{Reader, WireError, Writer}
+
+/// The first and the last protocol whose items are told apart that way.
+const FROM: i32 = 107
+const TO: i32 = 404
+
+/// 26.4's menu types (`MenuType`). The crafter has a slot behind those of the player.
+const CRAFTER: i32 = 7
+const LOOM: i32 = 19
+const STONECUTTER: i32 = 25
+
+/// The player's own window: the hotbar, and the other hand behind it.
+const BAR: i32 = 36
+const OTHER: usize = 9
+const PLACES: usize = 10
+/// The slots of the player at the end of every other window, and the hotbar among them.
+const PACK: i32 = 36
+const BAR_SIZE: i32 = 9
+
+/// The other hand in `set_player_inventory`.
+const INVENTORY_OTHER: i32 = 40
+
+const MAX_LIST: usize = 65536
+
+pub struct Hand {
+    /// Whether the client is one of those.
+    pub wanted: bool = false
+    selected: usize = 0
+    // Each stack as in `set_slot`, or no bytes if it isn't known.
+    stacks: List<List<u8>> = []
+    // The open window, whether it is a crafter, where its hotbar begins, or -1 while that isn't known, and how many
+    // of its first slots are what the player puts in to choose.
+    window: i32 = 0
+    crafter: bool = false
+    bar: i32 = -1
+    inputs: i32 = 0
+    // The slots of the player's own window that have the other form in the client, and what is in them.
+    owed: List<(i32, List<u8>)> = []
+}
+
+/// The slot of the player's own window that is slot `slot` of the inventory, or -1 for one that is worn.
+pub fn in_own(slot: i32) -> i32 {
+    if slot >= 0 and slot < BAR_SIZE { return BAR + slot }
+    if slot == INVENTORY_OTHER { return BAR + BAR_SIZE }
+    return if slot < BAR { slot } else { -1 }
+}
+
+/// A stack of `set_creative_slot` as `set_slot` has it: without a length in front of each component.
+pub fn as_sent(stack: List<u8>) -> List<u8> ! WireError {
+    var r = Reader.new(stack.copy())
+    var w = Writer.new()
+    let count = try r.varint()
+    w.varint(count.max(0))
+    if count <= 0 { return w.into_bytes() }
+    w.varint(try r.varint())
+    let added = try r.count(MAX_LIST)
+    w.varint(i32.wrap(added))
+    w.varint(try r.varint())
+    for _ in 0usize..added {
+        w.varint(try r.varint())
+        // A written book has more in one than a list may have.
+        let left = r.left()
+        let len = try r.length(left)
+        w.raw(try r.bytes(len))
+    }
+    r.copy_rest_to(mut w)
+    return w.into_bytes()
+}
+
+/// The item of a stack as `set_slot` has it, or none if there is none.
+pub fn item_of(stack: List<u8>) -> i32? {
+    var r = Reader.new(stack[..stack.len().min(16usize)])
+    if let ok(count) = r.varint() {
+        if count > 0 {
+            if let ok(item) = r.varint() { return some(item) }
+        }
+    }
+    return none
+}
+
+impl Hand {
+    /// Learns which client there is at the end of the chain.
+    pub fn serve(mut self, client: i32) {
+        self.wanted = client >= FROM and client <= TO
+        self.start()
+    }
+
+    /// The client is in a world, with nothing in its inventory and the first slot in its hand.
+    pub fn start(mut self) {
+        self.selected = 0
+        self.stacks.clear()
+        for _ in 0usize..PLACES { self.stacks.push([]) }
+        self.window = 0
+        self.bar = -1
+        self.inputs = 0
+        self.owed.clear()
+    }
+
+    /// Window `window` opened, of type `menu`.
+    pub fn open(mut self, window: i32, menu: i32) {
+        self.window = window
+        self.crafter = menu == CRAFTER
+        self.bar = -1
+        self.inputs = if menu == LOOM { 3 } else if menu == STONECUTTER { 1 } else { 0 }
+    }
+
+    /// All `count` slots of window `window` come next.
+    pub fn fill(mut self, window: i32, count: usize) {
+        if window == 0 {
+            self.owed.clear()
+            return
+        }
+        // A horse has a window without a type.
+        if window != self.window { self.open(window, -1) }
+        let last = i32.wrap(count) - (if self.crafter { 1 } else { 0 })
+        self.bar = if last < PACK { -1 } else { last - BAR_SIZE }
+    }
+
+    // Which of the ten stacks lies in slot `slot` of window `window`.
+    fn place(self, window: i32, slot: i32) -> usize? {
+        let at = if window == 0 { slot - BAR } else if window == self.window and self.bar >= 0 { slot - self.bar } else { -1 }
+        let end = if window == 0 { BAR_SIZE + 1 } else { BAR_SIZE }
+        return if at >= 0 and at < end { some(usize.wrap(at)) } else { none }
+    }
+
+    /// Whether what lies in slot `slot` of window `window` has to be what it goes as in the hand.
+    pub fn uses(self, window: i32, slot: i32) -> bool {
+        if window != 0 and window == self.window and slot >= 0 and slot < self.inputs { return true }
+        let at = self.place(window, slot) else return false
+        return at == self.selected or at == OTHER
+    }
+
+    /// `stack` lies in slot `slot` of window `window` now.
+    pub fn keep(mut self, window: i32, slot: i32, stack: own List<u8>) {
+        if window == 0 { self.owed.retain(|o| o.0 != slot) }
+        if let at = self.place(window, slot) { self.stacks[at] = stack }
+    }
+
+    /// Whether `keep` has to hear of that slot.
+    pub fn follows(self, window: i32, slot: i32) -> bool {
+        return self.place(window, slot) != none or (window == 0 and not self.owed.is_empty())
+    }
+
+    /// The player put `stack` in slot `slot` of their own window in creative mode, in the form the client shows. `other`
+    /// says whether it has to be the other one.
+    pub fn put(mut self, slot: i32, stack: own List<u8>, other: bool) {
+        if slot < 0 or slot > BAR + BAR_SIZE { return }
+        self.keep(0, slot, stack.copy())
+        if other { self.owed.push((slot, stack)) }
+    }
+
+    /// The player has slot `slot` of the hotbar in the hand now. Gives the slots of their own window that have to be sent again,
+    /// and what is in them.
+    pub fn take(mut self, slot: i32) -> List<(i32, List<u8>)> {
+        if slot < 0 or slot >= BAR_SIZE or usize.wrap(slot) == self.selected { return [] }
+        let before = self.selected
+        self.selected = usize.wrap(slot)
+        return [before, self.selected].filter(|at| not self.stacks[at].is_empty()).map(|at| (BAR + i32.wrap(at), self.stacks[at].copy()))
+    }
+
+    /// The player throws away what is in the hand, or one of it.
+    pub fn toss(mut self, all: bool) {
+        let stack = self.stacks[self.selected].copy()
+        var r = Reader.new(stack)
+        if let ok(count) = r.varint() {
+            if count <= 0 { return }
+            var w = Writer.new()
+            if all or count == 1 {
+                w.varint(0)
+            } else {
+                w.varint(count - 1)
+                r.copy_rest_to(mut w)
+            }
+            self.stacks[self.selected] = w.into_bytes()
+        }
+    }
+
+    /// The player closed a window: what `put` was told of.
+    pub fn close(mut self) -> List<(i32, List<u8>)> {
+        let out = self.owed.copy()
+        self.owed.clear()
+        return out
+    }
+}
+
+@test
+fn the_hand_is_one_slot_of_the_hotbar_and_the_other_hand() {
+    var h = Hand {}
+    h.serve(340)
+    assert(h.wanted and h.uses(0, 36) and h.uses(0, 45) and not h.uses(0, 37) and not h.uses(0, 35) and not h.uses(0, 9))
+    assert(h.take(0).is_empty() and h.take(9).is_empty() and h.take(-1).is_empty() and h.take(3).is_empty())
+    assert(h.uses(0, 39) and not h.uses(0, 36) and h.uses(0, 45))
+    // A chest of three rows has 63 slots, and a crafter one behind the player's.
+    h.open(7, 2)
+    assert(not h.uses(7, 57))
+    h.fill(7, 63)
+    assert(h.uses(7, 57) and not h.uses(7, 54) and not h.uses(7, 62) and h.uses(0, 39))
+    h.open(8, CRAFTER)
+    h.fill(8, 46)
+    assert(h.uses(8, 39) and not h.uses(8, 45) and not h.uses(7, 57))
+    // A horse's window comes without a type, and a lectern's has nothing of the player's.
+    h.fill(9, 38)
+    assert(h.uses(9, 32) and not h.uses(9, 0))
+    h.open(10, 18)
+    h.fill(10, 1)
+    assert(not h.uses(10, 0) and not h.uses(10, 32))
+    for client in [47, 477, 777] {
+        h.serve(client)
+        assert(not h.wanted)
+    }
+}
+
+@test
+fn what_goes_in_a_loom_and_a_stonecutter_is_what_it_was() {
+    var h = Hand {}
+    h.serve(404)
+    h.open(3, LOOM)
+    h.fill(3, 40)
+    assert(h.uses(3, 0) and h.uses(3, 1) and h.uses(3, 2) and not h.uses(3, 3) and h.uses(3, 31) and not h.uses(3, 32))
+    h.open(4, STONECUTTER)
+    h.fill(4, 38)
+    assert(h.uses(4, 0) and not h.uses(4, 1) and not h.uses(3, 0))
+    h.open(5, 2)
+    h.fill(5, 63)
+    assert(not h.uses(5, 0))
+}
+
+@test
+fn another_slot_in_the_hand_sends_both_again() {
+    var h = Hand {}
+    h.serve(110)
+    // 64, 3 and none of something without components.
+    h.keep(0, 36, [64, 20, 0, 0])
+    h.keep(0, 40, [3, 21, 0, 0])
+    h.keep(0, 41, [0])
+    assert(h.take(4) == [(36, [64u8, 20, 0, 0]), (40, [3u8, 21, 0, 0])])
+    h.toss(false)
+    assert(h.take(5) == [(40, [2u8, 21, 0, 0]), (41, [0u8])])
+    // Nothing is thrown away with an empty hand.
+    h.toss(true)
+    assert(h.take(4) == [(41, [0u8]), (40, [2u8, 21, 0, 0])])
+    h.toss(true)
+    h.toss(false)
+    assert(h.take(0) == [(40, [0u8]), (36, [64u8, 20, 0, 0])])
+    // One left.
+    h.keep(0, 36, [1, 20, 0, 0])
+    h.toss(false)
+    assert(h.take(4)[0] == (36, [0u8]))
+    h.start()
+    assert(h.take(4).is_empty() and h.take(0).is_empty())
+}
+
+@test
+fn what_a_creative_player_moved_is_sent_when_the_window_closes() {
+    var h = Hand {}
+    h.serve(340)
+    h.put(20, [1, 20, 0, 0], true)
+    h.put(36, [1, 21, 0, 0], true)
+    h.put(37, [1, 22, 0, 0], false)
+    h.put(-1, [1, 23, 0, 0], true)
+    h.put(46, [1, 23, 0, 0], true)
+    // It was moved on, and what lies there now is right.
+    h.put(20, [0], false)
+    h.put(21, [1, 20, 0, 0], true)
+    // The server had a word on this one.
+    assert(h.follows(0, 21) and h.follows(0, 36) and not h.follows(1, 21))
+    h.keep(0, 21, [0])
+    assert(h.close() == [(36, [1u8, 21, 0, 0])] and h.close().is_empty())
+    assert(h.take(1) == [(36, [1u8, 21, 0, 0]), (37, [1u8, 22, 0, 0])] and not h.follows(0, 21))
+}
+
+@test
+fn a_creative_stack_loses_its_lengths() ! WireError {
+    // 5 of item 300, component 3 with one byte and component 9 with two, and component 4 taken off.
+    assert((try as_sent([5, 172, 2, 2, 1, 3, 1, 95, 9, 2, 7, 8, 4])) == [5u8, 172, 2, 2, 1, 3, 95, 9, 7, 8, 4])
+    assert((try as_sent([0])) == [0u8])
+    assert(item_of([5, 172, 2, 0, 0]) == some(300) and item_of([0]) == none and item_of([]) == none)
+    assert(in_own(0) == 36 and in_own(8) == 44 and in_own(9) == 9 and in_own(35) == 35 and in_own(38) == -1 and in_own(40) == 45)
+}

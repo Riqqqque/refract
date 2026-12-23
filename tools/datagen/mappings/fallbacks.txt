@@ -544,7 +544,8 @@ fallback entity_type ocelot -> Ozelot
 fallback entity_type wolf -> Wolf
 fallback entity_type panda | polar_bear | sniffer -> polar_bear | cow | Cow -- a horse is wider, but takes the right click a sword or a shield needs
 fallback entity_type bee | parrot -> parrot | bat | Bat
-fallback entity_type allay | copper_golem -> vex -- it holds things too
+fallback entity_type allay -> vex -- it holds things too
+fallback entity_type copper_golem -> iron_golem -- as small as the real one, and a vex before 1.20.5: engine/steps/s772_773/golems.calx
 fallback entity_type vex -> bat | Bat
 fallback entity_type pillager | vindicator | evoker | illusioner -> vindicator | vindication_illager | witch | Witch
 fallback entity_type wandering_trader -> villager | Villager
@@ -568,6 +569,7 @@ fallback entity_type happy_ghast -> ghast
 fallback entity_type armadillo -> ocelot
 fallback entity_type creaking | creaking_transient -> creaking | wither_skeleton
 fallback entity_type shulker -> endermite | Endermite
+fallback entity_type Shulker -> LavaSlime -- a box a block wide, if it is told so: engine/steps/s047_107/entities.calx
 fallback entity_type mooshroom -> MushroomCow
 fallback entity_type snow_golem | snowman -> snowman | SnowMan
 fallback entity_type iron_golem | villager_golem -> villager_golem | VillagerGolem
@@ -683,6 +685,9 @@ fallback sound entity.sniffer.drop_seed -> entity.chicken.egg
 fallback sound entity.sniffer.digging | entity.sniffer.digging_stop -> block.rooted_dirt.hit
 fallback sound entity.sniffer.idle | entity.sniffer.scenting | entity.sniffer.sniffing -> entity.sniffer.ambient -- as the mob it is shown as
 fallback sound entity.sniffer.searching | entity.sniffer.happy -> entity.sniffer.ambient
+fallback sound entity.copper_golem_weathered.hurt | entity.copper_golem_oxidized.hurt -> entity.iron_golem.hurt
+fallback sound entity.copper_golem_weathered.death | entity.copper_golem_oxidized.death -> entity.iron_golem.death
+fallback sound entity.copper_golem_weathered.step | entity.copper_golem_oxidized.step -> entity.iron_golem.step
 fallback sound entity.camel.dash -> entity.horse.jump
 fallback sound entity.camel.step_sand -> entity.camel.step
 # Music.

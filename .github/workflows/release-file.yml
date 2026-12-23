@@ -189,7 +189,7 @@ jobs:
       # The account has 40 machines, and the other jobs take twelve of them.
       at_once: "28"
       per_machine: ${{ inputs.per_machine }}
-      bots: online.js; online.js --secure-chat; online.js --any-chat
+      bots: online.js --every-way
 
   # Takes Refract from the same commit as the file, so it needn't wait for it.
   reads:

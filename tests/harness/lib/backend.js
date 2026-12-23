@@ -72,6 +72,8 @@ function sharedCacheDir () {
  * - `beside`: other plugins to install, as .calcite files;
  * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
  *   and debug mode print); without it the plugin writes its defaults;
+ * - `sounds`: leave `newer_sounds` as it comes. Otherwise it is off unless `pluginConfig` or `fresh` says something else, because the
+ *   plugin fetches some megabytes from Mojang for each version that joins, and few tests are about that;
  * - `fresh`: a server nobody has set up. `server.properties` gets only what a test can't do without
  *   (where to listen, no login with Mojang, and what `properties` says) and there is no `calcite.properties` until Calcite
  *   writes its own. Stop such a server within three minutes: after that Calcite counts it as a live
@@ -142,9 +144,10 @@ export async function startCalcite (opts) {
     fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'plugins', 'capabilities.toml'), opts.capabilities)
   }
-  if (opts.pluginConfig != null) {
+  const quiet = (opts.plugin || opts.pluginConfig != null) && !opts.fresh && !opts.sounds && !/^newer_sounds/m.test(opts.pluginConfig ?? '') ? 'newer_sounds = false\n' : ''
+  if (opts.pluginConfig != null || quiet) {
     fs.mkdirSync(path.join(dir, 'plugins', 'refract'), { recursive: true })
-    fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), opts.pluginConfig)
+    fs.writeFileSync(path.join(dir, 'plugins', 'refract', 'config.toml'), `${quiet}${opts.pluginConfig ?? ''}`)
   }
 
   // Vanilla's data, downloaded once and kept in the harness cache, so each throwaway server

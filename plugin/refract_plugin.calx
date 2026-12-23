@@ -2,7 +2,7 @@
 /// Refract claims only known non-native protocols, with one engine per connection.
 import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, CALL_KIND_TASK, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_PLAY, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
-import blocks.{answer, ask}
+import blocks.{AROUND, BLOCKS, DIGS, SIGHT, answer, ask}
 import calcite.kit.{to_bytes}
 import memory
 import debug.{Debug, Sent, client_fields, quiet_summary, server_fields, summary, trace_line}
@@ -15,9 +15,11 @@ import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
 import refract.wire.{Reader}
+import refract.textures.gathering
 import std.nbt.{Tag}
 import textures
 import joined
+import sounds
 import theirs
 import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_for, success, translates, write_handshake}
 import unsigned
@@ -41,6 +43,9 @@ fn load(ctx: u64) -> i32 {
     if let err(e) = textures.start(g, settings) {
         say_global(g, LOG_LEVEL_WARN, "Could not start fetching newer textures ({e.name()})")
     }
+    if let err(e) = sounds.start(g, settings) {
+        say_global(g, LOG_LEVEL_WARN, "Could not look for the newer sounds ({e.name()})")
+    }
     if settings.flag("debug") {
         let traced = if settings.flag("trace") { " with the packet trace" } else { "" }
         say_global(g, LOG_LEVEL_INFO, "Debug mode is on{traced}: see docs/dev/DEBUG.md")
@@ -58,6 +63,11 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
         let g = GlobalCtx { token: ctx }
         if let ok(true) = theirs.done(g, target) { return STATUS_OK }
         if let ok(true) = joined.done(g, target) { return STATUS_OK }
+        if u32.wrap(target) & 0xFF000000 == gathering.STEP {
+            // One that fails here is asked for again.
+            if let err(_) = sounds.done(g, target) { return STATUS_OK }
+            return STATUS_OK
+        }
         if let err(e) = textures.done(g, target) { textures.give_up(g, "Calcite answered {e.name()}") }
         return STATUS_OK
     }
@@ -68,6 +78,10 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     }
     if kind == CALL_KIND_TASK and target == u64(joined.WATCH) {
         joined.watch(GlobalCtx { token: ctx })
+        return STATUS_OK
+    }
+    if kind == CALL_KIND_TASK and target == u64(sounds.WATCH) {
+        if let err(_) = sounds.watch(GlobalCtx { token: ctx }) { return STATUS_OK }
         return STATUS_OK
     }
     if kind == CALL_KIND_TASK and target == u64(theirs.WATCH) {
@@ -83,6 +97,8 @@ fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
             if let err(_) = theirs.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
         } else if target == textures.WAITS {
             if let err(_) = textures.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
+        } else if target == sounds.WANTED {
+            if let err(_) = sounds.asked(GlobalCtx { token: ctx }) { return STATUS_OK }
         } else if target == unsigned.REFUSED {
             unsigned.told(GlobalCtx { token: ctx })
         } else {
@@ -184,6 +200,7 @@ impl Session {
             if not t.stubs().is_empty() { fail invalid() }
             var settings = self.settings.take() ?? Settings.defaults()
             textures.find(net, CURRENT, self.protocol, mut settings)
+            sounds.find(net, CURRENT, self.protocol, mut settings)
             settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
             t.configure(settings)
             if self.debug.on { t.diagnose() }
@@ -493,7 +510,7 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32, more: bool) ! A
         }
     }
     if not replaced { try net.packet_cancel() }
-    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy())
+    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy(), out.picks.copy())
     if let what = out.remember { memory.remember(net, CURRENT, what) }
     theirs.ask_packs(net, CURRENT, protocol, out.packs)
     if let on = out.steers {
@@ -503,4 +520,12 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32, more: bool) ! A
         }
     }
     if let reason = out.close { try net.connection_disconnect(CURRENT, to_bytes(Tag.String(reason.copy()))) }
+}
+
+@test
+fn every_kind_of_message_has_a_channel_of_its_own() {
+    let channels = [BLOCKS, AROUND, DIGS, SIGHT, memory.REMEMBERS, sounds.WANTED, theirs.ASKED, textures.WAITS, unsigned.REFUSED]
+    for i in 0usize..channels.len() {
+        for j in 0usize..i { assert(channels[i] != channels[j], "{channels[i]} is taken twice") }
+    }
 }

@@ -1,7 +1,7 @@
 // docs/ITEMS.md, out of what the item sweep found.
 import { lackedWorn } from '../../../tools/textures/version.js'
 import { items as newest } from '../../../tools/textures/data.js'
-import { staysFor } from '../../../tools/textures/items.js'
+import { restsFor, staysFor } from '../../../tools/textures/items.js'
 import { gameVersionOf, PROTOCOLS, RELEASES, toProtocol } from './versions.js'
 
 const COLORS = 'light_blue|light_gray|white|orange|magenta|yellow|lime|pink|gray|cyan|purple|blue|brown|green|red|black'
@@ -62,16 +62,20 @@ const TRADE = [
   'Refract\'s resource pack changes this from 1.9 on, where all of these look like themselves. The pack for 1.8, which is off by default, has none of them.', ''
 ]
 
-// Why an item keeps its stand-in with the pack on 1.9 to 1.13.2, by what `staysFor` calls it.
+// Why an item is its stand-in with the pack on 1.9 to 1.13.2: always, by what `staysFor` calls it, and in the player's own hand,
+// by what `restsFor` calls it.
 const KEEPS = {
-  block: ['A block shown as a block', 'The game puts it down at once. A sword would show nothing until the server has answered.'],
+  map: ['A map', 'The game draws the map, in the hand and in a frame.'],
+  box: ['A shulker box without a color, from 1.11 on', 'The game says what is in it when the player points at it.']
+}
+const RESTS = {
+  block: ['A block shown as a block', 'The game puts it down at once.'],
   food: ['Food and drink', 'The game itself holds it to the mouth.'],
-  map: ['A map', 'The game draws the map in the hand.'],
-  rest: ['A wind charge', 'It rests between two, which every other item shown as a sword would show too.'],
-  loom: ['A dye or a banner pattern', 'These games have no loom. Refract shows it in a chest, and has to know what lies in it. The dyes look right as they are.'],
+  rest: ['A wind charge', 'It rests between two, which every other item shown as that tool would show too.'],
+  loom: ['A dye or a banner pattern', 'These games have no loom. Refract shows it in a chest, and has to know what lies in it. It is its stand-in there too.'],
   boat: ['A boat or raft', 'The game puts it down at once.'],
   bucket: ['A bucket with something in it', 'The game pours it out or drinks it by itself.'],
-  box: ['A shulker box', 'A block, which the game puts down at once.'],
+  box: ['A shulker box, up to 1.10.2', 'A block, which the game puts down at once.'],
   stew: ['Suspicious stew', 'The game itself holds it to the mouth.']
 }
 
@@ -79,15 +83,19 @@ const KEEPS = {
 function kept (reports) {
   const some = reports.map(r => r.protocol).filter(p => p > 47 && p < 477)
   if (!some.length) return []
-  const missing = some.map(p => lackedWorn(p).map(i => ({ why: staysFor(i, newest) })))
+  const missing = some.map(p => lackedWorn(p).map(i => ({ stays: staysFor(i), rests: staysFor(i) ? undefined : restsFor(i, newest) })))
   const range = counts => Math.min(...counts) === Math.max(...counts) ? `${counts[0]}` : `${Math.min(...counts)} to ${Math.max(...counts)}`
-  const per = why => range(missing.map(m => m.filter(i => i.why === why).length))
+  const per = is => range(missing.map(m => m.filter(is).length))
+  const rows = (all, key) => Object.entries(all).map(([why, [what, because]]) => [what, per(i => i[key] === why), because])
   return [
     '## With the pack on 1.9 to 1.13.2', '',
     'From 1.14 on Refract\'s resource pack shows every item as itself. These games choose a picture only by how worn an item is, so there an item goes',
-    `as a sword, a tool or a piece of armor whose wear stands for it. That gives ${range(missing.map(m => m.filter(i => !i.why).length))} of the ${range(missing.map(m => m.length))} missing items their own look. The others keep the`,
-    'stand-in they have without the pack, because their stand-in does something in the player\'s hand that a sword doesn\'t, and being usable goes before looks:', '',
-    ...table(['Item', 'How many', 'Why'], Object.entries(KEEPS).map(([why, [what, because]]) => [what, per(why), because]))
+    `as a sword, a tool or a piece of armor whose wear stands for it. That gives ${per(i => !i.stays)} of the ${range(missing.map(m => m.length))} missing items their own look. The others keep the`,
+    'stand-in they have without the pack, because the game shows more of that one than a picture:', '',
+    ...table(['Item', 'How many', 'Why'], rows(KEEPS, 'stays')),
+    `Of those with a look ${per(i => i.rests)} are their stand-in in the player's own hands, in the slot of the hotbar that is chosen and in the other hand. It does`,
+    'something there that a sword or a tool doesn\'t, and being usable goes before looks. They look like themselves in every other slot, in chests, on the ground, in frames and in', 'the hands of others:', '',
+    ...table(['Item', 'How many', 'Why'], rows(RESTS, 'rests'))
   ]
 }
 
