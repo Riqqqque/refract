@@ -88,6 +88,7 @@ pub fn undress(ctx: mut Ctx<Store>) {
 // All of this can wait, and stays in order among itself: a display never comes after the word that it is gone.
 fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
     var left = List<i32>()
+    left.reserve(said.len())
     for one in said { if let Said.Goes(id) = one { left.push(id) } }
     if left.is_empty() { return }
     if ctx.words.client <= ONE_GONE {
@@ -99,7 +100,7 @@ fn destroy(ctx: mut Ctx<Store>, said: List<Said>) {
         }
         return
     }
-    var w = Writer.new()
+    var w = Writer.room(ID * (left.len() + 1))
     w.varint(i32.wrap(left.len()))
     for id in left { w.varint(id) }
     ctx.to_client_alike(GONE, "entity_destroy", w, [alike.ids(0usize), alike.NONE, alike.NONE])
