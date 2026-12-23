@@ -12,7 +12,7 @@ import types.sound.{sound_held}
 import types.stats
 import types.substitute.{note}
 import types.v120
-import wire.{MAX_STRING, Reader, Writer}
+import wire.{MAX_STRING, Writer}
 
 const MAX_LIST: usize = 1048576
 

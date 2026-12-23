@@ -957,9 +957,12 @@ impl Writer {
         self.first_problem = none
     }
 
-    /// Makes room for `extra` more bytes.
+    /// Makes room for `extra` more bytes, as `room` does.
     pub fn reserve(mut self, extra: usize) {
-        self.data.reserve(extra)
+        if self.data.capacity() - self.data.len() >= extra { return }
+        var more = roomy(self.data.len() + extra)
+        more.extend(self.data)
+        self.data = more
     }
 
     /// The first value that was refused, if any was.
@@ -1296,6 +1299,45 @@ pub fn to_hex(bytes: List<u8>) -> String {
 
 fn written(w: own Writer) -> String {
     return to_hex(w.into_bytes())
+}
+
+@test
+fn a_part_is_read_where_it_is() ! Error {
+    var r = Reader.new(from_hex("01 02 03 04 05 06".replace(" ", "")))
+    assert((try r.u8()) == 1)
+    let after = try r.narrow(3usize)
+    assert(r.left() == 3usize and (try r.u8()) == 2)
+    let start = r.mark()
+    assert((try r.u16()) == 0x0304 and r.left() == 0usize)
+    // The bytes behind the part are not there while it is read, however they are asked for.
+    let err(_) = r.u8() else panic("read past the part")
+    let err(_) = r.narrow(1usize) else panic("a part of what is behind the part")
+    r.seek(100usize)
+    assert(r.left() == 0usize and r.rest().is_empty())
+    r.seek(start)
+    // What was not read of it is passed over.
+    r.widen(after)
+    assert(r.left() == 2usize and (try r.u16()) == 0x0506)
+    assert(r.into_bytes().len() == 6usize)
+}
+
+@test
+fn a_length_is_written_after_what_it_measures() ! Error {
+    // As long as was thought, a little off, and off by so much that the length takes more or fewer bytes.
+    for (thought, n) in [(5usize, 5usize), (5usize, 90usize), (5usize, 200usize), (300usize, 100usize), (300usize, 20000usize), (0usize, 0usize), (40000usize, 0usize)] {
+        var w = Writer.new()
+        w.u8(9)
+        let part = w.measure(thought)
+        for i in 0usize..n { w.u8(u8.wrap(i)) }
+        w.measured(part)
+        w.u8(8)
+        var want = Writer.new()
+        want.u8(9)
+        want.varint(i32.wrap(n))
+        for i in 0usize..n { want.u8(u8.wrap(i)) }
+        want.u8(8)
+        assert(written(w) == written(want))
+    }
 }
 
 @test

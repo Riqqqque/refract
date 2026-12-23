@@ -14,7 +14,7 @@ import types.sound.{numbered}
 import types.substitute.{note}
 import types.tags.{restore}
 import types.v1161.{MAX_LIST, S_BYTE, entry_value, next, particle_data, recipes, sections, skip_value, slot}
-import wire.{MAX_STRING, Reader, Writer}
+import wire.{MAX_STRING, Writer}
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
 /// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
