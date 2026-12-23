@@ -831,7 +831,7 @@ noise first, a disc last), and a second recording of the same sound is worth les
 | 1.9 to 1.20.2 | one pack | Such a game holds one. Refract's, with the sounds behind the textures. If its download fails, the one without the sounds is offered |
 
 **Making one** (`engine/textures/gathering.calx`, and `plugin/sounds.calx` for what it needs of Calcite). The first player who could use a pack has it made: 40 to 640
-recordings, each a file of its own at `resources.download.minecraft.net`, 16 at a time at most. Each is checked against its SHA-1 and goes behind the ones before in the
+recordings, each a file of its own at `resources.download.minecraft.net`, 8 at a time at most. Each is checked against its SHA-1 and goes behind the ones before in the
 file, then the list of sounds, then the zip's own list. Calcite gives all calls of a plugin in one tick 10 ms together, and what a call over that did has not happened, so what is remembered
 says which answers are still to come, and one that stays away is asked for again. On our machine a pack is there three seconds after the player. It stays in `textures/sounds`, and the next start only checks and serves it.
 
