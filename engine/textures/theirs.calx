@@ -257,6 +257,8 @@ impl Search {
         for name in self.changed { pack.known.insert(name, true) }
         for name in self.same { pack.known.insert(name, false) }
         if self.blocks {
+            // No block's look stands on an item's file. Most owners change items alone, and asking for the names of all blocks takes the longest.
+            if not theirs.any(|path| not path.starts_with("models/item/") and not path.starts_with("items/") and path != ATLAS) { return true }
             let all = try self.states(mut pack, looks.states, names)
             self.keep(pack)
             return all
@@ -413,8 +415,8 @@ struct Ours {
 
 /// What it takes to find and open a file, in bytes of a longer one.
 const OPENING: usize = 300
-/// And what it takes to know which blocks a run of states goes as.
-const NAMING: usize = 100
+/// And what it takes to know which blocks a run of states goes as: the server is asked for each name.
+const NAMING: usize = 600
 
 impl Ours {
     fn read(mut self, at: usize) -> Json ! String {
