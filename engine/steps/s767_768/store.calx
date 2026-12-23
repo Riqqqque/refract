@@ -66,6 +66,12 @@ pub struct Size {
     pub by: f64
 }
 
+/// An entry of the player list that is no player (`lines`): the name the server gave it, and its place.
+pub struct Line {
+    pub name: String
+    pub order: i32
+}
+
 pub struct Store {
     /// Item stacks, particles, block states and the rest from 1.21.3 to 1.21.1.
     pub down: Items
@@ -105,6 +111,8 @@ pub struct Store {
     /// holds.
     pub lectern: i32
     pub held: i16
+    /// The entries of the player list that are no players, by their UUID.
+    pub lines: Map<(i64, i64), Line>
 }
 
 /// The maps from `from` to `to` (767 and 768), with the attribute and block entity maps the
@@ -141,7 +149,7 @@ pub fn new_store() -> Store {
     down_ids.maps.value.particles.map[BLOCK_CRUMBLE] = BLOCK
     let down = Items.new(down_ids)!
     let up = Items.new(ids(767, 768)!)!
-    return Store { down: down, up: up, entities: Map<i32, Mob>(), sizes: Map<i32, Size>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, unsure: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0 }
+    return Store { down: down, up: up, entities: Map<i32, Mob>(), sizes: Map<i32, Size>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, unsure: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0, lines: Map<(i64, i64), Line>() }
 }
 
 /// Tells the stonecutter which client counts its rows, the recipe book which one reads it, and the windows

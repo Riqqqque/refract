@@ -6,7 +6,7 @@ module steps.s767_768.clientbound
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s767_768.bundles.{newer}
 import steps.s767_768.choices.{CHEST, CHOICES, FIRST}
 import steps.s767_768.cutting.{MENU, recipe_name}
@@ -14,7 +14,8 @@ import steps.s767_768.lectern.{LECTERN, readable}
 import steps.s767_768.recipes.{declare, sets_as_recipes}
 import steps.s767_768.sizes
 import steps.s767_768.store.{ARROW, CREAKING, CREAKING_TRANSIENT, DOLPHIN, FALLING_BLOCK, GLOW_SQUID, MINECART_BLOCK, Mob, SALMON, SPECTRAL_ARROW, SQUID, Store, TRIDENT, boat_type, minecart}
-import types.chunk.{sections}
+import types.chunk.{map_kinds, sections}
+import types.column.{Column}
 import types.cutting.{item_set}
 import types.metadata
 import types.particle.{particle}
@@ -23,6 +24,7 @@ import types.stats
 import types.substitute.{note}
 import types.window.{NOWHERE, NO_STATE}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -33,16 +35,6 @@ const EVENT_BRUSHED: i32 = 3008
 
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
-
-/// `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action` of the 1.21.3 jar, bit =
-/// 1 << ordinal): 1.21.2 appended `update_list_order` (0x40, a VarInt) to 1.21.1's six.
-const ADD_PLAYER: u8 = 0x01
-const INITIALIZE_CHAT: u8 = 0x02
-const UPDATE_GAME_MODE: u8 = 0x04
-const UPDATE_LISTED: u8 = 0x08
-const UPDATE_LATENCY: u8 = 0x10
-const UPDATE_DISPLAY_NAME: u8 = 0x20
-const UPDATE_LIST_ORDER: u8 = 0x40
 
 /// `respawn`'s flag for a player who keeps their entity data (`KEEP_ENTITY_DATA`).
 const KEEP_ENTITY_DATA: u8 = 0x02
@@ -116,6 +108,7 @@ impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities.clear()
         ctx.store.sizes.clear()
+        ctx.store.lines.clear()
         try ctx.r.copy_to(mut ctx.w, 5usize)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
@@ -161,82 +154,6 @@ impl Handler<Store> for UpdateTime {
         let time = try ctx.r.i64()
         let ticks = try ctx.r.bool()
         ctx.w.i64(if ticks { time } else if time == 0 { -1 } else { -time })
-    }
-}
-
-/// `player_info` (vanilla `player_info_update`): `update_list_order` goes, with the VarInt it adds
-/// to each entry. A packet with no other action is dropped.
-pub struct PlayerInfo {}
-
-impl Handler<Store> for PlayerInfo {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let actions = try ctx.r.u8()
-        if (actions & UPDATE_LIST_ORDER) == 0 {
-            ctx.pass()
-            return
-        }
-        let kept = actions & 0x3F
-        if kept == 0 {
-            return
-        }
-        var out = Writer.new()
-        out.u8(kept)
-        let n = try ctx.r.count(MAX_LIST)
-        out.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            try ctx.r.copy_to(mut out, 16usize)
-            try player_entry(mut ctx.r, mut out, kept)
-            _ = try ctx.r.varint()
-        }
-        ctx.to_client("player_info", out)
-    }
-}
-
-// The data of one `player_info` entry for the actions in `actions`, in their order.
-fn player_entry(r: mut Reader, w: mut Writer, actions: u8) ! Error {
-    if (actions & ADD_PLAYER) != 0 {
-        w.string(try r.string(16), 16)
-        let n = try r.count(MAX_LIST)
-        w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            w.string(try r.string(MAX_STRING), MAX_STRING)
-            w.string(try r.string(MAX_STRING), MAX_STRING)
-            let signed = try r.present()
-            w.present(signed)
-            if signed {
-                w.string(try r.string(MAX_STRING), MAX_STRING)
-            }
-        }
-    }
-    if (actions & INITIALIZE_CHAT) != 0 {
-        let has = try r.present()
-        w.present(has)
-        if has {
-            // Session ID, key expiry, public key, key signature.
-            try r.copy_to(mut w, 24usize)
-            let key = try r.count(512usize)
-            w.varint(i32.wrap(key))
-            try r.copy_to(mut w, key)
-            let signature = try r.count(4096usize)
-            w.varint(i32.wrap(signature))
-            try r.copy_to(mut w, signature)
-        }
-    }
-    if (actions & UPDATE_GAME_MODE) != 0 {
-        w.varint(try r.varint())
-    }
-    if (actions & UPDATE_LISTED) != 0 {
-        try r.copy_to(mut w, 1usize)
-    }
-    if (actions & UPDATE_LATENCY) != 0 {
-        w.varint(try r.varint())
-    }
-    if (actions & UPDATE_DISPLAY_NAME) != 0 {
-        let has = try r.present()
-        w.present(has)
-        if has {
-            try copy_nbt(mut r, mut w)
-        }
     }
 }
 
@@ -705,25 +622,21 @@ impl Handler<Store> for Chunk {
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         var entities = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            var one = Writer.new()
-            // Packed x and z, y.
-            try ctx.r.copy_to(mut one, 3usize)
-            let to = try ctx.store.down.ids.block_entity(try ctx.r.varint())
-            if let kind = to {
-                one.varint(kind)
-                try copy_nbt(mut ctx.r, mut one)
-                entities.raw(one.into_bytes())
-                kept += 1
-            } else {
-                var scrap = Writer.new()
-                try copy_nbt(mut ctx.r, mut scrap)
-            }
-        }
-        ctx.w.varint(kept)
+        ctx.w.varint(try map_kinds(ctx.store.down.ids, Form.Nameless, i32.wrap(n), mut ctx.r, mut entities))
         ctx.w.raw(entities.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try map_kinds(store.down.ids, Form.Nameless, column.count, mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 
@@ -1203,7 +1116,7 @@ impl Handler<Store> for Advancements {
     }
 }
 
-fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
+pub fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 

@@ -1,0 +1,22 @@
+{
+  "commands": [
+    "difficulty peaceful",
+    "gamerule advance_time false",
+    "time set 6000",
+    "gamerule spawn_mobs false",
+    "kill @e[type=!player]"
+  ],
+  "steps": [
+    {"stand": [0.5, 0, 0.5], "look": [0.5, 0, 3.5]},
+    {"wait": 1500},
+    {"command": "summon item 0.5 -59.5 3.5 {Item:{id:\"minecraft:diamond\"}}"},
+    {"wait": 1000},
+    {"shot": "a diamond that lies there"},
+    {"stand": [0.5, 0, 3.5], "look": [0.5, 0, 6.5]},
+    {"hears": "entity.item.pickup"},
+    {"wait": 300},
+    {"shot": "the diamond picked up"},
+    {"command": "summon experience_orb 0.5 -59.5 5.5 {Value:7s}"},
+    {"hears": "entity.experience_orb.pickup"}
+  ]
+}

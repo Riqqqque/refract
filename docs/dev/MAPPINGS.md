@@ -415,8 +415,8 @@ states is a pass over 29,873 IDs per step.
 From the repository root:
 
 ```sh
-calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data
-calx run tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data --check
+CALX_LTO=0 calx run --release tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data
+CALX_LTO=0 calx run --release tools/datagen/refract_datagen.calx -- --minecraft-data ../refract-ref/minecraft-data --check
 ```
 
 The mappings are part of datagen's normal run (its README has the options). `--check` writes

@@ -17,9 +17,11 @@ import pipeline.{Atlas, Mode, Output, Packet, ProblemKind, Routed, Translator}
 import session.{Codec, Nothing, Seen, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State}
-import step.{Ctx, Handler, LoginHandler, Quick, Step, Table, expect_complete}
+import step.{Ctx, Handler, LoginHandler, Quick, Step, Table, Through, expect_complete}
+import types.column.{Column}
 import types.plain
 import wire.{Reader, Writer, from_hex, to_hex}
+import words.component.{Words}
 
 fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
     let text = joined(protocol, state, bound)
@@ -860,7 +862,7 @@ fn book_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
         return [String("login_start")]
     }
     if state == State.Play and bound == Bound.Clientbound {
-        return [String("time"), String("recipe_book_add"), String("recipe_book_remove"), String("advancements"), String("select_advancement_tab")]
+        return [String("time"), String("recipe_book_add"), String("recipe_book_remove"), String("advancements"), String("select_advancement_tab"), String("declare_recipes")]
     }
     return []
 }
@@ -875,6 +877,7 @@ fn book_steps(lo: i32, hi: i32) -> Step? {
     var t = Table<Nothing>.new(lo, hi)
     t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "recipe_book_add")
     t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "advancements")
+    t.rewrite<Copied>(Dir.Down, State.Play, Bound.Clientbound, "declare_recipes")
     return some(t.build(nothing))
 }
 
@@ -920,6 +923,24 @@ fn the_advancements_of_somebody_who_knows_all_recipes_take_one_step_in_each_call
     assert(out.to_client[1].end - out.to_client[1].start == all.len())
     _ = t.clientbound(0, [1], mut out)
     assert(out.to_client.map(|p| p.id) == [0, 4])
+}
+
+// It is short, but dear.
+@test
+fn the_list_of_recipes_goes_down_a_few_steps_in_each_call() {
+    var a = Atlas.new([760, 761, 762, 763, 764, 765], book_names, book_steps)
+    var t = in_play(mut a, 760, 765)
+    var out = Output.new()
+    var list = List<u8>()
+    for _ in 0..4100 { list.push(7) }
+    _ = t.clientbound(5, list, mut out)
+    assert(out.to_client.is_empty() and out.problems.is_empty())
+    // What the player knows of them comes after it. A packet as long that isn't dear needs no second call.
+    _ = t.clientbound(1, list, mut out)
+    assert(out.to_client.map(|p| p.id) == [5, 1])
+    assert(out.to_client[0].end - out.to_client[0].start == list.len())
+    _ = t.clientbound(1, list, mut out)
+    assert(out.to_client.map(|p| p.id) == [1])
 }
 
 fn probe_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
@@ -1146,6 +1167,80 @@ fn a_quick_handler_alone_rewrites_the_packet() {
     _ = t.clientbound(0, from_hex("03"), mut out)
     assert(out.to_client.is_empty() and out.problems.len() == 1usize)
     assert(out.problems[0].message.contains("asks for the full one"), out.problems[0].message)
+}
+
+// Adds to the first number of a chunk: 16 by the packet's own handler, 1 in one piece. A chunk whose first number is over 100 can't go
+// on in one piece at the second step.
+struct Grows {}
+
+impl Handler<Sum> for Grows {
+    fn run(ctx: mut Ctx<Sum>) ! Error {
+        ctx.w.i32(try ctx.r.i32() + 16)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+impl Through<Sum> for Grows {
+    fn pass(store: mut Sum, column: mut Column, words: mut Words) -> bool ! Error {
+        store.seen += 1
+        if column.light == 0usize {
+            column.x = try column.r.i32()
+            column.z = try column.r.i32()
+            column.light = column.r.mark()
+        } else if column.x > 100 {
+            return false
+        }
+        column.x += 1
+        return true
+    }
+}
+
+fn chunk_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
+    if state == State.Play and bound == Bound.Clientbound { return [String("map_chunk")] }
+    return []
+}
+
+fn growing(lo: i32, hi: i32) -> Step? {
+    var t = Table<Sum>.new(lo, hi)
+    // The step in the middle changes nothing.
+    if lo == 764 { return some(t.build(new_sum)) }
+    t.rewrite<Grows>(Dir.Down, State.Play, Bound.Clientbound, "map_chunk")
+    t.through<Grows>("map_chunk", opens: lo == 765)
+    return some(t.build(new_sum))
+}
+
+@test
+fn a_chunk_goes_through_the_steps_in_one_piece_where_all_can() {
+    var a = Atlas.new([763, 764, 765, 766], chunk_names, growing)
+    var t = in_play(mut a, 763, 766)
+    var out = Output.new()
+    // The empty heightmaps, sections and block entities of a column are two zeros.
+    _ = t.clientbound(0, from_hex("0000000500000007"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("00000007000000070000")] and out.problems.is_empty())
+    // The second step can't, so both take it on their own.
+    _ = t.clientbound(0, from_hex("0000006400000007"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("0000008400000007")] and out.problems.is_empty())
+    // One that can't be read is told of once.
+    _ = t.clientbound(0, from_hex("0000"), mut out)
+    assert(out.to_client.is_empty() and out.problems.len() == 1usize and out.problems[0].kind == ProblemKind.HandlerFailed)
+    // With a single step left it goes to that one's handler, and so it does where no step opens it.
+    var b = Atlas.new([765, 766], chunk_names, growing)
+    var one = in_play(mut b, 765, 766)
+    _ = one.clientbound(0, from_hex("0000000500000007"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("0000001500000007")])
+    // Diagnostics see each step.
+    t.diagnose()
+    _ = t.clientbound(0, from_hex("0000000500000007"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("0000002500000007")])
+}
+
+@test
+fn a_step_needs_a_rewrite_for_a_chunk_that_cant_go_in_one_piece() {
+    var t = Table<Sum>.new(764, 765)
+    t.through<Grows>("map_chunk")
+    let wrong = t.build(new_sum).problems
+    assert(wrong.len() == 1usize and wrong[0].contains("no rewrite for when it can't pass in one piece"), "{wrong}")
 }
 
 fn metadata_names(_protocol: i32, state: State, bound: Bound) -> List<String> {

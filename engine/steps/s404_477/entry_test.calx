@@ -266,6 +266,9 @@ fn sound_tracks_motion_and_forgets_destroyed_entities() {
     var gone = Output.new()
     _ = t.clientbound(sound, bytes, mut gone)
     assert(gone.problems.is_empty() and gone.to_client.is_empty())
+    check(mut t, "spawn_entity_experience_orb", "05{body}", "05{body}")
+    _ = t.clientbound(sound, bytes, mut gone)
+    assert(gone.to_client.len() == 1usize)
 }
 
 @test

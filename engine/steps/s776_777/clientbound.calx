@@ -5,10 +5,11 @@ module steps.s776_777.clientbound
 
 import nbt.tag.{Form, copy}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s776_777.cushions
 import steps.s776_777.store.{CUSHION, FALLING_BLOCK, MAP_DECORATIONS_776, PLAYER, SLEEP_IN_STRAW_BED, Store, Teleport}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.item.{SetOf}
 import types.lpvec
 import types.map_marks.{older_mark}
@@ -18,6 +19,7 @@ import types.recipe.{recipe_display, slot_display}
 import types.sound.{heard, sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -537,6 +539,18 @@ impl Handler<Store> for Chunk {
             try copy_nbt(mut ctx.r, mut ctx.w)
         }
         try light(mut ctx.r, mut ctx.w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        column.r.seek(column.light)
+        for _ in 0..4 {
+            try bitset(mut column.r, mut column.masks)
+        }
+        column.light = column.r.mark()
+        return true
     }
 }
 

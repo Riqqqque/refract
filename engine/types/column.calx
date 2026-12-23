@@ -1,0 +1,150 @@
+/// A chunk on its way through the steps, taken apart once and put together once.
+///
+/// From 26.4 down to 1.18 a chunk stays nearly the same: a step maps the block states in the palettes of its sections, and some
+/// steps change the block entities. The blocks themselves, half of its 35 kB, and its light, a third, go through all of them
+/// untouched. Reading and writing them again at each step was most of what a chunk cost, so the steps in a row that declare a
+/// `Through` handler (`step.Table.through`) get this instead of the packet, and the engine writes it out behind the last of them.
+/// The packet stays as it came until then: if one of the steps can't take the chunk, the steps get it packet by packet, as before.
+module types.column
+
+import mappings.lookup.{IdMap}
+import wire.{Reader, Writer}
+
+/// How many blocks a section has, and the most bits an entry has where a section has a palette of its own.
+pub const BLOCKS: usize = 4096
+pub const INDIRECT_MAX: u8 = 8
+
+/// One section of a column.
+pub struct Section {
+    /// How many blocks aren't air, and how many hold a fluid.
+    pub blocks: i16
+    pub fluids: i16
+    /// Bits for each block, 0 if they are all the same one.
+    pub bits: u8
+    /// Its palette is `states[from..to]` of the column.
+    pub from: usize
+    pub to: usize
+    /// Where the longs with its blocks begin in the packet.
+    pub longs: usize
+    /// Its biomes are bytes of `biomes` in the column: the bits and the palette from `biome` on, the longs from `biome_longs` to
+    /// `biome_end`.
+    pub biome: usize
+    pub biome_longs: usize
+    pub biome_end: usize
+}
+
+pub struct Column {
+    /// The packet it came in. The longs of the sections and the light are still read from here.
+    pub r: Reader
+    pub x: i32
+    pub z: i32
+    /// The heightmaps, as the version the column is in now writes them.
+    pub maps: List<u8>
+    pub sections: List<Section>
+    /// The palettes of all sections, one after the other: block states of the version the column is in now.
+    pub states: List<i32>
+    pub biomes: Writer
+    /// How many block entities there are, and what they are in the version the column is in now. A step that changes them reads
+    /// them from here and puts a reader of what it wrote in its place.
+    pub count: i32
+    pub entities: Reader
+    /// The start of the light where a step wrote it anew. The rest begins at `light` in the packet.
+    pub masks: Writer
+    pub light: usize
+}
+
+impl Column {
+    /// A column for the packet `body`. The first step fills in everything else (`step.Table.through`, `opens`).
+    pub fn new(body: own List<u8>) -> Column {
+        return Column { r: Reader.new(body), x: 0, z: 0, maps: [], sections: [], states: [], biomes: Writer.new(), count: 0, entities: Reader.new([]), masks: Writer.new(), light: 0usize }
+    }
+
+    /// The packet, as it came.
+    pub fn into_packet(own self) -> List<u8> { return self.r.into_bytes() }
+
+    /// Has `map` map every block state. False if there is one it doesn't have.
+    pub fn map_states(mut self, map: IdMap) -> bool {
+        let size = map.map.len()
+        for i in 0usize..self.states.len() {
+            let id = self.states[i]
+            if id < 0 or usize.wrap(id) >= size { return false }
+            self.states[i] = map.map[usize.wrap(id)]
+        }
+        return true
+    }
+
+    /// Where the blocks are whose state `marked` flags, as `types.chunk.sections_marking` gives them.
+    pub fn marked(mut self, marked: List<bool>) -> List<i32> ! Error {
+        var found = List<i32>()
+        for (i, s) in self.sections.enumerate() {
+            var any = false
+            for j in s.from..s.to {
+                let id = self.states[j]
+                any = any or (id >= 0 and usize.wrap(id) < marked.len() and marked[usize.wrap(id)])
+            }
+            if not any { continue }
+            let first = i32.wrap(i * BLOCKS)
+            if s.bits == 0 {
+                for at in 0..i32.wrap(BLOCKS) { found.push(first + at) }
+                continue
+            }
+            self.r.seek(s.longs)
+            let per = 64usize / usize(s.bits)
+            let mask = (1i64 << i64(s.bits)) - 1
+            var word = 0i64
+            for at in 0usize..BLOCKS {
+                if at % per == 0usize { word = try self.r.i64() }
+                let entry = s.from + usize.wrap((word >> i64.wrap((at % per) * usize(s.bits))) & mask)
+                if entry >= s.to { continue }
+                let id = self.states[entry]
+                if id >= 0 and usize.wrap(id) < marked.len() and marked[usize.wrap(id)] { found.push(first + i32.wrap(at)) }
+            }
+        }
+        return found
+    }
+
+    /// Puts the packet together in `w` as `protocol` has it: `level_chunk_with_light` of 26.3 (777) down to 1.18 (757).
+    ///
+    /// The forms of a section are those of `types.chunk`: 26.1 and newer count the fluids, and 1.21.4 (769) and older have the
+    /// count of the longs in front of them.
+    pub fn write(mut self, protocol: i32, w: mut Writer) ! Error {
+        let fluids = protocol >= 775
+        let counted = protocol <= 769
+        w.i32(self.x)
+        w.i32(self.z)
+        w.raw(self.maps)
+        let part = w.measure(BLOCKS * 2usize)
+        for s in self.sections {
+            w.i16(s.blocks)
+            if fluids { w.i16(s.fluids) }
+            w.u8(s.bits)
+            if s.bits == 0 {
+                w.varint(self.states[s.from])
+                if counted { w.u8(0) }
+            } else {
+                w.varint(i32.wrap(s.to - s.from))
+                w.varint_range(self.states, s.from, s.to)
+                let longs = longs_of(BLOCKS, s.bits)
+                if counted { w.varint(i32.wrap(longs)) }
+                self.r.seek(s.longs)
+                try self.r.copy_to(mut w, longs * 8usize)
+            }
+            w.part_of(self.biomes, s.biome, s.biome_longs)
+            if counted { w.varint(i32.wrap((s.biome_end - s.biome_longs) / 8usize)) }
+            w.part_of(self.biomes, s.biome_longs, s.biome_end)
+        }
+        w.measured(part)
+        w.varint(self.count)
+        self.entities.seek(0usize)
+        self.entities.copy_rest_to(mut w)
+        w.append(self.masks)
+        self.r.seek(self.light)
+        self.r.copy_rest_to(mut w)
+    }
+}
+
+/// How many longs `entries` entries of `bits` bits take, none split across two.
+pub fn longs_of(entries: usize, bits: u8) -> usize {
+    let per = 64usize / usize(bits)
+    return (entries + per - 1usize) / per
+}

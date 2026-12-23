@@ -1,6 +1,6 @@
 /// Another plugin on the server, for scenes and `every-value.js`: `/see <what>` shows the player who writes it something the
 /// server itself doesn't have, as plugins for lobbies, shops and quests do through Calcite's virtual objects. `/see less`
-/// changes what is shown, and `/see nothing` takes it all away. `/see alone` leaves everybody who is there out of the player's list. What a player answers to `/see question` everybody reads in the chat. "What the games themselves read" in docs/dev/TESTING.md.
+/// changes what is shown, and `/see nothing` takes it all away. `/see alone` leaves everybody who is there out of the player's list. `/see below` puts the first of the two lines of `/see players` under the other. What a player answers to `/see question` everybody reads in the chat. "What the games themselves read" in docs/dev/TESTING.md.
 import calcite.{AbiError, CALL_KIND_COMMAND, CALL_KIND_DIALOG, GlobalCtx, Player, RegionCtx, STATUS_OK, VirtualObject}
 import calcite.{VIRTUAL_KIND_BOSS_BAR, VIRTUAL_KIND_CAMERA, VIRTUAL_KIND_DIALOG, VIRTUAL_KIND_FAKE_BLOCK, VIRTUAL_KIND_FAKE_ENTITY, VIRTUAL_KIND_HOLOGRAM, VIRTUAL_KIND_SCOREBOARD, VIRTUAL_KIND_TAB_LIST, VIRTUAL_KIND_WORLD_BORDER}
 import calcite.kit.{CommandInput, Dialog, DialogAnswer, arg_spec, arg_text, command_spec, dialog_answer, input_of, to_bytes}
@@ -132,7 +132,16 @@ fn less(c: RegionCtx) ! AbiError {
     }
 }
 
+/// Puts the first line of `players` below the second.
+fn below(c: RegionCtx) ! AbiError {
+    try c.virtual_update((try made(c))[2], to_bytes(map([("order", Tag.Int(1))])))
+}
+
 fn see(c: RegionCtx, player: Player, what: String) ! AbiError {
+    if what == "below" {
+        try below(c)
+        return
+    }
     if what == "less" {
         try less(c)
         return

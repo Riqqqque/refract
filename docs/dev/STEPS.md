@@ -32,7 +32,7 @@ packet name **on the side the packet comes from**, which of five things happens:
 | custom | `t.custom<H>(dir, state, bound, name)` | runs handler `H` and sends only what it asks for | whatever it does |
 
 A small packet that comes hundreds of times a second can have a leaner handler as well: `t.quick<Q>(dir, state, bound, name)`
-(see "Quick handlers").
+(see "Quick handlers"), and a chunk goes through many steps in one piece (see "A chunk in one piece").
 
 **Same is the default** for a packet whose name exists on both sides. You only write down what
 differs. A packet that exists on the source side only and has no row is **unhandled**: your
@@ -170,6 +170,28 @@ t.plain_below(down, play, cb, "entity_metadata", 11)
 - The living entity's flags (8) never count as plain. 1.21.10 needs them for what the player itself does with its hands.
 - If you handle a new index in a step, look at its number here too. A test with that index, as in the step's other metadata
   tests, shows if it was forgotten.
+
+### A chunk in one piece
+
+A chunk is 35 kB: half of it the numbers of its blocks, a third its light. From 26.4 down to 1.18 no step changes those, only the palettes,
+some block entities and now and then the form. So the engine has the chunk taken apart once, passes what the steps in a row need to all
+of them, and has it put together once behind the last (`engine/types/column.calx`):
+
+```calx
+t.rewrite<Chunk>(down, play, cb, "map_chunk")
+t.through<Chunk>("map_chunk")
+```
+
+`Chunk` then has two handlers. `Handler.run` is the usual one. `Through.pass` changes the same things in a `Column`: the block states of all
+sections in one list, the heightmaps, the block entities and what comes before the light.
+
+- Both have to do the same. `engine/steps/column_test.calx` sends chunks of any blocks to every version both ways and compares each byte. The
+  usual handler runs while diagnostics are kept, when only one step is left, where a section has more kinds of blocks than a palette holds, and
+  whenever a step gives `false`.
+- `pass` may be followed by the usual handler for the same chunk, so it only does for the storage what can be done twice.
+- Put what both share in a function, such as the block entities, which each reads from a `Reader` and writes to a `Writer`.
+- A step whose version writes a section another way teaches it to `Column.write`.
+- `opens: true` is for the step that takes the packet apart, `s777_778`. A server of another version has its chunks go step by step.
 
 ### Storage
 

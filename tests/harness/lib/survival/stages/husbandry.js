@@ -1,7 +1,7 @@
 // Newer mobs fed, bred, caught, milked, dressed and hit by a player whose game shows another mob for them: the server
 // does to each what it does for a player of its own version.
 import { HOME } from '../context.js'
-import { entityData, hit, listen, summon } from '../entities.js'
+import { entityData, hit, listen, moodShown, summon } from '../entities.js'
 
 const love = { path: 'InLove', right: n => n > 0, says: 'falls in love' }
 const has = item => ({ item, says: `gives ${item}` })
@@ -18,7 +18,8 @@ const CASES = [
   ['strider', 'saddle', wears('saddle', 'saddle')], ['camel', 'saddle', wears('saddle', 'saddle')], ['llama', 'red_carpet', wears('body', 'red_carpet'), 'Tame:1b'],
   ['happy_ghast', 'white_harness', wears('body', 'white_harness')],
   ['allay', 'diamond', wears('mainhand', 'diamond')], ['piglin', 'gold_ingot', wears('offhand', 'gold_ingot'), 'IsImmuneToZombification:1b'],
-  ['bogged', 'shears', { path: 'sheared', right: n => n === 1, says: 'is sheared' }],
+  // The sun would burn it, and nothing hurts a mob for half a second after that.
+  ['bogged', 'shears', { path: 'sheared', right: n => n === 1, says: 'is sheared' }, 'active_effects:[{id:"minecraft:fire_resistance",duration:-1,show_particles:0b}]'],
   ['llama', 'chest', { path: 'ChestedHorse', right: n => n === 1, says: 'has a chest' }, 'Tame:1b'],
   // Nothing comes of these. The game would take what it shows for a cow, a wolf or an ocelot.
   ['strider', 'wheat', null], ['strider', 'bucket', null], ['fox', 'bone', null], ['armadillo', 'cod', null]
@@ -40,12 +41,14 @@ export default {
         await ctx.give(36, item)
         const mob = await summon(ctx, heard, type, { ...at, nbt: nbt ? `,${nbt}` : '' })
         await ctx.idle(100)
+        const from = Date.now()
         await client.useEntity(mob.id)
         if (want?.item) {
           if (!await ctx.until(async () => await server.count(want.item) === 1, 1500 + latency)) ctx.problem(`${what}: it never ${want.says}`, ctx.packets(/use_entity|set_slot|set_player_inventory/))
         } else if (want) {
           let told
           if (!await ctx.until(async () => want.right(told = await entityData(server, mob.selector, want.path)), 1500 + latency)) ctx.problem(`${what}: it never ${want.says}: ${JSON.stringify(told)}`, ctx.packets(/use_entity|set_slot|set_player_inventory/))
+          else if (want === love && !await ctx.until(() => moodShown(ctx, heard, mob, at, from), 1000)) ctx.problem(`${what}: it falls in love, and the client shows no hearts`)
         } else {
           await ctx.idle(300 + latency)
           if (await server.count(item) !== 1) ctx.problem(`${what}: the server has ${await server.count(item)} ${item} left`)

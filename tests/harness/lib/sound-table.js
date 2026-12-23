@@ -1,9 +1,12 @@
 // What every client hears for every sound of the newest version, for docs/SOUNDS.md and its check.
 
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
 import { filed, sameAs, soundsOf } from '../../../tools/registries/same.mjs'
 import { read } from '../../../tools/textures/sounds.js'
 import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
+import { repoRoot } from './paths.js'
 import { packetTable, parsePacket } from './protocol.js'
 import { played } from './survival/stages/sounds.js'
 import { loadVersion, PROTOCOLS } from './versions.js'
@@ -33,8 +36,8 @@ const packs = read()
 export const packOf = (protocol) => packs.find(p => p.protocols.includes(protocol))
 
 /**
- * By protocol, for each sound of the newest version: `{ sound, heard, same, taken }`. `heard` is null for nothing, and `taken` is
- * what a player hears who took the pack.
+ * By protocol, for each sound of the newest version: `{ sound, heard, same, taken, loud, takenLoud }`. `heard` is null for nothing, and
+ * `taken` is what a player hears who took the pack. `loud` is what the client is told of its volume and pitch, for a server that says 1 and 1.
  */
 export const soundTable = (xlate, protocols = PROTOCOLS.slice(0, -1)) => eachClient(import.meta.url, 'clientSounds', xlate, protocols)
 
@@ -53,22 +56,47 @@ export async function clientSounds (xlate, protocol) {
       if (up) continue
       const { name, data, error } = parsePacket(version, 'play', 'toClient', payload)
       if (error) throw new Error(`${sounds[from]}: ${error}`)
-      heard.set(from, played(soundsOf(protocol), name, data) ?? `a packet ${name}`)
+      // The pitch is a byte up to 1.9.4, and 63 is 1 there.
+      heard.set(from, { is: played(soundsOf(protocol), name, data) ?? `a packet ${name}`, loud: [data.volume, data.pitch / (protocol < 210 ? 63 : 1)] })
     }
     return heard
   }
   const [heard, taken] = await Promise.all([hears(), packOf(protocol) ? hears('--sounds') : null])
   return sounds.map((sound, n) => {
-    const h = heard.get(n) ?? null
-    return { sound, heard: h, same: h !== null && protocol !== PROTOCOLS[0] && h === sameAs(sound, protocol), taken: taken ? taken.get(n) ?? null : h }
+    const { is: h = null, loud } = heard.get(n) ?? {}
+    const { is: pack = null, loud: takenLoud } = (taken ?? heard).get(n) ?? {}
+    return { sound, heard: h, same: h !== null && protocol !== PROTOCOLS[0] && h === sameAs(sound, protocol), taken: pack, loud, takenLoud }
   })
+}
+
+/** What the engine's table says the volume and the pitch of a sound are to be multiplied by, by client and sound (`tools/textures/loudness.js`). */
+const LOUDNESS = [...fs.readFileSync(path.join(repoRoot(), 'engine', 'gen', 'loudness.calx'), 'utf8').matchAll(/^ {4}\((\d+), "([^"]+)", (\d+), (\d+), ([\d.]+), ([\d.]+)\),/gm)]
+  .map(([, number, sound, from, until, ...by]) => ({ number: Number(number), sound, from: Number(from), until: Number(until), by: by.map(Number) }))
+
+/** Where a client isn't told to play a sound as loud and as high as the newest game does: a list of texts. */
+export function outOfTune (protocol, rows, table = LOUDNESS) {
+  const names = soundsOf(NEWEST)
+  const out = protocol === PROTOCOLS[0] ? table.filter(r => names[r.number] !== r.sound).map(r => `the table of loudness has ${r.sound} as ${r.number}, which is ${names[r.number]}`) : []
+  const at = new Map(table.filter(r => r.from <= protocol && protocol < r.until).map(r => [r.sound, r.by]))
+  // A pitch in a byte is rounded.
+  const near = (a, b) => a.every((n, i) => Math.abs(n - b[i]) < (protocol < 210 ? 0.02 : 0.001))
+  for (const { sound, heard, taken, loud, takenLoud } of rows) {
+    const [volume, pitch] = at.get(sound) ?? [1, 1]
+    // 1.8 hears a sound from as far as the packet is loud, so it is never told more than 1.
+    const want = [protocol < 107 ? Math.min(volume, 1) : volume, pitch]
+    if (heard && !near(loud, want)) out.push(`${protocol} ${sound}: ${loud.join(' and ')} of its loudness and pitch, not ${want.join(' and ')}`)
+    // The pack's own list says the rest.
+    const pack = taken?.startsWith('refract:') ? [1, 1] : want
+    if (taken && !near(takenLoud, pack)) out.push(`${protocol} ${sound}: with the pack ${takenLoud.join(' and ')} of its loudness and pitch, not ${pack.join(' and ')}`)
+  }
+  return out
 }
 
 /** What is wrong for a client: a list of texts. */
 export function faults (protocol, rows) {
-  const out = []
+  const out = outOfTune(protocol, rows)
   // 1.8's names are its step's own, and no list says which ones the game has.
-  if (protocol === PROTOCOLS[0]) return rows.filter(r => r.heard === 'gui.button.press' && r.sound !== 'ui.button.click').map(r => `${protocol} ${r.sound}: the click of a button`)
+  if (protocol === PROTOCOLS[0]) return [...out, ...rows.filter(r => r.heard === 'gui.button.press' && r.sound !== 'ui.button.click').map(r => `${protocol} ${r.sound}: the click of a button`)]
   const known = new Set([...soundsOf(protocol), ...filed(protocol).values()])
   const brought = new Set(packOf(protocol)?.sounds)
   for (const { sound, heard, same, taken } of rows) {

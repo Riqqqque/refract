@@ -13,7 +13,8 @@
 /// | drop | `discard` | nothing |
 /// | custom | `custom` | runs a handler and sends only what it asks for |
 ///
-/// For a small packet that comes hundreds of times a second, `quick` adds a leaner handler that looks at it first (`Quick`).
+/// For a small packet that comes hundreds of times a second, `quick` adds a leaner handler that looks at it first (`Quick`), and with
+/// `through` a chunk passes many steps in one piece (`Through`).
 ///
 /// A packet that exists only on the source side and has no action is **unhandled**. A step is
 /// complete when it has none (`expect_complete`).
@@ -39,6 +40,7 @@ import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import textures.joined.{Joined, mark_of}
 import textures.sounds.{Served}
+import types.column.{Column}
 import version.{CONFIGURATION_FROM, step_name}
 import wire.{Position, Reader, Uuid, Writer, to_hex}
 import words.component.{Words}
@@ -400,6 +402,16 @@ pub interface Quick<S> {
     fn see(store: mut S, r: mut Reader, w: mut Writer) -> Seen ! Error
 }
 
+/// A handler for a chunk on its way through several steps, which is taken apart and put together only once for all of them
+/// (`types.column`). It changes in `column` what the packet's own handler changes in the packet, and does for the storage what
+/// that does. The packet's own handler, declared with `rewrite`, has to be there too: a chunk that can't go this way goes that one.
+///
+/// It gives false, or fails, where it can't take the chunk. The steps before it have taken it by then, and their own handlers get
+/// it a second time, as does this step's. So it may only do for the storage what can be done twice.
+pub interface Through<S> {
+    fn pass(store: mut S, column: mut Column, words: mut Words) -> bool ! Error
+}
+
 /// A packet that changes only in its texts, which `copy` writes for the client while it copies the rest
 /// (`types.text_packets`).
 pub interface Texts {
@@ -412,6 +424,7 @@ enum Callback<S> {
     // The first protocol of a client it is for; an older client's packet is copied as it is.
     Text(fn(mut Reader, mut Writer, mut Words) ! Error, i32)
     Quick(fn(mut S, mut Reader, mut Writer) -> Seen ! Error)
+    Through(fn(mut S, mut Column, mut Words) -> bool ! Error)
 }
 
 impl<S> Callback<S> {
@@ -434,6 +447,7 @@ impl<S> Callback<S> {
                 Seen.Written => {},
                 Seen.Full => fail "a quick handler asks for the full one, and the packet has none",
             },
+            Callback.Through(_) => fail "the packet has only a handler for a chunk in one piece",
         }
     }
 }
@@ -455,6 +469,9 @@ pub struct Row {
     pub quick: i32 = -1
     /// Below which index the step leaves the plain entries of a metadata packet alone, or 0 (`Table.plain_below`).
     pub first: i32 = 0
+    /// Which handler takes it as a chunk in one piece, or -1, and whether it is one that takes the packet apart (`Table.through`).
+    pub through: i32 = -1
+    pub opens: bool = false
 }
 
 /// A step being written. `S` is the step's storage type: one value of it exists per
@@ -568,6 +585,21 @@ impl<S> Table<S> {
         self.problems.push("{packet_label(dir, state, bound, source)}: the packet has no handler it could go by")
     }
 
+    /// The chunk `source` going down can pass this step in one piece, as `H` changes it, with the steps beside this one that say so
+    /// too. It needs the packet's own handler, declared before. With `opens`, `H` gets the packet as it came and takes it apart. The
+    /// others only get a column that such a step has opened.
+    pub fn through<H: Through<S>>(mut self, source: str, opens: bool = false) {
+        if let i = find_row(self.rows, Dir.Down, State.Play, Bound.Clientbound, source) {
+            if self.rows[i].action == Action.Rewrite {
+                self.rows[i].through = i32.wrap(self.handlers.len())
+                self.rows[i].opens = opens
+                self.handlers.push(Callback.Through(H.pass))
+                return
+            }
+        }
+        self.problems.push("{packet_label(Dir.Down, State.Play, Bound.Clientbound, source)}: the packet has no rewrite for when it can't pass in one piece")
+    }
+
     /// The packet `source` has no counterpart on the other side and needs nothing in its place.
     pub fn discard(mut self, dir: Dir, state: State, bound: Bound, source: str) {
         self.put(dir, state, bound, source, Action.Drop, "", 0usize)
@@ -664,6 +696,22 @@ impl<S> Instance for Live<S> {
             _ => {},
         }
         return Seen.Full
+    }
+
+    fn pass(mut self, handler: usize, column: mut Column) -> bool {
+        match self.handlers.value[handler] {
+            Callback.Through(f) => {
+                if let store = mut self.store {
+                    var words = Words.new(self.client)
+                    match f(mut store, mut column, mut words) {
+                        ok(done) => return done,
+                        err(_) => {},
+                    }
+                }
+            },
+            _ => {},
+        }
+        return false
     }
 
     fn run(mut self, io: own Io, codec: mut Codec) -> Io {
@@ -771,6 +819,9 @@ pub struct Hop {
     pub quick: i32 = -1
     /// Below which index the step leaves the plain entries of a metadata packet alone, or 0.
     pub first: i32 = 0
+    /// The handler that takes it as a chunk in one piece, or -1, and whether it is one that takes the packet apart.
+    pub through: i32 = -1
+    pub opens: bool = false
 }
 
 /// The protocol a packet going `bound` is in before `step` handles it in direction `dir`, and
@@ -806,6 +857,8 @@ pub fn resolve(step: Step, dir: Dir, state: State, bound: Bound, names: Names) -
             hop.handler = step.rows[i].handler
             hop.quick = step.rows[i].quick
             hop.first = step.rows[i].first
+            hop.through = step.rows[i].through
+            hop.opens = step.rows[i].opens
             hop.login_codec = step.rows[i].login_codec
             if hop.action != Action.Drop {
                 hop.dest = if step.rows[i].dest.len() == 0usize { name.copy() } else { step.rows[i].dest.copy() }
