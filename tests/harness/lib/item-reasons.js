@@ -25,7 +25,7 @@ const REASONS = [
   ['stack', /shulker_box$/, /_chest$/, 'No block of the time has a limit of one. The server doesn\'t let two of them stay together.'],
   ['*', /^shield$/, /_sword$/, '1.8 guards with a sword.'],
   ['use', /_spear$|^(trident|mace)$/, /_sword$/, 'A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go.'],
-  ['use', /^(goat_horn|brush|spyglass)$|bundle$/, /./, 'The game repeats the use while the button is down, and the server hears when it is let go.'],
+  ['use', /^(goat_horn|brush)$|bundle$/, /./, 'The game repeats the use while the button is down, and the server hears when it is let go.'],
   ['stack', /^(powder_snow|sulfur_cube)_bucket$/, /^bucket$/, 'Every other bucket pours something out or is drunk.'],
   ['stack', /^goat_horn$/, /^bone$/, 'What has a limit of one then is a tool, is worn, or is ridden. The server doesn\'t let two of them stay together.'],
   ['stack', /^spyglass$/, /^compass$/, 'What has a limit of one then is a tool, is worn, or is ridden. The server doesn\'t let two of them stay together.'],

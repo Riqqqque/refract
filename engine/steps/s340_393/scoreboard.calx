@@ -4,7 +4,7 @@ module steps.s340_393.scoreboard
 
 import step.{Ctx, Handler}
 import steps.s340_393.legacy.{is_blank, legacy}
-import steps.s340_393.sidebar.{Team}
+import steps.s340_393.sidebar.{FIGURES, Team}
 import steps.s340_393.store.{Store}
 import wire.{Writer}
 
@@ -81,7 +81,7 @@ impl Handler<Store> for Teams {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let name = try ctx.r.string(NAME)
         let mode = try ctx.r.u8()
-        var it = Team {}
+        var it = Team { grows: not name.starts_with(FIGURES) }
         if mode == CREATE or mode == UPDATE {
             it.title = legacy(try ctx.r.string(MAX_JSON), usize.wrap(TITLE))
             it.friendly = try ctx.r.u8()

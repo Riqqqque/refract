@@ -689,6 +689,7 @@ fallback sound entity.copper_golem_weathered.hurt | entity.copper_golem_oxidized
 fallback sound entity.copper_golem_weathered.death | entity.copper_golem_oxidized.death -> entity.iron_golem.death
 fallback sound entity.copper_golem_weathered.step | entity.copper_golem_oxidized.step -> entity.iron_golem.step
 fallback sound entity.camel.dash -> entity.horse.jump
+fallback sound entity.wind_charge.wind_burst | entity.breeze.wind_burst -> entity.ender_dragon.flap -- a rush of air
 fallback sound entity.camel.step_sand -> entity.camel.step
 # Music.
 fallback sound music.overworld.cherry_grove -> music.overworld.meadow

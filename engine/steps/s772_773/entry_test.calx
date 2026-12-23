@@ -290,26 +290,86 @@ fn a_copper_golem_is_a_small_iron_golem() {
     assert(down(mut t, "entity_metadata", m) == ["{cb("entity_metadata")}:09000000ff"])
 }
 
-@test
-fn a_mannequin_keeps_only_what_an_armor_stand_shares() {
-    var t = translator(State.Play)
-    // Entity 9, a mannequin (82), shown as an armor stand (5).
+/// A UUID of a mannequin.
+const FIGURE: str = "0123456789abcdef0123456789abcdef"
+
+// Mannequin (82) `id`, at 0, 0 and `z`.
+fn mannequin(id: i32, z: f64) -> Writer {
     var w = Writer.new()
-    w.varint(9)
-    w.raw(from_hex(NO_UUID))
+    w.varint(id)
+    w.raw(from_hex(FIGURE))
     w.varint(82)
-    w.raw(from_hex("000000000000000000000000000000000000000000000000"))
-    w.u8(0)
-    w.raw(from_hex("00000000"))
-    let got = down(mut t, "spawn_entity", w)
-    assert(got.len() == 2usize and got[0] == "{cb("spawn_entity")}:09{NO_UUID}0500000000000000000000000000000000000000000000000000000000000000000000", "{got}")
-    // Its real name follows as a custom name (2), an optional component (6).
-    assert(got[1].starts_with("{cb("entity_metadata")}:09020601") and got[1].contains(to_hex("entity.minecraft.mannequin".to_bytes())), "{got}")
-    // Shared flags (0, byte) stay; the main hand (15, byte) and immovable (18, bool) go.
-    var m = Writer.new()
-    m.varint(9)
-    m.raw(from_hex("0000200f0001120801ff"))
-    assert(down(mut t, "entity_metadata", m) == ["{cb("entity_metadata")}:09000020ff"])
+    w.f64(0.0)
+    w.f64(0.0)
+    w.f64(z)
+    w.raw(from_hex("0000000000"))
+    return w
+}
+
+// The names of the client's packets.
+fn named(got: List<String>) -> List<String> {
+    var out = List<String>()
+    for packet in got {
+        for (id, name) in packet_names(772, State.Play, Bound.Clientbound).enumerate() {
+            if packet.starts_with("{id}:") { out.push(name.copy()) }
+        }
+    }
+    return out
+}
+
+fn metadata(id: i32, entries: str) -> Writer {
+    var w = Writer.new()
+    w.varint(id)
+    w.raw(from_hex(entries))
+    w.u8(0xFF)
+    return w
+}
+
+@test
+fn a_mannequin_is_a_player_with_its_skin_and_name() {
+    var t = translator(State.Play)
+    // It waits for its data.
+    assert(down(mut t, "spawn_entity", mannequin(9, 5.0)) == [])
+    // A custom name (2) "Bo" that always shows (3), the shared flags (0), left-handed (15), two layers (16), a partial profile (17)
+    // with one signed property, immovable (18) and a description (19).
+    let data = "000000020601080002426f0308010f00001000031124000000010874657874757265730161010162000000001208011306010800014e"
+    let got = down(mut t, "entity_metadata", metadata(9, data))
+    assert(named(got) == ["player_info", "teams", "spawn_entity", "entity_metadata"], "{named(got)}")
+    let label = to_hex("§0§0§0§0§0§0§0§9".to_bytes())
+    // Added with the game mode, not listed (the last but one), and the latency.
+    assert(got[0].ends_with(":1d01{FIGURE}18{label}010874657874757265730161010162000000"), "{got[0]}")
+    // Its team: always shows, always collides, no colour, "Bo", nothing behind it, and the one member.
+    assert(got[1].ends_with(":0472662e390008000000000015080002426f0800000118{label}"), "{got[1]}")
+    assert(got[2].ends_with(":09{FIGURE}950100000000000000000000000000000000401400000000000000000000000000000000"), "{got[2]}")
+    assert(got[3].ends_with(":09000000120000110003ff"), "{got[3]}")
+
+    // Another name, and then none that shows.
+    let renamed = down(mut t, "entity_metadata", metadata(9, "02060108000141"))
+    assert(renamed.len() == 1usize and renamed[0].ends_with(":0472662e39020800000000001508000141080000"), "{renamed}")
+    let hidden = down(mut t, "entity_metadata", metadata(9, "030800"))
+    assert(hidden.len() == 1usize and hidden[0].ends_with(":0472662e390208000000010015080000080000"), "{hidden}")
+    // Its flags alone say nothing of the name.
+    assert(named(down(mut t, "entity_metadata", metadata(9, "000020"))) == ["entity_metadata"])
+
+    var gone = Writer.new()
+    gone.raw([1, 9])
+    let left = down(mut t, "entity_destroy", gone)
+    assert(named(left) == ["entity_destroy", "teams", "player_remove"], "{left}")
+    assert(left[1].ends_with(":0472662e3901") and left[2].ends_with(":01{FIGURE}"), "{left}")
+}
+
+@test
+fn a_mannequin_without_data_comes_with_what_is_next() {
+    var t = translator(State.Play)
+    assert(down(mut t, "spawn_entity", mannequin(9, 5.0)) == [])
+    assert(named(down(mut t, "spawn_entity", mannequin(10, 5.0))) == ["player_info", "teams", "spawn_entity"])
+    // One that is gone before its data never was there.
+    var gone = Writer.new()
+    gone.raw([1, 10])
+    assert(named(down(mut t, "entity_destroy", gone)) == ["entity_destroy"])
+    // Another world has none of them.
+    assert(named(down(mut t, "respawn", Writer.new())) == ["respawn", "teams", "player_remove"])
+    assert(named(down(mut t, "respawn", Writer.new())) == ["respawn"])
 }
 
 @test

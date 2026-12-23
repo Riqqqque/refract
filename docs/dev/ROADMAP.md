@@ -20,11 +20,14 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
-  1.16.5 213 of 548, 1.18.2 164 of 413, 1.20.1 115 of 308, 1.21.1 72 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
+- **Up to 1.19.3 most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
+  1.16.5 213 of 548, 1.18.2 164 of 413, and the games before
   1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
   ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
-  [BLOCK_LOOKS](../BLOCK_LOOKS.md).
+  [BLOCK_LOOKS](../BLOCK_LOOKS.md). An armor stand with the block on its head could do there what a display does from 1.19.4 on. Nobody has tried it. Start: `tools/textures/coats.js`.
+- **From 1.19.4 on the rest is shown by [displays](LEGACY_TEXTURES.md#displays-over-a-stand-in)**, for the nearest blocks up to 32 blocks away and at most 1,024 displays. Farther off, or in a
+  city of newer stairs, a player sees the stand-ins. *Seen* in Mojang's own game. What still goes as something else is what the game draws by code (signs, copper chests, shelves), brittle ice,
+  a sulfur spike and an icicle.
 - **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
   stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
   right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
@@ -56,7 +59,8 @@ packets. What is left:
   color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.
 - **A piglin head on someone's head is a skeleton skull** up to 1.19.2. It is right in a slot and in the hand, but the game draws a worn
   skull with code of its own, which no pack changes. *Measured* in the packets.
-- **Worn copper armor looks like iron armor** up to 1.19.4, and a horse's up to 1.21.1. On 1.20 to 1.21.1 so does a piece with a trim of its own.
+- **The player's own copper armor looks like iron armor when worn** up to 1.19.4, and on 1.20 to 1.21.1 a piece with a trim of its own. On others it is leather dyed like copper.
+  Leather in the player's own window would need a look of its own in the pack, and on 1.8 it counts for less in the armor bar. A horse's looks like iron armor up to 1.13.2.
   Nothing else in a stack changes what armor looks like there. Why is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). *Read in code.*
 - **A hotbar saved in creative mode forgets enchantments in full boxes** if it was saved while many boxes were in sight and is loaded
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
@@ -125,6 +129,9 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **A mannequin before 1.21.9** is a player with its skin, gear, pose and name. The line below its name is left out: a text display could show it
+  from 1.19.4 on. So is a name that only shows when the player aims at the figure, and a skin the server knows by its owner's name alone, which a newer game
+  looks up at Mojang. Start: `engine/steps/s772_773/figures.calx`.
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
@@ -135,11 +142,11 @@ out. All *read in the client's files* unless it says otherwise.
 - **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Since [the pack has newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) this is about
   players who say no to it, about their first visit, about 1.8, and about a quarter of the sounds on 1.9 to 1.12.2 that the 5 MB have no room for. 1.8's own
   table is made by hand and misses 17 sounds that 1.8 has.
-- **What an older game still doesn't see of the world**: the purple trail of an enderman, a shulker, a dragon egg or a player who ate a chorus fruit up to 26.2, since 26.3 shows it by an event
-  of its own; copper that is scraped or waxed up to 1.16.5, dust under a mace up to 1.20.4, and flames of a trial spawner. Their sounds are there.
+- **What an older game still doesn't see of the world**: the purple line from where an enderman, a shulker, a dragon egg or a player who ate a chorus fruit was to where they went, up to 26.2: 26.3 draws it for an event of its
+  own. The cloud at the place an enderman or a player left is there, because the server still sends the older word for that too; copper that is scraped or waxed up to 1.16.5, dust under a mace up to 1.20.4, and flames of a trial spawner. Their sounds are there.
   *Read in code.* Start: `LEFT` in `tests/harness/lib/world-events.js`, and `engine/world_events.calx`.
 - **What the pack's sounds don't reach yet**: what a player digs, steps on and places themselves, which a game plays by itself; what a mob does and the server only says by a number
-  (`entity_status`: an evoker's fangs, a totem up to 1.10.2, an armadillo that peeks), an explosion's own sound, sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
+  (`entity_status`: an evoker's fangs, a totem up to 1.10.2, an armadillo that peeks), sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
   *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 

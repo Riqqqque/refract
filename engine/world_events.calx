@@ -25,7 +25,7 @@ import textures.sounds.{Newer, newer_for}
 import wire.{Position, Reader, Writer}
 
 /// `SoundSource`.
-const BLOCKS: i32 = 4
+pub const BLOCKS: i32 = 4
 const HOSTILE: i32 = 5
 
 /// A sound: the event, the first protocol that plays it by itself, the sound's number in 26.4.1 and its name, whose sound it is, how
@@ -114,7 +114,8 @@ pub fn world_events(client: i32, server: i32, names: List<String>) -> WorldEvent
 /// The first protocol (26.4) that knows them all.
 const LAST: i32 = 778
 
-fn place(names: List<String>, name: str) -> i32 {
+/// The number of the packet `name` among the server's, or -1.
+pub fn place(names: List<String>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
@@ -124,7 +125,8 @@ pub struct Chance {
 }
 
 impl Chance {
-    fn next(mut self) -> u32 {
+    /// Any 24 bits.
+    pub fn next(mut self) -> u32 {
         self.state = u32.wrap(u64(self.state) * 1664525 + 1013904223)
         // The low bits of such a row come round soon.
         return self.state >> 8
@@ -135,8 +137,8 @@ impl Chance {
         return f32.nearest(self.next()) / 16777216.0
     }
 
-    // How high a sound is that varies `by` so much: up from `pitch`, or to both sides of it and mostly near it.
-    fn around(mut self, pitch: f32, by: f32, both: bool) -> f32 {
+    /// How high a sound is that varies `by` so much: up from `pitch`, or to both sides of it and mostly near it.
+    pub fn around(mut self, pitch: f32, by: f32, both: bool) -> f32 {
         let down = if both { self.roll() } else { 0.0f32 }
         return pitch + (self.roll() - down) * by
     }
@@ -197,17 +199,26 @@ impl WorldEvents {
         return [self.heard(SCULK.2, BLOCKS, at, volume, height, mut chance)]
     }
 
-    // `sound_effect` in the middle of a block. Its place is in eighths.
+    // A sound in the middle of a block.
     fn heard(self, sound: i32, source: i32, at: Position, volume: f32, pitch: f32, chance: mut Chance) -> Sent {
-        var w = Writer.new()
-        w.varint(sound + 1)
-        w.varint(source)
-        for along in [at.x, at.y, at.z] { w.i32(along * 8 + 4) }
-        w.f32(volume)
-        w.f32(pitch)
-        w.i64(i64(chance.next()))
-        return Sent { id: self.sound, body: w.into_bytes() }
+        var name = Writer.new()
+        name.varint(sound + 1)
+        let middle = (f64(at.x) + 0.5, f64(at.y) + 0.5, f64(at.z) + 0.5)
+        return Sent { id: self.sound, body: sound_body(name.into_bytes(), source, middle, volume, pitch, chance.next()) }
     }
+}
+
+/// The body of a `sound_effect` for the sound `name`, as the server writes one: a number, or a name and a range.
+pub fn sound_body(name: List<u8>, source: i32, at: (f64, f64, f64), volume: f32, pitch: f32, seed: u32) -> List<u8> {
+    var w = Writer.new()
+    w.raw(name.copy())
+    w.varint(source)
+    // Its place is in eighths.
+    for along in [at.0, at.1, at.2] { w.i32(i32.saturate((along * 8.0).floor())) }
+    w.f32(volume)
+    w.f32(pitch)
+    w.i64(i64(seed))
+    return w.into_bytes()
 }
 
 /// How far apart what is spread evenly over a block lies, as the packet has it: one standard deviation.
@@ -234,16 +245,22 @@ fn event_body(event: i32, at: Position, data: i32) -> List<u8> {
 }
 
 fn particle_body(particle: i32, at: Position, count: i32, up: f64, wide: f32, high: f32, speed: f32, state: i32? = none) -> List<u8> {
+    var kind = Writer.new()
+    kind.varint(particle)
+    if let block = state { kind.varint(block) }
+    return cloud_body(kind.into_bytes(), false, (f64(at.x) + 0.5, f64(at.y) + up, f64(at.z) + 0.5), (wide, high, wide), speed, count)
+}
+
+/// The body of a `world_particles`: the particle with what it says of itself, whether it is seen from `far` and with few particles on
+/// too, where its middle is, how far apart they lie, how fast they are and how many. A `count` of 0 is one, right there, that is told
+/// `apart` times `speed` as its own speed.
+pub fn cloud_body(kind: List<u8>, far: bool, at: (f64, f64, f64), apart: (f32, f32, f32), speed: f32, count: i32) -> List<u8> {
     var w = Writer.new()
-    w.varint(particle)
-    if let block = state { w.varint(block) }
-    // For all who have particles on, and no further than others.
+    w.raw(kind.copy())
+    w.bool(far)
     w.bool(false)
-    w.bool(false)
-    w.f64(f64(at.x) + 0.5)
-    w.f64(f64(at.y) + up)
-    w.f64(f64(at.z) + 0.5)
-    for apart in [wide, high, wide] { w.f32(apart) }
+    for along in [at.0, at.1, at.2] { w.f64(along) }
+    for along in [apart.0, apart.1, apart.2] { w.f32(along) }
     for _ in 0..3 { w.f32(speed) }
     w.varint(count)
     w.varint(0)

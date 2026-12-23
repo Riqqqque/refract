@@ -163,6 +163,23 @@ From 1.14 on there are three rules more:
 - **A block no higher than a carpet may go on something without a body.** The player's game then has them stand a pixel lower than the server does, and the engine tells the server the height it expects
   (`engine/gen/obstacles.calx`).
 
+### Displays over a stand-in
+
+From 1.19.4 on a game has items on display, and a display can lie over a block. So a block that no state is left for keeps its stand-in, and Refract lays its *coat* over that:
+displays of items that draw the newer block (`tools/textures/coats.js`, `engine/steps/s777_778/laid.calx`). Nothing can touch a display. What the player bumps into, aims at, clicks and digs is
+the stand-in under it, and light falls on both alike.
+
+| | What Refract does about it |
+|---|---|
+| **The stand-in may not stick out.** A display can't hide what is beside it | Only a block that covers its stand-in whole gets one: stairs on stairs, a wall on a wall, a lantern on a lantern. `coats.js` compares them dot for dot, in every state |
+| **Two faces in one place flicker** | A coat is a five-thousandth of a block larger on each side, which is too little to hide the frame around the block or the cracks in it. Beyond the player's reach a game can't tell so little apart, and the whole coat moves up to a four-hundredth of a block toward the player |
+| **A display is as bright as the place it is in.** The lower side of stairs fills its block's, so it's dark on one side and light on the other | A side that fills the block's is a model of its own, shown from the place beside it, and only while the player can come to see that side |
+| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block |
+| **Whole blocks** let no light in, so a display in one is black | They get none. Most of them have a state to go on anyway |
+| **What the game draws by code**: copper chests, signs, a straw bed | There is no model to lay over it |
+
+A coat is for the eye only. The sound, the crumbs of a broken block and the map's color are those of the stand-in, as before.
+
 ### 1.8 to 1.12.2
 
 These games have no spare states, only spare *lines*. The client's code says which line of a blockstates file draws a state, and leaves out what it
@@ -340,7 +357,7 @@ install something, which is what Refract is there to avoid.
 | Fetched on the first start | 2.1 MB in eleven parts, out of a client of 42.6 MB |
 | On the server's disk | 18.4 MB, every version's pack |
 | In the plugin | 1,038 KB: the recipe for the packs and the table of what to send as what |
-| From the server's start to finished packs | 2.3 s on GitHub's machines, some fifty ticks, and 2.8 s with eight times as many programs running as the machine has cores (run 51060302527). Since 1.9 to 1.13.2 have the newer blocks and food too it is some seventy ticks, 3 to 4 s in run 51193965111. It was 18 s up to 0.2.0. Starting and joining don't wait |
+| From the server's start to finished packs | 2.3 s on GitHub's machines, some fifty ticks, and 2.8 s with eight times as many programs running as the machine has cores (run 51060302527). Since 1.9 to 1.13.2 have the newer blocks and food too it is some seventy ticks, 3 to 4 s in run 51193965111. The models of displays over stand-ins make it 88, which is about a second more (counted in `making.calx`, not measured on a server). It was 18 s up to 0.2.0. Starting and joining don't wait |
 | What a step of making them takes on the tick | 1.8 ms at most (run 51060297444), of the 10 ms Calcite gives a plugin. After five faults in a minute Calcite turns a plugin off, and [a step that is lost](#how-it-works) is taken again in smaller ones |
 | Looking into a server's own pack, on 1.20.4 and 1.21.1 (`own-pack.js`, run 51072477745) | 0.7 seconds after the player joined for a pack with 100 to 2,000 files, 1 second with 10,000 and 2 with 40,000. The longest call took 4.4 ms. In one call, as it was before, it took 5.2 to 6.6 ms with up to 10,000 files, and with 40,000 it was dropped and the player waited 30 seconds for nothing (run 51068821391) |
 | Making one pack of the server's own and ours, on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.20.1 (`own-pack.js`, runs 51073023857, 51073682085, 51075857844 and 51081175096) | 0.9 to 1.3 seconds after the first player joined for a small pack, 5 to 6 seconds for 7.5 to 10 MB with 30,000 to 40,000 files. The longest call took 4.3 ms, and 5.3 on 1.13.2. Since 1.9 to 1.13.2 have nearly every newer item in its own look it is 6.2 to 6.9 ms there and as before on the others (run 51197459529), at a join on a server without a pack of its own too: when the client says it has the pack, the first of what was held for it goes out in the same call, the stonecutter's recipes with it. A player's packet may take 20 |
@@ -401,7 +418,7 @@ The game colors some items by itself, such as leaves and spawn eggs, and draws o
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
 What armor looks like on a player or a horse is another matter: the game goes by the item, so copper armor is iron armor as
-soon as someone puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
+soon as the player puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
 picture for each layer. The pack has the newest game's files for copper (up to 1.21.8) and for the horse's layer of
 netherite (up to 1.21.10), with only the layers the game knows, because it drops a file with one it doesn't. The stand-in
 says `minecraft:copper`, and that comes off again too. Whatever else a server gives that look by name gets it as well. The
@@ -417,7 +434,11 @@ the stack, and 1.20 to 1.20.4 in its NBT. It comes off again when a creative pla
 - on 1.20 to 1.20.2, with a pack of the server's own that has trims too. The game has one list of their pictures
   (`atlases/armor_trims.json`), two packs in one have one, and that is the server's.
 
-Up to 1.19.4 copper armor is always iron armor when worn.
+Others are easier, because `set_equipment` is for their picture alone. Wherever the pack doesn't show copper armor on them, or there is no pack, they wear leather armor dyed
+like copper ([`copper.calx`](../../engine/steps/s777_778/copper.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
+first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before.
+
+What the player has on is in their inventory, and up to 1.19.4 it is always iron armor there, in the window and from behind.
 
 **Blocks.** A tool finds which block goes on which carrier (section 3).
 
@@ -440,7 +461,7 @@ of asynchronous steps, one a call, because a call has 10 ms and keeps nothing in
    the server stops while they are made, the next start sees it by what is left beside them, and makes them all again.
 
 Calcite does what a call asks for one after the other, and hands over the answers at the next tick. So a step asks for everything at once, to add to the packs and to read
-what the next step needs, and each step takes one tick. All packs take some seventy steps, three and a half seconds. Up to 0.2.0 it was 368, which is where the 18 seconds came from.
+what the next step needs, and each step takes one tick. All packs take 88 steps, four and a half seconds. Up to 0.2.0 it was 368, which is where the 18 seconds came from.
 
 Whatever can't be mended ends the chain with one line in the log, and the next start begins again. That
 includes a server that ignores the `Range` and answers 200 with the whole file: it is not read. A fetch that gets no answer, or a 429 or 5xx, is tried
@@ -554,6 +575,7 @@ What was looked at:
 | **Blocks the best axe breaks at a touch** in Mojang's own 1.19.2, 1.19.4 and 1.20.1 beside 26.4.1 (scene `one-touch.json`, run 51195532594, all 19 pictures of each read) | They look the same, but for the poplar button, which stays a stand-in. A stripped log, wood, a bookshelf and three logs behind each other break at the touch, and a sniffer egg cracks and breaks, all as in 26.4.1, and so do sand, a plate and the button by hand. A crafter, which an axe isn't meant for, flickered until its time was up. Since the second try goes at the server's speed (run 51202341182, 1.19.2, 1.20.1 and 1.20.4) it cracks and comes loose |
 | **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908, 51074564254, 51075546029, 51076878183 and 51081581816) | Every click landed on it and on nothing else: 32 blocks on 1.8.9, 24 on 1.9.4, 1.10.2, 1.11.2 and 1.12.2, 89 on 1.13, 86 on 1.13.2, 75 on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11 |
 | **Moss, lichens, veins and what moved to make room for them**, in Mojang's own client | Pictures of 1.14.4 and 1.16.5 (run 51204836874, scene `new-blocks.json`, the pages with moss carpet, pale moss, glow lichen, sculk veins, resin, trapdoors and planks read): right. Clicks (scene `clicks-on-looks.json`) on 1.14.4, 1.16.5, 1.18.2 and 1.19.2 (run 51204836896), 1.20.1 and 1.21.1 (run 51203785055): each landed on the block and on nothing else |
+| **Displays over a stand-in**, in Mojang's own 1.19.4, 1.20.1, 1.21.1, 1.21.4, 1.21.11, 26.2 and 26.3 beside 26.4.1 (scene `displays-over-blocks.json`, run 51210279695; run 51211802288 on 1.19.4, 1.21.4 and 26.2 with 1,024 displays) | Read: the page of all of them on 1.19.4, the least alike pairs of 1.19.4, 1.21.4 and 26.2, and a house of newer blocks from outside, from inside, from 20 blocks away and by night. Each is itself. What differs is the shade: a display is evenly lit, so the soft shadow in a corner is missing. In the first run fine dark dots showed between two displays some way off, in the second none. A stone put against such stairs, fence and wall in creative went where it does in 26.4.1 |
 | **The same on 0.2.0's packs**, to see that the test finds a miss (run 51071200542) | It names three of four places of leaf litter and both ages of a torchflower crop on 1.19.2, and the spore blossom on 1.16.5. The same places in 26.4.1 all land, so the test points right |
 | **What that changed in the packs**, beside 26.4.1 (runs 51057747923, 51060544250 and 51064670278, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3, 1,086 on 1.19.4, 679 on 1.20.4, 685 on 1.21.1 and 396 on 1.21.11) | Right, with the same differences as before |
 | **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong. So are 1.14.4, 1.15.2, 1.19.4, 1.20.4, 1.21.1 and 1.21.11 with the packs in the recipe's new form (run 51064670278), with 3,798, 3,724, 3,431, 1,716, 1,714 and 1,016 |

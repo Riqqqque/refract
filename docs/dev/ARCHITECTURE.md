@@ -93,8 +93,11 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   stand_ins.calx        The real names of mobs a client only has a stand-in for, and the hearts of mounts.
   whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
+  spyglass.calx         The narrow view through a spyglass, for a client that has none.
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
+  explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
+  early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
   guess.calx            What such a client shows after a click, by the rules of its own game.
   checksums.calx        What a client from 1.21.5 on means by the checksum of a stand-in it clicks on.
@@ -333,6 +336,11 @@ The server did none of it and says nothing. So `engine/mob_clicks.calx` follows 
 hotbar and the off hand, and after a click on a mob with a stand-in, or on a mob that is one, the client gets that stack again, and up to 1.15.2
 the sheep's color, the goat's white wool and the pig's saddle.
 
+Another is what a game does with a mob it gets before the chunk the mob is in. Up to 1.13.2 it puts it in a queue, where the first one whose chunk never comes
+is tried again and again and nobody behind it gets a turn. The player then sees none of them until they change worlds. A server of that time never sent a mob
+so early, and a newer one does, since its own client keeps the two apart. So `engine/early.calx` follows which chunks the client has, and keeps a mob back with
+all the server says of it until its chunk is there. That happens in the server's format before the first step, so the steps see a mob that came later.
+
 A fourth is a click in a window. A client up to 1.16.5 shows the result at once and doesn't say what it shows, so the server answers each
 click with the whole window. That is as old as the way back is long, and undoes on the screen what the player has clicked since.
 `engine/steady.calx` follows what the client shows, works each click out as the client does (`engine/guess.calx`), and drops an answer that says the
@@ -358,6 +366,11 @@ within 5 blocks, where the server's reach is 4.5. When the server doesn't do the
 back what it did to a block. So once that number comes, `engine/pours.calx` gives the client the stack in its hand again if the server still has it there, and
 asks the host to tell the client the first free slot, where the game puts what it fills of several, and up to 1.18.2 the blocks along the look the use was sent with
 (`Output.looks`).
+
+Up to 1.16.5 a spyglass is a compass that does nothing, though the server knows when the player looks through it. Those games widen and narrow the view by how fast the
+player is: the attribute `movement_speed` over the walking speed in `player_abilities`, which they use for nothing else. So when the server says that the
+player uses the spyglass in their hand, `engine/spyglass.calx` sends a walking speed below zero, and the view gets as narrow as it can, a tenth, which is
+just what a spyglass does in the newer games. When it is let go the client gets the server's own again.
 
 A handler that fails drops its packet and reports it. Nothing a client or a server sends makes
 the engine panic or loop: handlers that keep answering each other are cut off, and a packet from

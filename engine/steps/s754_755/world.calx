@@ -248,7 +248,7 @@ pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
     let cells = try r.count(MAX_LIST)
     let biomes = try r.varints(cells)
     let size = try r.count(MAX_LIST * 8usize)
-    var data = Reader.new(try r.bytes(size))
+    let after = try r.narrow(size)
     var out = Writer.room(size)
     var kept = 0
     var gone = Writer.new()
@@ -267,17 +267,18 @@ pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
         }
         if floor {
             var above = Writer.new()
-            try v116.section(store.down, mut data, mut above)
+            try v116.section(store.down, mut r, mut above)
             try floor_section(above.into_bytes(), mut out)
             kept = kept | 1
         } else if y >= 0 and y < OLD_SECTIONS {
-            try v116.section(store.down, mut data, mut out)
+            try v116.section(store.down, mut r, mut out)
             kept = kept | (1 << y)
         } else {
             gone.clear()
-            try v116.section(store.down, mut data, mut gone)
+            try v116.section(store.down, mut r, mut gone)
         }
     }
+    r.widen(after)
     if kept == 0 {
         empty_section(mut out)
         kept = 1

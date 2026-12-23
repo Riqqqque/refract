@@ -65,6 +65,8 @@ module pipeline
 import checksums.{Checksums, Sent as Summed, checksums}
 import diag.{Diagnostics, Loss}
 import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
+import early.{Arrivals, Early, MAX_PACKETS, early}
+import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
@@ -77,6 +79,7 @@ import session.{Call, Effect, Instance, Io, Session}
 import settings.{Settings}
 import stand_ins.{StandIns, stand_ins}
 import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
+import spyglass.{Eye, Spyglass, flown, spyglass}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
@@ -254,6 +257,8 @@ struct Routes {
     picks: Picks?
     // What the client pours by itself, or none if it takes that back.
     pours: Pours?
+    // What a client without a spyglass needs to look through one.
+    spyglass: Spyglass?
     // What the client shows after a click, or none if it says so itself (`steady`).
     steady: Steady?
     // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
@@ -262,6 +267,8 @@ struct Routes {
     sounds: SoundNames?
     // What the client's game doesn't know of what happens in the world, or none if it knows it all.
     events: WorldEvents?
+    // What it shows its own way of an explosion, or none if it shows all of it as the newest game does.
+    blasts: Explosions?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
@@ -269,6 +276,8 @@ struct Routes {
     looked_at: List<bool>
     // The mounts the client can't move, if there are any.
     mounts: Mounts?
+    // The mobs that have to wait for their chunk, or none if the client takes them before it.
+    early: Early?
     unhandled: List<Unhandled>
     stubs: List<String>
 }
@@ -637,6 +646,10 @@ impl Atlas {
         if let e = events {
             if e.event >= 0 { fast[play][usize.wrap(e.event)] = -1 }
         }
+        let blasts = explosions(client, server, nodes[top].value.names[play])
+        if let b = blasts {
+            if b.explosion >= 0 { fast[play][usize.wrap(b.explosion)] = -1 }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -667,6 +680,11 @@ impl Atlas {
             fast[play][usize.wrap(p.done)] = -1
             if let at = nodes[0].value.names[back].position(|n| n == "use_item") { fast[back][at] = -1 }
         }
+        let looked = spyglass(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let s = looked {
+            for id in s.watched() { fast[play][usize.wrap(id)] = -1 }
+            if let at = nodes[0].value.names[back].position(|n| n == "abilities") { fast[back][at] = -1 }
+        }
         let steadied = steady(client, server, nodes[0].value.names[play], nodes[0].value.names[back], nodes[top].value.names[back])
         if steadied != none {
             for name in WATCHED {
@@ -677,6 +695,12 @@ impl Atlas {
             }
         }
         let summed = checksums(client, server, nodes[0].value.names[play], nodes[0].value.names[back])
+        let first_chunks = early(client, server, nodes[top].value.names[play])
+        if let e = first_chunks {
+            for id in e.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+        }
         let ridden = mounts(client, nodes[nodes.len() - 1usize].value.names[play])
         if let m = ridden {
             for id in [m.login, m.passengers] {
@@ -690,6 +714,7 @@ impl Atlas {
             var looks = in_stages.contains(id)
             if let s = sounds { looks = looks or s.watched().contains(id) }
             if let e = events { looks = looks or id == e.event }
+            if let b = blasts { looks = looks or id == b.explosion }
             if let c = clicks { looks = looks or c.watched().contains(id) }
             if let p = stacks { looks = looks or p.carries(id) }
             if let m = ridden { looks = looks or m.watches(id) }
@@ -697,9 +722,11 @@ impl Atlas {
             if let m = mobs { looks = looks or m.watches(id) }
             if let p = picked { looks = looks or p.watches(id) }
             if let p = poured { looks = looks or p.watches(id) }
+            if let s = looked { looks = looks or s.watches(id) }
+            if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, steady: steadied, checksums: summed, sounds: sounds, events: events, mounts: ridden, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -969,18 +996,22 @@ pub struct Translator {
     late_work: i64? = none
     // The stacks the client couldn't give back whole. Made when the first one that may be such is sent.
     whole: Whole? = none
+    // The chunks the client has and the mobs that wait for theirs, for `early`.
+    arrivals: Arrivals
     // What the player digs with, for `dig_speeds`.
     digger: Digger = Digger {}
     // The newer sounds the client has from Refract's pack, for `sounds`.
     newer: Newer? = none
     // What the sounds of `events` are drawn from.
     chance: Chance = Chance {}
-    // What the player holds, for `clicks`, `picks` and `pours`.
+    // What the player holds, for `clicks`, `picks`, `pours` and `spyglass`.
     hands: Hands
     // What the player picks, for `picks`.
     picker: Picker = Picker {}
     // The buckets the player has used, for `pours`.
     poured: Poured = Poured {}
+    // What the player looks through, for `spyglass`.
+    eye: Eye = Eye {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1007,7 +1038,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -1135,6 +1166,10 @@ impl Translator {
         if not self.later.is_empty() {
             return none
         }
+        // So can it be about a mob that waits, or take one that is ready along.
+        if way == Bound.Clientbound and self.arrivals.waits() {
+            return none
+        }
         if let h = self.held {
             // A kept packet waits for `translate_body`, and so does one that can let others go.
             if way == Bound.Clientbound or h.is_open() {
@@ -1177,10 +1212,12 @@ impl Translator {
                 self.follow_digs(mut out)
                 self.follow_picks(mut out)
                 self.follow_pours(out)
+                self.follow_flight(out)
                 self.follow_clicks(mut out)
             }
         }
         self.let_go(mut out)
+        self.let_in(mut out)
         self.carry_on(mut out)
         self.keep_steady(way, heard, mut out)
         self.note_checksums(out)
@@ -1315,6 +1352,18 @@ impl Translator {
         }
     }
 
+    // Looks for the client's word that it flies among the packets that go to the server (`spyglass`).
+    fn follow_flight(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let glass = routes.value.spyglass else return
+        for packet in out.to_server {
+            if packet.id != glass.flies or self.server_state(Bound.Serverbound) != State.Play { continue }
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            if let err(_) = flown(mut self.eye, mut r) { continue }
+        }
+    }
+
     // Looks for clicks on mobs among the packets that go to the server, and gives the client back what its
     // own game took (`mob_clicks`).
     fn follow_clicks(mut self, out: mut Output) {
@@ -1376,8 +1425,8 @@ impl Translator {
     fn enter(mut self, way: Bound, id: i32, body: own List<u8>, out: mut Output) {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
-            // Nothing below sees a packet that isn't in `looked_at`.
-            if id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
+            // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`).
+            if not self.arrivals.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
                 self.deliver(entry, way, id, body, 0, mut out)
                 return
             }
@@ -1385,15 +1434,18 @@ impl Translator {
                 self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
                 return
             }
-            if let instead = self.tell_event(id, body) {
+            let known = self.keep_early(id, body) else return
+            if let instead = self.tell_event(id, known) {
                 for p in instead { self.enter(way, p.id, p.body.copy(), mut out) }
                 return
             }
-            let named = self.name_sound(id, body) else return
+            let named = self.name_sound(id, known) else return
             let watched = self.watch_hands(id, named)
             let sent = self.note_stacks(entry, id, watched)
             let same = self.follow_ride(id, sent, mut out)
-            self.deliver_watched(entry, id, same, mut out)
+            let (seen, view) = self.follow_eye(id, same)
+            self.deliver_watched(entry, id, seen, mut out)
+            if let v = view { self.send_all([v], mut out) }
         } else {
             let first = out.to_server.len()
             self.deliver(entry, way, id, body, 0, mut out)
@@ -1402,13 +1454,42 @@ impl Translator {
             } else {
                 // A server that leaves Play sends everything anew when it is back.
                 self.whole = none
+                self.arrivals.clear()
             }
         }
     }
 
-    // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know.
+    // The server's packet `id` if it goes to the client now (`early`).
+    fn keep_early(mut self, id: i32, body: own List<u8>) -> List<u8>? {
+        let routes = self.routes.copy()
+        let waits = routes.value.early else return some(body)
+        return waits.keep(mut self.arrivals, id, body)
+    }
+
+    // Sends the next of the mobs whose chunk the client has now.
+    fn let_in(mut self, out: mut Output) {
+        let routes = self.routes.copy()
+        if routes.value.early == none or not self.arrivals.waits() or self.server_state(Bound.Clientbound) != State.Play { return }
+        var sent = 0usize
+        while sent < MAX_PACKETS {
+            // One after the other: a rider waits until the mount is there.
+            let packets = self.arrivals.next()
+            if packets.is_empty() { break }
+            sent += packets.len()
+            for p in packets {
+                self.hops_left = MAX_HOPS
+                self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
+            }
+        }
+    }
+
+    // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know, or an explosion it would
+    // show its own way.
     fn tell_event(mut self, id: i32, body: List<u8>) -> List<Sent>? {
         let routes = self.routes.copy()
+        if let blasts = routes.value.blasts {
+            if id == blasts.explosion { return blasts.instead(body, mut self.chance) }
+        }
         let events = routes.value.events else return none
         if id != events.event { return none }
         return events.instead(body, mut self.chance, newer: self.newer)
@@ -1641,6 +1722,20 @@ impl Translator {
             out.steers = found ?? out.steers
         }
         return r.into_bytes()
+    }
+
+    // Looks at the server's packet `id` for `spyglass`. Gives it back, with what the client gets behind it.
+    fn follow_eye(mut self, id: i32, body: own List<u8>) -> (List<u8>, Sent?) {
+        let routes = self.routes.copy()
+        let glass = routes.value.spyglass else return (body, none)
+        if not glass.watches(id) { return (body, none) }
+        var r = Reader.new(body)
+        // A packet that can't be read is reported by the step that reads it.
+        let view = match glass.watch(mut self.eye, self.hands, id, mut r) {
+            ok(v) => v,
+            err(_) => none,
+        }
+        return (r.into_bytes(), view)
     }
 
     // Delivers a play packet from the server, and after it the name of the mob it spawns if the

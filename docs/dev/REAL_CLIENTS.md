@@ -133,8 +133,8 @@ After the first ring the server gives them teams and scores: a color and a word 
 player list, and a sidebar that only the first one's team may see. The pictures of the first ring are without, those after it with, and in the last three
 each player has got it all with the join. Seen so on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 and 26.4.1 (runs 51211349105 and 51211353476).
 
-It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The server's log is in the
-folder of the first version's artifact, and `--settings` can turn the trace on.
+It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The artifact is `together`, with a
+folder for each version and the server's log, and `--settings` can turn the trace on. Every night 1.8.9, 1.12.2, 1.16.5, 1.20.1 and 26.4.1 play it on one machine beside the tours (`nightly.yml`).
 
 ## On a server in online mode
 
@@ -178,6 +178,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | `max_fps` | How many pictures a second the game may draw, which is 30 unless you say otherwise. `260` lifts the limit, to read on the debug screen what something costs it. |
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
 | `gallery` | Versions, such as `["1.16.5", "1.21.1"]`: every block the pack for that version shows, 63 a picture, and then the real blocks that lent them a state. A game that is in the list shows its own pack's only, and any other shows them all, so with 26.4.1 beside them in `versions` you see what they should look like. `bin/compare-gallery.js` compares the two. |
+| `pages` | `"coats"` to have of `gallery` only the blocks with [displays over a stand-in](LEGACY_TEXTURES.md#displays-over-a-stand-in). |
 | `clicks` | Versions, as for `gallery`: every block the pack shows that isn't a whole one, up to four places of it on each kind of block it goes as. The player points at the middle of what the newest game has there and clicks once in creative mode, which breaks whatever the game takes that to be. Only that block may be gone after it, and none of the stone around it: a block falls too when the stone it hangs on is dug. The check names each block a click went past. With 26.4.1 beside them in `versions` you see that the test itself points right. |
 | `entities` | `"all"` for every entity of the newest game, some 40 pictures: mobs from small to large, then boats and minecarts, then the rest. `"babies"` for every mob that has young ones. Or an entity, with data if you like: `"salmon{type:\"small\"}"`. What was asked for one by one shares its pictures. The names stand in `report.json`, from left to right, and the check fails if the server has one of them no longer. An entity the client's game lacks is seen as its stand-in, so put 26.4.1 beside the others in `versions`. `tests/harness/scenes/entities.json` asks for `all` and `babies`. `entity-looks.json` beside it has 64 colours, breeds, poses and things worn, and then a blow to a cow. |
 | `blocks` | Block names, with states if you like (`oak_log[axis=x]`). Seven a picture, in a row on `on` (default `grass_block`). |

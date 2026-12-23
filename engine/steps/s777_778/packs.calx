@@ -51,6 +51,7 @@ import nbt.tag.{Form, write}
 import state.{State}
 import std.nbt.{Tag}
 import step.{Ctx, Handler, MEMORY}
+import steps.s777_778.coats
 import steps.s777_778.invite
 import steps.s777_778.looks.{ItemLooks, Phase}
 import steps.s777_778.store.{Store}
@@ -537,6 +538,7 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
         ctx.store.look.undress(mut ctx.store.down.maps.ids.maps.value.states)
         ctx.store.down.looks = none
         ctx.store.up.looks = none
+        coats.undress(mut ctx)
     }
     ctx.dressed(loaded)
     ctx.release()
@@ -548,6 +550,7 @@ fn wear(ctx: mut Ctx<Store>) {
     if let hidden = ctx.store.look.hidden { looks = hidden.from(looks) }
     ctx.store.look.dress(mut ctx.store.down.maps.ids.maps.value.states, looks.states)
     ctx.store.look.turns = looks.turns
+    ctx.store.coats.dress(looks.coats, looks.how)
     ctx.store.down.looks = some(ItemLooks.of(looks))
     ctx.store.up.looks = some(ItemLooks.of(looks))
 }

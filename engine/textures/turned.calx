@@ -1,0 +1,162 @@
+/// A block's model as a model of its own that lies over another block: turned the way the block's state has it, a little larger, and without what only a
+/// block has. A display draws it, and a display can't be turned as exactly as a blockstates file turns a model.
+module textures.turned
+
+import std.json.{Json}
+import textures.cutout.{SIDES, along, corner, elements_of, list, locked, numbers, usual}
+
+/// The model `source`, which has elements, turned by a quarter `turn % 4` times around x and then `turn / 4` times around y, as a blockstates file has it. Each
+/// element is larger by `grow` sixteenths of a block on every side. `how` has two bits for each side of `SIDES`, before it is turned: how many
+/// quarters its picture turns clockwise first, which is what "uvlock" does. What lies on a side of the block that `without` has a bit for, in the
+/// same order but once it is turned, is left out.
+pub fn turn_model(source: List<u8>, how: u32, turn: usize, grow: f64, without: u32) -> List<u8> ! String {
+    var out = String("")
+    var particle = String("")
+    for e in try elements_of(source) {
+        let (from, to) = (try corner(e, "from"), try corner(e, "to"))
+        let (one, other) = (turned(from, turn, 8.0), turned(to, turn, 8.0))
+        var (low, high) = (List<f64>(), List<f64>())
+        for i in 0usize..3 {
+            low.push(one[i].min(other[i]))
+            high.push(one[i].max(other[i]))
+        }
+        var shown = String("")
+        let Json.Object(faces) = e.get("faces") ?? Json.Null else fail String("an element has no faces")
+        for (side, face) in faces {
+            let name = (face.get("texture") ?? Json.Null).as_str() ?? ""
+            if particle.is_empty() { particle = name.copy() }
+            let place = SIDES.position(|s| s == side) else fail "a block has no side {side}"
+            let given = if let said = face.get("uv") { try numbers(said, 4) } else { usual(side, from, to) }
+            let (uv, before) = locked(given, usize.wrap((face.get("rotation") ?? Json.Int(0)).as_i64() ?? 0) / 90 % 4, how >> u32.wrap(place * 2) & 3)
+            let (now, more) = goes_to(side, turn)
+            let there = SIDES.position(|s| s == now)!
+            let across = [1usize, 1, 2, 2, 0, 0][there]
+            let edge = if there % 2 == 0 { low[across] == 0.0 } else { high[across] == 16.0 }
+            if edge and (without >> u32.wrap(there)) & 1 == 1 and e.get("rotation") == none { continue }
+            let way = (before + more) % 4
+            if not shown.is_empty() { shown.push(',') }
+            shown.push_str("\"{now}\":\{\"uv\":{list(uv)},\"texture\":\"{name}\"")
+            if way != 0 { shown.push_str(",\"rotation\":{way * 90}") }
+            shown.push('}')
+        }
+        if shown.is_empty() { continue }
+        for i in 0usize..3 {
+            low[i] -= grow
+            high[i] += grow
+        }
+        if not out.is_empty() { out.push(',') }
+        out.push_str("\{\"from\":{list(low)},\"to\":{list(high)}")
+        if let leans = e.get("rotation") { out.push_str(",\"rotation\":{try leaning(leans, turn)}") }
+        if not ((e.get("shade") ?? Json.Null).as_bool() ?? true) { out.push_str(",\"shade\":false") }
+        out.push_str(",\"faces\":\{{shown}\}\}")
+    }
+    return "\{\"textures\":\{\"particle\":\"{particle}\"\},\"elements\":[{out}]\}\n".to_bytes()
+}
+
+// A point turned around the one that has `middle` three times.
+fn turned(point: List<f64>, turn: usize, middle: f64) -> List<f64> {
+    var (x, y, z) = (point[0] - middle, point[1] - middle, point[2] - middle)
+    for _ in 0..turn % 4 {
+        let was = y
+        y = z
+        z = -was
+    }
+    for _ in 0..turn / 4 {
+        let was = x
+        x = -z
+        z = was
+    }
+    return [x + middle, y + middle, z + middle]
+}
+
+// Which side `side` comes to, and how many quarters clockwise what is on it is turned there.
+fn goes_to(side: String, turn: usize) -> (String, usize) {
+    let (u, left, v, up) = along(side)
+    let across = 3 - u - v
+    // The corner where its picture has its top left one.
+    var point: List<f64> = [0.0, 0.0, 0.0]
+    if left { point[u] = 16.0 }
+    if up { point[v] = 16.0 }
+    let far = side == "up" or side == "south" or side == "east"
+    if far { point[across] = 16.0 }
+    var out: List<f64> = [0.0, 0.0, 0.0]
+    out[across] = if far { 1.0 } else { -1.0 }
+    let (top, towards) = (turned(point, turn, 8.0), turned(out, turn, 0.0))
+    let now = match (towards[0], towards[1], towards[2]) {
+        (_, y, _) if y < -0.5 => "down",
+        (_, y, _) if y > 0.5 => "up",
+        (_, _, z) if z < -0.5 => "north",
+        (_, _, z) if z > 0.5 => "south",
+        (x, _, _) if x < 0.0 => "west",
+        _ => "east",
+    }
+    let (across_now, left_now, down_now, up_now) = along(now)
+    let right = (top[across_now] > 8.0) != left_now
+    let low = (top[down_now] > 8.0) != up_now
+    return (String(now), match (right, low) {
+        (false, false) => 0,
+        (true, false) => 1,
+        (true, true) => 2,
+        _ => 3,
+    })
+}
+
+// How an element leans, on the turned model.
+fn leaning(r: Json, turn: usize) -> String ! String {
+    let origin = turned(try numbers(r.get("origin") ?? Json.Null, 3), turn, 8.0)
+    let name = (r.get("axis") ?? Json.Null).as_str() ?? ""
+    let at = ["x", "y", "z"].position(|a| a == name) else fail "an element leans around {name}"
+    var axis: List<f64> = [0.0, 0.0, 0.0]
+    axis[at] = 1.0
+    let now = turned(axis, turn, 0.0)
+    let to = now.position(|n| n != 0.0)!
+    let angle = ((r.get("angle") ?? Json.Null).as_f64() ?? 0.0) * now[to]
+    let rescale = if (r.get("rescale") ?? Json.Null).as_bool() ?? false { ",\"rescale\":true" } else { "" }
+    return "\{\"origin\":{list(origin)},\"axis\":\"{["x", "y", "z"][to]}\",\"angle\":{angle}{rescale}\}"
+}
+
+fn made(element: String, how: u32, turn: usize) -> String {
+    let out = String.from_utf8(turn_model("\{\"elements\":[{element}]\}".to_bytes(), how, turn, 0.0, 0)!)!
+    return out["\{\"textures\":\{\"particle\":\"#a\"\},\"elements\":[".len()..out.len() - 3]
+}
+
+@test
+fn a_model_turns_with_what_is_on_it() {
+    let slab = "\{\"from\":[0,0,0],\"to\":[16,8,16],\"faces\":\{\"up\":\{\"texture\":\"#a\",\"cullface\":\"up\",\"tintindex\":0\}\}\}"
+    let with = |low: String, high: String, face: String| "\{\"from\":{low},\"to\":{high},\"faces\":\{{face}\}\}"
+    let uv = "\"uv\":[0,0,16,16],\"texture\":\"#a\""
+    assert(made(slab, 0, 0) == with("[0,0,0]", "[16,8,16]", "\"up\":\{{uv}\}"))
+    // Around x its top comes to the north, upside down as one sees it from there.
+    assert(made(slab, 0, 1) == with("[0,0,8]", "[16,16,16]", "\"north\":\{{uv},\"rotation\":180\}"), made(slab, 0, 1))
+    // Around y it stays on top, and turns clockwise seen from above.
+    assert(made(slab, 0, 4) == with("[0,0,0]", "[16,8,16]", "\"up\":\{{uv},\"rotation\":90\}"), made(slab, 0, 4))
+    // With its picture held in place: three quarters first, and one more.
+    assert(made(slab, 3 << 2, 4) == with("[0,0,0]", "[16,8,16]", "\"up\":\{{uv}\}"), made(slab, 3 << 2, 4))
+}
+
+@test
+fn what_leans_leans_the_same_way_once_it_is_turned() {
+    let post = |rest: String| "\{\"from\":[6,0,8],\"to\":[10,16,8],\"rotation\":\{{rest}\},\"shade\":false,\"faces\":\{\"north\":\{\"uv\":[0,0,4,16],\"texture\":\"#a\"\}\}\}"
+    let out = made(post("\"origin\":[0,8,8],\"axis\":\"z\",\"angle\":22.5,\"rescale\":true"), 0, 4)
+    assert(out.contains("\"rotation\":\{\"origin\":[8,8,0],\"axis\":\"x\",\"angle\":-22.5,\"rescale\":true\},\"shade\":false"), out)
+    assert(out.contains("\"east\":\{\"uv\":[0,0,4,16],\"texture\":\"#a\"\}"), out)
+}
+
+@test
+fn it_is_larger_on_every_side() {
+    let out = String.from_utf8(turn_model("\{\"elements\":[\{\"from\":[0,0,4],\"to\":[16,8,4],\"faces\":\{\"south\":\{\"texture\":\"#b\"\}\}\}]\}".to_bytes(), 0, 0, 0.02, 0)!)!
+    assert(out == "\{\"textures\":\{\"particle\":\"#b\"\},\"elements\":[\{\"from\":[-0.02,-0.02,3.98],\"to\":[16.02,8.02,4.02],\"faces\":\{\"south\":\{\"uv\":[0,8,16,16],\"texture\":\"#b\"\}\}\}]\}\n", out)
+}
+
+fn slab_without(turn: usize, without: u32) -> String {
+    let face = "\{\"texture\":\"#a\"\}"
+    let source = "\{\"elements\":[\{\"from\":[0,0,0],\"to\":[16,8,16],\"faces\":\{\"down\":{face},\"up\":{face}\}\}]\}"
+    return String.from_utf8(turn_model(source.to_bytes(), 0, turn, 0.0, without)!)!
+}
+
+@test
+fn a_side_of_the_block_can_be_left_out() {
+    // The upper side of a slab isn't one of the block's, and its lower one comes to the top when it is turned over.
+    assert(slab_without(0, 3).contains("\"up\"") and not slab_without(0, 3).contains("\"down\""), slab_without(0, 3))
+    assert(slab_without(2, 2).contains("\"down\"") and not slab_without(2, 2).contains("\"up\""), slab_without(2, 2))
+}

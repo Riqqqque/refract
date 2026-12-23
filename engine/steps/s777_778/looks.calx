@@ -147,7 +147,8 @@ pub struct ItemLooks {
     // In the order of their IDs.
     items: List<Item>
     worn: List<Base>
-    trims: bool
+    /// Whether worn copper armor is shown by a trim (`textures.trims`).
+    pub trims: bool
 }
 
 impl ItemLooks {

@@ -24,6 +24,9 @@
 30 0.1 block.trial_spawner.spawn_mob block.trial_spawner.spawn_item block.trial_spawner.detect_player block.trial_spawner.eject_item
 30 0.1 block.trial_spawner.ominous_activate block.vault.activate block.vault.deactivate item.bone_meal.use entity.*.converted_to_*
 
+# Wind charges burst again and again where people fight with them.
+40 0.5 entity.wind_charge.wind_burst entity.breeze.wind_burst
+
 # Blocks. Others and mobs walk on them all the time.
 10 0.6 block.*.step
 9 0.4 block.*.place block.*.break
