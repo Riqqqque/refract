@@ -99,8 +99,8 @@ export async function make (entry, world, minecraftData) {
     return client.has(file) ? partsOf(client.json(file), state.props) : null
   }
   const wearing = protocol < NUMBERED
-  const left = flat ? chosen?.left.map(one => ({ ...one, block: drawnHere(one.block) })) : chosen?.left
-  const coats = protocol >= COATS && chosen ? coated({ newest, client, left, under: drawn, whole: wearing }).coats : []
+  if (flat && chosen) chosen.left = chosen.left.map(one => ({ ...one, block: drawnHere(one.block) }))
+  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: drawn, whole: wearing }).coats : []
   let laid = coats.length && !wearing ? dressCoats(files, coats) : null
   let looks = []
   let lacks = 0
