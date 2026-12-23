@@ -5,7 +5,7 @@ module steps.looks_test
 import dig_speed.{CHANNEL}
 import gen.packets.{packet_names}
 import gen.versions.{protocols}
-import hold.{HOLD_TICKS}
+import hold.{ANSWER_TICKS, HOLD_TICKS}
 import mappings.lookup.{Registry, load}
 import mappings.mobs.{MOBS}
 import nbt.tag.{Form, read, write}
@@ -72,7 +72,7 @@ impl Rig {
     fn names(self) -> List<String> {
         var out = List<String>()
         for p in self.out.to_client {
-            out.push(packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy())
+            out.push(String(packet_names(self.client, State.Play, Bound.Clientbound)[usize.wrap(p.id)]))
         }
         return out
     }
@@ -95,7 +95,7 @@ impl Rig {
         }
         // A client before 1.20.2 has no such state.
         let names = packet_names(self.client, if self.client < 764 { State.Play } else { State.Configuration }, Bound.Clientbound)
-        return self.out.to_client.map(|p| names[usize.wrap(p.id)].copy())
+        return self.out.to_client.map(|p| String(names[usize.wrap(p.id)]))
     }
 
     // The client's answer about a pack. Nothing about it may reach the server.
@@ -738,12 +738,50 @@ fn on_1_8_an_answer_is_remembered() ! Error {
 
 @test
 fn a_host_that_never_says_what_it_remembers_holds_nobody_up() {
+    var rig = rig_unheard()
+    assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["resource_pack_send"])
+}
+
+// A player on 1.8 in the world, whose host was too busy to say in time what it remembers.
+fn rig_unheard() -> Rig {
     var rig = rig_told()
     rig.t.clock(50)
     assert(rig.block(LITTER).is_empty())
-    rig.t.clock(50 + HOLD_TICKS)
-    assert(rig.block(LITTER) == ["block_change", "block_change", "block_change"] and not rig.t.holding())
-    assert(rig.says(String("/refract textures on")) == 0usize and rig.names() == ["resource_pack_send"])
+    rig.t.clock(50 + ANSWER_TICKS - 1)
+    assert(rig.block(LITTER).is_empty())
+    rig.t.clock(50 + ANSWER_TICKS)
+    assert(rig.block(LITTER) == ["block_change", "block_change", "block_change", "block_change"] and not rig.t.holding())
+    return rig
+}
+
+@test
+fn what_the_host_remembers_counts_also_when_it_comes_late() ! Error {
+    let plain = below(47, Registry.BlockState)
+    // The pack comes to a player who is in the world, and what they have there once more.
+    var rig = rig_unheard()
+    assert(rig.remembered(String("yes")) == ["resource_pack_send"] and not rig.t.holding())
+    assert(rig.block(LITTER) == ["block_change"] and (try rig.shown()) == plain[usize.wrap(LITTER)])
+    assert(rig.answer(LOADED).is_empty() and rig.out.resend)
+    _ = rig.block(LITTER)
+    assert((try rig.shown()) != plain[usize.wrap(LITTER)])
+    rig = rig_unheard()
+    assert(rig.remembered("hand {pack_for(47)!.sha1}").is_empty() and rig.out.resend)
+    rig = rig_unheard()
+    assert(rig.remembered(String()) == ["chat", "chat", "chat"] and not rig.out.resend)
+    rig = rig_unheard()
+    assert(rig.remembered(String("no")).is_empty() and not rig.out.resend)
+}
+
+@test
+fn a_game_that_loads_the_pack_has_longer_than_the_host_had() {
+    var rig = rig_told()
+    rig.t.clock(50)
+    assert(rig.remembered(String("yes")) == ["resource_pack_send"])
+    rig.t.clock(60)
+    rig.t.clock(60 + HOLD_TICKS - 1)
+    assert(rig.block(LITTER).is_empty() and rig.t.holding())
+    rig.t.clock(60 + HOLD_TICKS)
+    assert(rig.block(LITTER).len() > 1usize and not rig.t.holding())
 }
 
 @test
@@ -1830,7 +1868,7 @@ fn a_spear_still_stabs_with_its_look() ! Error {
             _ = try there_and_back(mut rig, item)
             _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "arm_animation"), from_hex("00"), mut rig.out)
             var sent = List<String>()
-            for p in rig.out.to_server { sent.push(packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(p.id)].copy()) }
+            for p in rig.out.to_server { sent.push(String(packet_names(SERVER, State.Play, Bound.Serverbound)[usize.wrap(p.id)])) }
             assert(sent.contains(String("block_dig")) == stabs, "{client}: {item} sends {sent}")
         }
     }

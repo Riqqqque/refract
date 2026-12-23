@@ -69,7 +69,7 @@ impl Player {
         let names = packet_names(self.client, State.Play, Bound.Clientbound)
         var all = List<String>()
         for p in out.to_client {
-            let name = names[usize.wrap(p.id)].copy()
+            let name = String(names[usize.wrap(p.id)])
             if name != "transaction" {
                 all.push(name.copy())
                 continue

@@ -23,11 +23,6 @@ pub type Place = (f64, f64, f64)
 /// The first client that has displays. An older one gets armor stands.
 pub const DISPLAYS: i32 = 762
 
-/// How many displays there are at most, and how many armor stands, each of which costs a game several times as much to draw
-/// (docs/dev/LEGACY_TEXTURES.md, "Displays over a stand-in").
-const MOST: usize = 1024
-const MOST_STANDS: usize = 512
-
 /// How far from the player's eyes the middle of a block may be that has some.
 const FAR: i32 = 32
 
@@ -42,10 +37,13 @@ const EYES: f64 = 1.62
 
 /// How far a coat is moved toward the player along each axis, in blocks, up to so many blocks from their eyes. A game's depth has 24 bits and
 /// starts 0.05 blocks from the eye, so at `d` blocks it tells apart what is `d * d / 840000` from each other. With what a coat is larger by itself
-/// (`GROW` in tools/textures/coats.js) each of these is twice that at its far end. They can't be more: where one ends, the coat farther off
-/// stands out by the difference, and its dark side shows as a row of dots. All are whole steps of 1/4096 block, which is what an armor stand
-/// is moved by.
-pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.000244140625), (17.0, 0.00048828125), (24.0, 0.001220703125), (34.0, 0.002685546875)]
+/// (`GROW` in tools/textures/coats.js) each of these is between three and four times that at its far end, because a program that draws rounds
+/// by up to two (seen on 1.14.4, LEGACY_TEXTURES). From one to the next it can't be much more: there the coat farther off stands out by the
+/// difference, and its dark side shows as a row of dots. All are whole steps of 1/4096 block, which is what an armor stand is moved by.
+pub const RINGS: [(f64, f64); 9] = [
+    (7.0, 0.0), (10.0, 0.000244140625), (12.0, 0.00048828125), (14.0, 0.000732421875), (17.0, 0.0009765625),
+    (20.0, 0.00146484375), (24.0, 0.002197265625), (28.0, 0.003173828125), (34.0, 0.004638671875),
+]
 
 /// What is in a section: each block's place in the order chunk data has them, `(y * 16 + z) * 16 + x`, over 16 bits of its state and 3 of
 /// how many models it has. They are in that order here too.
@@ -119,7 +117,9 @@ pub struct Laid {
     left: List<Shown>
     /// Whether the player is to see none.
     hidden: bool = false
-    most: usize = MOST
+    /// How many it gets at most, and whether they are armor stands.
+    most: usize = 0
+    stands: bool = false
     /// How often the nearest were looked for.
     turn: i32
     next: i32
@@ -271,10 +271,14 @@ impl Laid {
     }
 
     /// Says which client this is for.
-    pub fn serve(mut self, client: i32) { self.most = if client < DISPLAYS { MOST_STANDS } else { MOST } }
+    pub fn serve(mut self, client: i32) { self.stands = client < DISPLAYS }
 
-    /// The client has the pack, in which these blocks have a coat.
-    pub fn dress(mut self, coats: Coats, how: How) {
+    /// The client has the pack, in which these blocks have a coat. It gets at most `most` displays (`newer_textures_displays`), or half as
+    /// many armor stands, each of which costs a game several times as much to draw (docs/dev/LEGACY_TEXTURES.md, "Displays over a
+    /// stand-in"). With 0 no block counts as one that has a coat, so nothing is remembered either.
+    pub fn dress(mut self, coats: Coats, how: How, most: usize) {
+        if most == 0 { return }
+        self.most = if self.stands { most / 2 } else { most }
         self.coats = coats.copy()
         self.how = how
     }
@@ -433,11 +437,14 @@ fn gone(old: Shown, out: mut List<Said>) {
     for i in 0..32 { if (old.there >> i) & 1 == 1 { out.push(Said.Goes(old.first + i)) } }
 }
 
+// The default of `newer_textures_displays`.
+const MOST: usize = 1024
+
 // What a client of 1.21.1 with the pack has, whose player is at `at`.
 fn dressed(at: Place) -> Laid {
     let looks = looks_for(767)
     var laid = Laid.new()
-    laid.dress(looks.coats, looks.how)
+    laid.dress(looks.coats, looks.how, MOST)
     laid.went(at)
     return laid
 }
@@ -491,14 +498,14 @@ fn a_block_gets_its_coat_and_loses_it_when_it_goes() {
 fn a_coat_farther_off_is_nearer_to_the_player() {
     var laid = dressed((0.5, 64.0, 0.5))
     let (state, _) = stairs(laid)
-    laid.set(Position { x: 10, y: 64, z: 0 }, state)
+    laid.set(Position { x: 9, y: 64, z: 0 }, state)
     for one in laid.look() { if let Said.Shows(_, _, _, _, way) = one { assert(way == (-1, 1, 0, 1)) } }
     laid.went((7.5, 64.0, 0.5))
     assert(told(laid.look()) == (0usize, 1usize, 0usize))
     laid.went((-20.5, 70.0, 0.5))
     let said = laid.look()
     assert(told(said) == (0usize, 1usize, 0usize))
-    for one in said { if let Said.Moves(_, _, way, was) = one { assert(way == (-1, 1, 0, 4) and was == (0, 0, 0, 0), "{was}") } }
+    for one in said { if let Said.Moves(_, _, way, was) = one { assert(way == (-1, 1, 0, 8) and was == (0, 0, 0, 0), "{was}") } }
     // Too far, and back again.
     laid.went((-40.5, 70.0, 0.5))
     assert(told(laid.look()) == (0usize, 0usize, 1usize))
@@ -525,14 +532,19 @@ fn only_the_nearest_have_one() {
 }
 
 @test
-fn a_client_without_displays_gets_fewer() {
-    for (client, most) in [(761, MOST_STANDS), (762, MOST)] {
-        var laid = dressed((0.5, 64.0, 0.5))
+fn a_client_gets_as_many_as_allowed() {
+    let looks = looks_for(767)
+    for (client, allowed, most) in [(762, MOST, 1024usize), (761, MOST, 512usize), (762, 300usize, 300usize), (761, 300usize, 150usize), (762, 0usize, 0usize), (761, 0usize, 0usize)] {
+        var laid = Laid.new()
+        let (state, _) = stairs(dressed((0.5, 64.0, 0.5)))
         laid.serve(client)
-        let (state, _) = stairs(laid)
+        laid.dress(looks.coats, looks.how, allowed)
+        laid.went((0.5, 64.0, 0.5))
+        assert((laid.count(state) == 0) == (allowed == 0usize))
         for x in -24..24 { for z in -24..24 { laid.set(Position { x: x, y: 70, z: z }, state) } }
+        assert(laid.due() == (allowed > 0usize))
         let (shows, _, _) = told(laid.look())
-        assert(shows <= most and shows > most - 40usize, "{client}: {shows}")
+        assert(shows <= most and shows + 40usize > most, "{client}: {shows}")
     }
 }
 

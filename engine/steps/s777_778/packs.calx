@@ -262,6 +262,7 @@ fn remembered(ctx: mut Ctx<Store>) ! Error {
         return
     }
     if said == YES {
+        ctx.hold_on()
         offer(mut ctx)
         return
     }
@@ -590,7 +591,7 @@ fn wear(ctx: mut Ctx<Store>) {
     if let hidden = ctx.store.look.hidden { looks = hidden.from(looks) }
     ctx.store.look.dress(mut ctx.store.down.maps.ids.maps.value.states, looks.states)
     ctx.store.look.turns = looks.turns
-    ctx.store.coats.dress(looks.coats, looks.how)
+    ctx.store.coats.dress(looks.coats, looks.how, usize.wrap(ctx.number("newer_textures_displays")))
     ctx.store.down.looks = some(ItemLooks.of(looks))
     ctx.store.up.looks = some(ItemLooks.of(looks))
 }

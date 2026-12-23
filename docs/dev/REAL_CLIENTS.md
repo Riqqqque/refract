@@ -76,6 +76,8 @@ the first is beside it in `refract-first`.
 Up to 1.10.2 a game that draws a frame between the two packets a dropped item comes in says `Item entity <id> has no item?!`, and shows a block of stone for that frame. It does so on Mojang's own server too, for one item in 2,000
 to 30,000 that come into sight (`LATE_ITEM` in the same file has the versions and the runs). So the line is let through on those versions when it is no more than one frame of an item, which is three lines, and no more than two items of a visit. The report counts
 them. An item that waits longer, or never hears what it is, turns the visit red. What this can't see: a fault of ours that keeps one or two items waiting for a single frame.
+A [scene](#scenes) is held to the game's log too, but for all the sound engine says, as a scene can play more sounds than it has room for, and for the
+letters 1.16 can't draw while it loads its packs.
 A visit says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
 #### What the pictures are compared with
@@ -229,7 +231,7 @@ where that is `0 -60 0`. The world is flat unless the scene says otherwise, and 
 | `{"rejoin": 12}` | Leaves by the game's menu and joins again from the server list, so many times. |
 | `{"return": 3}` | After the game has thrown the player out: back to the server list and in again, at most so many times. The notes of the check say how each try ended. It fails if the player never gets in, or was not thrown out. For finding out what a fault does to a player. |
 | `{"wait": 1000}`, `{"shot": "name"}` | Waits; takes a picture. |
-| `{"hears": "entity.sniffer.hurt"}` | Fails unless the game's log says within five seconds (`"within"`: milliseconds) that it played what the newest game plays for that sound, since the last step that could make one. `tests/harness/scenes/pack-sounds.json` with `pack=own` plays two sounds out of a server's pack. |
+| `{"hears": "entity.sniffer.hurt"}` | Fails unless the game's log says within five seconds (`"within"`: milliseconds) that it played what the newest game plays for that sound, since the last step that could make one. With `"times": 1` it listens for a second more and fails if the sound came twice: a game that plays something by itself must not be told as well. A list of sounds is for one that older games have another recording for: any of them will do. `tests/harness/scenes/pack-sounds.json` with `pack=own` plays two sounds out of a server's pack. |
 | `{"expect": "block 2 -60 0 minecraft:air"}` | Asks the server `execute if ...` and fails if it says no. |
 
 ## What comes back

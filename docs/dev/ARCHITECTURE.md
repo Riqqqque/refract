@@ -98,6 +98,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
   unheard.calx          The thunder, the gear that breaks and, on 1.8, what is picked up, which today's server leaves to the game and an older game to the server.
+  played.calx           What an item in use sounds like where today's server tells everybody and an older game has played it already, or the other way round: flint and steel, armor, a saddle, a burp.
   own_hands.calx        What 1.8 doesn't hear of the player's own hands: blocks put down (gen/places.calx), buttons, a hoe; and up to 1.12.2 an axe on a log.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
@@ -279,8 +280,9 @@ ways, as the two ends are once the logins are over.
   shares them. Tests build their own from made-up protocols. It holds the steps' handlers, so it
   is not `Send`: a host with several threads makes one per thread.
 - **`Translator.new`** fails with an error naming the gap: an unknown protocol, a protocol in
-  the chain without packet names, a missing step, a step whose table has mistakes or that does
-  not translate in the direction needed. In **strict** mode it also fails if any step of the
+  the chain without packet names, a missing step, or one that does not translate in the direction needed. Steps that
+  tests make up are looked over for mistakes as they are loaded. Refract's own are looked over by a test (`Atlas.tested`), because
+  every player who joins has the chain built anew. In **strict** mode it also fails if any step of the
   chain leaves a packet unhandled, and lists every such packet. In **lenient** mode an unhandled
   packet is dropped, counted and reported when it arrives.
 - **`Routed.Forward`** is the passthrough: nothing was decoded, copied or allocated, and the
@@ -384,6 +386,10 @@ asks the host to tell the client the first free slot, where the game puts what i
 
 A seventh is a door or a tall plant the server refuses, under spawn protection or because a plugin does. Up to 1.18.2 the game keeps both halves it placed by itself, and the server
 sends only the block clicked and the one beside it. So `engine/halves.calx` asks the host for the place of the upper half once the number comes (`Output.halves`).
+From 1.13 on such a game also joins the blocks around to what it places, and parts them from what it digs, and leaves them so when the server sends the block. So the host
+looks at each block placed as well (`Output.tried`): where the server's world doesn't have it, the client is told the blocks around. Only then, as a block told a
+moment too early would take back what the player has done since. A block that comes back after a dig brings those beside it along, and in creative, where the first hit breaks
+a block, it comes back as soon as the server is through.
 
 Up to 1.16.5 a spyglass is a compass that does nothing, though the server knows when the player looks through it. Those games widen and narrow the view by how fast the
 player is: the attribute `movement_speed` over the walking speed in `player_abilities`, which they use for nothing else. So when the server says that the

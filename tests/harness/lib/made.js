@@ -20,6 +20,7 @@ export const MAKERS = [
   { by: 'tools/blocks/breaks.mjs', facts: 'newest', makes: /^engine\/gen\/(breaks|places)\.calx$/ },
   { by: 'tools/textures/build.js', also: ['tools/textures/pack.calx'], long: true, makes: /^engine\/gen\/(looks\.(bin|calx)|textures\.bin)$|^docs\/BLOCK_LOOKS\.md$|^tools\/textures\/(made|aims)\.json$/ },
   { by: 'tools/blocks/obstacles.mjs', makes: /^engine\/gen\/obstacles\.calx$/ },
+  { by: 'tools/blocks/shelved.mjs', makes: /^engine\/gen\/shelved\.calx$/ },
   { by: 'tools/textures/loudness.js', measured: true, makes: /^engine\/gen\/loudness\.calx$/ },
   { by: 'tests/harness/bin/entities.js', measured: true, makes: /^docs\/ENTITIES\.md$/ },
   { by: 'tests/harness/bin/sounds.js', measured: true, makes: /^docs\/SOUNDS\.md$/ },

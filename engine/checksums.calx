@@ -51,13 +51,13 @@ pub struct Checksums {
     click: i32
 }
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let i = names.position(|n| n == name) { i32.wrap(i) } else { -1 }
 }
 
 /// None if the client of protocol `client` makes no checksums, or the server is no newer. The names are those of the
 /// client's play packets.
-pub fn checksums(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Checksums? {
+pub fn checksums(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Checksums? {
     if client < FROM or client >= server { return none }
     return some(Checksums {
         slot: place(clientbound, "set_slot"),

@@ -49,6 +49,8 @@ pub enum Effect {
     SetState { side: Side, bound: Bound, state: State }
     /// Keep back what the server sends, but for the packets with these names (`Ctx.hold`).
     Hold(String)
+    /// Keep it back for as long again (`Ctx.hold_on`).
+    HoldOn
     /// Send on what was kept back (`Ctx.release`).
     Release
     /// From here on the client has the blocks of Refract's pack, or no longer (`Ctx.dressed`).

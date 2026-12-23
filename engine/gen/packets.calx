@@ -379,16 +379,12 @@ fn list_range(protocol: i32, state: State, bound: Bound) -> (usize, usize)? {
 
 /// The packets of `protocol` in `state` going `bound`, by name, in ID order: a packet's ID is
 /// its index. Empty for a protocol Refract doesn't know or a state that version lacks.
-pub fn packet_names(protocol: i32, state: State, bound: Bound) -> List<String> {
-    var out: List<String> = []
+pub fn packet_names(protocol: i32, state: State, bound: Bound) -> List<str> {
+    var out: List<str> = []
     let (from, to) = list_range(protocol, state, bound) else return out
     for k in from..to {
         let n = LISTS[k]
-        if n == NONE {
-            out.push(String())
-        } else {
-            out.push(String(NAMES[usize(n)]))
-        }
+        out.push(if n == NONE { "" } else { NAMES[usize(n)] })
     }
     return out
 }

@@ -16,9 +16,13 @@
 /// told the blocks on that line and the first free slot, as the server would tell it.
 ///
 /// Where the upper half of a door can be (`Output.halves`) goes the way of the first ones.
+///
+/// What a player placed, or dug in creative (`Output.tried`), is looked at once the server is through with it. Where it refused, the client
+/// is told the blocks around, which it has turned by itself. So it is with a block that comes back after a dig (`Ctx.ask_block`).
 import calcite.{BlockPos, Connection, GAME_MODE_ADVENTURE, GAME_MODE_CREATIVE, GAME_MODE_SURVIVAL, Location, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, World}
 import refract.dig_speed.{CHANNEL}
 import refract.gen.packets.{packet_names}
+import refract.halves.{BEGAN, PLACED, Tried}
 import refract.picks
 import refract.pours.{Look}
 import refract.state.{Bound, State}
@@ -29,14 +33,15 @@ import std.nbt.{Tag, decode_any}
 import translate.{NEW}
 
 // The channels of these messages: blocks, places to look around, blocks the player has started to dig, questions what
-// they look at, where they looked with a bucket, and upper halves. All name the player first, and those but `BLOCKS`, `DIGS` and `HALVES`
-// the client's protocol after that.
+// they look at, where they looked with a bucket, upper halves, and what they placed or began to dig. All name the player first, and those but `BLOCKS`,
+// `DIGS`, `HALVES` and `TRIED` the client's protocol after that.
 pub const BLOCKS: u64 = 1
 pub const AROUND: u64 = 2
 pub const DIGS: u64 = 3
 pub const SIGHT: u64 = 9
 pub const LOOKS: u64 = 10
 pub const HALVES: u64 = 11
+pub const TRIED: u64 = 12
 
 /// How far from the player's eyes a block may be, in blocks. The server lets a player dig as far as
 /// the `block_interaction_range`, 4.5 in survival, and 1 more. A plugin reads blocks as they are, also those
@@ -112,10 +117,26 @@ pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Pos
     }
 }
 
+/// Sends what the player placed and began to dig to their region, to tell the client the blocks around where the server refused it.
+pub fn ask_tried(net: NetCtx, current: Connection, tried: List<Tried>) {
+    if tried.is_empty() { return }
+    let ok(player) = net.connection_player(current) else return
+    var w = Writer.new()
+    w.u64(player.raw)
+    for one in tried {
+        w.varint(one.did)
+        w.varint(one.item)
+        w.i64(one.at.pack_xzy())
+        w.i64(one.next.pack_xzy())
+    }
+    // A host that refuses leaves the client as it was.
+    if let err(_) = net.message_send(MESSAGE_TARGET_PLAYER, player.raw, u32.wrap(TRIED), w.into_bytes(), 0) { return }
+}
+
 /// A message on `channel` that arrived in a region. The player may have left or moved since, so
 /// what can't be answered is left out: an error here would count as a fault of the plugin.
 pub fn answer(region: RegionCtx, channel: u64) {
-    if channel != BLOCKS and channel != AROUND and channel != DIGS and channel != SIGHT and channel != LOOKS and channel != HALVES {
+    if channel != BLOCKS and channel != AROUND and channel != DIGS and channel != SIGHT and channel != LOOKS and channel != HALVES and channel != TRIED {
         return
     }
     let ok(input) = region.invocation_input() else return
@@ -135,6 +156,10 @@ pub fn answer(region: RegionCtx, channel: u64) {
     }
     if channel == LOOKS {
         tell_looks(region, player, connection, protocol, place, mut r)
+        return
+    }
+    if channel == TRIED {
+        tell_refused(region, player, connection, place, mut r)
         return
     }
     let digs = channel == DIGS
@@ -175,6 +200,7 @@ pub fn answer(region: RegionCtx, channel: u64) {
             if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, id, w.into_bytes()) {
                 return
             }
+            if channel == BLOCKS and state != AIR and not tell_around(region, World { raw: place.world }, connection, id, p) { return }
         }
     }
 }
@@ -239,6 +265,38 @@ fn tell_looks(region: RegionCtx, player: Player, connection: Connection, protoco
         if let err(_) = region.packet_send(connection, PROTOCOL_STATE_PLAY, slots, w.into_bytes()) { return }
         return
     }
+}
+
+// Tells the client the blocks around what it placed, or dug in creative, for each in `r` that the server refused.
+fn tell_refused(region: RegionCtx, player: Player, connection: Connection, place: Location, r: mut Reader) {
+    let id = packet_id("block_change") else return
+    let ok(mode) = region.player_game_mode(player) else return
+    let world = World { raw: place.world }
+    while r.left() > 0 {
+        let ok(did) = r.varint() else return
+        let ok(item) = r.varint() else return
+        let ok(clicked) = r.i64() else return
+        let ok(there) = r.i64() else return
+        let at = Position.unpack_xzy(clicked)
+        let next = Position.unpack_xzy(there)
+        if not within_reach(place.x, place.y + EYES, place.z, at) or (did == BEGAN and mode != GAME_MODE_CREATIVE) { continue }
+        let ok(state) = region.block_get(world, BlockPos { x: next.x, y: next.y, z: next.z }) else continue
+        if if did == PLACED { picks.given(i32.wrap(state)) == item } else { state == AIR } { continue }
+        if did == BEGAN and not tell(region, connection, id, at, state) { return }
+        if not tell_around(region, world, connection, id, at) { return }
+        if next != at and not tell_around(region, world, connection, id, next) { return }
+    }
+}
+
+// Tells the client the blocks beside `at`. None that it can't see, and no air: a block it has placed there since may be on its way to the
+// server. False if the connection takes no more.
+fn tell_around(region: RegionCtx, world: World, connection: Connection, id: u32, at: Position) -> bool {
+    for p in sides(at) {
+        let ok(state) = region.block_get(world, BlockPos { x: p.x, y: p.y, z: p.z }) else continue
+        if state == AIR or not open(region, world, p) { continue }
+        if not tell(region, connection, id, p, state) { return false }
+    }
+    return true
 }
 
 // Sends the client the block at `at`. False if the connection takes no more.

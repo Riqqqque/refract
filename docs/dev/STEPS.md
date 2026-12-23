@@ -105,7 +105,7 @@ What `ctx` gives a handler:
 | `ctx.close(reason)` | Asks the host to close the connection. |
 | `ctx.words` | Writes texts for the client at the end of the chain. If your step makes a text of its own with a translation key, give it to `ctx.words.adapt_outer` (ARCHITECTURE.md, "Texts"). |
 | `ctx.flag(key)`, `ctx.number(key)`, `ctx.names(key)`, `ctx.text(key)` | The operator's settings. |
-| `ctx.hold(through)`, `ctx.release()` | Keeps back what the server sends in play, all but the packets named, until the client has answered something. It is translated when it is let go. The engine lets go by itself after 30 seconds or 4 MiB (`engine/hold.calx`). |
+| `ctx.hold(through)`, `ctx.release()` | Keeps back what the server sends in play, all but the packets named, until the client has answered something. It is translated when it is let go. The engine lets go by itself after 30 seconds or 4 MiB, and after a second while it only waits for what the host remembers (`ctx.recall`, `engine/hold.calx`). `ctx.hold_on()` gives the client the 30 seconds from there on. |
 
 Rules that are easy to get wrong:
 
@@ -259,26 +259,26 @@ A real step imports `gen.packets.{packet_names}` for the packet names. The examp
 its own, since its protocols don't exist:
 
 ```calx
-fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
+fn names(protocol: i32, state: State, bound: Bound) -> List<str> {
     if protocol != 1001 and protocol != 1002 {
         return []
     }
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if state != State.Play {
         return []
     }
     if bound == Bound.Serverbound {
         if protocol == 1001 {
-            return "keep_alive chat".split(" ")
+            return ["keep_alive", "chat"]
         }
-        return "keep_alive chat pong".split(" ")
+        return ["keep_alive", "chat", "pong"]
     }
     if protocol == 1001 {
-        return "keep_alive chat set_health spawn_mob".split(" ")
+        return ["keep_alive", "chat", "set_health", "spawn_mob"]
     }
-    return "keep_alive system_chat set_health spawn_entity entity_data ping debug_marker".split(" ")
+    return ["keep_alive", "system_chat", "set_health", "spawn_entity", "entity_data", "ping", "debug_marker"]
 }
 ```
 

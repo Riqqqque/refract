@@ -19,6 +19,8 @@ import { shownText } from './text.js'
 const AIR = new Set(['air', 'cave_air', 'void_air'])
 const GROUND = { onGround: true, hasHorizontalCollision: false }
 const FLYING = { onGround: false, hasHorizontalCollision: false }
+/** After so many ticks in one place the game says again where it is (`LocalPlayer.sendPosition`). The server looks then at whom the player has near. */
+const REMINDER = 20
 const EMPTY = { itemCount: 0 }
 /** Haste's number among the effects, the same in every version this driver plays. */
 const HASTE = 2
@@ -114,6 +116,8 @@ export class ModernDriver {
         this.moved++
         this.send('teleport_confirm', { teleportId: p.teleportId, ...next })
         this.move = null
+        this.still = 0
+        this.flags = GROUND
         this.send('position_look', { ...next, flags: GROUND })
         this.send('tick_end')
         break
@@ -191,7 +195,12 @@ export class ModernDriver {
       const { air, ...to } = this.move
       this.at = { ...this.at, ...to }
       this.move = null
-      this.send('position_look', { ...this.at, flags: air ? FLYING : GROUND })
+      this.still = 0
+      this.flags = air ? FLYING : GROUND
+      this.send('position_look', { ...this.at, flags: this.flags })
+    } else if (++this.still >= REMINDER) {
+      this.still = 0
+      this.send('position', { x: this.at.x, y: this.at.y, z: this.at.z, flags: this.flags })
     }
     this.send('tick_end')
   }
@@ -462,7 +471,7 @@ export function digStatus (protocol) {
 }
 
 // A synced position is a point, or in the newest version a path whose last point counts.
-function endOf (path) {
+export function endOf (path) {
   if (path?.type !== 'stepped') return path?.path
   // 26.3 has the steps alone, and 26.4 a flag before them.
   return (path.path.steps ?? path.path).at(-1)?.position

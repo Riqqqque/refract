@@ -22,7 +22,7 @@ import steps.s777_778.items.{Items}
 import steps.s777_778.maps.{Maps}
 import steps.s777_778.values.{next, value}
 import wire.{Reader, Writer}
-import world_events.{Chance, place, sound_body}
+import world_events.{Chance, place, sound_body, sound_from}
 
 /// The first protocol (1.17) that thunders by itself, and the first (1.14) that knows when gear breaks.
 const THUNDERS_FROM: i32 = 755
@@ -93,7 +93,7 @@ impl Ear {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `names`. None if its game makes
 /// all of them itself.
-pub fn unheard(client: i32, server: i32, names: List<String>) -> Unheard? {
+pub fn unheard(client: i32, server: i32, names: List<str>) -> Unheard? {
     if client >= THUNDERS_FROM or server != NEWEST { return none }
     let ok(maps) = Maps.between(778, 777) else return none
     return some(Unheard {
@@ -189,14 +189,7 @@ impl Unheard {
 
     // A sound where the entity `who` is.
     fn follows(self, who: i32, sound: i32, volume: f32, pitch: f32, chance: mut Chance) -> Sent {
-        var w = Writer.new()
-        w.raw(number(sound))
-        w.varint(PLAYERS)
-        w.varint(who)
-        w.f32(volume)
-        w.f32(pitch)
-        w.i64(i64(chance.next()))
-        return Sent { id: self.sound_of, body: w.into_bytes() }
+        return Sent { id: self.sound_of, body: sound_from(who, sound, PLAYERS, volume, pitch, chance.next()) }
     }
 }
 
@@ -217,7 +210,7 @@ fn place_of(r: mut Reader) -> (f64, f64, f64) ! Error { return (try r.f64(), try
 
 @test
 fn a_bolt_is_heard_once_and_a_silent_one_not() ! Error {
-    let names: List<String> = [String("login"), String("spawn_entity"), String("entity_metadata"), String("entity_status"), String("sound_effect"), String("entity_sound_effect"), String("bundle_delimiter")]
+    let names: List<str> = ["login", "spawn_entity", "entity_metadata", "entity_status", "sound_effect", "entity_sound_effect", "bundle_delimiter"]
     assert(unheard(755, NEWEST, names) == none and unheard(754, 776, names) == none)
     let old = unheard(754, NEWEST, names)!
     let hands = Hands.new()
@@ -259,7 +252,7 @@ fn a_bolt_is_heard_once_and_a_silent_one_not() ! Error {
 
 @test
 fn gear_that_breaks_is_heard() ! Error {
-    let names: List<String> = [String("login"), String("spawn_entity"), String("entity_metadata"), String("entity_status"), String("sound_effect"), String("entity_sound_effect")]
+    let names: List<str> = ["login", "spawn_entity", "entity_metadata", "entity_status", "sound_effect", "entity_sound_effect"]
     let status = |who: i32, what: i32| {
         var w = Writer.new()
         w.i32(who)
@@ -288,7 +281,7 @@ fn gear_that_breaks_is_heard() ! Error {
 
 @test
 fn what_1_8_picks_up_is_heard() ! Error {
-    let names: List<String> = [String("login"), String("spawn_entity"), String("entity_status"), String("collect"), String("entity_destroy"), String("entity_sound_effect")]
+    let names: List<str> = ["login", "spawn_entity", "entity_status", "collect", "entity_destroy", "entity_sound_effect"]
     let brought = |id: i32, kind: i32| {
         var w = Writer.new()
         w.varint(id)

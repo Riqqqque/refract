@@ -62,6 +62,8 @@ Every single version, how each number is counted, and what was played in Mojang'
 - **1.16.5 and older see 256 blocks of height**, from the bottom of the world up, or [from y 0](#true-heights).
 - **1.8** shows one rider on a mount, and can't steer with elytra.
 - **On a server in online mode, players on 1.19.2 and older can't chat** until you [change one setting](#chat-on-a-server-in-online-mode).
+- **On a busy server a player on 1.8 to 1.8.9 who joins may see no world for half a minute or longer**, with 0.2.0. The version after it has that mended. Until then
+  `newer_textures_1_8_message = false` [among the settings](#settings) helps, but then nobody on 1.8 is told of the newer textures or can turn them on.
 - **Small blocks shown as something you can walk through**, such as a lantern shown as a torch up to 1.13.2, or a candle up to 1.16.5: one click
   is enough to break it, and it is gone when the server is through. A slow one is in sight again until then, with 0.2.0 only after two to four seconds. With 0.2.0
   players who walk into one are put back too. The version after 0.2.0 lets them through.
@@ -105,6 +107,9 @@ Players get the pack from your server, on the address and port they play on.
   a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits for the answer, 30 seconds at most.
 - The game remembers a no for your server, for every later pack too. The player changes it by editing the server in their list.
+- From 1.14 on, some newer blocks, such as stairs, slabs and fences, are drawn with something Refract lays over them: displays, or on 1.14 to
+  1.19.3 armor stands nobody sees. Only the nearest get one. If players with weak computers find a town of such blocks slow, lower
+  `newer_textures_displays` in [the settings](#settings), or set it to 0.
 - On 1.16.5 and older the pack also takes the clouds away. These games draw them [right above the sea](#true-heights), as white boxes on every beach.
 
 To turn the pack off, set `newer_textures = false` in [the settings](#settings). How it works, and what can't be shown and why, is in
@@ -220,6 +225,7 @@ startup. New settings are added to your file by themselves.
 |---|---|---|
 | `newer_textures` | `true` | Offers players on older versions a resource pack that shows [newer blocks and items](#newer-textures) as themselves. |
 | `newer_sounds` | `true` | Gives them [the newer sounds](#newer-sounds) with that pack, up to 5 MB more for each player, once. Needs `newer_textures`. |
+| `newer_textures_displays` | `1024` | How many displays at most each player on 1.19.4 to 26.3 gets over newer blocks near them, 0 to 1024. Players on 1.14 to 1.19.3 get half as many armor stands, which are slower to draw. With 0 these blocks look like the closest old ones. |
 | `newer_textures_1_8` | `false` | Offers the pack to everyone on 1.8 as they join. **Read [the notice](#newer-textures-on-18) first:** without a certain folder, a player's game crashes when they say yes. |
 | `newer_textures_1_8_message` | `true` | While `newer_textures_1_8` is `false`, tells players on 1.8 about the pack in the chat and lets [each of them turn it on](#newer-textures-on-18). |
 | `newer_textures_joined_mb` | `25` | How large [your own resource pack](#a-resource-pack-of-your-own) may be, in MB, for players on 1.20.2 and older to get it and the newer textures in one file. 0 to 50, and 0 turns it off. |

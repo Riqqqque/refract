@@ -58,7 +58,7 @@ fn down(t: mut Translator, client: i32, packet: str, body: String) -> List<(Stri
     assert(out.problems.len() == 0usize, "{client}: {packet}: {out.problems.len()} problems")
     var got = List<(String, String)>()
     for p in out.to_client {
-        let name = packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy()
+        let name = String(packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)])
         got.push((name, readable(out.body(p))))
     }
     return got
@@ -114,7 +114,7 @@ fn hearts(t: mut Translator, client: i32, name: str) -> String {
     var out = Output.new()
     _ = t.clientbound(i32.wrap(id), from_hex(spawn(kind_of(name))), mut out)
     for p in out.to_client {
-        let packet = packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy()
+        let packet = String(packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)])
         if packet == "update_attributes" or packet == "entity_update_attributes" {
             // The value stands before the number of modifiers, which is a varint and 0.
             let body = to_hex(out.body(p))

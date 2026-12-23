@@ -6,7 +6,11 @@ import fs from 'node:fs'
 
 const live = new Set()
 const cleanups = new Set()
+const last = []
 let hooked = false
+
+/** So much may a program write, in bytes. The longest log of a test is a few MB, and one that never ended wrote 54 GB in three minutes. */
+const MOST = 256 * 1024 * 1024
 
 /**
  * Registers an async cleanup (stop a server, remove its folder) to run if the harness is
@@ -16,6 +20,12 @@ export function onCleanup (fn) {
   hook()
   cleanups.add(fn)
   return () => cleanups.delete(fn)
+}
+
+/** What is to be done at the very end, when nothing this program started runs any more. It has no time for promises. */
+export function atTheEnd (fn) {
+  hook()
+  last.push(fn)
 }
 
 /** Ends processes with all they have started. On Windows each call takes a good part of a second on a busy machine, so give it all at once. */
@@ -32,7 +42,7 @@ const killTree = (child) => killTrees([child])
 function hook () {
   if (hooked) return
   hooked = true
-  process.on('exit', () => killTrees(live))
+  process.on('exit', () => { killTrees(live); for (const fn of last) fn() })
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(sig, async () => {
       process.stderr.write(`[harness] ${sig}: cleaning up\n`)
@@ -45,11 +55,31 @@ function hook () {
 }
 
 /**
- * Starts a process with its output captured line by line to `logFile` (and to `onLine`).
+ * A file for what goes on in a run, a line at a time. After `most` bytes it says that it is full, and takes no more, so that something
+ * that never ends doesn't fill the disk.
+ */
+export function limitedLog (file, most = MOST) {
+  let [fd, left] = [fs.openSync(file, 'w'), most]
+  return {
+    line (text) {
+      if (fd === null || left < 0) return
+      left -= Buffer.byteLength(text) + 1
+      fs.writeSync(fd, left < 0 ? `[harness] more than ${most} bytes: the rest isn't written down\n` : `${text}\n`)
+    },
+    close () {
+      if (fd !== null) try { fs.closeSync(fd) } catch {}
+      fd = null
+    }
+  }
+}
+
+/**
+ * Starts a process with its output captured line by line to `logFile` (and to `onLine`). One that writes more than `most` bytes is ended,
+ * and the last of `lines` says so.
  * Returns `{ child, exited, lines, kill(), stop(graceMs, gentle) }`. `exited` resolves to
  * `{ code, signal }` once the log is complete.
  */
-export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd } = {}) {
+export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd, most = MOST } = {}) {
   hook()
   const log = logFile ? fs.createWriteStream(logFile, { flags: 'a' }) : null
   const child = spawn(cmd, args, {
@@ -62,10 +92,18 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
   live.add(child)
   const lines = []
   const write = (text) => { if (log && !log.writableEnded) log.write(text) }
+  let left = most
   const feed = (stream, tag) => {
     let buf = ''
     stream.setEncoding('utf8')
     stream.on('data', (d) => {
+      if (left < 0) return
+      left -= Buffer.byteLength(d)
+      if (left < 0) {
+        buf = `[harness] ${label} wrote more than ${most} bytes and was ended`
+        killTree(child)
+        return
+      }
       buf += d
       let i
       while ((i = buf.indexOf('\n')) >= 0) {

@@ -206,7 +206,7 @@ const TAGS = new Set(['byte', 'short', 'int', 'long', 'float', 'double', 'byteAr
 // A metadata entry looks like a tag, but has a key.
 const isTag = v => isMap(v) && TAGS.has(v.type) && 'value' in v && !('key' in v)
 /** Packets with data that may hold a text somewhere, where a field of the others is one. */
-const DATA = new Set(['registry_data', 'tile_entity_data', 'nbt_query_response', 'show_dialog', 'map_chunk', 'login', 'respawn', 'declare_recipes'])
+const DATA = new Set(['registry_data', 'tile_entity_data', 'nbt_query_response', 'show_dialog', 'map_chunk', 'login', 'respawn', 'declare_recipes', 'entity_effect'])
 /** Components of an item that are, or hold, a text. The others are data. */
 const TEXT_PARTS = new Set(['custom_name', 'item_name', 'lore', 'written_book_content', 'sign_text_front', 'sign_text_back'])
 /** Packets without any, which are long. */

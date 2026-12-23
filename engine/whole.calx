@@ -88,13 +88,13 @@ pub struct Packets {
     pub given: i32
 }
 
-fn id_in(names: List<String>, name: str) -> i32 {
+fn id_in(names: List<str>, name: str) -> i32 {
     return if let i = names.position(|n| n == name) { i32.wrap(i) } else { -1 }
 }
 
 /// The packets for a client of protocol `client` on a server of protocol `server`, given the names of each
 /// one's play packets, with `steps` steps between them. None if the client is no older, or the server is one that this doesn't read.
-pub fn stack_packets(client: i32, server: i32, steps: usize, server_down: List<String>, server_up: List<String>, client_down: List<String>, client_up: List<String>) -> Packets? {
+pub fn stack_packets(client: i32, server: i32, steps: usize, server_down: List<str>, server_up: List<str>, client_down: List<str>, client_up: List<str>) -> Packets? {
     if client >= server or server < LENGTHS_FROM { return none }
     let found = Packets {
         client: client,

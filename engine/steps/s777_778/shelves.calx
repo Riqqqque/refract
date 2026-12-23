@@ -1,0 +1,118 @@
+/// Shows a client without shelves what lies on them (`shelved`): each thing as an item on display in front of the shelf's stand-in, of
+/// the size and in the place the game draws it (`ShelfRenderer.submitItem`, 26.4.1 jar).
+module steps.s777_778.shelves
+
+import gen.shelved.{ITEMS, KINDS}
+import step.{Ctx}
+import steps.s777_778.shelved.{Thing, Word}
+import steps.s777_778.store.{Store}
+import steps.s777_778.values.{END}
+import wire.{Position, Reader, Uuid, Writer}
+
+/// The most significant half of a display's UUID. The other is its ID.
+const UUIDS: i64 = 0x1D3F5C0A72E84B96
+
+/// 26.3's type of a display that shows an item, its entity data that is used here by its place, and the serializers of it (registry
+/// reports, `Display` in the jar), as in `coats`.
+const ITEM_DISPLAY: i32 = 73
+const TRANSLATION: u8 = 11
+const SCALE: u8 = 12
+const TURN: u8 = 13
+const WIDTH: u8 = 20
+const HEIGHT: u8 = 21
+const ITEM: u8 = 23
+const CONTEXT: u8 = 24
+const BYTE: i32 = 0
+const FLOAT: i32 = 3
+const STACK: i32 = 7
+const VECTOR: i32 = 39
+const QUATERNION: i32 = 40
+
+/// How a display draws its item: as in an item frame (`ItemDisplayContext.FIXED`).
+const IN_A_FRAME: u8 = 8
+
+/// How far apart the things on a shelf are, how far behind the middle of its block, how far below it the board is, and how large they are.
+const APART: f64 = 0.3125
+const BEHIND: f64 = 0.25
+const BOARD: f64 = 0.25
+const SIZE: f64 = 0.25
+
+/// The turn around y of a shelf that faces north, south, west or east, as the second and last of a quaternion, and its sine and cosine.
+const WAYS: [(f64, f64, f64, f64); 4] = [(1.0, 0.0, 0.0, -1.0), (0.0, 1.0, 0.0, 1.0), (-0.70710678, 0.70710678, -1.0, 0.0), (0.70710678, 0.70710678, 1.0, 0.0)]
+
+/// Shows the client what lies on the shelves around the player, if that is something else than before.
+pub fn lay_out(ctx: mut Ctx<Store>) ! Error {
+    let words = ctx.store.shelves.look()
+    if words.is_empty() { return }
+    // All of this can wait, and stays in order among itself.
+    var gone = List<i32>()
+    for one in words { if let Word.Goes(id) = one { gone.push(id) } }
+    if not gone.is_empty() {
+        var w = Writer.new()
+        w.varint(i32.wrap(gone.len()))
+        for id in gone { w.varint(id) }
+        ctx.to_client_later("entity_destroy", w, false)
+    }
+    for one in words {
+        if let Word.Shows(id, at, facing, place, low, thing, new) = one {
+            if new { stand(mut ctx, id, at) }
+            try show(mut ctx, id, facing, place, low, thing)
+        }
+    }
+}
+
+// A display in the middle of the lower side of block `at`.
+fn stand(ctx: mut Ctx<Store>, id: i32, at: Position) {
+    var w = Writer.new()
+    w.varint(id)
+    w.uuid(Uuid { most: UUIDS, least: i64(id) })
+    w.varint(ITEM_DISPLAY)
+    w.f64(f64(at.x) + 0.5)
+    w.f64(f64(at.y))
+    w.f64(f64(at.z) + 0.5)
+    // It doesn't move, and isn't turned.
+    w.u8(0)
+    for _ in 0..3 { w.u8(0) }
+    w.varint(0)
+    ctx.to_client_later("spawn_entity", w, false)
+}
+
+fn show(ctx: mut Ctx<Store>, id: i32, facing: i32, place: i32, low: bool, thing: Thing) ! Error {
+    let (larger, middle, board, out) = KINDS[lies(thing.item)]
+    let (half, rest, sine, cosine) = WAYS[usize.wrap(facing)]
+    let (along, away) = (f64(place - 1) * APART, out - BEHIND)
+    var w = Writer.new()
+    w.varint(id)
+    w.u8(TRANSLATION)
+    w.varint(VECTOR)
+    w.f32(f32.nearest(along * cosine + away * sine))
+    w.f32(f32.nearest(0.5 + (if low { board - BOARD } else { middle })))
+    w.f32(f32.nearest(away * cosine - along * sine))
+    w.u8(SCALE)
+    w.varint(VECTOR)
+    for _ in 0..3 { w.f32(f32.nearest(SIZE * larger)) }
+    w.u8(TURN)
+    w.varint(QUATERNION)
+    for n in [0.0, half, 0.0, rest] { w.f32(f32.nearest(n)) }
+    for index in [WIDTH, HEIGHT] {
+        w.u8(index)
+        w.varint(FLOAT)
+        w.f32(1.0f32)
+    }
+    w.u8(ITEM)
+    w.varint(STACK)
+    var stack = Reader.new(thing.stack.copy())
+    try ctx.store.down.slot(mut stack, mut w, false)
+    w.u8(CONTEXT)
+    w.varint(BYTE)
+    w.u8(IN_A_FRAME)
+    w.u8(END)
+    ctx.to_client_later("entity_metadata", w, false)
+}
+
+// The place in `KINDS` of 26.4's item `item`: its letter from `0` on, without the backslash.
+fn lies(item: i32) -> usize {
+    var letter = 48usize
+    for b in ITEMS[usize.wrap(item)..usize.wrap(item) + 1usize].to_bytes() { letter = usize(b) }
+    return letter - (if letter > 92usize { 49usize } else { 48usize })
+}

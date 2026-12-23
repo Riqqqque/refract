@@ -10,6 +10,7 @@ import { largeClient } from '../lib/large-client.js'
 import { both } from '../lib/item-sweep.js'
 import { encodeVarInt as varint, splitFrames } from '../lib/framing.js'
 import { largeServer } from '../lib/large-server.js'
+import { ownTemp } from '../lib/own-temp.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { PACK, PACK_URL, town } from '../lib/town.js'
 import { gameVersionOf, loadVersion, PROTOCOLS, toProtocol } from '../lib/versions.js'
@@ -27,7 +28,7 @@ const LIMIT = { turns: 4000, ms: 5 }
 const OFTEN = { turns: 1600, ms: 2 }
 // Above the limit and known to be, with one of their own: the most a chest of books can hold, copied 50 times.
 // Every player has a login of their own, and nobody gets in without it: a call of it that runs over throws out all who come.
-const LOGIN = { turns: 2000, ms: 3 }
+const LOGIN = { turns: 1600, ms: 3 }
 // What a client is sent as soon as it says that it has the pack with the newer textures. Many of them say so at once after a restart.
 const DRESSED = { turns: 700, ms: 1.5 }
 const KNOWN = { 'a chest with 27 Chinese books of 50 pages': { turns: 5200, ms: 7 } }
@@ -46,6 +47,7 @@ const SPRINT = 20
 const { join, cases, stay } = largeServer()
 const walk = [...join, ...stay(160)]
 const input = Buffer.concat([...join, ...cases.flatMap(c => c.frames)])
+ownTemp()
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-slowest-'))
 
 function run (protocol, bound, sent, more) {

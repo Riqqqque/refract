@@ -19,6 +19,10 @@ const MAX_KEPT: usize = 4194304
 /// How many server ticks the engine waits before it lets go by itself: 30 seconds.
 pub const HOLD_TICKS: i64 = 600
 
+/// And how many while all it waits for is what the host remembers (`step.Ctx.recall`): a second. A host with
+/// much to do answers late: Calcite hands a plugin's messages over in a tick that has time left for plugins.
+pub const ANSWER_TICKS: i64 = 20
+
 /// A packet kept back: its ID and body.
 pub struct Kept {
     pub id: i32
@@ -31,12 +35,13 @@ pub struct Held {
     kept: Deque<Kept>
     bytes: usize
     opened: bool
+    patience: i64
     until: i64?
 }
 
 impl Held {
     pub fn new(through: own List<i32>) -> Held {
-        return Held { through: through, kept: Deque<Kept>(), bytes: 0usize, opened: false, until: none }
+        return Held { through: through, kept: Deque<Kept>(), bytes: 0usize, opened: false, patience: HOLD_TICKS, until: none }
     }
 
     pub fn lets_through(self, id: i32) -> bool {
@@ -64,9 +69,15 @@ impl Held {
         return self.opened and self.kept.is_empty()
     }
 
-    /// The host's clock: opens the queue `HOLD_TICKS` after the first call.
+    /// Waits `ticks` from here on.
+    pub fn wait(mut self, ticks: i64) {
+        self.patience = ticks
+        self.until = none
+    }
+
+    /// The host's clock: opens the queue `HOLD_TICKS` after the first call, or as long after it as `wait` said.
     pub fn clock(mut self, tick: i64) {
-        let end = self.until ?? (tick + HOLD_TICKS)
+        let end = self.until ?? (tick + self.patience)
         self.until = some(end)
         if tick >= end {
             self.opened = true

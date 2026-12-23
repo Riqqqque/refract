@@ -1,4 +1,4 @@
-/// Tells a client up to 1.18.2 what is where it put the upper half of a door or a tall plant.
+/// Tells a client up to 1.18.2 what is where it put the upper half of a door or a tall plant, and what is beside a block the server refused.
 ///
 /// The game places a block by itself, before the server has a say. When the server says no (spawn protection, a plugin, somebody
 /// in the way), it sends the block the player clicked and the one beside it (`ServerGamePacketListenerImpl.handleUseItemOn`, 26.4.1 server
@@ -8,17 +8,29 @@
 /// So when the number comes, the host is asked for the blocks where the upper half can be. If the server did place it, that is what
 /// the client has already.
 ///
+/// From 1.13 on the game also turns the blocks around what it places or digs, by itself: a fence gets an arm toward a new fence, and
+/// loses the one toward a fence that is gone. When the server then sends the block, the game leaves those beside it alone, and up to
+/// 1.12.2 it works them out as it draws. So the host is asked what came of each block placed too (`Tried`), and tells of
+/// those around it when the server refused.
+///
+/// In creative the first hit breaks a block. Under spawn protection the server says nothing of one it refused, and the step that notices
+/// (`steps.s758_759.digs`) waits some seconds, as in survival the server can be about to break it. So the host looks at that as well.
+///
 /// All this is at the server's end of the chain and in the server's format.
 module halves
 
 import gen.picks.{TALL}
 import mappings.mobs.{NEWEST}
 import mob_clicks.{Hands}
+import picks.{is_block}
 import types.fires.{beside}
 import wire.{Position, Reader}
 
 /// The first protocol (1.19) that takes back by itself what the server didn't do to a block.
 const TAKES_BACK_FROM: i32 = 759
+
+/// The first protocol (1.13) that keeps how a block is joined to those beside it.
+const KEEPS_ARMS_FROM: i32 = 393
 
 /// A held button places a block every four ticks, and the server answers every tick.
 const MOST: usize = 16
@@ -28,33 +40,66 @@ const OFF_HAND: i32 = 9
 
 const UP: i32 = 1
 
+/// What the player did, in `Tried`: placed a block, or began to dig one.
+pub const PLACED: i32 = 0
+pub const BEGAN: i32 = 1
+
+/// Of `block_dig`.
+const START: i32 = 0
+
 /// What a (client, server) pair needs.
 pub struct Halves {
     /// The client's `block_place`, as the server gets it.
     place: i32
+    /// The client's `block_dig`, as the server gets it.
+    dig: i32
+    /// Whether the game keeps how a block is joined to those beside it.
+    joins: bool
     /// The server's `block_changed_ack`.
     pub done: i32
 }
 
-/// A block the server hasn't answered yet, and where its upper half can be.
+/// A block the player has placed, or begun to dig.
+pub struct Tried {
+    /// `PLACED` or `BEGAN`.
+    pub did: i32
+    /// The item placed, or 0.
+    pub item: i32
+    /// The block clicked or dug.
+    pub at: Position
+    /// The one beside it on the side clicked, or the same for a dig.
+    pub next: Position
+}
+
+/// Something the server hasn't answered yet, and where the upper half of it can be.
 struct Placed {
     sequence: i32
     above: List<Position>
+    tried: Tried?
 }
 
-/// What one connection's player has placed.
+/// What one connection's player has placed and dug.
 pub struct Placing {
     placed: List<Placed> = []
 }
 
+/// What the host is to look at.
+pub struct Answered {
+    pub above: List<Position> = []
+    pub tried: List<Tried> = []
+}
+
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
 /// `serverbound`. None if it takes back by itself what it placed.
-pub fn halves(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Halves? {
+pub fn halves(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Halves? {
     if client >= TAKES_BACK_FROM or server != NEWEST { return none }
     let place = serverbound.position(|n| n == "block_place") else return none
     let done = clientbound.position(|n| n == "acknowledge_player_digging") else return none
-    return some(Halves { place: i32.wrap(place), done: i32.wrap(done) })
+    let dig = serverbound.position(|n| n == "block_dig") else return none
+    return some(Halves { place: i32.wrap(place), dig: i32.wrap(dig), joins: client >= KEEPS_ARMS_FROM, done: i32.wrap(done) })
 }
+
+fn copied(p: Position) -> Position { return Position { x: p.x, y: p.y, z: p.z } }
 
 /// Where the upper half can be of what was placed with a click on the side `face` of the block at `at`: above that block, if it gives
 /// way, such as grass, or else above the one beside it. The server tells both of these, so neither is in the list.
@@ -71,17 +116,30 @@ fn above(at: Position, face: i32) -> List<Position> {
 impl Halves {
     /// Looks at packet `id` on its way to the server, which `r` is at the start of.
     pub fn follow(self, p: mut Placing, hands: Hands, id: i32, r: mut Reader) ! Error {
+        if id == self.dig {
+            if (try r.varint()) != START { return }
+            let at = Position.unpack_xzy(try r.i64())
+            _ = try r.varint()
+            let sequence = try r.varint()
+            p.wait_for(Placed { sequence: sequence, above: [], tried: some(Tried { did: BEGAN, item: 0, at: copied(at), next: at }) })
+            return
+        }
         if id != self.place { return }
         let held = hands.stack(if (try r.varint()) == 1 { OFF_HAND } else { hands.hand() }) else return
-        if not TALL.contains(held.item) { return }
+        let tall = TALL.contains(held.item)
+        let joined = self.joins and is_block(held.item)
+        if not tall and not joined { return }
         let at = Position.unpack_xzy(try r.i64())
         let face = try r.varint()
         // Where on the block, whether the player's head is in it, and whether it is the world's border.
         for _ in 0..3 { _ = try r.f32() }
         for _ in 0..2 { _ = try r.bool() }
         let sequence = try r.varint()
-        if p.placed.len() >= MOST { _ = p.placed.remove(0usize) }
-        p.placed.push(Placed { sequence: sequence, above: above(at, face) })
+        var tried: Tried? = none
+        if joined {
+            if let next = beside(at, face) { tried = some(Tried { did: PLACED, item: held.item, at: copied(at), next: next }) }
+        }
+        p.wait_for(Placed { sequence: sequence, above: if tall { above(at, face) } else { [] }, tried: tried })
     }
 
     /// Whether `answered` looks at the server's packet `id`.
@@ -89,17 +147,23 @@ impl Halves {
 }
 
 impl Placing {
-    /// Looks at the `body` of the server's `block_changed_ack`: it is through with what was placed up to there. Returns the blocks the
-    /// client is to be told.
-    pub fn answered(mut self, body: List<u8>) -> List<Position> {
-        var out = List<Position>()
+    fn wait_for(mut self, one: own Placed) {
+        if self.placed.len() >= MOST { _ = self.placed.remove(0usize) }
+        self.placed.push(one)
+    }
+
+    /// Looks at the `body` of the server's `block_changed_ack`: it is through with what was done up to there. Returns the blocks the
+    /// client is to be told, and what the host is to look at first.
+    pub fn answered(mut self, body: List<u8>) -> Answered {
+        var out = Answered {}
         if self.placed.is_empty() { return out }
         var r = Reader.new(body.copy())
         // One that can't be read is reported by the step that reads it.
         let ok(sequence) = r.varint() else return out
         for one in self.placed {
             if one.sequence > sequence { continue }
-            for over in one.above { out.push(Position { x: over.x, y: over.y, z: over.z }) }
+            for over in one.above { out.above.push(copied(over)) }
+            if let t = one.tried { out.tried.push(Tried { did: t.did, item: t.item, at: copied(t.at), next: copied(t.next) }) }
         }
         self.placed.retain(|one| one.sequence > sequence)
         return out
