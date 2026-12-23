@@ -21,6 +21,8 @@ const FIRST_BEHIND_VELOCITY = 393
 const OWN = 779
 // Up to 1.20.1 a game keeps its tab list as it joins again.
 const KEEPS_LIST = 763
+// 1.20.2 lets go of its resource packs when it goes back to configuration.
+const FORGETS_PACKS = 764
 const TOOK_OVER = /Took over (\d+|no) players?/
 // Until then the old process still has its part in it.
 const LET_GO = /so this one lets go/
@@ -29,7 +31,8 @@ const USAGE = `usage: node bin/restart.js (--task <name> | --slot <n>) [options]
 
 Players of every version join one Calcite with Refract, each with something in their hand and a pig beside them. Then \`restart\` is
 typed, and typed again. Each time every one of them must be on still, with what they held, see the world, the pig, their neighbour
-and the whole tab list, walk, be heard and see a block change. Calcite restarts in place on Linux and macOS only.
+and the whole tab list, walk, be heard and see a block change. Nobody may be offered a resource pack that their game has, and 1.20.2
+must be, as it lets go of its packs on the way. Calcite restarts in place on Linux and macOS only.
 
   --clients <a,b,...>  client versions, default every one
   --times <n>          how often the server restarts, default 2. With 0 it runs on Windows too, to try the check itself
@@ -83,6 +86,7 @@ run(async () => {
     // What the game's own tab list has, by what it is sent.
     const listed = new Map()
     let logins = 0
+    let offers = 0
     const packet = (name, p) => {
       if (name === 'login') { logins++; r.back.push(Date.now()) }
       if (name === 'start_configuration' && protocol > KEEPS_LIST) listed.clear()
@@ -146,8 +150,9 @@ run(async () => {
       r,
       bot,
       logins: () => logins,
+      offers: () => offers,
       async joins () {
-        const pack = takePacks(client, taken => taken.catch(e => r.problems.push(`fetching the pack: ${e.message}`)))
+        const pack = takePacks(client, taken => { offers++; taken.catch(e => r.problems.push(`fetching the pack: ${e.message}`)) })
         const joining = client.connect(60000)
         pack()
         bot.listen()
@@ -181,7 +186,7 @@ run(async () => {
     for (let round = 1; round <= Number(values.times); round++) {
       const when = `after restart ${round}`
       const [took, gone] = [count(TOOK_OVER), count(LET_GO)]
-      const before = players.map(p => p.logins())
+      const [before, had] = [players.map(p => p.logins()), players.map(p => p.offers())]
       const began = Date.now()
       server.command('restart')
       if (!await until(() => count(TOOK_OVER) > took || !server.proc.alive(), 60000)) throw new Error(`${when}: no new process took over`)
@@ -193,6 +198,11 @@ run(async () => {
       report.took.push({ round, over, back: { first: Math.min(...back), last: Math.max(...back) }, players: TOOK_OVER.exec(lines().filter(l => TOOK_OVER.test(l)).at(-1))[1] })
       log(`${when}: a new process after ${over} ms, everyone in the game again after ${Math.max(...back)} ms`)
       await everyone(when, round)
+      players.forEach((p, i) => {
+        const more = p.offers() - had[i]
+        if (more && p.r.protocol !== FORGETS_PACKS) p.r.problems.push(`${when}: offered ${more} resource pack(s) that their game has`)
+        if (!more && had[i] && p.r.protocol === FORGETS_PACKS) p.r.problems.push(`${when}: not offered the resource pack that their game let go of`)
+      })
       if (!await until(() => count(LET_GO) > gone, 60000)) report.problems.push(`${when}: the old process did not let go`)
       const on = await new ServerView(server, names[0]).ask('list')
       if (!on.some(l => l.includes(`There are ${players.length} of`))) report.problems.push(`${when}: the server says ${on.join(' / ')}`)

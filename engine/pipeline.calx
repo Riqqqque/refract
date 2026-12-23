@@ -70,6 +70,7 @@ import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
+import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
@@ -261,6 +262,8 @@ struct Routes {
     spyglass: Spyglass?
     // What the client shows after a click, or none if it says so itself (`steady`).
     steady: Steady?
+    // The packets about resource packs, or none if the client doesn't keep them (`kept_packs`).
+    packs: PackPackets?
     // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
     checksums: Checksums?
     // The packets that carry a sound by its name.
@@ -701,6 +704,18 @@ impl Atlas {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
+        let (set_up, setting_up) = (table_index(State.Configuration, Bound.Clientbound), table_index(State.Configuration, Bound.Serverbound))
+        let packed = pack_packets(client, nodes[0].value.names[play], nodes[0].value.names[back], nodes[0].value.names[set_up], nodes[0].value.names[setting_up])
+        if packed != none {
+            for name in OFFERS {
+                for table in [play, set_up] {
+                    if let at = nodes[top].value.names[table].position(|n| n == name) { fast[table][at] = -1 }
+                }
+            }
+            for table in [back, setting_up] {
+                if let at = nodes[0].value.names[table].position(|n| n == ANSWER) { fast[table][at] = -1 }
+            }
+        }
         let ridden = mounts(client, nodes[nodes.len() - 1usize].value.names[play])
         if let m = ridden {
             for id in [m.login, m.passengers] {
@@ -726,7 +741,7 @@ impl Atlas {
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1016,6 +1031,8 @@ pub struct Translator {
     shown: Shown
     // What the client can only name by its checksum.
     summed: Summed
+    // The resource packs the client has, for `kept_packs`.
+    packs: Packs = Packs {}
 }
 
 impl Translator {
@@ -1206,6 +1223,7 @@ impl Translator {
         } else if let Heard.Ours = heard {
             self.recycle(body)
         } else {
+            if way == Bound.Serverbound { self.hear_packs(id, body) }
             let told = if way == Bound.Serverbound { self.read_checksums(id, body) } else { body }
             self.enter(way, id, told, mut out)
             if way == Bound.Serverbound {
@@ -1216,11 +1234,55 @@ impl Translator {
                 self.follow_clicks(mut out)
             }
         }
+        let looked = self.spare_packs(0usize, mut out)
         self.let_go(mut out)
         self.let_in(mut out)
         self.carry_on(mut out)
+        _ = self.spare_packs(looked, mut out)
         self.keep_steady(way, heard, mut out)
         self.note_checksums(out)
+    }
+
+    /// The resource packs the client has, as bytes for `keep_packs` in the process after a restart. None if they are what this
+    /// gave the last time.
+    pub fn packs_kept(mut self) -> List<u8>? {
+        return self.packs.news()
+    }
+
+    /// The client was here before the server restarted, with the packs `kept` (`packs_kept`). It hears nothing of those when
+    /// they are offered again.
+    pub fn keep_packs(mut self, kept: List<u8>) {
+        self.packs.go_on(kept)
+    }
+
+    fn hear_packs(mut self, id: i32, body: List<u8>) {
+        let routes = self.routes.copy()
+        let packets = routes.value.packs else return
+        if packets.answers(self.client_state(Bound.Serverbound) == State.Play, id) { self.packs.answered(packets, body) }
+    }
+
+    // Takes the resource packs the client has from before a restart out of what goes to it, from the packet at `from` on,
+    // and answers for it. Returns where to go on in the same call.
+    fn spare_packs(mut self, from: usize, out: mut Output) -> usize {
+        let routes = self.routes.copy()
+        let packets = routes.value.packs else return 0usize
+        let in_game = self.client_state(Bound.Clientbound) == State.Play
+        // On its way from the one to the other. The IDs in `out` may be from before.
+        if in_game != (self.client_state(Bound.Serverbound) == State.Play) { return out.to_client.len() }
+        var i = from
+        while i < out.to_client.len() {
+            let packet = out.to_client[i]
+            i += 1
+            if not packets.follows(in_game, packet.id) { continue }
+            let answers = self.packs.sent(packets, in_game, packet.id, out.body(packet)) else continue
+            i -= 1
+            _ = out.to_client.remove(i)
+            for answer in answers {
+                self.hops_left = MAX_HOPS
+                self.enter(Bound.Serverbound, packets.answer(in_game), answer.copy(), mut out)
+            }
+        }
+        return i
     }
 
     // Looks at a packet from the client for `steady`.

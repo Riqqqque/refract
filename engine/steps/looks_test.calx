@@ -296,6 +296,87 @@ fn a_client_that_loads_the_pack_gets_what_was_kept_back_with_the_new_look() ! Er
     }
 }
 
+// The player of `rig` in the process after a restart, up to where the world waits for the pack.
+fn after_a_restart(rig: mut Rig, text: str) -> Rig {
+    var next = Rig.new(rig.client, text)
+    if let kept = rig.t.packs_kept() { next.t.keep_packs(kept) }
+    next.login()
+    assert(next.t.holding() and next.block(LITTER).is_empty())
+    return next
+}
+
+@test
+fn a_client_keeps_its_pack_through_a_restart() ! Error {
+    for client in [47, 107, 340, 404, 754, 763, 765, 767, 774] {
+        let plain = below(client, Registry.BlockState)
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        _ = rig.answer(ACCEPTED)
+        assert(rig.t.packs_kept() == none)
+        _ = rig.answer(LOADED)
+        _ = rig.block(LITTER)
+        let litter = try rig.shown()
+        if CLIENTS[..].contains(client) { assert(litter != plain[usize.wrap(LITTER)]) }
+        // It hears nothing of the pack, twice in a row, and sees the block as before.
+        for _ in 0..2 {
+            rig = after_a_restart(mut rig, ON)
+            let got = rig.server("chunk_batch_start", Writer.new()).filter(|n| n != "chunk_batch_start")
+            assert(got == ["block_change"] and not rig.t.holding() and rig.out.to_server.is_empty() and rig.out.problems.is_empty(), "{client}: {got.join(" ")}")
+            assert((try rig.shown()) == litter)
+        }
+        // A client that never took it is asked again.
+        var no = Rig.new(client, ON)
+        no.login()
+        _ = no.server("chunk_batch_start", Writer.new())
+        _ = no.answer(DECLINED)
+        no = after_a_restart(mut no, ON)
+        assert(no.server("chunk_batch_start", Writer.new()).filter(|n| n.contains("resource_pack")).len() == 1usize and no.t.holding())
+    }
+    // 1.20.2 has let go of it by then.
+    var forgets = Rig.new(764, ON)
+    forgets.login()
+    _ = forgets.server("chunk_batch_start", Writer.new())
+    _ = forgets.answer(LOADED)
+    forgets = after_a_restart(mut forgets, ON)
+    assert(forgets.server("chunk_batch_start", Writer.new()).contains(String("resource_pack_send")) and forgets.t.holding())
+    // On 1.8 the host remembers that the player wanted it.
+    var told = rig_told()
+    _ = told.remembered(String("yes"))
+    _ = told.answer(LOADED)
+    told = after_a_restart(mut told, "")
+    _ = told.server("chunk_batch_start", Writer.new())
+    assert(told.remembered(String("yes")) == ["block_change"] and told.out.remember == some(String("yes")) and not told.t.holding())
+}
+
+@test
+fn a_client_keeps_the_servers_own_pack_through_a_restart() {
+    for client in [47, 107, 754, 763, 765, 774, 778] {
+        let hash = "0123456789012345678901234567890123456789"
+        var rig = Rig.new(client, OFF)
+        assert(rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: hash)).len() == 1usize)
+        var w = Writer.new()
+        if client < 210 { w.string(String(hash), 40) }
+        if client >= 765 { w.uuid(Uuid { most: 1, least: 2 }) }
+        w.varint(LOADED)
+        _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
+        var next = Rig.new(client, OFF)
+        next.t.keep_packs(rig.t.packs_kept()!)
+        assert(next.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: hash)).is_empty() and next.out.problems.is_empty())
+        // The server hears what it would from a client that loads it: accepted, downloaded (from 1.20.3 on), loaded.
+        var said = List<i32>()
+        for p in next.out.to_server {
+            assert(p.id == id_of(SERVER, Bound.Serverbound, "resource_pack_receive"))
+            var r = Reader.new(next.out.body(p))
+            assert(r.uuid()! == Uuid { most: 1, least: 2 })
+            said.push(r.varint()!)
+        }
+        assert(said == (if client >= 765 { [ACCEPTED, 4, LOADED] } else { [ACCEPTED, LOADED] }), "{client}: {said}")
+        // Sent again later on, it goes to the client.
+        assert(next.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: hash)).len() == 1usize)
+    }
+}
+
 @test
 fn a_mob_that_was_kept_back_still_gets_its_name() {
     let warden = MOBS[..].position(|mob| mob.0 == "warden")!
@@ -413,11 +494,11 @@ fn nothing_is_offered_without_the_setting_the_address_or_a_pack() {
 }
 
 // A pack of the server's own, required.
-fn theirs(id: Uuid) -> Writer {
+fn theirs(id: Uuid, sha1: str = "") -> Writer {
     var w = Writer.new()
     w.uuid(id)
     w.string(String("http://theirs/a.zip"), MAX_STRING)
-    w.string(String(), 40)
+    w.string(String(sha1), 40)
     w.bool(true)
     w.bool(false)
     return w
