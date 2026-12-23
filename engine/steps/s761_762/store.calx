@@ -144,7 +144,7 @@ pub fn ids(from: i32, to: i32) -> Ids ! Error {
         var made = try Ids.between(from, to)
         made.maps.value.block_entities = some(block_entities_down())
         for p in CHERRY_LEAVES_762 {
-            made.maps.value.particles.map[usize.wrap(p)] = FALLING_SPORE_BLOSSOM_761
+            made.maps.value.particles.set(p, FALLING_SPORE_BLOSSOM_761)
         }
         return made
     }

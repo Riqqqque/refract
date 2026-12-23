@@ -138,11 +138,7 @@ pub fn send_alike(map: mut IdMap, pairs: List<(i32, i32)>) {
 }
 
 fn put(map: mut IdMap, entries: List<(i32, i32)>) {
-    for (id, to) in entries {
-        if id >= 0 and usize.wrap(id) < map.map.len() {
-            map.map[usize.wrap(id)] = to
-        }
-    }
+    for (id, to) in entries { map.set(id, to) }
 }
 
 /// The items of a client that has the pack.

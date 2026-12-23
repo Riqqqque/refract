@@ -184,7 +184,7 @@ fn every_item_comes_back_as_itself_from_the_last_eighth_of_the_clients() ! Error
 // Every eighth client from `part` on.
 fn every_item_comes_back(part: usize) ! Error {
     var atlas = Atlas.new(protocols(), packet_names, step_between)
-    let count = load().table(779, 778, Registry.Item)!.map.len()
+    let count = load().table(779, 778, Registry.Item)!.len()
     for (number, client) in protocols().enumerate() {
         if client == SERVER or number % PARTS != part {
             continue

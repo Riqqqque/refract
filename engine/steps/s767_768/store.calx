@@ -42,7 +42,7 @@ const BOATS: [i32; 20] = [0, 1, 8, 9, 12, 13, 22, 23, 32, 33, 72, 73, 79, 80, 85
 const BOAT_TYPES: [i32; 20] = [4, 4, 8, 8, 2, 2, 5, 5, 6, 6, 3, 3, 7, 7, 0, 0, 6, 6, 1, 1]
 
 /// The `block_crumble` particle of 1.21.3 (110) and `block` of both (1) (registry reports).
-const BLOCK_CRUMBLE: usize = 110
+const BLOCK_CRUMBLE: i32 = 110
 const BLOCK: i32 = 1
 
 /// 1.21.3's synchronized `instrument` registry names its entries; 1.21.1's built-in one has them
@@ -138,7 +138,7 @@ pub fn new_store() -> Store {
     var down_ids = ids(768, 767)!
     // `block_crumble` carries a block state, as `block` does; the mapping data's `item` would
     // need a stack.
-    down_ids.maps.value.particles.map[BLOCK_CRUMBLE] = BLOCK
+    down_ids.maps.value.particles.set(BLOCK_CRUMBLE, BLOCK)
     let down = Items.new(down_ids)!
     let up = Items.new(ids(767, 768)!)!
     return Store { down: down, up: up, entities: Map<i32, Mob>(), sizes: Map<i32, Size>(), issued: [], next_teleport: -1, input: 0, sneaking: false, sprinting: false, unsure: false, inventory_state: 0, item_names: ITEMS_767.split(" "), cutter: Cutter.new(), book: Book.new(), choices: Choices.new(), bundles: Bundles.new(), lectern: -1, held: 0 }

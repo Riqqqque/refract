@@ -32,7 +32,7 @@ pub const SERIALIZER_STRING: i32 = 4
 
 /// `pale_oak_leaves` (34) and `cherry_leaves` (33), particle types of 1.21.4; cherry_leaves is 33
 /// in 1.21.3 too (registry reports).
-const PALE_OAK_LEAVES: usize = 34
+const PALE_OAK_LEAVES: i32 = 34
 const CHERRY_LEAVES: i32 = 33
 
 /// `creaking_heart`'s block states: 2917 to 2928 in 1.21.4 (`active`, `axis`, `natural`, in
@@ -92,11 +92,11 @@ pub fn new_store() -> Store {
 //   inactive heart is `dormant` (inferred: 1.21.3 calls a heart `dormant` by day and `disabled`
 //   when it isn't between two logs, which 1.21.4 doesn't tell apart). The axis stays.
 fn correct(ids: mut Ids) {
-    ids.maps.value.particles.map[PALE_OAK_LEAVES] = CHERRY_LEAVES
+    ids.maps.value.particles.set(PALE_OAK_LEAVES, CHERRY_LEAVES)
     for k in 0..HEART_769_STATES {
         let active = k < 6
         let axis = (k % 6) / 2
-        ids.maps.value.states.map[usize.wrap(HEART_769 + k)] = HEART_768 + axis * 3 + (if active { 2 } else { 1 })
+        ids.maps.value.states.set(HEART_769 + k, HEART_768 + axis * 3 + (if active { 2 } else { 1 }))
     }
 }
 

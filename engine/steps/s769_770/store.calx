@@ -93,14 +93,14 @@ const BLOCK_ENTITY_TYPES_770: i32 = 47
 /// The particle `tinted_leaves` of 1.21.5 and `pale_oak_leaves` of 1.21.4 (registry reports).
 /// The mapping data sends the first to `falling_dust`, whose options are a block state where
 /// `tinted_leaves` has a colour. `pale_oak_leaves` is 1.21.4's falling leaf with no options.
-const TINTED_LEAVES_770: usize = 35
+const TINTED_LEAVES_770: i32 = 35
 const PALE_OAK_LEAVES_769: i32 = 34
 
 pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
     var lower = Ids.between(770, 769)!
-    lower.maps.value.particles.map[TINTED_LEAVES_770] = PALE_OAK_LEAVES_769
+    lower.maps.value.particles.set(TINTED_LEAVES_770, PALE_OAK_LEAVES_769)
     var types = List<i32>()
     for id in 0..BLOCK_ENTITY_TYPES_770 {
         types.push(if id < BLOCK_ENTITY_TYPES_769 { id } else { -1 })

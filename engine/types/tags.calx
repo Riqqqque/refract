@@ -411,7 +411,7 @@ fn every_lost_tag_has_members_that_can_be_read() ! Error {
 fn malformed_members_keep_the_original_error_and_cursor() ! Error {
     var down = try Ids.between(773, 772)
     let up = try Ids.between(772, 773)
-    down.maps.value.blocks.map[0] = -1
+    down.maps.value.blocks.set(0, -1)
     var scratch = Writer.new()
     let cases = [
         ("minecraft:block", "0100", "block -1 doesn't exist in protocol 772"),

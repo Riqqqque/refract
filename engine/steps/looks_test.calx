@@ -240,7 +240,7 @@ fn below(client: i32, registry: Registry) -> List<i32> {
         }
         let step = maps.table(all[at], all[at - 1usize], registry)!
         if out.is_empty() {
-            out = step.map.copy()
+            out = step.to_list()
         } else {
             for id in mut out {
                 id = step.get(id) ?? 0
@@ -261,7 +261,7 @@ fn above(client: i32, registry: Registry) -> List<i32> {
         }
         let step = maps.table(all[i - 1], all[i], registry)!
         if out.is_empty() {
-            out = step.map.copy()
+            out = step.to_list()
         } else {
             for id in mut out {
                 id = step.get(id) ?? 0
