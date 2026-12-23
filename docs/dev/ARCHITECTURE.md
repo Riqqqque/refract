@@ -304,7 +304,8 @@ a player's whole recipe book is written anew by up to 40 steps. So are the advan
 the game never shows, end in step s772_773, but a data pack can have a thousand of its own. So `engine/later.calx` keeps it and
 takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it. A small packet counts for
 `later.VISIT` bytes more at each step, because there it isn't the bytes that cost.
-It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
+It leaves in the `Output` of a later packet, whichever way that one goes. With 32 or more waiting the client is asked for one: a `ping`, or a
+`transaction` up to 1.16.5, which it answers without its player seeing anything, and the server gets no word of it (`later.Pull`). What the server tells of
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
 (`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
 each version ([TESTING.md](TESTING.md#the-slowest-call)).
