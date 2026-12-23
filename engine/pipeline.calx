@@ -75,6 +75,7 @@ import kept_packs.{ANSWER, OFFERS, PackPackets, Packs, pack_packets}
 import later.{FORGET, Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
+import own_hands.{Doings, OwnHands, own_hands, used}
 import picks.{PICKED, Picker, Picks, Told, picks}
 import pours.{Look, Poured, Pours, pours}
 import session.{Call, Effect, Instance, Io, Seen, Session}
@@ -277,6 +278,7 @@ struct Routes {
     blasts: Explosions?
     /// What the client's game leaves to the server and today's server to the game.
     unheard: Unheard?
+    own_hands: OwnHands?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
@@ -667,6 +669,13 @@ impl Atlas {
                 if id >= 0 { fast[play][usize.wrap(id)] = -1 }
             }
         }
+        let hands = own_hands(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let h = hands {
+            for id in h.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            if let at = nodes[0].value.names[back].position(|n| n == "block_place") { fast[back][at] = -1 }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -756,7 +765,7 @@ impl Atlas {
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1050,6 +1059,7 @@ pub struct Translator {
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
     ear: Ear = Ear {}
+    doings: Doings = Doings {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1254,6 +1264,7 @@ impl Translator {
                 self.follow_picks(mut out)
                 self.follow_pours(out)
                 self.follow_flight(out)
+                self.follow_hands(out)
                 self.follow_clicks(mut out)
             }
         }
@@ -1559,7 +1570,7 @@ impl Translator {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
             // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`).
-            if not self.arrivals.waits() and not self.ear.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
+            if not self.arrivals.waits() and not self.ear.waits() and not self.doings.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
                 self.deliver(entry, way, id, body, 0, mut out)
                 return
             }
@@ -1590,6 +1601,7 @@ impl Translator {
                 self.whole = none
                 self.arrivals.clear()
                 self.ear = Ear {}
+                self.doings.clear()
             }
         }
     }
@@ -1621,9 +1633,27 @@ impl Translator {
     // What the client hears ahead of the server's packet `id` that its game would wait for.
     fn add_sounds(mut self, id: i32, body: List<u8>) -> List<Sent> {
         let routes = self.routes.copy()
-        let quiet = routes.value.unheard else return []
-        if not self.ear.waits() and not quiet.watched().contains(id) { return [] }
-        return quiet.hears(mut self.ear, self.hands, id, body, mut self.chance)
+        var out = List<Sent>()
+        if let quiet = routes.value.unheard {
+            if self.ear.waits() or quiet.watched().contains(id) { out = quiet.hears(mut self.ear, self.hands, id, body, mut self.chance) }
+        }
+        if let hands = routes.value.own_hands {
+            if self.doings.waits() and hands.watched().contains(id) { out.extend(hands.hears(mut self.doings, id, body, mut self.chance)) }
+        }
+        return out
+    }
+
+    // Looks for items used on a block among the packets that go to the server (`own_hands`).
+    fn follow_hands(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let hands = routes.value.own_hands else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play or self.server_state(Bound.Clientbound) != State.Play { return }
+        for packet in out.to_server {
+            if packet.id != hands.use { continue }
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            if let err(_) = used(mut self.doings, self.hands, mut r) { continue }
+        }
     }
 
     // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know, or an explosion it would

@@ -55,6 +55,7 @@ itself, without the help.
 
 `breaks.mjs` writes what each block sounds like when it breaks and how many pieces fly, for `engine/world_events.calx`: only for blocks an older game lacks, and
 for sounds it gets with Refract's pack. The sets of sounds are plain data in 26.4's client. Make it again after a change of `tools/textures/sounds.txt`.
+It also writes what each block sounds like when it is put down, for `engine/own_hands.calx`: 1.8 doesn't play that for the player who does it.
 
 `picks.mjs` writes which item each block of 26.4 gives when it is picked, and whether it fills its place for who aims at it, for `engine/picks.calx`, and which items aim for themselves, for `engine/pours.calx`. Nearly every block gives the
 item of its own name. The others were read in the game's code (`getCloneItemStack` in 26.4.1), and the file names them. Look there for blocks of a new version whose item has another name.
