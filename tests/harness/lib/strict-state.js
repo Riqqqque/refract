@@ -126,7 +126,7 @@ export class Known {
 
   on_scoreboard_team (p) { return this.on_teams(p) }
   on_teams (p) {
-    const mode = TEAM_MODES[p.mode] ?? p.mode
+    const mode = typeof p.mode === 'number' ? TEAM_MODES[p.mode] : p.mode
     const team = this.teams.get(p.team)
     if (mode === 'add') this.join(p.team, team ?? new Set(), p.players)
     else if (!team) return [`the team ${p.team} isn't there (${mode})`]
