@@ -29,10 +29,10 @@
     { "command": "time set noon" },
     { "key": "F1" },
     { "stand": [28.5, 0, 1.5], "look": [28.5, 1.5, 4.2] }, { "wait": 800 }, { "shot": "aims at stairs" },
-    { "left": 1 }, { "wait": 800 }, { "shot": "stairs gone" }, { "expect": "block 28 -59 4 minecraft:air" },
+    { "left": 80 }, { "wait": 800 }, { "shot": "stairs gone" }, { "expect": "block 28 -59 4 minecraft:air" },
     { "stand": [22.5, 0, 9.5], "look": [24.5, 1.5, 9.5] }, { "wait": 800 }, { "shot": "aims at a fence" },
-    { "left": 1 }, { "wait": 800 }, { "shot": "fence gone" }, { "expect": "block 24 -59 9 minecraft:air" },
+    { "left": 80 }, { "wait": 800 }, { "shot": "fence gone" }, { "expect": "block 24 -59 9 minecraft:air" },
     { "stand": [36.5, 0, 9.5], "look": [34.5, 1.5, 9.5] }, { "wait": 800 }, { "shot": "aims at a wall" },
-    { "left": 1 }, { "wait": 800 }, { "expect": "block 34 -59 9 minecraft:air" }
+    { "left": 80 }, { "wait": 800 }, { "expect": "block 34 -59 9 minecraft:air" }
   ]
 }
