@@ -13,7 +13,7 @@
 /// beyond the player's reach the whole coat is moved a little toward them (`RINGS`): on each side they can see it is in front then.
 module steps.s777_778.laid
 
-import textures.looks.{Coats, How, Model}
+import textures.looks.{Coats, How, Model, looks_for}
 import wire.{Position}
 
 /// Where the middle of the player's feet is.
@@ -343,4 +343,129 @@ fn apart(section: i32, v: f64) -> i32 {
 
 fn gone(old: Shown, out: mut List<Said>) {
     for i in 0..32 { if (old.there >> i) & 1 == 1 { out.push(Said.Goes(old.first + i)) } }
+}
+
+// What a client of 1.21.1 with the pack has, whose player is at `at`.
+fn dressed(at: Place) -> Laid {
+    let looks = looks_for(767)
+    var laid = Laid.new()
+    laid.dress(looks.coats, looks.how)
+    laid.went(at)
+    return laid
+}
+
+// A state with one model that is shown from its own place and one that is shown from a side, and that side.
+fn stairs(laid: Laid) -> (i32, i32) {
+    for (first, count) in laid.coats.runs() {
+        for state in first..first + count {
+            let (_, models) = laid.coats.of(state) else continue
+            if models.len() != 2 { continue }
+            for (one, other) in [(0usize, 1usize), (1usize, 0usize)] {
+                if models[one].side == 0 and models[other].side == 1 { return (state, 2) }
+            }
+        }
+    }
+    panic("no block has such a coat")
+}
+
+fn told(said: List<Said>) -> (usize, usize, usize) {
+    var (shows, moves, goes) = (0usize, 0usize, 0usize)
+    for one in said {
+        match one {
+            Said.Shows(_, _, _, _, _) => shows += 1,
+            Said.Moves(_, _, _) => moves += 1,
+            Said.Goes(_) => goes += 1,
+        }
+    }
+    return (shows, moves, goes)
+}
+
+@test
+fn a_block_gets_its_coat_and_loses_it_when_it_goes() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    let (state, _) = stairs(laid)
+    assert(not laid.due())
+    laid.set(Position { x: 3, y: 64, z: 0 }, 1)
+    assert(not laid.due())
+    laid.set(Position { x: 3, y: 64, z: 0 }, state)
+    assert(laid.due())
+    // The lower side is only there for a player who can be below it.
+    assert(told(laid.look()) == (1usize, 0usize, 0usize) and not laid.due())
+    laid.set(Position { x: 3, y: 64, z: 0 }, state)
+    assert(not laid.due())
+    laid.went((0.5, 62.5, 0.5))
+    assert(laid.due() and told(laid.look()) == (1usize, 0usize, 0usize))
+    laid.set(Position { x: 3, y: 64, z: 0 }, 1)
+    assert(laid.due() and told(laid.look()) == (0usize, 0usize, 2usize) and laid.shown.is_empty() and laid.chunks.is_empty())
+}
+
+@test
+fn a_coat_farther_off_is_nearer_to_the_player() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    let (state, _) = stairs(laid)
+    laid.set(Position { x: 10, y: 64, z: 0 }, state)
+    for one in laid.look() { if let Said.Shows(_, _, _, _, way) = one { assert(way == (-1, 1, 0, 1)) } }
+    laid.went((7.5, 64.0, 0.5))
+    assert(told(laid.look()) == (0usize, 1usize, 0usize))
+    laid.went((-20.5, 70.0, 0.5))
+    let said = laid.look()
+    assert(told(said) == (0usize, 1usize, 0usize))
+    for one in said { if let Said.Moves(_, _, way) = one { assert(way == (-1, 1, 0, 3)) } }
+    // Too far, and back again.
+    laid.went((-40.5, 70.0, 0.5))
+    assert(told(laid.look()) == (0usize, 0usize, 1usize))
+    laid.went((0.5, 64.0, 0.5))
+    assert(told(laid.look()) == (1usize, 0usize, 0usize))
+}
+
+@test
+fn only_the_nearest_have_one() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    let (state, _) = stairs(laid)
+    // A roof of 48 by 48.
+    for x in -24..24 { for z in -24..24 { laid.set(Position { x: x, y: 70, z: z }, state) } }
+    let (shows, _, _) = told(laid.look())
+    assert(shows <= MOST and shows > MOST - 40usize, "{shows}")
+    for (key, _) in laid.shown {
+        let (x, z) = (i32.wrap(key >> 38), i32.wrap((key << 26) >> 38))
+        assert(x * x + z * z < 18 * 18, "{x} {z}")
+    }
+    // One step on, and most of them stay.
+    laid.went((1.6, 64.0, 0.5))
+    let (new, _, old) = told(laid.look())
+    assert(new > 0usize and new < 80usize and old < 80usize, "{new} {old}")
+}
+
+@test
+fn what_was_shown_in_another_world_goes() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    let (state, _) = stairs(laid)
+    laid.set(Position { x: 3, y: 64, z: 0 }, state)
+    _ = laid.look()
+    laid.leave()
+    // Where the player is isn't known yet.
+    assert(not laid.due())
+    laid.went((0.5, 64.0, 0.5))
+    laid.set(Position { x: 3, y: 64, z: 0 }, state)
+    assert(laid.due() and told(laid.look()) == (1usize, 0usize, 1usize))
+    assert(told(laid.undress()) == (0usize, 0usize, 1usize) and laid.count(state) == 0)
+}
+
+@test
+fn a_passenger_is_where_the_server_says() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    laid.went_with(1, 0)
+    assert(laid.at!.0 == 0.5)
+    laid.went_with(5, 0)
+    assert(laid.at!.0 == 88.0 and laid.at!.1 == 64.0)
+}
+
+@test
+fn a_section_keeps_its_blocks_in_order() {
+    var s = Coated.new(4)
+    s.add(5, 900, 1)
+    s.add(4000, 901, 2)
+    assert(s.set(17, 902, 3) and not s.set(17, 902, 3) and s.set(17, 903, 3) and not s.set(18, 1, 0))
+    assert(s.blocks.map(|b| (b >> 19, (b >> 3) & 0xFFFF, b & 7)) == [(5, 900, 1), (17, 903, 3), (4000, 901, 2)])
+    assert(s.set(5, 1, 0) and s.set(17, 1, 0) and s.set(4000, 1, 0) and s.is_empty())
 }

@@ -30,7 +30,7 @@ import steps.s777_778.maps.{is_fire}
 import steps.s777_778.obstacles.{Found, shape_of}
 import types.chunk.{bits_for}
 import types.fires.{Burning}
-import textures.looks.{Coats}
+import textures.looks.{Coats, looks_for}
 import types.ids.{Ids}
 import wire.{Reader, Writer, from_hex, to_hex}
 
@@ -446,4 +446,39 @@ fn one_biome_left_becomes_a_single_value() ! Error {
     var w = Writer.new()
     try biome_sections(mut r, mut w)
     assert(to_hex(w.into_bytes()) == "0028")
+}
+
+@test
+fn blocks_with_a_coat_are_found_in_every_kind_of_palette() ! Error {
+    let ids = Ids.between(778, 777)!
+    let coats = looks_for(767).coats
+    var state = coats.runs()[0].0
+    while coats.count(state) == 0 { state += 1 }
+    // All of the section, every third block of it, and the same without a palette.
+    for bits in [0u8, 4u8, 16u8] {
+        var hi = Writer.new()
+        hi.i16(4096)
+        hi.i16(0)
+        hi.u8(bits)
+        var values = List<i32>()
+        for i in 0..4096 { values.push(if i % 3 == 0 { if bits == 4 { 1 } else { state } } else if bits == 4 { 0 } else { 1 }) }
+        if bits == 0 {
+            hi.varint(state)
+        } else {
+            if bits == 4 {
+                hi.varint(2)
+                hi.varint(1)
+                hi.varint(state)
+            }
+            pack(values, bits, mut hi)
+        }
+        hi.u8(0)
+        hi.varint(0)
+        var want = Coated.new(0)
+        for i in 0usize..BLOCKS { if bits == 0 or i % 3usize == 0usize { want.add(i, state, coats.count(state)) } }
+        var r = Reader.new(hi.into_bytes())
+        var w = Writer.new()
+        let (_, _, found) = try sections(ids, 767, coats, mut r, mut w)
+        assert(found.len() == 1usize and found[0] == want, "{bits}")
+    }
 }

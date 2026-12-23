@@ -5,6 +5,7 @@
 // dark in a whole block. So this is for what has the form of its stand-in and lets light by. A side that fills one of the block's, such as the
 // lower one of stairs, keeps the light from getting through. The game draws it as bright as the block beside it, so it is a model of its own that is
 // shown from there: a ceiling of slabs would else be as bright from below as the roof is from above.
+import { createHash } from 'node:crypto'
 import { itemId } from './data.js'
 import { bare, lastOf, resolve, shaped, text, turnedBy } from './files.js'
 import { DEFINED, NAMED } from './items.js'
@@ -31,37 +32,71 @@ const HAIR = 0.01
 
 const first = p => [p].flat()[0]
 
+// In the order the engine has them.
+const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
+
+// Hundreds of looks have the same form and other pictures: all stairs of a kind. A form is worked out once, with the names its file has for the pictures
+// in their place, so that its thousands of dots are kept once too. How an element is turned is a number, 0 if it isn't.
+const leans = new Map([['0', 0]])
+const masks = new Map()
+const numbered = (all, name) => all.get(name) ?? all.set(name, all.size).get(name)
+
+// Which dots of a picture show, as a number, or null if there is none.
+const maskKnown = new WeakMap()
+function maskOf (picture) {
+  if (!picture) return null
+  if (!maskKnown.has(picture)) {
+    const { width, height, at } = picture
+    maskKnown.set(picture, numbered(masks, `${width} ${height} ${createHash('sha1').update(Uint8Array.from(at, a => a < 128 ? 0 : 1)).digest('hex')}`))
+  }
+  return maskKnown.get(picture)
+}
+
+const known = new WeakMap()
 /**
- * What a player sees of `parts`, with the models of `jar` and the pictures of `pictures`: the middle of each dot that shows, as { at, side, lean, dot }, and
- * the boxes nothing is seen through, as [from, to]. `side` is where it faces, `lean` how its element is turned, and `dot` which of what picture it is.
+ * What a player sees of `parts`, with the models of `jar` and the pictures of `drawn`, as { form, pictures }, or null for what a game draws by itself. `form` has
+ * the middle of each dot that shows, as { at, side, lean, of, dot }, and the boxes nothing is seen through, as [from, to]. `side` is where it faces, `lean` how its
+ * element is turned, `of` which of `pictures` it is from and `dot` which column and row of that.
  */
-function seen (jar, parts, pictures = jar) {
+function seen (jar, parts, drawn = jar) {
+  const list = parts.map(first).map(({ model, x = 0, y = 0, uvlock }) => {
+    const { elements = [], textures } = resolve(jar, model)
+    const names = [...new Set(elements.flatMap(e => Object.values(e.faces).map(f => lastOf(textures, f.texture.slice(1)))))]
+    const pictures = names.map(name => texture(textures, `#${name}`))
+    return { elements, textures, turn: { x, y }, uvlock: !!uvlock, names, pictures, files: pictures.map(name => alphaOf(drawn, name)), file: elements.length ? shaped(jar, model) : null }
+  })
+  if (list.some(p => p.files.includes(null))) return null
+  if (!known.has(jar)) known.set(jar, new Map())
+  const all = known.get(jar)
+  const key = JSON.stringify(list.map(p => [p.file, p.turn, p.uvlock, p.names, p.files.map(maskOf)]))
+  if (!all.has(key)) all.set(key, formOf(list))
+  return { form: all.get(key), pictures: list.flatMap(p => p.pictures) }
+}
+
+function formOf (list) {
   const spots = []
   const boxes = []
-  for (const { model, x = 0, y = 0, uvlock } of parts.map(first)) {
-    const { elements = [], textures } = resolve(jar, model)
-    const turn = { x, y }
+  let before = 0
+  for (const { elements, textures, turn, uvlock, names, files } of list) {
     for (const e of elements) {
       let whole = !e.rotation?.angle
-      const lean = JSON.stringify(leaning(e.rotation?.angle ? e.rotation : undefined, turn) ?? 0)
+      const lean = numbered(leans, JSON.stringify(leaning(e.rotation?.angle ? e.rotation : undefined, turn) ?? 0))
       for (const [side, face] of Object.entries(e.faces)) {
-        const name = texture(textures, face.texture)
-        const picture = alphaOf(pictures, name)
-        if (!picture) return null
-        const { width, height, at } = picture
+        const which = names.indexOf(lastOf(textures, face.texture.slice(1)))
+        const { width, height, at } = files[which]
         const uv = face.uv ?? UV[side](e)
         const size = width / 16
         const { on, back } = uvlock ? lock(side, turn) : { on: p => p, back: p => p }
         const ends = [on([uv[0], uv[1]]), on([uv[2], uv[3]])]
         const [u, v] = [0, 1].map(i => [Math.min, Math.max].map(end => Math.round(end(ends[0][i], ends[1][i]) * size * 1e6) / 1e6))
-        const to = facing(side, turn)
+        const to = SIDES.indexOf(facing(side, turn))
         for (let r = Math.floor(v[0]); r < Math.min(Math.ceil(v[1]), height); r++) {
           for (let c = Math.floor(u[0]); c < Math.ceil(u[1]); c++) {
             if (at[r * width + c] < 128) { whole = false; continue }
             const middle = back([[c, u], [r, v]].map(([n, [low, high]]) => (Math.max(n, low) + Math.min(n + 1, high)) / 2 / size))
             const [s, t] = middle.map((n, i) => (n - uv[i]) / (uv[i + 2] - uv[i]))
             const [a, b] = [[s, t], [1 - t, s], [1 - s, 1 - t], [t, 1 - s]][(face.rotation ?? 0) / 90]
-            spots.push({ at: turned(PLACES[side](e, a, b), turn), side: to, lean, dot: `${name} ${c} ${r}` })
+            spots.push({ at: turned(PLACES[side](e, a, b), turn), side: to, lean, of: before + which, dot: c * 4096 + r })
           }
         }
       }
@@ -70,21 +105,21 @@ function seen (jar, parts, pictures = jar) {
         boxes.push([Math.min, Math.max].map(end => [0, 1, 2].map(i => end(ends[0][i], ends[1][i]))))
       }
     }
+    before += names.length
   }
-  return { spots, boxes }
+  const id = createHash('sha1').update(Float64Array.from(spots.flatMap(({ at: [x, y, z], side, lean }) => [x, y, z, side, lean]))).update(JSON.stringify(boxes)).digest('hex')
+  return { id, spots, boxes }
 }
 
-const known = new WeakMap()
-function seenOnce (jar, parts) {
-  if (!known.has(jar)) known.set(jar, new Map())
-  const all = known.get(jar)
-  const key = JSON.stringify(parts)
-  if (!all.has(key)) all.set(key, seen(jar, parts))
-  return all.get(key)
-}
-
-/** Whether `coat` leaves nothing to be seen of `under`, which lies in the same place. Both are what `seen` gives. */
+/** Whether `coat` leaves nothing to be seen of `under`, which lies in the same place. Both are forms. */
+const covered = new Map()
 function covers (coat, under) {
+  const key = `${coat.id} ${under.id}`
+  if (!covered.has(key)) covered.set(key, hides(coat, under))
+  return covered.get(key)
+}
+
+function hides (coat, under) {
   const near = new Map()
   for (const { at, side, lean } of coat.spots) {
     const key = `${side} ${lean} ${at.map(Math.floor)}`
@@ -122,10 +157,10 @@ export function coated ({ newest, client, left, under: standIn }) {
       if (look.shape.shape === 'cube' || look.shape.shape === 'clear cube') { bare.push(look); continue }
       if (look.shape.tinted) { why = 'color'; break }
       if (!plain(newest, look.parts)) { why = 'unread'; break }
-      const coat = seenOnce(newest, look.parts)
-      const below = [...new Set(look.states.map(id => JSON.stringify(now(id))))].map(s => JSON.parse(s)).map(parts => parts && seenOnce(client, parts))
-      if (!coat || below.some(b => !b?.spots.length)) { why = 'code'; break }
-      if (!below.every(b => covers(coat, b))) { why = 'shows'; break }
+      const coat = seen(newest, look.parts)
+      const below = [...new Set(look.states.map(id => JSON.stringify(now(id))))].map(s => JSON.parse(s)).map(parts => parts && seen(client, parts))
+      if (!coat || below.some(b => !b?.form.spots.length)) { why = 'code'; break }
+      if (!below.every(b => covers(coat.form, b.form))) { why = 'shows'; break }
     }
     if (!why && bare.length === block.looks.length) why = 'cube'
     if (why) not.push({ block, why })
@@ -140,20 +175,33 @@ const quarter = (n, a, b) => [[a, b], [1 - b, a], [1 - a, 1 - b], [b, 1 - a]][n]
 
 // The sides of its block that `part` fills with the whole of one picture: { side: [picture, quarters it is turned] }.
 function lids (newest, part) {
+  const { form, pictures } = seen(newest, [part])
+  form.lids ??= lidsOf(form)
+  return Object.fromEntries(Object.entries(form.lids).map(([side, [of, turn]]) => [side, [pictures[of], turn]]))
+}
+
+function lidsOf ({ spots }) {
   const out = {}
-  const spots = Map.groupBy(seenOnce(newest, [part]).spots, s => s.side)
   for (const [side, [axis, edge]] of Object.entries(FACES)) {
-    const there = (spots.get(side) ?? []).filter(s => s.at[axis] === edge && s.lean === '0').map(s => ({ at: s.at, dot: s.dot.split(' ') }))
-    const [name] = there[0]?.dot ?? []
-    if (there.length !== 256 || there.some(s => s.dot[0] !== name)) continue
-    const turn = [0, 1, 2, 3].find(n => there.every(({ at, dot: [, c, r] }) => PLACES[side](BLOCK, ...quarter(n, (Number(c) + 0.5) / 16, (Number(r) + 0.5) / 16)).every((p, i) => Math.abs(p - at[i]) < 0.01)))
-    if (turn !== undefined) out[side] = [name, turn]
+    const there = spots.filter(s => !s.lean && SIDES[s.side] === side && s.at[axis] === edge)
+    if (there.length !== 256 || there.some(s => s.of !== there[0].of)) continue
+    const turn = [0, 1, 2, 3].find(n => there.every(({ at, dot }) => PLACES[side](BLOCK, ...quarter(n, (Math.floor(dot / 4096) + 0.5) / 16, (dot % 4096 + 0.5) / 16)).every((p, i) => Math.abs(p - at[i]) < 0.01)))
+    if (turn !== undefined) out[side] = [there[0].of, turn]
   }
   return out
 }
 
 // The models that draw one part of a coat, as [name in the pack, the side it is shown from or 0]: those of `lids`, and what is left.
+const made = new WeakMap()
 function dressed (files, part) {
+  if (!made.has(files)) made.set(files, new Map())
+  const all = made.get(files)
+  const key = JSON.stringify(part)
+  if (!all.has(key)) all.set(key, dress(files, part))
+  return all.get(key)
+}
+
+function dress (files, part) {
   const out = []
   const { newest } = files
   const own = lids(newest, part)
@@ -167,7 +215,7 @@ function dressed (files, part) {
     out.push([`refract:${name}`, SIDES.indexOf(side) + 1])
   }
   const without = SIDES.reduce((all, side, i) => all | (own[side] ? 1 << i : 0), 0)
-  if (seenOnce(newest, [part]).spots.length > 256 * out.length) out.push([rest(files, part, without), 0])
+  if (seen(newest, [part]).form.spots.length > 256 * out.length) out.push([rest(files, part, without), 0])
   return out
 }
 
@@ -189,9 +237,6 @@ function rest (files, { model, x = 0, y = 0, uvlock }, without) {
   files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:${shape}`, textures: pictures }))
   return `refract:${own}`
 }
-
-// In the order the engine has them.
-const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 
 /**
  * Puts the models of `coats` in the pack. Returns what the engine must know, { items, patterns, blocks }: the items they go as, by their IDs, a block's always as
@@ -253,7 +298,7 @@ export function torn (files, newest, coats, { patterns, blocks }, protocol) {
       for (const id of look.states) {
         const given = patterns[pattern][id - from].map(n => model(item, COAT_NUMBERS + first + (n >> 3)))
         const key = JSON.stringify([given, none.includes(look) ? [] : look.parts])
-        if (!same.has(key)) same.set(key, none.includes(look) ? !given.length : alike(seen(files, given.map(m => ({ model: m })), newest), seenOnce(newest, look.parts)))
+        if (!same.has(key)) same.set(key, none.includes(look) ? !given.length : alike(seen(files, given.map(m => ({ model: m })), newest), seen(newest, look.parts)))
         if (!same.get(key)) { out.push(`${block.name} ${JSON.stringify(look.props)} isn't shown by ${given}`); break }
       }
     }
@@ -261,9 +306,33 @@ export function torn (files, newest, coats, { patterns, blocks }, protocol) {
   return out
 }
 
+// Whether two show the same: each dot of the one is where the other has the same dot of the same picture.
 function alike (one, other) {
-  if (!one || !other || one.spots.length !== other.spots.length) return false
-  const sorted = ({ spots }) => Map.groupBy(spots, s => `${s.side} ${s.dot} ${s.lean}`)
-  const [a, b] = [sorted(one), sorted(other)]
-  return [...a].every(([key, all]) => b.get(key)?.length === all.length && all.every(({ at }) => b.get(key).some(s => s.at.every((n, i) => Math.abs(n - at[i]) < 0.1))))
+  if (!one || !other || one.form.spots.length !== other.form.spots.length) return false
+  const needs = needed(one.form, other.form)
+  return !!needs && [[needs[0], one, other], [needs[1], other, one]].every(([list, a, b]) => list.every(([of, those]) => those.some(o => a.pictures[of] === b.pictures[o])))
+}
+
+// Which pictures of two forms must be the same for that, as [one of the one's, those of the other that will do], both ways. Null if the forms differ.
+const compared = new WeakMap()
+function needed (one, other) {
+  if (!compared.has(one)) compared.set(one, new Map())
+  const all = compared.get(one)
+  if (!all.has(other)) {
+    const [there, back] = [matches(one, other), matches(other, one)]
+    all.set(other, there && back && [there, back])
+  }
+  return all.get(other)
+}
+
+function matches (one, other) {
+  const key = s => (s.dot * 512 + s.lean) * 8 + s.side
+  const those = Map.groupBy(other.spots, key)
+  const out = new Map()
+  for (const spot of one.spots) {
+    const found = [...new Set((those.get(key(spot)) ?? []).filter(s => s.at.every((n, i) => Math.abs(n - spot.at[i]) < 0.1)).map(s => s.of))]
+    if (!found.length) return null
+    out.set(`${spot.of} ${found}`, [spot.of, found])
+  }
+  return [...out.values()]
 }
