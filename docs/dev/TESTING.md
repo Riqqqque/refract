@@ -1508,6 +1508,8 @@ gh workflow run real-client.yml --ref <branch> -f versions=none -f bots="evening
 | Option | What it is for |
 |---|---|
 | `--perf 60` | Looks for so many seconds at what the server spends its time on, with Linux's `perf`: `perf.txt` in the run's file has the share of every function. |
+| `--steady 8` | Fails with `KEEPS GROWING` if the server has over 8 MiB more for each player in the last quarter than in the second. Every night does it with this evening and with `--town`. A server that kept growing had 12 MiB more and up, a sound one 3 at most. [What makes a player's heap grow](CALCITE_LIMITS.md#what-the-host-controls). |
+| `--town` | Not the usual evening: everybody takes the pack with the newer textures and runs through a town of newer blocks, which are displays or armor stands over their stand-ins. |
 | `--at-once` | Everybody joins in the same second, as after a restart. |
 | `--record` | Keeps what the server sent the first 26.4.1 player, for `weigh.js` and `xlate`. Such a file has the game's world in it: never put it in the repository or in an artifact. |
 | `--weigh` | Sends that through the translator for each older version, in a heap like the one Calcite gives a player: what the heap holds, how long a packet takes, and which were the largest and the dearest. `weigh.js` does the same with a file you kept. |

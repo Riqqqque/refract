@@ -4,7 +4,7 @@ import { glide, lookVector } from '../lib/evening/glide.js'
 import { fly, open, roam } from '../lib/evening/land.js'
 import { homeOf, numbers } from '../lib/evening/player.js'
 import { averages, orderOf } from '../lib/evening/pair.js'
-import { readMspt, readProfile, readThreads, readTicks, summarize, told } from '../lib/evening/summary.js'
+import { growing, readMspt, readProfile, readThreads, readTicks, summarize, told } from '../lib/evening/summary.js'
 
 /** A client on land where `solid(x, y, z)` says what is there. */
 function clientOn (solid, at) {
@@ -98,7 +98,10 @@ test('what a thread ran and waited is told for each tick', () => {
 test('an evening comes down to memory a player, and what stayed after they left', () => {
   const samples = [[0, 100], [5, 100], [20, 180], [30, 200], [40, 220], [50, 240], [65, 150], [75, 140]].map(([at, mb]) => ({ at, private: mb, resident: mb, cpu: at / 1000, load: 0.5 }))
   const s = summarize({ players: 10, samples, profiles: [], late: [], stray: [], marks: { empty: 0, coming: 10, playing: 20, leaving: 60, left: 60, end: 80 }, people: [{ protocol: 47, joins: 2, joinMs: [300, 400], did: { build: 3 }, failed: { chest: ['never opened'] }, lost: [], far: 12, parseErrors: [], handlerErrors: [] }] })
-  assert.deepEqual(s.memory, { empty: 100, quarters: [180, 200, 220, 240], most: 240, left: 140, perPlayer: 14 })
+  assert.deepEqual(s.memory, { empty: 100, quarters: [180, 200, 220, 240], most: 240, left: 140, perPlayer: 14, grew: 4 })
+  assert.equal(growing(s, 4), null)
+  assert.match(growing(s, 3), /^KEEPS GROWING: 180, 200, 220, 240 MiB .* 4 MiB more for each player/)
+  assert.match(growing({ memory: { quarters: [180, null, 220, 240], grew: 24 } }, 30), /isn't known/)
   assert.deepEqual([s.done, s.failed, s.refract], [{ build: 3 }, { chest: ['47: never opened'] }, null])
   assert.ok(told(s).some(l => l.includes('chest failed 1x: 47: never opened')))
 })

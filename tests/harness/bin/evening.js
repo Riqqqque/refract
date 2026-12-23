@@ -11,7 +11,7 @@ import { startCalcite } from '../lib/backend.js'
 import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
 import { machineLoad, sampleProcess, watchProcess } from '../lib/evening/measure.js'
-import { summarize, told } from '../lib/evening/summary.js'
+import { growing, summarize, told } from '../lib/evening/summary.js'
 import { countInstructions, sampleCrowd, weighAll } from '../lib/evening/weigh.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
@@ -33,6 +33,7 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
                       newer blocks, teleports out and comes back
   --view <chunks>     the server's view distance, default 8
   --per-process <n>   players in one process, default 6
+  --steady <MiB>      fail if the server has so much more for each player in the last quarter than in the second
   --rest <seconds>    how long the empty server is watched before and after, default 45
   --at-once           they all join in the same second, as after a restart, and not one after the other
   --record            keep what the server sent the first 26.4.1 player, for tools/xlate
@@ -101,7 +102,7 @@ run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, town: { type: 'boolean', default: false }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, steady: { type: 'string' }, town: { type: 'boolean', default: false }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -208,5 +209,7 @@ run(async () => {
   for (const l of told(report.summary)) log(l)
   for (const l of report.perf ?? []) log(l)
   log(`in ${dir}`)
-  return 0
+  const grew = values.steady === undefined ? null : growing(report.summary, Number(values.steady))
+  if (grew) log(grew)
+  return grew ? 1 : 0
 })

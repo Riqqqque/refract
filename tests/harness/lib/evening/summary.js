@@ -72,7 +72,7 @@ export function summarize (report) {
   }
   return {
     players,
-    memory: { empty, quarters, most: round(Math.max(...playing.map(s => s.private)), 0), left: memory(during(marks.left + (marks.end - marks.left) / 2, marks.end)), perPlayer: round((quarters[3] - empty) / players) },
+    memory: { empty, quarters, most: round(Math.max(...playing.map(s => s.private)), 0), left: memory(during(marks.left + (marks.end - marks.left) / 2, marks.end)), perPlayer: round((quarters[3] - empty) / players), grew: round((quarters[3] - quarters[1]) / players) },
     cores: round(cpu, 2),
     machine: round(100 * middle(playing.map(s => s.load)), 0),
     refract: refract.length ? { calls: refract.at(-1).calls, perCall: round(refract.at(-1).perCall, 4), longest: round(refract.at(-1).longest), overBudget: refract.at(-1).overBudget, faults: refract.at(-1).faults } : null,
@@ -90,6 +90,17 @@ export function summarize (report) {
     late: round(Math.max(0, ...report.late.map(l => l.ms)), 0),
     stray: report.stray
   }
+}
+
+/**
+ * What to say when the server took more than `limit` MiB more for each player from the second quarter to the last, or null. In the first
+ * quarter the players still come to what is new for them, and after it a server has what it needs: what grows on then has no end.
+ */
+export function growing (s, limit) {
+  const { grew, quarters } = s.memory
+  if (quarters.includes(null)) return `the server's memory isn't known for every quarter: ${quarters.join(', ')} MiB`
+  if (grew <= limit) return null
+  return `KEEPS GROWING: ${quarters.join(', ')} MiB over the four quarters, ${grew} MiB more for each player from the second to the last, and the limit is ${limit}`
 }
 
 const tally = list => Object.entries(list.reduce((all, x) => ({ ...all, [x]: (all[x] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
