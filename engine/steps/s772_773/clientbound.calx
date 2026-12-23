@@ -10,14 +10,15 @@
 /// entity types and sounds, all of which 1.21.9 added to.
 module steps.s772_773.clientbound
 
-import nbt.tag.{Form, copy, write}
+import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s772_773.figures
 import steps.s772_773.golems
 import steps.s772_773.store.{COPPER_GOLEM, FALLING_BLOCK, MANNEQUIN, PLAYER, Store, metadata_index}
-import types.chunk.{sections}
+import types.chunk.{map_kinds, sections}
+import types.column.{Column}
 import types.item.{SetOf}
 import types.lpvec
 import types.metadata
@@ -26,6 +27,7 @@ import types.recipe.{recipe_display, slot_display}
 import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -441,22 +443,22 @@ impl Handler<Store> for Chunk {
         ctx.r.widen(after)
 
         let n = try ctx.r.count(MAX_LIST)
-        var kept = 0
         var entities = Writer.new()
-        for _ in 0usize..n {
-            var one = Writer.new()
-            try ctx.r.copy_to(mut one, 3usize)
-            let kind = try ctx.store.down.ids.block_entity(try ctx.r.varint())
-            one.varint(kind ?? 0)
-            try copy_nbt(mut ctx.r, mut one)
-            if kind != none {
-                entities.raw(one.into_bytes())
-                kept += 1
-            }
-        }
-        ctx.w.varint(kept)
+        ctx.w.varint(try map_kinds(ctx.store.down.ids, Form.Nameless, i32.wrap(n), mut ctx.r, mut entities))
         ctx.w.raw(entities.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try map_kinds(store.down.ids, Form.Nameless, column.count, mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 
@@ -630,10 +632,6 @@ impl Handler<Store> for MerchantOffers {
         }
         ctx.r.copy_rest_to(mut ctx.w)
     }
-}
-
-fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
-    try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
 /// `declare_recipes` (vanilla `update_recipes`): item property sets and stonecutter recipes.

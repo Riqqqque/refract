@@ -277,6 +277,51 @@ fn the_list_order_leaves_player_info() {
     assert(down(mut t, State.Play, "player_info", "4001{uuid}0a").len() == 0usize)
 }
 
+// Where 1.21.1 looks for the name of an added entry: behind the actions, the count and the UUID.
+fn listed_name(packet: String) -> String {
+    let hex = packet[packet.find(":")! + 1usize..]
+    var r = Reader.new(from_hex(hex))
+    _ = r.bytes(18usize)!
+    return r.string(16)!
+}
+
+@test
+fn a_plugins_lines_are_named_after_their_place() {
+    var t = translator(State.Play)
+    let (coins, rank) = ("11111111111111111111111111111111", "22222222222222222222222222222222")
+    // As Calcite sends them: listed, 40 ms, a text, and a place.
+    let words = "08000141"
+    let calcite = "0743616c63697465"
+    let first = down(mut t, State.Play, "player_info", "7901{coins}{calcite}00012801{words}05")
+    let second = down(mut t, State.Play, "player_info", "7901{rank}{calcite}00010001{words}04")
+    assert(first.len() == 1usize and second.len() == 1usize, "{first} {second}")
+    let (top, below) = (listed_name(first[0].copy()), listed_name(second[0].copy()))
+    // The higher place comes first, and both before every name of a player.
+    assert(top < below and below < "0", "{top} {below}")
+    assert(first[0].ends_with("00012801{words}"), "{first}")
+    // The same place again changes the text alone.
+    let same = down(mut t, State.Play, "player_info", "7001{coins}2801{words}05")
+    assert(same == ["{cb("player_info")}:3001{coins}2801{words}"], "{same}")
+    // Another place: it goes, and comes with another name.
+    let moved = down(mut t, State.Play, "player_info", "7001{coins}2801{words}03")
+    assert(moved.len() == 2usize and moved[0] == "{cb("player_remove")}:01{coins}", "{moved}")
+    assert(below < listed_name(moved[1].copy()) and moved[1].ends_with("00012801{words}"), "{moved}")
+    // Without a place it has the server's own name, and one that is gone is forgotten.
+    let last = down(mut t, State.Play, "player_info", "7001{coins}2801{words}00")
+    assert(last.len() == 2usize and listed_name(last[1].copy()) == "Calcite", "{last}")
+    assert(down(mut t, State.Play, "player_remove", "01{coins}") == ["{cb("player_remove")}:01{coins}"])
+    assert(down(mut t, State.Play, "player_info", "7001{coins}2801{words}03") == ["{cb("player_info")}:3001{coins}2801{words}"])
+}
+
+@test
+fn a_player_keeps_their_name() {
+    var t = translator(State.Play)
+    let who = "33333333333333333333333333333333"
+    // Added with a game mode, as every player is: survival, listed, 0 ms, a text, and a place.
+    let got = down(mut t, State.Play, "player_info", "7d01{who}0361626300000100010800014105")
+    assert(got == ["{cb("player_info")}:3d01{who}03616263000001000108000141"], "{got}")
+}
+
 @test
 fn movement_gets_its_flags_and_a_tick_end() {
     var t = translator(State.Play)
@@ -447,7 +492,7 @@ fn an_instrument_of_a_data_pack_comes_with_its_item() {
 // What the engine sends each way for the client's packet, as "<id:hex" to the client and ">id:hex".
 fn press(t: mut Translator, hex: str) -> List<String> {
     var out = Output.new()
-    _ = t.serverbound(id_of(767, State.Play, Bound.Serverbound, "enchant_item"), from_hex(String(hex)), mut out)
+    _ = t.serverbound(id_of(767, State.Play, Bound.Serverbound, "enchant_item"), from_hex(hex), mut out)
     for p in out.problems { panic(p.message) }
     var sent = List<String>()
     for p in out.to_client { sent.push("<{p.id}:{to_hex(out.body(p))}") }

@@ -9,7 +9,11 @@ import { played } from './sounds.js'
 /** The first version that makes each sound itself, and what it is called there, the newest first; before 1.9 by 1.8's own names. */
 const THUNDER = { by: 755, names: { 393: ['entity.lightning_bolt.thunder', 'entity.lightning_bolt.impact'], 107: ['entity.lightning.thunder', 'entity.lightning.impact'], 47: ['ambient.weather.thunder', 'random.explode'] } }
 const BREAKS = { by: 477, names: { 107: ['entity.item.break'], 47: ['random.break'] } }
+/** What is picked up is heard by itself since 1.9. */
+const POP = { by: 107, names: { 47: ['random.pop'] } }
+const RING = { by: 107, names: { 47: ['random.orb'] } }
 const WATCHED = /thunder|impact|explode|break$/
+const PICKED = /random\.(pop|orb)$|pickup$/
 const HANDS = /^dig\.|^step\.|^random\.click|(place|click_on|click|till|flatten|strip|hit)$/
 /** What the hands do: what is in them, the block they use, and what 1.8 and 1.12.2 hear of it. From 1.9 on the game plays the rest itself. */
 const DEEDS = [
@@ -47,6 +51,10 @@ export default {
       const there = `${x + 5} ${y} ${z + 5}`
       await hears('lightning', wanted(THUNDER, protocol), () => server.ask(`summon lightning_bolt ${there}`))
       await hears('silent lightning', [], () => server.ask(`summon lightning_bolt ${there} {Silent:1b}`))
+      watched = PICKED
+      await hears('an item picked up', wanted(POP, protocol), () => server.ask(`summon item ${x} ${y} ${z} {Item:{id:"minecraft:stick"},PickupDelay:0s}`))
+      await hears('experience picked up', wanted(RING, protocol), () => server.ask(`summon experience_orb ${x} ${y} ${z} {Value:1s}`))
+      watched = WATCHED
       const breaks = wanted(BREAKS, protocol)
       await server.order(`item replace entity ${ctx.username} armor.head with leather_helmet[damage=54]`)
       await hears('a helmet that breaks', breaks, () => server.ask(`damage ${ctx.username} 4 minecraft:cactus`))

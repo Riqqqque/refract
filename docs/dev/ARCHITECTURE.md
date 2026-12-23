@@ -97,7 +97,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   spyglass.calx         The narrow view through a spyglass, for a client that has none.
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
-  unheard.calx          The thunder and the gear that breaks, which today's server leaves to the game and an older game to the server.
+  unheard.calx          The thunder, the gear that breaks and, on 1.8, what is picked up, which today's server leaves to the game and an older game to the server.
   own_hands.calx        What 1.8 doesn't hear of the player's own hands: blocks put down (gen/places.calx), buttons, a hoe; and up to 1.12.2 an axe on a log.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
@@ -197,7 +197,7 @@ A step lives in `engine/steps/sLLL_HHH/` and describes one adjacent pair. For ea
 | drop | The other side has no such packet and needs nothing in its place. | None |
 | custom | A function that may emit any number of packets toward the client and toward the server, read and write the step's connection storage, and ask for a state change. | Whatever it does |
 
-A rewrite or custom can have a quick handler that looks at the packet first, for the small packets that come most often (STEPS.md, "Quick handlers"), and it says which metadata packets can go by it (STEPS.md, "Plain metadata").
+A rewrite or custom can have a quick handler that looks at the packet first, for the small packets that come most often (STEPS.md, "Quick handlers"), and it says which metadata packets can go by it (STEPS.md, "Plain metadata"). A chunk is taken apart once and put together once for all the steps in a row that can take it so (STEPS.md, "A chunk in one piece").
 
 A step must give an action for every packet that exists on only one side. `calx test` on the step
 fails if one is missing. A packet without one is **unhandled**. A stub is a step with no actions

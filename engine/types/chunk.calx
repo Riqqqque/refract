@@ -36,6 +36,7 @@
 /// (`LevelChunkSection.write` and `PalettedContainer.Data.write`, 1.21.1 jar).
 module types.chunk
 
+import nbt.tag.{Form, copy, skip}
 import types.ids.{Ids}
 import wire.{Reader, Writer, from_hex, to_hex}
 
@@ -137,6 +138,30 @@ fn walk(ids: Ids, r: mut Reader, w: mut Writer, marked: List<bool>, count: i32) 
         _ = try r.bytes(rest)
     }
     return found
+}
+
+/// Copies the `n` block entities of a chunk whose type `ids` has an ID for, with that one, and gives how many those are. Their data
+/// has a root in form `form`.
+pub fn map_kinds(ids: Ids, form: Form, n: i32, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    var kept = 0
+    for _ in 0..n {
+        // Packed x and z, y.
+        let start = r.mark()
+        try r.skip(3usize)
+        let to = try ids.block_entity(try r.varint())
+        if let kind = to {
+            let after = r.mark()
+            r.seek(start)
+            try r.copy_to(mut w, 3usize)
+            r.seek(after)
+            w.varint(kind)
+            try copy(mut r, mut w, form, form)
+            kept += 1
+        } else {
+            try skip(mut r, form)
+        }
+    }
+    return kept
 }
 
 // Whether every byte left in `r` is zero; `r` doesn't move.

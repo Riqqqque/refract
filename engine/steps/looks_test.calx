@@ -16,6 +16,7 @@ import step.{MEMORY, NO_MEMORY}
 import steps.all.{step_between}
 import steps.s777_778.armor.{own_leather}
 import steps.s777_778.packs.{PACK, ready_message}
+import std.nbt.{Tag}
 import std.zlib.{crc32}
 import textures.alike.{sent_as}
 import textures.joined.{Joined, mark_of}
@@ -419,6 +420,78 @@ fn a_client_that_says_no_gets_the_usual_stand_ins() ! Error {
             assert(rig.answer(action) == ["block_change"])
             assert((try rig.shown()) == plain[usize.wrap(LITTER)] and not rig.t.holding())
         }
+    }
+}
+
+// A chunk with coated blocks for a client that has the pack, and what comes with it.
+fn with_coats(client: i32, step_by_step: bool) -> List<String> {
+    var rig = Rig.new(client, ON)
+    if step_by_step { rig.t.diagnose() }
+    rig.t.set_state(State.Configuration)
+    var world = LinkedMap<String, Tag>()
+    world.insert(String("min_y"), Tag.Int(0))
+    world.insert(String("height"), Tag.Int(48))
+    var worlds = Writer.new()
+    worlds.string(String("minecraft:dimension_type"), MAX_STRING)
+    worlds.varint(1)
+    worlds.string(String("minecraft:overworld"), MAX_STRING)
+    worlds.bool(true)
+    write(mut worlds, Form.Nameless, some(Tag.Compound(world)))
+    _ = rig.setup("registry_data", worlds)
+    rig.t.set_state(State.Play)
+    rig.login()
+    _ = rig.server("chunk_batch_start", Writer.new())
+    _ = rig.answer(LOADED)
+    var at = Writer.new()
+    for v in [2.5, 20.0, 1.5] { at.f64(v) }
+    at.u8(1)
+    _ = rig.does("position", at)
+    let coats = looks_for(client).coats
+    var coated = -1
+    for (first, count) in coats.runs() {
+        for state in first..first + count { if coated == -1 and coats.count(state) > 0 { coated = state } }
+    }
+    var data = Writer.new()
+    // One section all of a block with a coat, one with some among stone, and one without any.
+    for palette in [[coated].to_list(), [1, coated].to_list(), [1, 0].to_list()] {
+        data.i16(4096)
+        data.i16(0)
+        data.u8(if palette.len() == 1 { 0 } else { 4 })
+        if palette.len() > 1 { data.varint(2) }
+        for state in palette { data.varint(state) }
+        if palette.len() > 1 { for i in 0..256 { data.i64(if i % 50 == 0 { 0x1000100010001000 } else { 0 }) } }
+        data.u8(0)
+        data.varint(1)
+    }
+    var w = Writer.new()
+    for _ in 0..2 { w.i32(0) }
+    w.varint(0)
+    let bytes = data.into_bytes()
+    w.byte_array(bytes)
+    w.varint(0)
+    // No light.
+    for _ in 0..6 { w.varint(0) }
+    rig.out = Output.new()
+    _ = rig.server("map_chunk", w)
+    var got = List<String>()
+    for i in 0..6 {
+        for (n, name) in rig.names().enumerate() { got.push("{name} {to_hex(rig.out.body(rig.out.to_client[n]))}") }
+        for p in rig.out.problems { got.push(p.message.copy()) }
+        // The coats come when the server has sent the last chunk, and what waits goes with the packets after it.
+        var next = Writer.new()
+        if i == 0 { next.varint(1) } else { next.i64(5) }
+        _ = rig.server(if i == 0 { "chunk_batch_finished" } else { "keep_alive" }, next)
+    }
+    return got
+}
+
+@test
+fn a_chunk_in_one_piece_has_the_coats_it_has_step_by_step() {
+    // From 1.20.2 on the pack has coats, but for the version that gets them as blocks. An older client's login needs a whole world.
+    for client in protocols().filter(|p| p >= 764 and p < 778 and not looks_for(p).coats.is_empty()) {
+        let (whole, steps) = (with_coats(client, false), with_coats(client, true))
+        assert(whole.any(|p| p.starts_with("map_chunk ")) and whole.any(|p| p.starts_with("spawn_entity ")), "{client}: {whole.map(|p| p[..p.len().min(60)]).join(", ")}")
+        assert(whole == steps, "{client}")
     }
 }
 
