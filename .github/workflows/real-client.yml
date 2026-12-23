@@ -393,11 +393,31 @@ jobs:
       - name: npm ci
         run: npm ci --prefix tests/harness --no-audit --no-fund
 
+      # For evening.js, which weighs what an older player costs.
+      - name: Name the compiler
+        if: contains(matrix.run, '--weigh')
+        run: |
+          echo "CALX_RELEASE=$(sed -n 's/^  CALX_RELEASE: //p' .github/workflows/ci.yml)" >> "$GITHUB_ENV"
+      - if: contains(matrix.run, '--weigh')
+        uses: ./.github/actions/calx
+        with:
+          builds: xlate
+          xlate: ${{ runner.temp }}/xlate
+          only-xlate: true
+
+      - if: contains(matrix.run, '--count')
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y valgrind > /dev/null
+      - if: contains(matrix.run, '--perf')
+        run: sudo apt-get update -qq && sudo apt-get install -qq -y linux-tools-common "linux-tools-$(uname -r)" > /dev/null && perf --version
+
       - name: Run
         env:
           BOTS: ${{ matrix.run }}
+          REFRACT_XLATE: ${{ runner.temp }}/xlate
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
+          # For evening-pair.js, which plays with the build of another run too.
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/plugin
           cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/

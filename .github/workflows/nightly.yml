@@ -6,6 +6,8 @@
 #
 # And it has five of the games play on one server, who see each other and join in the same second.
 #
+# And it plays two evenings, one of them in a town of newer blocks, that fail if the server's memory keeps growing (docs/dev/TESTING.md, "An evening with many players").
+#
 # And it has the code of every game read every value a server can send, logs in online with every version, and has a bot go through a whole session on each.
 name: nightly
 
@@ -49,7 +51,7 @@ jobs:
       at_once: "27"
       per_machine: "2"
       several: 1.8.9,1.12.2,1.16.5,1.20.1,26.4.1
-      bots: online.js --every-way; refract-e2e.js --at-once 6 --part 1/2; refract-e2e.js --at-once 6 --part 2/2; textures.js --sounds 1.9.4,1.12.2,1.16.5,1.20.4,26.3 --fresh none --clients none --fetch none --no-asked
+      bots: online.js --every-way; refract-e2e.js --at-once 6 --part 1/2; refract-e2e.js --at-once 6 --part 2/2; textures.js --sounds 1.9.4,1.12.2,1.16.5,1.20.4,26.3 --fresh none --clients none --fetch none --no-asked; evening.js --players 20 --minutes 6 --rest 10 --steady 8; evening.js --players 4 --clients 1.16.5,1.19.3,1.19.4,1.20.1 --town --minutes 6 --rest 10 --steady 8
 
   checks:
     name: Checks

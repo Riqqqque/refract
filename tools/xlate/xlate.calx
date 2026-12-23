@@ -2,7 +2,8 @@
 ///
 /// ```
 /// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--sounds] [--pack <url>] [--strict]
+///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory [--beside <protocols>]] [--settings <toml>] [--sounds] [--pack <url>]
+///       [--strict]
 /// ```
 ///
 /// Standard input is a stream of packets going `bound`, in the format of the side they come
@@ -35,6 +36,9 @@
 /// the start and for each input packet instead of the translated packets: the bytes in use, the bytes the heap
 /// has taken from the system and, for a packet, the processor time in microseconds, the loop turns and the most it has held at once. Such a heap gives
 /// nothing back until the player leaves, so the second number is what the player costs.
+/// `--beside 47,340,340` has players of these versions get each packet too, after the one that is measured. Then little of
+/// what that one needs is still in the processor's cache when its next packet comes, as on a server with many players.
+/// The first three numbers but the time are then about all of them together.
 ///
 /// Exit status: 0 if no handler failed, 1 if a handler failed or the input wasn't a stream of
 /// frames, 2 if the arguments were wrong or the chain couldn't be built.
@@ -82,6 +86,8 @@ struct Args {
     pack: String?
     /// Write what a player's heap holds after each input packet, in place of what the packets became.
     memory: bool
+    /// With --memory: the versions of players who get each packet too, with commas between them.
+    beside: String?
     /// Refuse to start if any step of the chain leaves a packet unhandled.
     strict: bool
 }
@@ -298,9 +304,9 @@ fn settings_of(args: Args) -> Settings? {
 }
 
 // The plugin lets go of the catalog of steps once the chain is made, and so does this.
-fn started(args: Args, state: State, join: bool) -> Translator? {
+fn started(args: Args, client: i32, state: State, join: bool) -> Translator? {
     var catalog = atlas()
-    let ok(made) = Translator.new(mut catalog, args.client, args.server, Mode.Lenient) else return none
+    let ok(made) = Translator.new(mut catalog, client, args.server, Mode.Lenient) else return none
     var t = made
     if let settings = settings_of(args) { t.configure(settings) }
     if args.sounds { t.sounding(true) }
@@ -319,7 +325,15 @@ const INPUT: usize = 262144
 // Translates standard input inside `heap` and writes what the heap comes to. Gives how many handlers failed, or none
 // if the input can't be read.
 fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64? {
-    var t = started(args, state, join) else return none
+    var t = started(args, args.client, state, join) else return none
+    var others = List<Translator>()
+    if let beside = args.beside {
+        for one in beside.split(",") {
+            let client = i32.parse(one) else return none
+            let other = started(args, client, state, join) else return none
+            others.push(other)
+        }
+    }
     var times = Times { wanted: true, spent: [] }
     var out = Output.new()
     println("{heap.used()} {memory().0} 0 0 {heap.peak()}")
@@ -348,6 +362,9 @@ fn weigh(heap: Heap, args: Args, state: State, join: bool, only: Bound?) -> i64?
                 }
             }
             println("{heap.used()} {memory().0} {nanos / 1000} {turns} {heap.peak()}")
+            for i in 0usize..others.len() {
+                _ = if bound == Bound.Clientbound { others[i].clientbound(head.0, body, mut out) } else { others[i].serverbound(head.0, body, mut out) }
+            }
         }
         var rest = List<u8>()
         rest.reserve(INPUT)

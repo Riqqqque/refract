@@ -185,7 +185,7 @@ export class ModernDriver {
 
   /** What a client sends each tick: its move, if any, and the end of the tick. */
   tick () {
-    if (this.ended) return
+    if (this.ended || this.soaring) return
     if (this.waiting) {
       if (!this.world.columns.has(chunk(this.at)) || !this.ground()) return
       this.waiting = false
@@ -403,6 +403,16 @@ export class ModernDriver {
       await sleep(run ? 50 : 55)
     }
     await sleep(100)
+  }
+
+  /** While on, the caller moves the player with `soar`, a whole tick each: the game takes one position a tick. */
+  inAir (on) { this.move = null; this.soaring = on }
+
+  /** One tick's move to `p`, looking as it says in degrees. */
+  soar (p, onGround = false) {
+    this.at = { ...this.at, ...p }
+    this.send('position_look', { ...this.at, flags: { onGround, hasHorizontalCollision: false } })
+    this.send('tick_end')
   }
 
   /** Jumps, and calls `falling` with the height above the ground on every tick of the way down. */

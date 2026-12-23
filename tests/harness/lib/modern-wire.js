@@ -109,6 +109,7 @@ export class ModernClient {
         if (this.buffer.length < end) return
         const payload = decodeFrame(this.buffer.subarray(length.size, end), this.threshold)
         this.buffer = this.buffer.subarray(end)
+        this.keep?.(this.state, payload)
         packet = checkedPacket(this.version, this.state, 'toClient', payload)
       } catch (err) {
         this.report.parseErrors.push({ state: this.state, error: err.message })

@@ -225,6 +225,8 @@ export async function startCalcite (opts) {
     saveSharedCache(dir)
     if (opts.copyLogTo) {
       try { fs.copyFileSync(logFile, opts.copyLogTo) } catch {}
+      // Calcite's report on a plugin that failed or went over its time names the packet, which the log doesn't.
+      try { fs.cpSync(path.join(dir, 'crash-reports'), path.join(path.dirname(opts.copyLogTo), 'crash-reports'), { recursive: true }) } catch {}
     }
     if (!opts.keep) await removeDir(dir)
   }

@@ -1501,6 +1501,68 @@ made without the room it needs: use `Writer.room` for it.
 The same walk says what a chunk takes: at most 234,000 turns up to 1.15.2 and 49,000 from 1.16 on, with a limit a little above. With many
 players on a server most of the time goes there ([how to write such a loop](STEPS.md#what-comes-many-times)).
 
+## An evening with many players
+
+`evening.js` answers what many older players cost a server: its memory, its processor time and Refract's part of every tick. It starts a
+server with a world the game made and a village in it. Players of the versions people use build and dig, open chests, fight a zombie, walk
+and fly over new land, go to the Nether, leave and come back, all with ordinary packets. They look at little of what they are sent, so this
+is no test of what a player sees: that is what the [survival suite](#survival-gameplay) is for.
+
+```sh
+node tests/harness/bin/evening.js --task <name> --players 7 --minutes 4 --stay 90 --rest 15             # does the tool itself still work
+node tests/harness/bin/evening.js --task <name> --players 20 --minutes 4                                # what older players cost
+node tests/harness/bin/evening.js --task <name> --players 20 --minutes 4 --clients 26.4.1 --no-plugin   # the same evening without Refract
+```
+
+**Numbers come from GitHub's machines**, never from a computer somebody works on. Several programs go in one run, each on a machine of its
+own, and an evening of 4 minutes is done in ten:
+
+```sh
+evening="evening.js --players 20 --minutes 4"
+gh workflow run real-client.yml --ref <branch> -f versions=none -f bots="$evening;$evening --perf 60;$evening --clients 26.4.1 --no-plugin"
+node tests/harness/bin/wait.js <run>
+```
+
+The players run on the same machine as the server, which has 4 processors, so they slow it down as well. The report says how long each of
+the server's threads ran and how long it waited for a processor, for each tick. Don't take the numbers for those of a server of your own.
+
+**GitHub's machines are not alike**: the same code took a third more on one than on another. So whether a change helps is only seen on one
+machine. `evening-pair.js` plays with two builds in turn, before, after, after, before. A build is a file, or the number of a run whose build it fetches:
+
+```sh
+gh workflow run real-client.yml --ref <branch> -f versions=none -f bots="evening-pair.js --before <run> --after <run>"
+```
+
+| Option | What it is for |
+|---|---|
+| `--perf 60` | Looks for so many seconds at what the server spends its time on, with Linux's `perf`: `perf.txt` in the run's file has the share of every function. |
+| `--steady 8` | Fails with `KEEPS GROWING` if the server has over 8 MiB more for each player in the last quarter than in the second. Every night does it with 20 players and with `--town`. A server that kept growing had 12 MiB more and up, a sound one 3 at most. With fewer than 20 the usual evening is no use for it: the land they load is still 11 to 16 MiB a player in that time. [What makes a player's heap grow](CALCITE_LIMITS.md#what-the-host-controls). |
+| `--town` | Not the usual evening: everybody takes the pack with the newer textures and runs through a town of newer blocks. From 1.14 on the nearest of them have displays or armor stands over their stand-ins. |
+| `--at-once` | Everybody joins in the same second, as after a restart. |
+| `--record` | Keeps what the server sent the first 26.4.1 player, for `weigh.js` and `xlate`. Such a file has the game's world in it: never put it in the repository or in an artifact. |
+| `--weigh` | Sends that through the translator for each older version, in a heap like the one Calcite gives a player: what the heap holds, how long a packet takes, and which were the largest and the dearest. `weigh.js` does the same with a file you kept. |
+| `--crowd 18` | With `--weigh`: among so many players who get each packet in turn, so that little is still in the processor's cache. With `--perf` also function by function. |
+| `--count 1.8.9` | With `--weigh`: the instructions of each function, counted by valgrind, which are the same every time. |
+
+### What older players cost
+
+*Measured* on 23 December 2026 on GitHub's machines with 4 processors, the players on the same machine. Everybody builds, digs, fights and flies
+over new land all the time, which is more than on most evenings.
+
+| Who plays | The server's memory | A tick | Refract in it |
+|---|---|---|---|
+| 20 of seven versions, 1.8.9 to 26.4.1 (runs 51243068002 and 51252742885) | 1.03 to 1.08 GB, level from the second minute on | 47 to 85 ms | 8.6 to 18.5 ms |
+| 20 on 26.4.1 without Refract (51211061129) | 0.84 GB, level | 34 ms | |
+| 50 of seven versions (51252768981) | 1.5 GB | 124 ms | 29 ms |
+| 50 on 26.4.1 without Refract (51252768981) | 1.1 GB | 96 ms | |
+| 20 on 1.16.5 to 1.20.1 in a town of displays and armor stands (51252742885) | 0.54 GB, level | 18 ms | 5.7 ms |
+
+- **Memory**: what Refract keeps of a player is 16 MiB on 1.8.9, 15 on 1.12.2, 12 on 1.16.5, 11 on 1.20.1, 9 on 1.21.1, 6 on 1.21.8 and 1 on 26.3
+  (`--weigh`). It is given back when they leave.
+- **Time**: 0.3 to 0.9 ms of each tick for a player, most of it for chunks. A machine like this one is full with 20 such players also without Refract.
+- **More than 20 ms in one call** costs a player the connection. It happened 10 times in 63 evenings with 197 million calls, always with a chunk
+  ([what is known](ROADMAP.md#remaining-work)).
+
 ## The meaning of every field
 
 `semantics.js` sends every value of every field of every packet through one step at a time, both ways, and compares what each

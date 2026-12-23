@@ -68,7 +68,7 @@ Every single version, how each number is counted, and what was played in Mojang'
 - **On a slow connection** a filled bundle can jump back for a moment when a player on 1.17 to 26.3 puts something in it or takes something out. With 0.2.0 it does so when it
   is only moved too, and so do other items: any stack on 1.16.5 and older, when the player clicks quickly, and items shown as another one on 1.21.5 to 26.3. The version after
   0.2.0 has all of that mended.
-- **Not tried yet**: many players at once, and real accounts on more than four versions. Online login on the others was tested with
+- **Not tried yet**: more than 50 players who all play at once, and real accounts on more than four versions. Online login on the others was tested with
   a login service of our own.
 
 [The whole list](../docs/dev/ROADMAP.md#remaining-work) says how sure each entry is. Found something else?
