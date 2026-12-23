@@ -163,6 +163,23 @@ From 1.14 on there are three rules more:
 - **A block no higher than a carpet may go on something without a body.** The player's game then has them stand a pixel lower than the server does, and the engine tells the server the height it expects
   (`engine/gen/obstacles.calx`).
 
+### Displays over a stand-in
+
+From 1.19.4 on a game has items on display, and a display can lie over a block. So a block that no state is left for keeps its stand-in, and Refract lays its *coat* over that:
+displays of items that draw the newer block (`tools/textures/coats.js`, `engine/steps/s777_778/laid.calx`). Nothing can touch a display. What the player bumps into, aims at, clicks and digs is
+the stand-in under it, and light falls on both alike.
+
+| | What Refract does about it |
+|---|---|
+| **The stand-in may not stick out.** A display can't hide what is beside it | Only a block that covers its stand-in whole gets one: stairs on stairs, a wall on a wall, a lantern on a lantern. `coats.js` compares them dot for dot, in every state |
+| **Two faces in one place flicker** | A coat is a five-thousandth of a block larger on each side, which is too little to hide the frame around the block or the cracks in it. Beyond the player's reach a game can't tell so little apart, and the whole coat moves up to a hundredth of a block toward the player |
+| **A display is as bright as the place it is in.** The lower side of stairs fills its block's, so it's dark on one side and light on the other | A side that fills the block's is a model of its own, shown from the place beside it, and only while the player can come to see that side |
+| **Each display is an entity**, and a city of them is slow | At most 512 are out, for the nearest blocks within 32 blocks. A block takes one to seven. They are looked for anew each time the player has gone a block |
+| **Whole blocks** let no light in, so a display in one is black | They get none. Most of them have a state to go on anyway |
+| **What the game draws by code**: copper chests, signs, a straw bed | There is no model to lay over it |
+
+A coat is for the eye only. The sound, the crumbs of a broken block and the map's color are those of the stand-in, as before.
+
 ### 1.8 to 1.12.2
 
 These games have no spare states, only spare *lines*. The client's code says which line of a blockstates file draws a state, and leaves out what it
