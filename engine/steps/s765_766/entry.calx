@@ -59,6 +59,9 @@ pub fn step() -> Step {
     t.custom<LevelParticles>(down, play, cb, "world_particles")
     t.rewrite<Explode>(down, play, cb, "explosion")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // What a bogged has of its own starts at 16.
+    t.plain_below(down, play, cb, "entity_metadata", 16)
     t.rewrite<Commands>(down, play, cb, "declare_commands")
     t.rewrite<UpdateRecipes>(down, play, cb, "declare_recipes")
     t.rewrite<PlayTags>(down, play, cb, "tags")

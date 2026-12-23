@@ -6,7 +6,8 @@ module steps.s765_766.clientbound
 import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.blocks.{entity_down}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s765_766.items.{Stack, read_cost, read_stack, slot_down, write_slot}
 import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, read_particle, rgb, write_particle}
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
@@ -488,6 +489,15 @@ impl Handler<Store> for EntityMetadata {
             ctx.w.raw(value.into_bytes())
         }
         ctx.w.u8(END)
+    }
+}
+
+// A cloud's color is among its first entries in 1.20.4, and so is what a spawner's item is shown as.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        let kind = store.entities.get(entity) ?? -1
+        return if kind == AREA_EFFECT_CLOUD_766 or kind == OMINOUS_ITEM_SPAWNER_766 { Seen.Full } else { Seen.Same }
     }
 }
 

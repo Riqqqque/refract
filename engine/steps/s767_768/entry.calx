@@ -56,6 +56,8 @@ pub fn table() -> Table<Store> {
     t.quick<EntityMoveLook>(down, play, cb, "entity_move_look")
     t.custom<EntityLook>(down, play, cb, "entity_look")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // An arrow's being in the ground is at 10.
+    t.plain_below(down, play, cb, "entity_metadata", 10)
     t.custom<EntityStatus>(down, play, cb, "entity_status")
 
     // Clientbound play: containers.

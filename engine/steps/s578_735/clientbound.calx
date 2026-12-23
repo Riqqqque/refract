@@ -11,7 +11,8 @@ module steps.s578_735.clientbound
 import nbt.tag.{Form, read, write}
 import std.bytes.{find}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, BEE, PARROT, attribute, biome, custom_stat, enchantment, has_attribute, is_fire, jumps, menu}
 import steps.s578_735.text
 import types.commands.{StandIn, tree, word}
@@ -205,6 +206,17 @@ impl Handler<Store> for EntityMetadata {
             ctx.store.wolves.insert(id, temper)
         }
         ctx.w.u8(0xFF)
+    }
+}
+
+// What an arrow, a trident and a bobber have moves from 8 on.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return match store.kinds.get(entity) {
+            some(Kind.Arrow) | some(Kind.Trident) | some(Kind.Bobber) => Seen.Full,
+            _ => Seen.Same,
+        }
     }
 }
 

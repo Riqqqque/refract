@@ -18,7 +18,7 @@ The first job, "What the change reaches", takes some seconds and says which of t
 | Job | What | On |
 |---|---|---|
 | Calx check | `calx check` and `fmt --check`, four files at a time (`.github/scripts/calx-ci.sh`) | Linux, Windows |
-| Calx test | `calx test` for every file with tests, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
+| Calx test | The engine's tests as one program on one machine of each system, and `calx test` for each of the other files with tests ([below](#the-engines-tests-as-one-program)). On `main` and at night `calx test` for every file, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
 | Plugin | `calx doctor` and the native plugin | Linux, Windows |
 | Every packet on every version (1 to 2) | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, four programs at a time on a machine (`together.sh`) | Linux |
 | Every item (1 to 3) | Every item to a third of the versions and back. The last also puts the three together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
@@ -28,11 +28,23 @@ The first job, "What the change reaches", takes some seconds and says which of t
 A new check goes where it fits, and into a job of its own when that job would take longer than the others. Take a program that uses one processor
 into `SWEEPS` of `.github/scripts/ci-plan.mjs`, and tell `tests/harness/lib/reach.js` of it. A new push to a pull request stops the run of the one before.
 
-Which machine runs a test file follows from the file's name. To run one machine's share yourself: `calx-ci.sh test 1/3`; without a part it runs
+On `main` the file's name says which machine runs a test file. To run one machine's share yourself: `calx-ci.sh test 1/3`; without a part it runs
 them all. A test of the harness fails when `ci.yml` leaves a part out. If a test takes more than about ten seconds, name it in `slow` in that script.
 
 To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --out part-1.json`, and `item-table.js --from <folder> --check` for the whole.
 
+
+### The engine's tests as one program
+
+`calx test` takes one file, and builds a program of all that the file uses. The engine has more than 300 files with tests, which need nearly the same, so compiling was most of the work. For a pull request that reaches more than eight
+of them, [`engine-tests.js`](../../tests/harness/bin/engine-tests.js) writes a copy of the engine with one more module that calls all the tests, and compiles that once, with `-O1`. Calx's checks of a program's memory stay in it.
+What fails there runs once more by itself, and that counts: the log has its message and trace.
+
+A file with tests has a process of its own in it, and in the five longest files each test has. So a test that crashes takes along only what comes after it in its file. The run counts the tests in the sources, and one that `calx test` hasn't called
+`ok` by its name is red, whether it failed or never ran. When nothing has been said for three minutes, the first file nothing is known of is stopped and named, and the others go on without it.
+
+**What a pull request no longer finds by itself:** a fault that only shows when a file is compiled alone or without `-O1`, such as an import that only the other files' tests make work. `main` runs each file by itself, so it finds that minutes after the merge,
+and so do the nightly and `ci` by hand. To run it on a branch before the merge: `gh workflow run ci.yml --ref <branch>`. A pull request that changes `ci.yml`, or something else that decides how the checks run, also does that.
 
 ### Only what a change reaches
 
@@ -141,6 +153,12 @@ its own branch or `main` has stored**, never another branch's. So `main` stores,
 
 **Nothing is built twice from the same sources.** The sum in the last two is made from what is in the sources, the compiler and, for the plugin, the Calcite that packs it (`built-key.sh`), and
 not from the commit. So a branch that changes a test or a page takes the files of `main`, and a second run on a branch those of the first. A release is always built.
+
+**The translator is linked without ThinLTO** (`CALX_LTO=0`), here as in `check.js`. On four machines that each did both (run 51237426200, 23 December) a build after one comment more in `engine/wire.calx` went from 18 to 26 seconds
+down to 1 to 2, all ten sweeps together took 5 to 8 seconds longer, and every sweep said the same. So the sweeps no longer see the engine as the optimized link leaves it. The plugin still goes through it, and the bots,
+the visits and the round before a release play that one.
+
+**Windows links on all processors already.** One thread took 262 seconds against 217 (run 51208240954), and leaving out the line numbers 171 against 138 (run 51208705376), so neither was kept.
 
 After each push to `main` the job `tidy` runs `.github/scripts/tidy-caches.mjs`. It deletes all of Calx's builds but the
 two newest of each system and kind, all finished files but the two newest of each kind on each branch, and every copy a branch keeps of something `main` has. To see what it would delete:

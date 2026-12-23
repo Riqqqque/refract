@@ -90,6 +90,8 @@ pub fn step() -> Step {
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<SpawnLiving>(down, play, cb, "spawn_entity_living")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // 1.17 put how long an entity has been in powder snow at 7.
+    t.plain_below(down, play, cb, "entity_metadata", 7)
 
     // Clientbound play: registry IDs.
     t.rewrite<DiggingAck>(down, play, cb, "acknowledge_player_digging")

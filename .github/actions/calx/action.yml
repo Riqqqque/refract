@@ -29,7 +29,7 @@ runs:
         OPTIONS: --release --fuel
       run: |
         echo "options=$OPTIONS" >> "$GITHUB_OUTPUT"
-        echo "key=$(bash "$GITHUB_ACTION_PATH/../../scripts/built-key.sh" xlate "$OPTIONS")" >> "$GITHUB_OUTPUT"
+        echo "key=$(bash "$GITHUB_ACTION_PATH/../../scripts/built-key.sh" xlate "$OPTIONS CALX_LTO=0")" >> "$GITHUB_OUTPUT"
     - id: xlate
       if: inputs.xlate != ''
       uses: actions/cache/restore@v4
@@ -78,6 +78,8 @@ runs:
       shell: bash
       env:
         XLATE: ${{ inputs.xlate }}
+        # Optimizing it as a whole takes up to 25 s and saves the sweeps two to four (docs/dev/CI.md, "Caches"). What is released is built with it.
+        CALX_LTO: "0"
       run: calx build ${{ steps.translator.outputs.options }} tools/xlate/xlate.calx -o "$XLATE"
     - if: inputs.xlate != '' && steps.xlate.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4

@@ -44,6 +44,9 @@ pub fn step() -> Step {
     t.quick<EntityVelocity>(down, play, cb, "entity_velocity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // What a player has of its own starts at 15.
+    t.plain_below(down, play, cb, "entity_metadata", 15)
     t.custom<Respawn>(down, play, cb, "respawn")
     t.custom<Second>(down, play, cb, "update_time")
     t.rewrite<SpawnPosition>(down, play, cb, "spawn_position")

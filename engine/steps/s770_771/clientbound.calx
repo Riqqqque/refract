@@ -7,7 +7,7 @@ import nbt.tag.{Form, copy}
 import session.{Seen}
 import step.{Ctx, Handler, Quick}
 import steps.s770_771.ghastlings
-import steps.s770_771.store.{FALLING_BLOCK, Ghast, HAPPY_GHAST, SCALE_770, Store, custom_stat}
+import steps.s770_771.store.{FALLING_BLOCK, GLOW_ITEM_FRAME, Ghast, HAPPY_GHAST, ITEM_FRAME, PAINTING, SCALE_770, Store, custom_stat}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.metadata
@@ -146,6 +146,15 @@ impl Handler<Store> for EntityMetadata {
             ghastlings.grow(mut ctx, entity, b)
         }
         ctx.to_client("entity_metadata", out)
+    }
+}
+
+// What a happy ghast has is kept, and what a frame and a painting have moves from 8 on.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        let kind = store.entities.get(entity) ?? -1
+        return if kind == HAPPY_GHAST or kind == ITEM_FRAME or kind == GLOW_ITEM_FRAME or kind == PAINTING or store.ghasts.contains(entity) { Seen.Full } else { Seen.Same }
     }
 }
 

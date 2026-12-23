@@ -18,6 +18,7 @@ import session.{Codec, Nothing, Seen, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State}
 import step.{Ctx, Handler, LoginHandler, Quick, Step, Table, expect_complete}
+import types.plain
 import wire.{Reader, Writer, from_hex, to_hex}
 
 fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
@@ -1145,4 +1146,68 @@ fn a_quick_handler_alone_rewrites_the_packet() {
     _ = t.clientbound(0, from_hex("03"), mut out)
     assert(out.to_client.is_empty() and out.problems.len() == 1usize)
     assert(out.problems[0].message.contains("asks for the full one"), out.problems[0].message)
+}
+
+fn metadata_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
+    if state == State.Play and bound == Bound.Clientbound { return [String("spawn"), String("entity_metadata")] }
+    return []
+}
+
+// Writes behind a metadata packet that it had it.
+struct Marks {}
+
+impl Handler<Sum> for Marks {
+    fn run(ctx: mut Ctx<Sum>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.u8(0xEE)
+    }
+}
+
+struct Watched {}
+
+impl Handler<Sum> for Watched {
+    fn run(ctx: mut Ctx<Sum>) ! Error {
+        ctx.store.seen = try ctx.r.varint()
+        ctx.w.varint(ctx.store.seen)
+    }
+}
+
+impl Quick<Sum> for Watched {
+    fn see(store: mut Sum, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if (try r.varint()) == store.seen { Seen.Full } else { Seen.Same }
+    }
+}
+
+// The newest step leaves what is below 9 alone, the next one what is below 16 if the entity isn't the one it watches, and the
+// last one all that is plain.
+fn metadata_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Sum>.new(lo, hi)
+    let (down, play, cb) = (Dir.Down, State.Play, Bound.Clientbound)
+    if lo == 764 { t.rewrite<Watched>(down, play, cb, "spawn") }
+    t.rewrite<Marks>(down, play, cb, "entity_metadata")
+    if lo == 764 { t.quick<Watched>(down, play, cb, "entity_metadata") }
+    t.plain_below(down, play, cb, "entity_metadata", if lo == 765 { 9 } else if lo == 764 { 16 } else { plain.ODD })
+    return some(t.build(new_sum))
+}
+
+@test
+fn plain_metadata_goes_by_the_steps_that_leave_it_alone() {
+    var a = Atlas.new([763, 764, 765, 766], metadata_names, metadata_steps)
+    var t = in_play(mut a, 763, 766)
+    var out = Output.new()
+    _ = t.clientbound(0, [7], mut out)
+    let runs = t.stats.handlers
+    // Air goes by all three, and the second one is asked.
+    _ = t.clientbound(1, from_hex("050101ac02ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("050101ac02ff")] and t.stats.handlers - runs == 1u64)
+    // The first one has health, and what it makes of it is no whole packet any longer.
+    _ = t.clientbound(1, from_hex("05090341a00000ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("05090341a00000ffeeeeee")])
+    // The second one has every packet of the entity it watches.
+    _ = t.clientbound(1, from_hex("070101ac02ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("070101ac02ffeeee")])
+    // An item is never plain.
+    _ = t.clientbound(1, from_hex("05010700ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("05010700ffeeeeee")] and out.problems.is_empty())
 }

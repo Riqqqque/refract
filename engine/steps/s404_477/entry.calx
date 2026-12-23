@@ -31,6 +31,8 @@ pub fn step() -> Step {
     t.custom<SpawnPlayer>(down, play, cb, "named_entity_spawn")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    // The pose is at 6 since 1.14.
+    t.plain_below(down, play, cb, "entity_metadata", 6)
     t.custom<Equipment>(down, play, cb, "entity_equipment")
     t.custom<TileEntity>(down, play, cb, "tile_entity_data")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")

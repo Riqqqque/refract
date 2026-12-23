@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { cameOf, opened, testProgram } from '../lib/test-program.js'
+import { cameOf, opened, rootOf, runAll, testProgram } from '../lib/test-program.js'
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tests-'))
 
@@ -63,4 +63,56 @@ fn f1_of_wire_0() ! Error {
     assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'FAIL  f0_of_steps_looks_test_1: exit code 1', 'FAIL  f1_of_wire_0: exit code 1'), { [looks]: ['hides'], [wire]: [] })
     assert.deepEqual(said("engine/wire.calx:3: error: something's wrong"), { [looks]: ['shows', 'hides'], [wire]: [] })
   } finally { for (const dir of [root, into]) fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+// `calx test` as a stand-in: what each of its runs says, and whether it ended.
+async function played ({ together, alone = {} }) {
+  const { names } = rootOf([
+    { file: 'engine/steps/looks_test.calx', module: 'steps.looks_test', tests: [{ name: 'shows' }, { name: 'hides' }] },
+    { file: 'engine/wire.calx', module: 'wire', tests: [{ name: 'reads' }, { name: 'writes' }] },
+    { file: 'engine/words.calx', module: 'words', tests: [{ name: 'splits' }] }
+  ])
+  const [said, asked] = [[], []]
+  const answer = (text, ended = true) => ({ said: text.replaceAll(';', '\n'), ended })
+  const { passed, all, failed } = await runAll(names, {
+    together: async (picks) => { asked.push(picks.join(' ')); return answer(...together.shift()) },
+    alone: async (file, tests) => { asked.push([file, ...tests].join(' ')); return answer(...alone[file]) },
+    say: (text) => said.push(text)
+  })
+  return { passed, all, failed, asked, said: said.join('\n') }
+}
+const [shows, hides, wire, words] = ['f0_of_steps_looks_test_0', 'f0_of_steps_looks_test_1', 'f1_of_wire_0', 'f2_of_words_0']
+const both = `ok    ${shows};ok    ${hides}`
+
+test('what fails in the one program counts when it fails by itself too', async () => {
+  const good = await played({ together: [[`${both};ok    ${wire};ok    ${words};4 passed, 0 failed`]] })
+  assert.deepEqual([good.passed, good.all, good.failed, good.asked], [5, 5, [], ['f0_of_ f1_of_ f2_of_']])
+
+  const together = [`ok    ${shows};FAIL  ${hides}: exit code 1;FAIL  ${wire}: exit code 1;ok    ${words}`]
+  const alone = { 'engine/steps/looks_test.calx': ['ok    hides;1 passed, 0 failed'], 'engine/wire.calx': ['ok    reads;FAIL  writes: 1 is not 2;1 passed, 1 failed'] }
+  const bad = await played({ together: [together], alone })
+  // Of a long file only the test that failed is run again.
+  assert.deepEqual([bad.passed, bad.failed, bad.asked.slice(1)], [4, ['engine/wire.calx'], ['engine/steps/looks_test.calx hides', 'engine/wire.calx']])
+  assert.match(bad.said, /::warning file=engine\/steps\/looks_test\.calx::.* passes by itself: hides/)
+  assert.match(bad.said, /FAIL {2}writes: 1 is not 2[^]*::error file=engine\/wire\.calx::.*: writes$/m)
+})
+
+test('a test that never ran is red, whatever calx says of the others', async () => {
+  // Both times the program was gone before the last test, and the tally tells only of those that ran.
+  const { passed, all, failed, said } = await played({ together: [[`${both};ok    ${wire};3 passed, 0 failed`]], alone: { 'engine/words.calx': ['0 passed, 0 failed'] } })
+  assert.deepEqual([passed, all, failed], [4, 5, ['engine/words.calx']])
+  assert.match(said, /Never ran in engine\/words\.calx: splits/)
+  // Nor does one that doesn't compile pass for one without tests.
+  const broken = ['engine/wire.calx:3: error: no such name']
+  const files = ['engine/steps/looks_test.calx', 'engine/wire.calx', 'engine/words.calx']
+  const none = await played({ together: [broken], alone: Object.fromEntries(files.map(f => [f, broken])) })
+  assert.deepEqual([none.passed, none.failed], [0, files])
+  assert.match(none.said, /^Nothing has passed\. It said:\nengine\/wire\.calx:3: error/)
+})
+
+test('one that never ends is named, and the others run without it', async () => {
+  const { passed, failed, asked, said } = await played({ together: [[both, false], [`ok    ${words}`]], alone: { 'engine/wire.calx': ['ok    reads', false] } })
+  assert.deepEqual([passed, failed, asked], [4, ['engine/wire.calx'], ['f0_of_ f1_of_ f2_of_', 'f2_of_', 'engine/wire.calx']])
+  assert.match(said, /engine\/wire\.calx doesn't end\. The others go on/)
+  assert.match(said, /writes in engine\/wire\.calx never ended/)
 })

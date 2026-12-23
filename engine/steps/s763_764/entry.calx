@@ -50,6 +50,8 @@ pub fn step() -> Step {
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // What a display has moves from 10 on.
+    t.plain_below(down, play, cb, "entity_metadata", 10)
     t.rewrite<Respawn>(down, play, cb, "respawn")
     t.rewrite<ForgetChunk>(down, play, cb, "unload_chunk")
     t.custom<GameEvent>(down, play, cb, "game_state_change")

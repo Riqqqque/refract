@@ -44,6 +44,8 @@ pub fn step() -> Step {
     // Registry IDs.
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 11.
+    t.plain_below(down, play, cb, "entity_metadata", 11)
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<LevelParticles>(down, play, cb, "world_particles")
     t.custom<Sound>(down, play, cb, "sound_effect")

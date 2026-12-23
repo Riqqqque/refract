@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { correctPackets, droppedItem, entityName, onePerTick, prepareRegistry, signChat, traceClient, watchParser } from '../bot.js'
+import { serializePacket } from '../protocol.js'
 import { clientLibrary, loadVersion } from '../versions.js'
 import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
@@ -391,7 +392,9 @@ export class MineflayerDriver {
 
   write (name, fields) {
     this.packets.push({ at: Date.now(), way: 'C>S', name, data: fields })
-    this.wire.write(name, fields)
+    // The library's own writer leaves out the byte that says a melody or a trim is written out (`serializePacket`).
+    if (name === 'set_creative_slot') this.wire.writeRaw(serializePacket(loadVersion(this.protocol), 'play', 'toServer', name, fields))
+    else this.wire.write(name, fields)
   }
 
   /** Uses the held item on nothing. */

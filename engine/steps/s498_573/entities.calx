@@ -2,11 +2,12 @@
 /// when it arrives several packets after the spawn.
 module steps.s498_573.entities
 
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s498_573.forms.{particle_data, value}
 import steps.s498_573.store.{Store}
 import types.v1161.{MAX_LIST, S_BYTE, S_FLOAT, S_INT, next}
-import wire.{Writer}
+import wire.{Reader, Writer}
 
 const BEE: i32 = 4
 const ENDERMAN: i32 = 20
@@ -189,6 +190,14 @@ impl Handler<Store> for EntityMetadata {
             }
         }
         ctx.w.u8(0xff)
+    }
+}
+
+// A wolf's health is in two places in 1.14.4.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.kinds.get(entity) == some(WOLF) { Seen.Full } else { Seen.Same }
     }
 }
 

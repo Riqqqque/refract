@@ -83,3 +83,57 @@ export function cameOf (said, names) {
     return [file, failed.length ? long ? failed : [] : null]
   }))
 }
+
+// So many files are run by themselves at most, and with so many tests that never end the rest isn't waited for. It is red then anyway.
+const [ALONE, STUCK] = [20, 3]
+const list = (names) => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '')
+
+/**
+ * Runs the tests of `names` as one program, and what fails there once more by itself, which counts: `{ passed, all, failed }`, the last
+ * with the files. A test has passed only when `calx test` said so by its name, so one that never ran is missing and its file is red.
+ * `together(picks)` and `alone(file, tests)` run `calx test` and answer `{ said, ended }`, where `ended` is false when it had to be
+ * stopped because it said nothing more. `say` takes the lines for whoever reads the log.
+ */
+export async function runAll (names, { together, alone, say, jobs = 4 }) {
+  const left = new Map([...names].map(([file, { tests }]) => [file, new Set(tests)]))
+  const missing = () => [...names.keys()].filter(file => left.get(file).size)
+  const count = () => [...left.values()].reduce((sum, tests) => sum + tests.size, 0)
+  const all = count()
+
+  // One that never ends holds up what the others have to say. So it is left out, and the rest runs again, compiled as it is.
+  const stuck = []
+  for (let now = names; now.size;) {
+    const { said, ended } = await together([...now.values()].map(({ pick }) => pick))
+    for (const [file, failed] of cameOf(said, now)) if (!failed) left.get(file).clear(); else if (failed.length) left.set(file, new Set(failed))
+    if (missing().length === names.size) say(`Nothing has passed. It said:\n${said.trim().split('\n').slice(0, 40).join('\n')}`)
+    if (ended) break
+    const heard = new Set(said.split('\n').flatMap(line => /^(?:ok {4}|FAIL {2})(\w+)/.exec(line)?.[1] ?? []))
+    // They are told in this order, so it is the first of which nothing is known.
+    const one = [...now].find(([, { all }]) => all.some(name => !heard.has(name)))?.[0]
+    if (!one || stuck.push(one) === STUCK) break
+    say(`${one} doesn't end. The others go on without it.`)
+    now = new Map([...now].filter(([file]) => file !== one && left.get(file).size))
+  }
+  say(`${all - count()} of ${all} tests passed as one program`)
+
+  const failed = []
+  const waiting = [...stuck, ...missing().filter(file => !stuck.includes(file))]
+  const more = waiting.splice(ALONE)
+  await Promise.all(Array.from({ length: jobs }, async () => {
+    for (let file; (file = waiting.shift());) {
+      const before = [...left.get(file)]
+      const { said, ended } = await alone(file, names.get(file).long ? before : [])
+      for (const [, name] of said.matchAll(/^ok {4}(\w+)\s*$/gm)) left.get(file).delete(name)
+      const still = [...left.get(file)]
+      if (!still.length) { say(`::warning file=${file}::This failed in one program with the other tests, and passes by itself: ${list(before)}`); continue }
+      failed.push(file)
+      const unheard = still.filter(name => !new RegExp(`^FAIL {2}${name}\\b`, 'm').test(said))
+      say([`::group::calx test ${file} failed`, ...said.split('\n').filter(line => !line.startsWith('ok    ')), '::endgroup::',
+        ...ended || !unheard.length ? [] : [`${unheard.shift()} in ${file} never ended`],
+        ...unheard.length ? [`Never ran in ${file}: ${list(unheard)}`] : [],
+        `::error file=${file}::calx test failed for ${file}: ${list(still)}`].join('\n'))
+    }
+  }))
+  if (more.length) say(`::error::${more.length} more files failed or never ran, and weren't run by themselves: ${more.join(' ')}`)
+  return { passed: all - count(), all, failed: [...failed, ...more] }
+}
