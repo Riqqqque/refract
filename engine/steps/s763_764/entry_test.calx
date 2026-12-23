@@ -150,6 +150,41 @@ fn configuration_folds_into_the_login() {
     assert(again.len() == 1usize and again[0] == got[0], "{again}")
 }
 
+// A `login` of entity 143 in `dimension`, with a death location and a portal cooldown of 5.
+fn login_in(dimension: String) -> String {
+    return "0000008f00{WORLDS}020303000100{dimension}{dimension}{SEED}01ff000001{OVERWORLD}000000000000000105"
+}
+
+@test
+fn a_client_configured_again_gets_a_new_world() {
+    let nether = "146d696e6563726166743a7468655f6e6574686572"
+    for (here, away) in [(String(OVERWORLD), String(nether)), (String(nether), String(OVERWORLD))] {
+        var t = translator(State.Play)
+        _ = down(mut t, State.Play, "start_configuration", String(""))
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            t.set_node_state(1usize, bound, State.Configuration)
+        }
+        let config = State.Configuration
+        _ = down(mut t, config, "registry_data", String("0a00"))
+        _ = down(mut t, config, "feature_flags", String("00"))
+        _ = down(mut t, config, "finish_configuration", String(""))
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            t.set_node_state(1usize, bound, State.Play)
+        }
+        let got = down(mut t, State.Play, "login", login_in(here.copy()))
+        assert(got.len() == 4usize, "{got}")
+        assert(got[0].starts_with("c {cb("login")}:0000008f"), got[0])
+        // To another dimension and back: the seed, creative, no debug or flat world, nothing kept,
+        // then the death location and the cooldown.
+        let rest = "{SEED}01ff00000001{OVERWORLD}000000000000000105"
+        assert(got[1] == "c {cb("respawn")}:{away}{away}{rest}", got[1])
+        assert(got[2] == "c {cb("respawn")}:{here}{here}{rest}", got[2])
+        assert(got[3] == "c {cb("feature_flags")}:00", got[3])
+        // A `login` that nothing asked for is the first again.
+        assert(down(mut t, State.Play, "login", login_in(here.copy())).len() == 1usize)
+    }
+}
+
 @test
 fn a_truncated_replacement_does_not_poison_the_named_registry_root() {
     var t = configuring()
