@@ -175,6 +175,20 @@ export function inWords (found, heard, version) {
   return { error: error || null, onlySound: found.length > 0 && found.every(t => knownOn(t).length) }
 }
 
+/** What a game says for each letter it draws while it loads its packs anew, some thousand times (1.16.1 to 1.16.5). */
+const LOADS = /^Couldn't load texture minecraft:textures\/font\/unicode_page_/
+
+/**
+ * The errors of a game that was shown a scene, in words, or null. Beside a client's own business the sound engine's are left out: a scene can
+ * play two thousand sounds one after another, and the engine says itself when it has no room for more.
+ */
+export function inScene (lines, version) {
+  // Before 1.14 that thread has only a number.
+  const quiet = withoutLateItems(lines, version).kept.filter(line => !/^(?:Sound engine|Thread-\d+)$/.test(HEAD.exec(line)?.[1]))
+  const said = errors(troubles(quiet)).filter(t => !LOADS.test(t.text))
+  return said.map(t => (t.count > 1 ? `${t.count} times ` : '') + t.text.slice(0, 200)).join('; ') || null
+}
+
 /** Those of `troubles` that are errors and not the client's own business. */
 export function errors (found) {
   // A virtual display has no hand to point with. The game says so in three lines of its own.
