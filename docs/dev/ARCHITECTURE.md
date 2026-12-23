@@ -98,6 +98,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
   unheard.calx          The thunder, the gear that breaks and, on 1.8, what is picked up, which today's server leaves to the game and an older game to the server.
+  played.calx           What an item in use sounds like where today's server tells everybody and an older game has played it already, or the other way round: flint and steel, armor, a saddle, a burp.
   own_hands.calx        What 1.8 doesn't hear of the player's own hands: blocks put down (gen/places.calx), buttons, a hoe; and up to 1.12.2 an axe on a log.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.

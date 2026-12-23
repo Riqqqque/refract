@@ -109,6 +109,8 @@ pub struct Hands {
     /// The stacks in the hotbar and the off hand. None for nothing, and for what isn't known.
     slots: List<Stack?>
     selected: usize = 0
+    /// Whether something is worn on the head, the chest, the legs and the feet.
+    worn: [bool; 4] = [false, false, false, false]
     /// The last window the server filled, and how many slots it has.
     window: i32 = 0
     size: i32 = 0
@@ -230,6 +232,7 @@ impl MobClicks {
 
     /// The slot gets `held`.
     pub fn fill(self, h: mut Hands, window: i32, slot: i32, held: Parts) {
+        h.wear(window, slot, true)
         let at = h.place(window, slot) else return
         h.slots[at] = none
         if held.size() > MAX_STACK { return }
@@ -343,9 +346,19 @@ impl Hands {
 
     /// Slot `slot` of window `window` gets nothing.
     pub fn empty(mut self, window: i32, slot: i32) {
+        self.wear(window, slot, false)
         let at = self.place(window, slot) else return
         self.slots[at] = none
     }
+
+    // The slots for armor are 5 to 8 in the player's own window, and from the feet up 36 to 39 in the inventory.
+    fn wear(mut self, window: i32, slot: i32, on: bool) {
+        let at = if window == PLAYER { 39 - slot } else if window == 0 { slot - 5 } else { return }
+        if at >= 0 and at < 4 { self.worn[usize.wrap(at)] = on }
+    }
+
+    /// Whether something is worn at `at`, from the head down.
+    pub fn wears(self, at: usize) -> bool { return self.worn[at] }
 
     /// The slot of the hotbar in the hand.
     pub fn hand(self) -> i32 { return i32.wrap(self.selected) }

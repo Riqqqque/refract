@@ -2,11 +2,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ownTemp } from '../../tests/harness/lib/own-temp.js'
 import { CASES, bytes, oldForm } from '../../tests/harness/lib/text-cases.js'
 import { games, VERSIONS } from './games.mjs'
 
 const [jars, libraries, ...rest] = process.argv.slice(2)
 if (!libraries) { console.error('usage: node tools/texts/ask.mjs <folder of <version>.jar, .json and .txt> <folder of libraries> [<protocol> <file of hex lines>]'); process.exit(2) }
+ownTemp()
 const { ask } = games(jars, libraries)
 
 if (rest.length) {
