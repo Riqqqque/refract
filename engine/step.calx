@@ -13,6 +13,8 @@
 /// | drop | `discard` | nothing |
 /// | custom | `custom` | runs a handler and sends only what it asks for |
 ///
+/// For a small packet that comes hundreds of times a second, `quick` adds a leaner handler that looks at it first (`Quick`).
+///
 /// A packet that exists only on the source side and has no action is **unhandled**. A step is
 /// complete when it has none (`expect_complete`).
 ///
@@ -31,7 +33,7 @@
 module step
 
 import mappings.lookup.{Registry}
-import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Substitution, nothing}
+import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Seen, Substitution, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import textures.joined.{Joined, mark_of}
@@ -351,6 +353,16 @@ pub interface LoginHandler<S> {
     fn run(ctx: mut Ctx<S>, registry: mut Codec) ! Error
 }
 
+/// A handler for a small packet that comes hundreds of times a second, such as an entity's step. It gets the storage where it
+/// is, the packet, and an empty writer, and nothing that has to be made for it: a `Ctx` costs more than such a handler does. It
+/// can't send another packet, write a text or fail in a way of its own.
+///
+/// It says what goes on (`Seen`). For what it can't do it says `Full`, before it changes anything, and then the packet's own
+/// handler runs, declared with `rewrite` or `custom`. Without one it has to manage every packet.
+pub interface Quick<S> {
+    fn see(store: mut S, r: mut Reader, w: mut Writer) -> Seen ! Error
+}
+
 /// A packet that changes only in its texts, which `copy` writes for the client while it copies the rest
 /// (`types.text_packets`).
 pub interface Texts {
@@ -362,6 +374,7 @@ enum Callback<S> {
     Login(fn(mut Ctx<S>, mut Codec) ! Error)
     // The first protocol of a client it is for; an older client's packet is copied as it is.
     Text(fn(mut Reader, mut Writer, mut Words) ! Error, i32)
+    Quick(fn(mut S, mut Reader, mut Writer) -> Seen ! Error)
 }
 
 impl<S> Callback<S> {
@@ -375,6 +388,14 @@ impl<S> Callback<S> {
                 } else {
                     ctx.r.copy_rest_to(mut ctx.w)
                 }
+            },
+            Callback.Quick(f) => match try f(mut ctx.store, mut ctx.r, mut ctx.w) {
+                Seen.Same => {
+                    ctx.r.seek(0usize)
+                    ctx.r.copy_rest_to(mut ctx.w)
+                },
+                Seen.Written => {},
+                Seen.Full => fail "a quick handler asks for the full one, and the packet has none",
             },
         }
     }
@@ -393,6 +414,8 @@ pub struct Row {
     pub dest: String
     /// Which handler runs, for a rewrite or custom.
     pub handler: usize
+    /// Which quick handler looks at the packet first, or -1.
+    pub quick: i32 = -1
 }
 
 /// A step being written. `S` is the step's storage type: one value of it exists per
@@ -473,6 +496,23 @@ impl<S> Table<S> {
         let handler = self.handlers.len()
         self.handlers.push(Callback.Packet(H.run))
         self.put(dir, state, bound, source, Action.Custom, "", handler)
+    }
+
+    /// `Q` looks at the packet `source` before the handler already declared for it, and that one runs only when `Q` says so.
+    /// Without one, `Q` rewrites the packet by itself.
+    pub fn quick<Q: Quick<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str) {
+        let quick = self.handlers.len()
+        self.handlers.push(Callback.Quick(Q.see))
+        let before = find_row(self.rows, dir, state, bound, source)
+        let declared = if let i = before { self.rows[i].handler < quick and (self.rows[i].action == Action.Rewrite or self.rows[i].action == Action.Custom) } else { false }
+        if not declared { self.put(dir, state, bound, source, Action.Rewrite, "", quick) }
+        if let i = find_row(self.rows, dir, state, bound, source) {
+            if self.rows[i].quick < 0 and (declared or self.rows[i].handler == quick) {
+                self.rows[i].quick = i32.wrap(quick)
+            } else if declared {
+                self.problems.push("{packet_label(dir, state, bound, source)}: the packet already has a quick handler")
+            }
+        }
     }
 
     /// The packet `source` has no counterpart on the other side and needs nothing in its place.
@@ -558,6 +598,21 @@ struct Live<S> {
 }
 
 impl<S> Instance for Live<S> {
+    fn see(mut self, handler: usize, r: mut Reader, w: mut Writer) -> Seen {
+        match self.handlers.value[handler] {
+            Callback.Quick(f) => {
+                if let store = mut self.store {
+                    match f(mut store, mut r, mut w) {
+                        ok(seen) => return if w.problem() == none { seen } else { Seen.Full },
+                        err(_) => {},
+                    }
+                }
+            },
+            _ => {},
+        }
+        return Seen.Full
+    }
+
     fn run(mut self, io: own Io, codec: mut Codec) -> Io {
         var back = io
         if back.call.handler >= self.handlers.value.len() {
@@ -659,6 +714,8 @@ pub struct Hop {
     /// packet of that name there.
     pub dest_id: i32
     pub handler: usize
+    /// The quick handler that looks at it first, or -1.
+    pub quick: i32 = -1
 }
 
 /// The protocol a packet going `bound` is in before `step` handles it in direction `dir`, and
@@ -692,6 +749,7 @@ pub fn resolve(step: Step, dir: Dir, state: State, bound: Bound, names: Names) -
         if let i = find_row(step.rows, dir, state, bound, name) {
             hop.action = step.rows[i].action
             hop.handler = step.rows[i].handler
+            hop.quick = step.rows[i].quick
             hop.login_codec = step.rows[i].login_codec
             if hop.action != Action.Drop {
                 hop.dest = if step.rows[i].dest.len() == 0usize { name.copy() } else { step.rows[i].dest.copy() }
@@ -966,6 +1024,23 @@ fn mistakes_in_a_table_are_found() {
 
     let unknown = mistakes(Step.stub(1, 3), toy_names)
     assert(unknown.len() == 1usize and unknown[0] == "there are no packet names for protocol 3", "{unknown}")
+}
+
+struct Passing {}
+
+impl Quick<Nothing> for Passing {
+    fn see(store: mut Nothing, r: mut Reader, w: mut Writer) -> Seen ! Error { return Seen.Same }
+}
+
+@test
+fn a_packet_has_at_most_one_quick_handler() {
+    var t = Table<Nothing>.new(1, 2)
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong == [String("down play clientbound `keep_alive`: the packet already has a quick handler"), String("down play clientbound `chat_message`: the packet already has an action")], "{wrong}")
 }
 
 @test

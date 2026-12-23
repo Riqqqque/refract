@@ -96,7 +96,7 @@ pub const MOBS: [(str, str, i32); 163] = [
     ("magma_cube", "Magma Cube", 0),
     ("mangrove_boat", "Mangrove Boat", 759),
     ("mangrove_chest_boat", "Mangrove Boat with Chest", 759),
-    ("mannequin", "Mannequin", 773),
+    ("mannequin", "Mannequin", 0),
     ("marker", "Marker", 0),
     ("minecart", "Minecart", 0),
     ("mooshroom", "Mooshroom", 0),

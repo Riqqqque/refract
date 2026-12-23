@@ -13,6 +13,7 @@ node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or w
 node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/BLOCKS.md is counted
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
+node tools/blocks/breaks.mjs <folder>             # engine/gen/breaks.calx, or with --check whether it is up to date
 ```
 
 The folder has to lie outside the repository. The first two need Java 25 and fetch from Mojang. The table takes ten seconds.
@@ -44,6 +45,9 @@ table. Run it again for a new version of the game. The table still counts "too e
 itself, without the help.
 
 ## What a middle click gives
+
+`breaks.mjs` writes what each block sounds like when it breaks and how many pieces fly, for `engine/world_events.calx`: only for blocks an older game lacks, and
+for sounds it gets with Refract's pack. The sets of sounds are plain data in 26.4's client. Make it again after a change of `tools/textures/sounds.txt`.
 
 `picks.mjs` writes which item each block of 26.4 gives when it is picked, and whether it fills its place for who aims at it, for `engine/picks.calx`, and which items aim for themselves, for `engine/pours.calx`. Nearly every block gives the
 item of its own name. The others were read in the game's code (`getCloneItemStack` in 26.4.1), and the file names them. Look there for blocks of a new version whose item has another name.

@@ -87,6 +87,12 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
+- **The light of a stand-in, once a block is put down.** A chunk comes with the server's light, so what stands there when a player comes is lit right. After
+  a change the game works the light out by itself, from the block it is shown, until the chunk is sent again: a lightning rod shines up to 1.16.5, since an
+  end rod does, and glow berries, lava in a cauldron and a charged respawn anchor give none. From 1.17 to 1.20.2 it is only weathered and oxidized copper bulbs, trial
+  spawners and vaults, which stay dark. The server sends light only to who has the chunk at the edge of their view, as Mojang's does, and a plugin
+  can't ask for it. *Read in code*, and counted from the games' own light of each block. It takes a call in Calcite that sends one player a chunk's light. Up to 1.13.2 light comes only with the
+  blocks.
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
   server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
@@ -119,6 +125,9 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **A mannequin before 1.21.9** is a player with its skin, gear, pose and name. The line below its name is left out: a text display could show it
+  from 1.19.4 on. So is a name that only shows when the player aims at the figure, and a skin the server knows by its owner's name alone, which a newer game
+  looks up at Mojang. Start: `engine/steps/s772_773/figures.calx`.
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
@@ -129,8 +138,11 @@ out. All *read in the client's files* unless it says otherwise.
 - **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Since [the pack has newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) this is about
   players who say no to it, about their first visit, about 1.8, and about a quarter of the sounds on 1.9 to 1.12.2 that the 5 MB have no room for. 1.8's own
   table is made by hand and misses 17 sounds that 1.8 has.
-- **What the pack's sounds don't reach yet**: a block that breaks (`world_event` 2001, which a game turns into the sound of the block it shows), an explosion's own
-  sound, sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
+- **What an older game still doesn't see of the world**: the purple trail of an enderman, a shulker, a dragon egg or a player who ate a chorus fruit up to 26.2, since 26.3 shows it by an event
+  of its own; copper that is scraped or waxed up to 1.16.5, dust under a mace up to 1.20.4, and flames of a trial spawner. Their sounds are there.
+  *Read in code.* Start: `LEFT` in `tests/harness/lib/world-events.js`, and `engine/world_events.calx`.
+- **What the pack's sounds don't reach yet**: what a player digs, steps on and places themselves, which a game plays by itself; what a mob does and the server only says by a number
+  (`entity_status`: an evoker's fangs, a totem up to 1.10.2, an armadillo that peeks), an explosion's own sound, sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
   *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 

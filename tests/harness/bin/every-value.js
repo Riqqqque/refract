@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Every value a server of the newest version can send in play, read by the older games' own code. See "What the games themselves
 // read" in docs/dev/TESTING.md.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { defaultCalcite } from '../lib/backend.js'
 import { cli } from '../lib/cli.js'
 import { givenTwice } from '../lib/entity-ids.js'
 import { everyValue } from '../lib/every-value.js'
@@ -12,6 +14,7 @@ import { readVarInt } from '../lib/framing.js'
 import { repoRoot } from '../lib/paths.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { fetchGame } from '../lib/real-client/mojang.js'
+import { writeWhole } from '../lib/shared.js'
 import { runBoth, TO_CLIENT, TO_SERVER } from '../lib/semantic-prelude.js'
 import { everyText } from '../lib/text-places.js'
 import { loadVersion, toProtocol } from '../lib/versions.js'
@@ -26,19 +29,22 @@ Makes a packet for every value a server of 26.4.1 can send, sends them through R
 what comes out: 1.8 to 26.4, or the versions named. Fails if a game refuses one, or Refract can't translate it.
 
   --games <folder>   where the games are, or are put when they aren't: jars/ and libraries/. They come from Mojang and may not go
-                     in the repository, a cache or an artifact. Without it they are fetched into a folder that is deleted again
+                     in the repository, a cache or an artifact. Without it they are fetched into a folder that is deleted again.
+                     A game that said something of the same packets before isn't asked again, and the same Calcite isn't
+                     started again for a session: answers/ and sessions/
+  --again            do both all the same
   --session <file>   what a server sends as a player joins (tools/texts/session.mjs). Without it Calcite is started for it
   --shown <file>     the test plugin of that name as a .calcite file: the player who joins is shown everything it has
   --packs <names>    our own data packs of those names, with commas (tests/harness/lib/data-pack.js), on the server that is joined
   --packet <regex>   only these packets
-  --jobs <n>         games at a time (default 2, each takes 1 GB)
+  --jobs <n>         games at a time (default 4, each takes one processor and half a GB)
   --part <i>/<n>     every n-th of the games, from the i-th on
   --own              instead, whether each game reads what is made from the schema the bots have of its version: what it can't
                      read at all, the schema has wrong
   --out <file>       everything that was refused, as JSON`
 
 const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
-  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packs: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '2' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
+  games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packs: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '4' }, again: { type: 'boolean' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
 
@@ -97,6 +103,8 @@ async function translated (session, protocol, cases) {
 
 /** The cases the newest game reads as they are. A number it takes for another one no server sends. */
 async function readable (all, session) {
+  // To look at the join alone.
+  if (!all.length) return { good: [], none: [] }
   const start = session.filter(l => l[0] === 'c')
   const answers = (await ask(VERSIONS[NEWEST], 'ReadPackets.java', [...start, ...all.map(c => `p ${hex(c)}`)], 'again')).slice(start.length)
   const made = new Map(all.map(c => [hex(c), c]))
@@ -111,16 +119,31 @@ async function readable (all, session) {
   return { good, none, why: p => answers[all.findIndex(c => form(c) === p)] }
 }
 
+/** What a server sends as a player joins. No two are the same, so in a folder that stays it stays too, or no game would get the same again. */
+async function joinOf (sessions) {
+  const { recordSession } = await tool('session.mjs')
+  const calcite = defaultCalcite()
+  const shows = { shown: values.shown, dataPacks: values.packs?.split(',') }
+  if (!sessions || !calcite) return recordSession(shows)
+  const sum = crypto.createHash('sha256').update(JSON.stringify([loadVersion(NEWEST, { prefer: 'supplement' }).protocolJson, shows.dataPacks]))
+  for (const f of [calcite, ...['tools/texts/session.mjs', 'tests/harness/lib/backend.js', 'tests/harness/lib/data-pack.js'].map(f => path.join(repoRoot(), f)), ...values.shown ? [values.shown] : []]) sum.update(fs.readFileSync(f))
+  const file = path.join(sessions, `${sum.digest('hex')}.txt`)
+  if (!fs.existsSync(file)) writeWhole(file, (await recordSession(shows)).join('\n') + '\n')
+  return fs.readFileSync(file, 'utf8').trim().split('\n')
+}
+
 const folder = values.games ?? fs.mkdtempSync(path.join(os.tmpdir(), 'games-'))
 const [jars, libraries] = ['jars', 'libraries'].map(n => path.join(folder, n))
+/** A folder in that one for what the next run can use, unless nothing stays or nothing is to be used. */
+const kept = name => values.games && !values.again ? path.join(folder, name) : undefined
 let ask
 const report = {}
 try {
   const began = Date.now()
   const passed = () => `${Math.round((Date.now() - began) / 1000)} s`
   for (const p of new Set([NEWEST, ...protocols])) await fetchGame(VERSIONS[p], jars, libraries)
-  ask = games(jars, libraries).ask
-  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await (await tool('session.mjs')).recordSession({ shown: values.shown, dataPacks: values.packs?.split(',') })
+  ask = games(jars, libraries, { answers: kept('answers') }).ask
+  const session = values.session ? fs.readFileSync(values.session, 'utf8').trim().split('\n') : await joinOf(kept('sessions'))
   console.log(`the games and a session after ${passed()}`)
 
   if (values.own) {
@@ -151,7 +174,7 @@ try {
         if (c) places.get(place).picks.push(plainly(c.pick))
       }
       report[p] = [...places.values()]
-      console.log(`${VERSIONS[p]}: ${lines.length} packets, ${faults.length ? `${faults.length} REFUSED` : 'all read'}, after ${passed()}`)
+      console.log(`${VERSIONS[p]}: ${lines.length} packets, ${faults.length ? `${faults.length} REFUSED` : 'all read'}${answers.before ? ' the last time it got the same' : ''}, after ${passed()}`)
     })
   }
 } finally {

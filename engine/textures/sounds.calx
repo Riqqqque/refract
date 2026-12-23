@@ -385,17 +385,20 @@ fn a_subtitle_is_the_clients_own_or_english() {
     assert(list.contains("\"block.deepslate.step\":\{\"subtitle\":\"subtitles.block.generic.footsteps\""))
     assert(list.contains("\"entity.sniffer.hurt\":\{\"subtitle\":\"Sniffer is hurt\""))
     // Nobody is shown a key.
+    var lacks = List<String>()
     for protocol in [107, 210, 316, 340, 404, 498, 578, 754, 756, 758, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778] {
         if newer_for(protocol) == none { continue }
         let Json.Object(all) = parse(whole_list(protocol))! else panic("{protocol} has no list")
-        for (name, sound) in all {
+        for (_, sound) in all {
             let text = sound.get(String("subtitle")) else continue
             let its = text.as_str()!
             if not its.starts_with("subtitles.") { continue }
             match find(its, protocol) {
                 Known.Same | Known.Foreign => {},
-                _ => panic("{protocol}: {name} has no words for {its}"),
+                _ => if not lacks.contains(its) { lacks.push(its.copy()) },
             }
         }
     }
+    lacks.sort()
+    assert(lacks.is_empty(), "no words for {lacks.join(", ")}")
 }

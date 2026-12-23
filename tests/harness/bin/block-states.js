@@ -25,6 +25,9 @@ for (const block of registry) {
 }
 const stream = Buffer.concat(input)
 const air = new Set(['air', 'void_air', 'cave_air'])
+// 1.17 (755) brought the block that gives light and can't be seen. A game without it gets nothing at all, or the water it is in.
+const isAir = (protocol, { name, props }) =>
+  air.has(name) || (name === 'light' && protocol < 755 && props.waterlogged !== 'true')
 const protocols = clients.length ? clients.map(toProtocol) : PROTOCOLS
 for (const protocol of protocols) {
   const version = loadVersion(protocol)
@@ -46,7 +49,7 @@ for (const protocol of protocols) {
     if (x !== id) throw new Error(`Protocol ${protocol} sent X=${x} for state ${id}`)
     const target = indexById.states.get(state.value)
     const problem = stateProblem(protocol, source[index], target, indexById.names)
-    if (problem || !states.has(state.value) || airStates.has(state.value) !== air.has(name)) {
+    if (problem || !states.has(state.value) || airStates.has(state.value) !== isAir(protocol, source[index])) {
       errors.push({ protocol, name, id, target: state.value, actual: target?.name, problem: problem || 'air mismatch' })
     }
   }

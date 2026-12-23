@@ -1,0 +1,136 @@
+/// Lets a player on 1.8 to 1.16.5 look through a spyglass, which came with 1.17.
+///
+/// Those games show it as a compass, or in Refract's pack as itself, and know nothing of looking through one. The server does: it hears
+/// when the button goes down and up (`steps/s047_107/gameplay.calx` for 1.8), and tells everyone, the player too, that they
+/// use what is in that hand.
+///
+/// An old game widens and narrows its view by how fast the player is: by the attribute `movement_speed` over the walking speed in
+/// `player_abilities`, plus one, over two, and never below a tenth (`AbstractClientPlayer.getFieldOfViewModifier` and
+/// `GameRenderer.tickFov`, the same in the jars of 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4 and 1.16.5). A tenth is what a
+/// spyglass has in the newer games. It uses that walking speed for nothing else, as only a server gives it to the attribute.
+/// So while the player looks through a spyglass the client gets a walking speed below zero, and after that the server's again.
+///
+/// From 1.16.2 on a player can turn such changes of the view down or off ("FOV Effects"), and then this one is as small. The rim of the
+/// spyglass isn't there. From 1.9 on the game slows the player down meanwhile, as the newer ones do, since the server says that they use
+/// something. 1.8 doesn't.
+///
+/// All this is at the server's end of the chain and in the server's format.
+module spyglass
+
+import dig_speed.{Sent}
+import mappings.mobs.{NEWEST}
+import mob_clicks.{Hands}
+import steps.s777_778.items.{Items}
+import steps.s777_778.maps.{Maps}
+import steps.s777_778.values.{next, value}
+import wire.{Reader, Writer}
+
+/// The first protocol (1.17) with a spyglass.
+const HAS_ONE_FROM: i32 = 755
+
+/// `spyglass` among the items of 26.4 (registry report).
+pub const SPYGLASS: i32 = 1212
+
+/// `LivingEntity.DATA_LIVING_ENTITY_FLAGS` in 26.4.1, a byte: whether something is in use, and whether in the off hand.
+const FLAGS: u8 = 8
+const BYTE: i32 = 0
+const IN_USE: u8 = 1
+const IN_OFF_HAND: u8 = 2
+
+/// The off hand among the slots of `Hands`.
+const OFF_HAND: i32 = 9
+
+/// Whether the player flies, in the flags of `player_abilities`.
+const FLYING: u8 = 2
+
+/// As much below zero as a player's speed usually is above, which makes the view as narrow as it can be.
+const NARROW: f32 = -0.1
+
+/// What a (client, server) pair needs.
+pub struct Spyglass {
+    items: Items
+    // The server's packets.
+    login: i32
+    respawn: i32
+    metadata: i32
+    pub abilities: i32
+    // The client's word that it flies or doesn't, as the server gets it.
+    pub flies: i32
+}
+
+/// One connection's player.
+pub struct Eye {
+    player: i32 = -1
+    /// The last `player_abilities`, with whether the player flies now: the flags, and how fast they fly and walk.
+    abilities: (u8, f32, f32)? = none
+    looks: bool = false
+}
+
+/// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
+/// `serverbound`. None if it has a spyglass.
+pub fn spyglass(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Spyglass? {
+    if client >= HAS_ONE_FROM or server != NEWEST { return none }
+    let login = clientbound.position(|n| n == "login") else return none
+    let respawn = clientbound.position(|n| n == "respawn") else return none
+    let metadata = clientbound.position(|n| n == "entity_metadata") else return none
+    let abilities = clientbound.position(|n| n == "abilities") else return none
+    let flies = serverbound.position(|n| n == "abilities") else return none
+    let ok(names) = Maps.between(778, 777) else return none
+    return some(Spyglass { items: Items.new(names), login: i32.wrap(login), respawn: i32.wrap(respawn), metadata: i32.wrap(metadata), abilities: i32.wrap(abilities), flies: i32.wrap(flies) })
+}
+
+/// Looks at the client's word on whether it flies, on its way to the server.
+pub fn flown(e: mut Eye, r: mut Reader) ! Error {
+    let flies = (try r.u8()) & FLYING
+    if let (flags, fly, walk) = e.abilities { e.abilities = some(((flags & ~FLYING) | flies, fly, walk)) }
+}
+
+impl Spyglass {
+    /// The server's packets that `watch` has to see.
+    pub fn watched(self) -> List<i32> {
+        return [self.login, self.respawn, self.metadata, self.abilities]
+    }
+
+    pub fn watches(self, id: i32) -> bool {
+        return id == self.metadata or id == self.abilities or id == self.login or id == self.respawn
+    }
+
+    /// Looks at the server's packet `id`, one of `watched`, which `r` is at the start of. Returns what the client gets behind it.
+    pub fn watch(self, e: mut Eye, hands: Hands, id: i32, r: mut Reader) -> Sent? ! Error {
+        if id == self.login {
+            e = Eye { player: try r.i32() }
+        } else if id == self.respawn {
+            // The client has a new player, who walks as fast as any and doesn't fly.
+            e.looks = false
+            if let (flags, fly, walk) = e.abilities { e.abilities = some((flags & ~FLYING, fly, walk)) }
+        } else if id == self.abilities {
+            e.abilities = some((try r.u8(), try r.f32(), try r.f32()))
+            if e.looks { return self.speed(e) }
+        } else if (try r.varint()) == e.player {
+            loop {
+                let entry = try next(mut r) else break
+                if entry.index == FLAGS and entry.serializer == BYTE {
+                    let flags = try r.u8()
+                    let slot = if flags & IN_OFF_HAND != 0 { OFF_HAND } else { hands.hand() }
+                    let looks = flags & IN_USE != 0 and (hands.stack(slot)?.item ?? -1) == SPYGLASS
+                    if looks == e.looks { return none }
+                    e.looks = looks
+                    return self.speed(e)
+                }
+                var unused = Writer.new()
+                try value(self.items, entry.serializer, mut r, mut unused)
+            }
+        }
+        return none
+    }
+
+    // The player's `player_abilities` with the walking speed that gives the view they have now.
+    fn speed(self, e: Eye) -> Sent? {
+        let (flags, fly, walk) = e.abilities else return none
+        var w = Writer.new()
+        w.u8(flags)
+        w.f32(fly)
+        w.f32(if e.looks { NARROW } else { walk })
+        return some(Sent { id: self.abilities, body: w.into_bytes() })
+    }
+}

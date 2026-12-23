@@ -261,6 +261,24 @@ fn copper_goes_to_blocks_like_it() {
     assert(at(down, 17915) == 4867 and at(down, 18165) == 8379)
 }
 
+/// Before 1.17: a candle that is out is a torch that is out, and nobody sees the block that builders hide for its light.
+@test
+fn candles_burn_only_when_lit() {
+    let m = load()
+    let down = must(m, 755, 754, Registry.BlockState)
+    let old = walk(m, 755, 340)
+    // A candle and four red ones, each lit and out: torch and redstone_torch[lit=false].
+    for lit in [17359, 17611] {
+        assert(at(down, lit) == 1435 and step_through(m, old, Registry.BlockState, lit) == 50 * 16 + 5)
+        assert(at(down, lit + 2) == 3888 and step_through(m, old, Registry.BlockState, lit + 2) == 75 * 16 + 5)
+    }
+    // A light of 0 and of 15, each in water and in air.
+    for wet in [7755, 7785] {
+        assert(at(down, wet) == 34 and step_through(m, old, Registry.BlockState, wet) == 8 * 16)
+        assert(at(down, wet + 1) == 0 and step_through(m, old, Registry.BlockState, wet + 1) == 0)
+    }
+}
+
 const MAGMA_264: i32 = 17655
 const WART_264: i32 = 17656
 const RED_BRICK_264: i32 = 17657

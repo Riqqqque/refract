@@ -133,8 +133,8 @@ After the first ring the server gives them teams and scores: a color and a word 
 player list, and a sidebar that only the first one's team may see. The pictures of the first ring are without, those after it with, and in the last three
 each player has got it all with the join. Seen so on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 and 26.4.1 (runs 51211349105 and 51211353476).
 
-It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The server's log is in the
-folder of the first version's artifact, and `--settings` can turn the trace on.
+It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The artifact is `together`, with a
+folder for each version and the server's log, and `--settings` can turn the trace on. Every night 1.8.9, 1.12.2, 1.16.5, 1.20.1 and 26.4.1 play it on one machine beside the tours (`nightly.yml`).
 
 ## On a server in online mode
 

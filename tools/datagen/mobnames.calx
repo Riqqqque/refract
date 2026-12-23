@@ -83,7 +83,7 @@ pub fn read_mobs(f: Found) -> List<Mob> ! Error {
         if usize.wrap(id) != out.len() {
             fail "{f.file} skips an ID before {id} ({name})"
         }
-        let named = MOBS.position(|m| kind == m) != none or name.ends_with("_boat") or name.ends_with("_raft") or name == "mannequin"
+        let named = MOBS.position(|m| kind == m) != none or name.ends_with("_boat") or name.ends_with("_raft")
         out.push(Mob { name: name, english: english, named: named })
     }
     return out

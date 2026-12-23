@@ -1,0 +1,181 @@
+/// Mobs that come before their chunk, through the real steps (`early`).
+module early_test
+
+import gen.packets.{packet_names}
+import mappings.mobs.{MOBS}
+import pipeline.{Mode, Output, Translator}
+import refract.{atlas}
+import state.{Bound, State}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+
+// What the client gets of the server's packet `name`: the names of the packets, with the mob each is about. It arrives as a host sends it.
+fn down(t: mut Translator, client: i32, name: str, body: own Writer) -> List<String> {
+    let at = packet_names(SERVER, State.Play, Bound.Clientbound).position(|n| n == name) else panic("no {name}")
+    let names = packet_names(client, State.Play, Bound.Clientbound)
+    var out = Output.new()
+    if let far = t.begin_packet(Bound.Clientbound, i32.wrap(at), mut out) { return [told(names[usize.wrap(far)], body.into_bytes())] }
+    t.translate_body(Bound.Clientbound, i32.wrap(at), body.into_bytes(), mut out)
+    // The steps can't read a chunk without a whole `login` before it. `early` only asks where it is.
+    for p in out.problems { if name != "login" and name != "map_chunk" { panic("{client} {name} {p.step}: {p.message}") } }
+    var all = List<String>()
+    for p in out.to_client { all.push(told(names[usize.wrap(p.id)], out.body(p))) }
+    return all
+}
+
+fn told(name: String, body: own List<u8>) -> String {
+    var r = Reader.new(body)
+    if name == "map_chunk" { return "unload_chunk" }
+    if name == "entity_destroy" { if let ok(n) = r.varint() { return "{name} of {n}" } }
+    if let ok(mob) = r.varint() { return "{name} {mob}" }
+    return name.copy()
+}
+
+fn playing(client: i32) -> Translator {
+    var catalog = atlas()
+    var t = match Translator.new(mut catalog, client, SERVER, Mode.Lenient) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    t.set_state(State.Play)
+    // Only the start of a `login`, which is all that is read of it here. The steps report the rest.
+    var w = Writer.new()
+    w.i32(1)
+    _ = down(mut t, client, "login", w)
+    return t
+}
+
+// The start of a chunk.
+fn chunk(x: i32, z: i32) -> Writer {
+    var w = Writer.new()
+    w.i32(x)
+    w.i32(z)
+    return w
+}
+
+fn gone(x: i32, z: i32) -> Writer {
+    var w = Writer.new()
+    w.i32(z)
+    w.i32(x)
+    return w
+}
+
+fn spawn(mob: i32, x: f64, z: f64) -> Writer {
+    var w = Writer.new()
+    w.varint(mob)
+    w.raw([0; 16])
+    w.varint(i32.wrap(MOBS.position(|m| m.0 == "cow")!))
+    w.f64(x)
+    w.f64(64.0)
+    w.f64(z)
+    // The speed, the three angles and the data.
+    w.raw([0; 5])
+    return w
+}
+
+// The packets with nothing but numbers of mobs.
+fn numbers(list: List<i32>) -> Writer {
+    var w = Writer.new()
+    for n in list { w.varint(n) }
+    return w
+}
+
+fn turned(mob: i32, angle: u8) -> Writer {
+    var w = numbers([mob])
+    w.u8(angle)
+    return w
+}
+
+fn of(all: List<String>, mob: i32) -> List<String> {
+    var out = List<String>()
+    for one in all { if one.ends_with(" {mob}") { out.push(one.copy()) } }
+    return out
+}
+
+@test
+fn a_mob_comes_behind_its_chunk() {
+    for client in [47, 110, 340, 404] {
+        var t = playing(client)
+        assert(down(mut t, client, "spawn_entity", spawn(20, -3.0, 40.0)).is_empty())
+        assert(down(mut t, client, "entity_head_rotation", turned(20, 10)).is_empty())
+        assert(down(mut t, client, "entity_head_rotation", turned(20, 64)).is_empty())
+        assert(down(mut t, client, "animation", turned(20, 0)).is_empty())
+        assert(down(mut t, client, "map_chunk", chunk(0, 2)).is_empty(), "{client}")
+        let all = down(mut t, client, "map_chunk", chunk(-1, 2))
+        assert(all[0] == "spawn_entity_living 20" and of(all, 20).filter(|p| p.starts_with("entity_head_rotation")).len() == 1usize, "{client}: {all}")
+        // From now on everything goes at once, and so does another one there.
+        assert(down(mut t, client, "entity_head_rotation", turned(20, 10)) == ["entity_head_rotation 20"])
+        assert(down(mut t, client, "spawn_entity", spawn(21, -16.0, 47.9))[0] == "spawn_entity_living 21")
+        // Not once the chunk is gone, or in another world.
+        _ = down(mut t, client, "unload_chunk", gone(-1, 2))
+        assert(down(mut t, client, "spawn_entity", spawn(22, -16.0, 47.9)).is_empty())
+    }
+}
+
+@test
+fn a_mob_that_is_gone_before_its_chunk_never_comes() {
+    for client in [47, 340] {
+        var t = playing(client)
+        _ = down(mut t, client, "map_chunk", chunk(0, 0))
+        assert(down(mut t, client, "spawn_entity", spawn(20, 3.0, 3.0)).len() > 0usize)
+        assert(down(mut t, client, "spawn_entity", spawn(21, 20.0, 3.0)).is_empty())
+        assert(down(mut t, client, "spawn_entity", spawn(22, 20.0, 3.0)).is_empty())
+        assert(down(mut t, client, "entity_destroy", numbers([1, 22])).is_empty())
+        assert(down(mut t, client, "entity_destroy", numbers([2, 20, 21])) == ["entity_destroy of 1"])
+        assert(down(mut t, client, "map_chunk", chunk(1, 0)).is_empty())
+    }
+}
+
+@test
+fn a_rider_and_a_mount_wait_for_each_other() {
+    let client = 340
+    for (mount, rider) in [(20, 21), (21, 20)] {
+        var t = playing(client)
+        assert(down(mut t, client, "spawn_entity", spawn(mount, 3.0, 3.0)).is_empty())
+        assert(down(mut t, client, "spawn_entity", spawn(rider, 20.0, 3.0)).is_empty())
+        assert(down(mut t, client, "set_passengers", numbers([mount, 1, rider])).is_empty())
+        let first = down(mut t, client, "map_chunk", chunk(0, 0))
+        assert(of(first, mount).len() > 0usize and of(first, rider).is_empty() and not first.contains("set_passengers {mount}"), "{first}")
+        // Nobody rides it by now, which must not be undone.
+        assert(down(mut t, client, "set_passengers", numbers([mount, 0])) == ["set_passengers {mount}"])
+        assert(down(mut t, client, "set_passengers", numbers([mount, 1, rider])).is_empty())
+        let second = down(mut t, client, "map_chunk", chunk(1, 0))
+        assert(of(second, rider).len() > 0usize and second[second.len() - 1usize] == "set_passengers {mount}", "{second}")
+    }
+}
+
+@test
+fn a_crowd_comes_a_few_at_a_time() {
+    let client = 340
+    var t = playing(client)
+    for mob in 100..200 { assert(down(mut t, client, "spawn_entity", spawn(mob, 3.0, 3.0)).is_empty()) }
+    var seen = 0usize
+    var calls = 0
+    for i in 0..200 {
+        let all = if i == 0 { down(mut t, client, "map_chunk", chunk(0, 0)) } else { down(mut t, client, "entity_head_rotation", turned(300, 0)) }
+        let now = all.filter(|p| p.starts_with("spawn_entity_living")).len()
+        assert(now <= 24usize)
+        seen += now
+        if now > 0usize { calls += 1 }
+    }
+    assert(seen == 100usize and calls == 5, "{seen} in {calls}")
+}
+
+@test
+fn one_that_waits_too_long_goes_without_its_chunk() {
+    let client = 340
+    var t = playing(client)
+    assert(down(mut t, client, "spawn_entity", spawn(20, 3.0, 3.0)).is_empty())
+    var sent = 0
+    for _ in 0..300 { if not of(down(mut t, client, "entity_metadata", numbers([20, 255])), 20).is_empty() { sent += 1 } }
+    assert(sent > 80 and sent < 110, "{sent}")
+}
+
+@test
+fn a_game_that_keeps_them_apart_gets_them_at_once() {
+    for client in [477, 754, 774] {
+        var t = playing(client)
+        assert(down(mut t, client, "spawn_entity", spawn(20, 3.0, 3.0)).len() > 0usize, "{client}")
+    }
+}

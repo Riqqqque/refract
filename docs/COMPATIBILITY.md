@@ -15,13 +15,13 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 |---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---:|---|
 | 26.4.1 | 779 | ✅ | ✅ 26.4.1 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
 | 26.4 | 778 | ✅ | ✅ 26.4 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
-| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 98 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3); with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play (1.9 to 26.3); with Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome (1.20.5 to 26.3); particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there (1.16.2 to 26.3) |
+| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 99 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3); with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play (1.9 to 26.3); with Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome (1.20.5 to 26.3); particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there (1.16.2 to 26.3) |
 | 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 93 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds (1.20.5 to 1.21.10); the game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
-| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 97 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | The line below a mannequin's name doesn't show; with Refract 0.2.0 a mannequin is an armor stand |
+| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 97 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
 | 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In survival, a middle click on a newer block doesn't take it in hand; with Refract 0.2.0 a middle click on a newer block in creative gives another one |
@@ -32,17 +32,17 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | Worn copper armor looks like iron armor; with Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind (1.19.4) |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 95 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
-| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
+| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown; with Refract 0.2.0 water poured a little too far away stays, for that player alone |
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
-| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; with Refract 0.2.0 a spyglass doesn't zoom; a spyglass zooms without showing its rim; a spyglass doesn't zoom for who has turned off "FOV Effects" in the game's options (1.16.2 to 1.16.5); with Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection; with Refract 0.2.0 bone meal gives no green sparks |
+| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
@@ -51,15 +51,15 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | With Refract 0.2.0 lava that hardens doesn't hiss; with Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world; lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
 | 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
 | 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
-| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 73 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
-| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 73 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟩 98 % | 🟧 52 % | 🟧 73 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | A shulker box opens as a chest |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; with Refract 0.2.0 a dispenser's smoke goes the wrong way; the game doesn't show a trident being aimed |
+| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
+| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟩 98 % | 🟧 52 % | 🟧 73 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | With Refract 0.2.0 a potion of healing or harming breaks without a cloud or a sound, and the others have a cloud of the wrong colour; a shulker box opens as a chest |
 | 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
 | 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
 | 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
@@ -100,6 +100,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds | 1.20.5 to 1.21.10 | measured |
 | The game doesn't show a spear being charged | 1.8 to 1.21.10 | read in code |
 | A nautilus opens its window only with the sneak key held | 1.8 to 1.21.10 | measured |
+| The line below a mannequin's name doesn't show | 1.8 to 1.21.8 | read in code |
+| With Refract 0.2.0 a mannequin is an armor stand | 1.8 to 1.21.8 | measured |
 | A dialog the server opens is a question in the chat, with words to click | 1.8 to 1.21.5 | measured |
 | With Refract 0.2.0 a dialog the server opens doesn't show | 1.8 to 1.21.5 | measured |
 | In survival, a middle click on a newer block doesn't take it in hand | 1.8 to 1.21.3 | read in code |
@@ -131,18 +133,26 @@ has seen every one of them there. What was played is in the two columns behind t
 | Players see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
 | One click is enough to break candles, amethyst and other small blocks, which are gone when the server is through | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 who walks into one of those small blocks is put back | 1.8 to 1.16.5 | measured |
-| A spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
+| With Refract 0.2.0 a spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
+| A spyglass zooms without showing its rim | 1.8 to 1.16.5 | measured |
+| A spyglass doesn't zoom for who has turned off "FOV Effects" in the game's options | 1.16.2 to 1.16.5 | read in code |
+| With Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection | 1.8 to 1.16.5 | measured |
+| With Refract 0.2.0 bone meal gives no green sparks | 1.8 to 1.16.5 | read in code |
+| With Refract 0.2.0 lava that hardens doesn't hiss | 1.8 to 1.13.2 | read in code |
+| With Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world | 1.8 to 1.13.2 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
 | With the pack, a stack shows a wrong count for a moment when more is put on it | 1.9 to 1.13.2 | measured |
 | With the pack, a newer block or food is an older one while the player holds it | 1.9 to 1.13.2 | measured |
 | A mooshroom is gone for the player who brushed it until they have been away | 1.8 to 1.12.2 | measured |
+| With Refract 0.2.0 a dispenser's smoke goes the wrong way | 1.8 to 1.12.2 | read in code |
 | The game doesn't show a trident being aimed | 1.8 to 1.12.2 | read in code |
 | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out | 1.9 to 1.11.2 | measured |
 | With Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes | 1.9 to 1.11.2 | measured |
 | There is no recipe book | 1.8 to 1.11.2 | its own game |
+| With Refract 0.2.0 a potion of healing or harming breaks without a cloud or a sound, and the others have a cloud of the wrong colour | 1.8 to 1.10.2 | read in code |
 | A shulker box opens as a chest | 1.8 to 1.10.2 | measured |
 | The pack is off until the player turns it on | 1.8 to 1.8.9 | measured |
 | There is no off hand and no attack cooldown to see | 1.8 to 1.8.9 | its own game |

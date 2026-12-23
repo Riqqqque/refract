@@ -312,7 +312,16 @@ fn a_mob_that_was_kept_back_still_gets_its_name() {
         w.raw([0; 5])
         assert(rig.server("spawn_entity", w).is_empty())
         _ = rig.server("chunk_batch_start", Writer.new())
-        assert(rig.answer(LOADED) == ["spawn_entity_living", "entity_metadata"], "{client}: {rig.names().join(" ")}")
+        var got = rig.answer(LOADED)
+        if client < 477 {
+            // It still waits for its chunk (`early`), of which only the start is read here.
+            assert(got.is_empty(), "{client}: {got.join(" ")}")
+            var chunk = Writer.new()
+            chunk.i32(0)
+            chunk.i32(0)
+            got = rig.server("map_chunk", chunk)
+        }
+        assert(got.len() >= 2usize and got[got.len() - 2usize..] == ["spawn_entity_living", "entity_metadata"], "{client}: {got.join(" ")}")
     }
 }
 

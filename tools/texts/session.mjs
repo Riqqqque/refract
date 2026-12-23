@@ -54,7 +54,7 @@ const NEWER = [
  * packs of those names (lib/data-pack.js), the player gets what `mine` and `newer` add and is sent through the worlds of `mine`.
  */
 export async function recordSession ({ shown, dataPacks } = {}) {
-  const { backend: port } = portsFor('texts-session')
+  const { backend: port } = portsFor(`texts-session-${process.pid}`)
   const server = await startCalcite({ port, beside: shown ? [shown] : [], dataPacks })
   const version = loadVersion(779, { prefer: 'supplement' })
   const lines = []

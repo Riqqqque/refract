@@ -1,0 +1,173 @@
+/// A mannequin of a 26.4.1 server on the clients before 1.21.9: a player with its skin, layers and name (`s772_773.figures`).
+module steps.figures_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import mappings.mobs.{MOBS}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Writer, from_hex, to_hex}
+
+const SERVER: i32 = 779
+const ENTITY: i32 = 5
+const FIGURE: str = "0123456789abcdef0123456789abcdef"
+
+/// "§0" seven times and "§5": the figure's name in the list of players.
+const LABEL: str = "c2a730c2a730c2a730c2a730c2a730c2a730c2a730c2a735"
+
+struct Packet {
+    name: String
+    hex: String
+}
+
+fn translator(client: i32) -> Translator {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = Translator.new(mut atlas, client, SERVER, Mode.Strict)!
+    t.set_state(State.Play)
+    return t
+}
+
+fn down(t: mut Translator, client: i32, packet: str, body: own Writer) -> List<Packet> {
+    let id = packet_names(SERVER, State.Play, Bound.Clientbound).position(|p| p == packet)!
+    var out = Output.new()
+    _ = t.clientbound(i32.wrap(id), body.into_bytes(), mut out)
+    assert(out.problems.len() == 0usize, "{client}: {packet}: {out.problems.len()} problems")
+    var got = List<Packet>()
+    for p in out.to_client {
+        got.push(Packet { name: packet_names(client, State.Play, Bound.Clientbound)[usize.wrap(p.id)].copy(), hex: to_hex(out.body(p)) })
+    }
+    return got
+}
+
+fn up(t: mut Translator, client: i32, packet: str, body: own Writer) {
+    let id = packet_names(client, State.Play, Bound.Serverbound).position(|p| p == packet)!
+    var out = Output.new()
+    _ = t.serverbound(i32.wrap(id), body.into_bytes(), mut out)
+    assert(out.problems.len() == 0usize, "{client}: {packet}: {out.problems.len()} problems")
+}
+
+// The figure, five blocks along z from the corner of the world, and its data with a name of `letters`.
+fn put_up(t: mut Translator, client: i32, letters: str) -> List<Packet> {
+    var spawn = Writer.new()
+    spawn.varint(ENTITY)
+    spawn.raw(from_hex(FIGURE))
+    spawn.varint(i32.wrap(MOBS.to_list().position(|m| m.0 == "mannequin")!))
+    spawn.f64(0.5)
+    spawn.f64(64.0)
+    spawn.f64(5.5)
+    spawn.raw([0, 0, 0, 0, 0])
+    let before = down(mut t, client, "spawn_entity", spawn)
+    assert(before.is_empty(), "{client}: {before.len()}")
+    var data = Writer.new()
+    data.varint(ENTITY)
+    // The name, which always shows, all but the cape (126), and a partial profile with a signed skin and no patch.
+    data.raw(from_hex("02060108"))
+    data.raw([0, u8.wrap(letters.len())])
+    data.raw(letters.to_bytes())
+    data.raw(from_hex("03080110007e11290000000108746578747572657304"))
+    data.raw("skin".to_bytes())
+    data.raw([1, 4])
+    data.raw("sign".to_bytes())
+    data.raw(from_hex("00000000ff"))
+    return down(mut t, client, "entity_metadata", data)
+}
+
+fn first(got: List<Packet>, name: str) -> String {
+    for p in got { if p.name == name { return p.hex.copy() } }
+    return String()
+}
+
+fn has(got: List<Packet>, name: str) -> bool { return first(got, name) != "" }
+
+fn stand(z: f64, yaw: f32) -> Writer {
+    var w = Writer.new()
+    w.f64(0.5)
+    w.f64(64.0)
+    w.f64(z)
+    w.f32(yaw)
+    w.f32(0.0)
+    w.bool(true)
+    return w
+}
+
+@test
+fn a_mannequin_is_a_player_on_every_older_client() {
+    for client in [47, 110, 340, 404, 498, 578, 754, 758, 760, 761, 763, 764, 767, 770, 772] {
+        var t = translator(client)
+        let got = put_up(mut t, client, "Bo")
+        let entry = first(got, "player_info")
+        assert(entry.contains(FIGURE) and entry.contains(LABEL) and entry.contains(to_hex("skin".to_bytes())) and entry.contains(to_hex("sign".to_bytes())), "{client}: {entry}")
+        let team = first(got, if client == 47 { "scoreboard_team" } else { "teams" })
+        assert(team.contains(to_hex("Bo".to_bytes())) and team.contains(LABEL), "{client}: {team}")
+        let spawned = got.position(|p| p.name == "named_entity_spawn" or (p.name == "spawn_entity" and client >= 764))
+        let listed = got.position(|p| p.name == "player_info")
+        assert(spawned != none and (listed ?? 99usize) < (spawned ?? 0usize), "{client}")
+    }
+}
+
+@test
+fn a_long_name_goes_on_behind_the_figures_own() {
+    var t = translator(340)
+    let got = put_up(mut t, 340, "A shopkeeper with a very long name indeed")
+    let team = first(got, "teams")
+    // The 16 of the prefix, and of the suffix with the colour again that the figure's own name takes away. The member keeps its name.
+    assert(team.contains(to_hex("A shopkeeper wit".to_bytes())) and team.contains(to_hex("h a very long".to_bytes())), "{team}")
+    assert(team.ends_with("0118{LABEL}"), "{team}")
+}
+
+@test
+fn an_old_list_of_players_loses_a_figure_that_was_seen() {
+    for client in [47, 340, 404, 758, 760] {
+        var t = translator(client)
+        _ = put_up(mut t, client, "Bo")
+        // Behind the player's back it stays in the list, for ten seconds.
+        up(mut t, client, "position_look", stand(0.5, 180.0))
+        for i in 1..10 { assert(not has(second(mut t, client), "player_info"), "{client}: {i}") }
+        assert(has(second(mut t, client), "player_info"), "{client}")
+        assert(not has(second(mut t, client), "player_info"), "{client}")
+        // In front of them it is back for two.
+        up(mut t, client, "position_look", stand(0.5, 0.0))
+        let back = first(second(mut t, client), "player_info")
+        assert(back.contains(LABEL), "{client}: {back}")
+        assert(not has(second(mut t, client), "player_info"), "{client}")
+        let gone = first(second(mut t, client), "player_info")
+        assert(gone.contains(FIGURE) and not gone.contains(LABEL), "{client}: {gone}")
+        for _ in 0..12 { assert(not has(second(mut t, client), "player_info"), "{client}") }
+    }
+    // A newer one never had it there.
+    var t = translator(761)
+    _ = put_up(mut t, 761, "Bo")
+    for _ in 0..12 { assert(not has(second(mut t, 761), "player_info") and not has(second(mut t, 761), "player_remove")) }
+}
+
+// The server's time, which it tells once a second, with one clock that runs.
+fn second(t: mut Translator, client: i32) -> List<Packet> {
+    var w = Writer.new()
+    w.i64(20)
+    w.raw([1, 0, 20])
+    w.f32(0.0)
+    w.f32(1.0)
+    return down(mut t, client, "update_time", w)
+}
+
+@test
+fn a_figure_that_crouches_does_so_before_poses() {
+    for client in [47, 340, 404] {
+        var t = translator(client)
+        _ = put_up(mut t, client, "Bo")
+        // On fire, then crouching, and then no longer on fire.
+        var fire = Writer.new()
+        fire.raw([u8.wrap(ENTITY), 0, 0, 1, 0xff])
+        _ = down(mut t, client, "entity_metadata", fire)
+        var pose = Writer.new()
+        pose.raw([u8.wrap(ENTITY), 6, 20, 5, 0xff])
+        let crouched = first(down(mut t, client, "entity_metadata", pose), "entity_metadata")
+        let flags = if client == 47 { "0500037f" } else { "05000003ff" }
+        assert(crouched == flags, "{client}: {crouched}")
+        var out = Writer.new()
+        out.raw([u8.wrap(ENTITY), 0, 0, 0, 0xff])
+        let stays = first(down(mut t, client, "entity_metadata", out), "entity_metadata")
+        assert(stays == (if client == 47 { "0500027f" } else { "05000002ff" }), "{client}: {stays}")
+    }
+}
