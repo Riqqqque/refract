@@ -482,6 +482,10 @@ chain gets the answers of a client that has loaded it. This is done once for eac
 the rest go out as well, since the last to come lies on top. 1.20.2 lets go of its packs as it goes back to
 configuration, so it is asked as always, and so is every client if Calcite hands on no bytes.
 
+A client up to 1.20.1 may have the one pack made of the server's own and Refract's ([how](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours)).
+A process that has just started may not have that one ready when the players are back, a second later. So the bytes also say where it is and which pack of the
+server's it stands for (address and SHA-1), and Refract offers it in that one's place as if the plugin had it (`Packs.joined`).
+
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and
