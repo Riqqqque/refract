@@ -110,7 +110,7 @@ run(async () => {
   const first = Number(values.first)
   const protocols = values.clients.split(',').map(v => toProtocol(v.trim()))
   if (values['no-plugin'] && protocols.some(p => p !== 779)) throw new Error('Without Refract only 26.4.1 can join: --clients 26.4.1')
-  if (values.weigh && !protocols.includes(779)) throw new Error('--weigh needs a 26.4.1 player to record')
+  if (values.weigh && !protocols.slice(0, players).includes(779)) throw new Error('--weigh needs a 26.4.1 player to record: --clients 26.4.1,... or more --players')
   if (values.record && process.env.GITHUB_ACTIONS && !values.weigh) throw new Error('A recording is never uploaded, so --record is of no use on GitHub: --weigh uses it there')
   const recorded = values.record || values.weigh
   const log = m => console.log(`[evening] ${m}`)
