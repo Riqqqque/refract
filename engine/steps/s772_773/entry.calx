@@ -14,7 +14,7 @@ import step.{Step, Table}
 import steps.s772_773.advancements.{Advancements}
 import steps.s772_773.clientbound.{AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, CodeOfConduct, ContainerContent, ContainerSetSlot, EntityMetadata, EntityVelocity, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, PlayerRotation, RecipeBookAdd, RemoveEntities, Respawn, Second, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SpawnPosition, Teleport, UpdateAttributes, UpdateRecipes}
 import steps.s772_773.registries.{RegistryData, UpdateTags}
-import steps.s772_773.serverbound.{ContainerClick, DebugSampleSubscription, Look, Position, PositionLook, SetCreativeModeSlot}
+import steps.s772_773.serverbound.{ContainerClick, DebugSampleSubscription, Look, PositionLook, SetCreativeModeSlot}
 import steps.s772_773.store.{Store, new_store}
 
 pub fn step() -> Step {
@@ -81,7 +81,6 @@ pub fn step() -> Step {
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
     t.custom<Look>(down, play, sb, "look")
-    t.custom<Position>(down, play, sb, "position")
     t.custom<PositionLook>(down, play, sb, "position_look")
     return t.build(new_store)
 }

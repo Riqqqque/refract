@@ -32,7 +32,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | With Refract 0.2.0 worn copper armor looks like iron armor; copper armor on others looks like leather armor dyed like copper, and on the player themself like iron armor; with Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind (1.19.4) |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 95 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; with Refract 0.2.0 a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
 | 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown; with Refract 0.2.0 water poured a little too far away stays, for that player alone |
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
@@ -135,7 +135,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | The game doesn't show a brush at work | 1.8 to 1.19.3 | read in code |
 | With Refract 0.2.0 who walks into a hanging sign on a wall is put back | 1.8 to 1.19.2 | read in code |
 | On a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` | 1.8 to 1.19.2 | measured |
-| A player a plugin takes off the player list is still on it | 1.8 to 1.19.2 | read in code |
+| With Refract 0.2.0 a player a plugin takes off the player list is still on it | 1.8 to 1.19.2 | measured |
 | A worn piglin head looks like a skeleton skull | 1.8 to 1.19.2 | measured |
 | The game doesn't show a goat horn being blown | 1.8 to 1.18.2 | read in code |
 | With Refract 0.2.0 water poured a little too far away stays, for that player alone | 1.8 to 1.18.2 | measured |

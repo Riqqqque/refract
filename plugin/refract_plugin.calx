@@ -14,7 +14,7 @@ import refract.steps.s777_778.packs.{ready_message}
 import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
-import refract.wire.{Reader}
+import refract.wire.{Reader, Uuid}
 import refract.textures.gathering
 import std.nbt.{Tag}
 import textures
@@ -154,6 +154,8 @@ struct Session {
     // Read from config.toml on the connection's first frame, and handed to the translator.
     settings: Settings? = none
     player: String = "?"
+    // Whom Calcite let in, for a client that reads its own entry in the list of players.
+    me: Uuid? = none
     debug: Debug = Debug {}
     // Every problem the translator reported.
     problems: u64 = 0
@@ -175,6 +177,13 @@ impl ConnectionFrames for Session {
         if let err(e) = self.dispatch(net, u32.wrap(target & 255), direction, u32.wrap(target >> 16)) { return e.code }
         return STATUS_OK
     }
+}
+
+// Who plays on this connection, or none if the host can't tell.
+fn playing(net: NetCtx) -> Uuid? {
+    let ok(player) = net.connection_player(CURRENT) else return none
+    let ok(who) = net.player_uuid(player) else return none
+    return some(Uuid { most: i64.wrap(who.most), least: i64.wrap(who.least) })
 }
 
 fn invalid() -> AbiError { return AbiError { code: STATUS_BAD_ARGUMENT } }
@@ -219,8 +228,12 @@ impl Session {
             textures.find(net, CURRENT, self.protocol, mut settings)
             sounds.find(net, CURRENT, self.protocol, mut settings)
             settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
-            // One who was here before a restart said no name to this process.
-            if state == PROTOCOL_STATE_PLAY { self.debug = Debug.of(settings, self.player) }
+            if state == PROTOCOL_STATE_PLAY {
+                // One who was here before a restart said no name to this process, and no login told who they are.
+                self.debug = Debug.of(settings, self.player)
+                self.me = playing(net)
+            }
+            settings.me = self.me
             t.configure(settings)
             if self.debug.on { t.diagnose() }
             if state == PROTOCOL_STATE_PLAY {
@@ -281,7 +294,7 @@ impl Session {
         }
     }
 
-    fn login(self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
+    fn login(mut self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
         if direction == DIRECTION_SERVERBOUND {
             if packet == 0 and self.protocol < CONFIGURATION_FROM {
                 let ok(converted) = hello(self.protocol, try net.packet_read()) else fail invalid()
@@ -308,7 +321,11 @@ impl Session {
             let ok(threshold) = r.varint() else fail invalid()
             try net.connection_set_compression(CURRENT, threshold)
         } else if packet == 2 {
-            let ok(converted) = success(self.protocol, try net.packet_read()) else fail invalid()
+            let body = try net.packet_read()
+            var r = Reader.new(body.copy())
+            let ok(id) = r.uuid() else fail invalid()
+            self.me = some(id)
+            let ok(converted) = success(self.protocol, body) else fail invalid()
             try net.frame_replace(2, converted)
             if self.protocol < CONFIGURATION_FROM {
                 try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])

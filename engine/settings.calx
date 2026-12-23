@@ -15,6 +15,7 @@ module settings
 import std.toml.{Toml, parse}
 import textures.joined.{Joined}
 import textures.sounds.{Served}
+import wire.{Uuid}
 
 /// A setting's value.
 pub enum Value {
@@ -77,6 +78,8 @@ pub struct Settings {
     pub joined: List<Joined> = []
     /// Nor this: the pack with the newer sounds, if the host has it for this client (`textures.sounds`).
     pub sounds: Served? = none
+    /// Nor this: who the player is, once the server has let them in.
+    pub me: Uuid? = none
 }
 
 impl Settings {

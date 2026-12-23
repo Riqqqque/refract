@@ -33,7 +33,7 @@ const spawn = (entityId, type) => ['play', 'spawn_entity', { entityId, objectUUI
 /** What the places stand on: the packets sent before any of them. */
 export const BEFORE = [
   spawn(DISPLAY, 'text_display'), spawn(COW, 'cow'),
-  ['play', 'player_info', { action: { add_player: true }, data: [{ uuid: UUID, player: { name: 'Ann', properties: [] } }] }]
+  ['play', 'player_info', { action: { add_player: true, update_listed: true }, data: [{ uuid: UUID, player: { name: 'Ann', properties: [] }, listed: true }] }]
 ]
 
 /** `[where, state, packet, its fields]` for the text `t`, a tag, in every place. */
