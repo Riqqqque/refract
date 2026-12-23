@@ -493,9 +493,7 @@ fn block_states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         w.varint(state)
         let n = longs(BLOCKS, MIN_BITS_756)
         w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            w.i64(0i64)
-        }
+        w.raw([0; 2048])
         return
     }
     let from_bits = usize(bits)
@@ -503,7 +501,7 @@ fn block_states(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         let n = try r.count(BLOCKS)
         w.u8(u8.wrap(if from_bits < MIN_BITS_756 { MIN_BITS_756 } else { from_bits }))
         w.varint(i32.wrap(n))
-        for _ in 0usize..n {
+        for _ in r.map_states(mut w, n, ids.states.map)..n {
             w.varint(try ids.state(try r.varint()))
         }
         try long_count(mut r, longs(BLOCKS, from_bits))
@@ -536,18 +534,14 @@ fn biome_cells(r: mut Reader, biomes: mut List<i32>) ! Error {
     if bits == 0 {
         let id = try r.varint()
         try long_count(mut r, 0usize)
-        for _ in 0usize..BIOMES {
-            biomes.push(id)
-        }
+        biomes.extend([id; 64])
         return
     }
     let indirect = bits <= BIOME_INDIRECT_MAX
     var palette = List<i32>()
     if indirect {
         let n = try r.count(BIOMES)
-        for _ in 0usize..n {
-            palette.push(try r.varint())
-        }
+        palette = try r.varints(n)
     }
     try long_count(mut r, longs(BIOMES, usize(bits)))
     for v in try unpack(mut r, usize(bits), BIOMES) {

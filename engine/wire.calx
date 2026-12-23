@@ -9,9 +9,13 @@
 ///
 /// Nothing here panics on input. Every read checks what is left first, and every length is
 /// checked against a limit the caller gives before anything is allocated for it.
+///
+/// Whole numbers are read and written with `std.bytes`, not a byte a turn, and the small functions here don't call each
+/// other where that is easily avoided. In the plugin each function entered and each turn of a loop updates two counters and asks
+/// whether the server wants it to stop, some fifteen instructions, and a chunk is 5,000 numbers of eight bytes at each step.
 module wire
 
-import std.bytes.{u64_le}
+import std.bytes.{i64_be, put_i64_be, put_u32_be, put_u64_be, u32_be, u64_be, u64_le}
 import std.text.mutf8
 import std.text.utf8.{decode_lossy}
 
@@ -264,13 +268,17 @@ impl Reader {
 
     fn need(self, n: usize) ! WireError {
         if n > self.data.len() - self.at {
-            fail bad("not enough bytes: {n} wanted, {self.data.len() - self.at} left")
+            fail self.short(n)
         }
+    }
+
+    fn short(self, n: usize) -> WireError {
+        return bad("not enough bytes: {n} wanted, {self.data.len() - self.at} left")
     }
 
     pub fn u8(mut self) -> u8 ! WireError {
         if self.at >= self.data.len() {
-            fail bad("not enough bytes: 1 wanted, 0 left")
+            fail self.short(1usize)
         }
         let b = self.data[self.at]
         self.at += 1usize
@@ -303,28 +311,31 @@ impl Reader {
     }
 
     pub fn u32(mut self) -> u32 ! WireError {
-        try self.need(4usize)
+        if self.data.len() - self.at < 4usize { fail self.short(4usize) }
         let p = self.at
         self.at += 4usize
-        return (u32(self.data[p]) << 24) | (u32(self.data[p + 1usize]) << 16) | (u32(self.data[p + 2usize]) << 8) | u32(self.data[p + 3usize])
+        return u32_be(self.data, p)
     }
 
     pub fn i32(mut self) -> i32 ! WireError {
-        return i32.wrap(try self.u32())
+        if self.data.len() - self.at < 4usize { fail self.short(4usize) }
+        let p = self.at
+        self.at += 4usize
+        return i32.wrap(u32_be(self.data, p))
     }
 
     pub fn u64(mut self) -> u64 ! WireError {
-        try self.need(8usize)
-        var v: u64 = 0
-        for i in 0usize..8usize {
-            v = (v << 8) | u64(self.data[self.at + i])
-        }
+        if self.data.len() - self.at < 8usize { fail self.short(8usize) }
+        let p = self.at
         self.at += 8usize
-        return v
+        return u64_be(self.data, p)
     }
 
     pub fn i64(mut self) -> i64 ! WireError {
-        return i64.wrap(try self.u64())
+        if self.data.len() - self.at < 8usize { fail self.short(8usize) }
+        let p = self.at
+        self.at += 8usize
+        return i64_be(self.data, p)
     }
 
     pub fn f32(mut self) -> f32 ! WireError {
@@ -339,7 +350,7 @@ impl Reader {
     pub fn varint(mut self) -> i32 ! WireError {
         // Most tag members are one- or two-byte IDs. Fall through without
         // advancing for longer encodings and for truncated inputs.
-        if self.left() >= 2usize {
+        if self.data.len() - self.at >= 2usize {
             let a = self.data[self.at]
             if a < 128 {
                 self.at += 1usize
@@ -453,9 +464,47 @@ impl Reader {
             at += 1usize
             taken += 1usize
         }
-        w.raw_range(self.data, self.at, at)
+        w.data.extend(self.data[self.at..at])
         self.at = at
         for _ in taken..n { w.varint(try self.varint()) }
+    }
+
+    /// The next `n` VarInts.
+    pub fn varints(mut self, n: usize) -> List<i32> ! WireError {
+        let size = self.data.len()
+        var out = List<i32>()
+        out.reserve(if n < size - self.at { n } else { size - self.at })
+        var at = self.at
+        while out.len() < n and at + 1usize < size {
+            let a = self.data[at]
+            let b = self.data[at + 1usize]
+            if a < 128 {
+                out.push(i32(a))
+                at += 1usize
+            } else if b < 128 {
+                out.push(i32(a & 127) | (i32(b) << 7))
+                at += 2usize
+            } else {
+                break
+            }
+        }
+        self.at = at
+        while out.len() < n { out.push(try self.varint()) }
+        return out
+    }
+
+    /// The next `n` 32-bit integers.
+    pub fn i32s(mut self, n: usize) -> List<i32> ! WireError {
+        if n > (self.data.len() - self.at) / 4usize { fail self.short(n * 4usize) }
+        var out = List<i32>()
+        out.reserve(n)
+        let from = self.at
+        for i in 0usize..n {
+            let p = from + i * 4usize
+            out.push(i32.wrap((u32(self.data[p]) << 24) | (u32(self.data[p + 1usize]) << 16) | (u32(self.data[p + 2usize]) << 8) | u32(self.data[p + 3usize])))
+        }
+        self.at = from + n * 4usize
+        return out
     }
 
     /// Copies up to `n` IDs to `w` as `map` maps them. Gives how many it took: it stops where
@@ -481,6 +530,49 @@ impl Reader {
                 w.data.push(u8.wrap(to >> 7))
             } else {
                 w.data.push(u8.wrap(to))
+            }
+            at = next
+            taken += 1usize
+        }
+        self.at = at
+        return taken
+    }
+
+    /// Copies up to `n` block states to `w` as `map` maps them. Gives how many it took: it stops before an ID it can't take
+    /// (one that the map lacks or has nothing for, one over three bytes, one cut off, or one of the packet's last two bytes),
+    /// which `varint` and the map handle or refuse.
+    pub fn map_states(mut self, w: mut Writer, n: usize, map: List<i32>) -> usize {
+        w.data.reserve(n * 3usize)
+        let size = self.data.len()
+        var at = self.at
+        var taken = 0usize
+        while taken < n and at + 2usize < size {
+            var id = usize(self.data[at])
+            var next = at + 1usize
+            if id >= 128 {
+                let second = usize(self.data[next])
+                next += 1usize
+                id = (id & 127) | ((second & 127) << 7)
+                if second >= 128 {
+                    let third = usize(self.data[next])
+                    if third >= 128 { break }
+                    next += 1usize
+                    id = id | (third << 14)
+                }
+            }
+            if id >= map.len() { break }
+            let to = map[id]
+            if to < 0 or to >= 2097152 { break }
+            if to < 128 {
+                w.data.push(u8.wrap(to))
+            } else {
+                w.data.push(u8.wrap(to) | 128)
+                if to < 16384 {
+                    w.data.push(u8.wrap(to >> 7))
+                } else {
+                    w.data.push(u8.wrap(to >> 7) | 128)
+                    w.data.push(u8.wrap(to >> 14))
+                }
             }
             at = next
             taken += 1usize
@@ -644,7 +736,7 @@ impl Reader {
 
     /// The next `n` bytes.
     pub fn bytes(mut self, n: usize) -> List<u8> ! WireError {
-        if n > self.left() {
+        if n > self.data.len() - self.at {
             fail bad("Not enough bytes in buffer, expected {n}, but got {self.left()}")
         }
         if n >= LARGE {
@@ -660,7 +752,7 @@ impl Reader {
 
     /// Passes over the next `n` bytes.
     pub fn skip(mut self, n: usize) ! WireError {
-        try self.need(n)
+        if n > self.data.len() - self.at { fail self.short(n) }
         self.at += n
     }
 
@@ -741,7 +833,9 @@ impl Reader {
     /// more than the packet's own size. Each thing counts as work.
     pub fn count(mut self, max: usize) -> usize ! WireError {
         let n = try self.length(max)
-        try self.work(i64.wrap(n) * ENTRY_WORK)
+        let units = i64.wrap(n) * ENTRY_WORK
+        if units > self.spare { try self.work(units) }
+        self.spare -= units
         return n
     }
 
@@ -755,7 +849,7 @@ impl Reader {
         if c > max {
             fail bad("{n} elements exceeded max size of: {max}")
         }
-        if c > self.left() {
+        if c > self.data.len() - self.at {
             fail bad("{n} elements, but only {self.left()} bytes left")
         }
         return c
@@ -763,14 +857,14 @@ impl Reader {
 
     /// Copies the next `n` bytes to the end of `w` as they are.
     pub fn copy_to(mut self, w: mut Writer, n: usize) ! WireError {
-        try self.need(n)
-        w.raw_range(self.data, self.at, self.at + n)
+        if n > self.data.len() - self.at { fail self.short(n) }
+        w.data.extend(self.data[self.at..self.at + n])
         self.at += n
     }
 
     /// Copies everything that is left to the end of `w` as it is.
     pub fn copy_rest_to(mut self, w: mut Writer) {
-        w.raw_range(self.data, self.at, self.data.len())
+        w.data.extend(self.data[self.at..])
         self.at = self.data.len()
     }
 
@@ -897,24 +991,19 @@ impl Writer {
     }
 
     pub fn u32(mut self, v: u32) {
-        self.data.push(u8.wrap(v >> 24))
-        self.data.push(u8.wrap(v >> 16))
-        self.data.push(u8.wrap(v >> 8))
-        self.data.push(u8.wrap(v))
+        put_u32_be(mut self.data, v)
     }
 
     pub fn i32(mut self, v: i32) {
-        self.u32(u32.wrap(v))
+        put_u32_be(mut self.data, u32.wrap(v))
     }
 
     pub fn u64(mut self, v: u64) {
-        for i in 0..8 {
-            self.data.push(u8.wrap(v >> (56 - (i * 8))))
-        }
+        put_u64_be(mut self.data, v)
     }
 
     pub fn i64(mut self, v: i64) {
-        self.u64(u64.wrap(v))
+        put_i64_be(mut self.data, v)
     }
 
     pub fn f32(mut self, v: f32) {
@@ -942,6 +1031,34 @@ impl Writer {
         self.data.push(u8.wrap(left))
     }
 
+    /// Each of `values` as a 32-bit integer.
+    pub fn i32s(mut self, values: List<i32>) {
+        self.data.reserve(values.len() * 4usize)
+        for v in values {
+            self.data.push(u8.wrap(v >> 24))
+            self.data.push(u8.wrap(v >> 16))
+            self.data.push(u8.wrap(v >> 8))
+            self.data.push(u8.wrap(v))
+        }
+    }
+
+    /// Each of `values` as a VarInt, without their count.
+    pub fn varints(mut self, values: List<i32>) {
+        self.data.reserve(values.len() * 2usize)
+        for v in values {
+            if v >= 0 and v < 16384 {
+                if v >= 128 {
+                    self.data.push(u8.wrap(v) | 128)
+                    self.data.push(u8.wrap(v >> 7))
+                } else {
+                    self.data.push(u8.wrap(v))
+                }
+            } else {
+                self.varint(v)
+            }
+        }
+    }
+
     pub fn varlong(mut self, v: i64) {
         var left = u64.wrap(v)
         while left >= 0x80 {
@@ -962,7 +1079,7 @@ impl Writer {
             }
         }
         self.varint(i32.wrap(s.len()))
-        self.raw(s.to_bytes())
+        self.data.extend(s.to_bytes())
     }
 
     /// A string as Java's `writeUTF` writes it and NBT reads it: its length in bytes as an
@@ -1023,7 +1140,7 @@ impl Writer {
     /// A byte array preceded by its length as a VarInt.
     pub fn byte_array(mut self, bytes: List<u8>) {
         self.varint(i32.wrap(bytes.len()))
-        self.raw(bytes)
+        self.data.extend(bytes)
     }
 
     /// A byte array preceded by its length as a signed 16-bit number. More than 32767 bytes is
@@ -1058,7 +1175,7 @@ impl Writer {
 
     /// The bytes as they are.
     pub fn raw(mut self, bytes: List<u8>) {
-        self.raw_range(bytes, 0usize, bytes.len())
+        self.data.extend(bytes)
     }
 
     /// The bytes of `bytes` from `from` up to `to`, as they are. A range that isn't inside

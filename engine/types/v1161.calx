@@ -348,7 +348,7 @@ pub fn sections_burning(ids: Ids, r: mut Reader, w: mut Writer, first: i32, last
             w.varint(i32.wrap(n))
             var burns = List<bool>()
             var any = false
-            for _ in 0usize..n {
+            for _ in (if first > last { r.map_states(mut w, n, ids.states.map) } else { 0usize })..n {
                 let id = try r.varint()
                 w.varint(try ids.state(id))
                 burns.push(id >= first and id <= last)

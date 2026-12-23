@@ -3,14 +3,15 @@
 module steps.s047_107.chunks
 
 import state.{Bound, Dir, State}
+import std.bytes.{put_u64_le, u64_be}
 import step.{Ctx, Handler, Table}
 import steps.s047_107.store.{Store, create, state}
 import steps.s047_107.thin.{is_thin}
 import types.v1161.{pack_spanning}
-import wire.{Position, Reader, Writer, from_hex, to_hex}
+import wire.{Position, Reader, Writer, from_hex, roomy, to_hex}
 
 /// Rewrites the blocks of the section `y`, and adds the ones a 1.8 client has thinner to `found`.
-fn section(store: Store, r: mut Reader, blocks: mut Writer, y: i32, found: mut List<(i32, i32)>) ! Error {
+fn section(store: Store, r: mut Reader, blocks: mut List<u8>, y: i32, found: mut List<(i32, i32)>) ! Error {
     let width = try r.u8()
     if width < 4 or width > 13 {
         fail "invalid 1.9 section width {width}"
@@ -31,39 +32,78 @@ fn section(store: Store, r: mut Reader, blocks: mut Writer, y: i32, found: mut L
     if longs != usize(width) * 64usize {
         fail "wrong long count {longs} for {width} bits"
     }
-
-    // The low bits of the next long complete a value split across a word boundary.
-    let bits = i32(width)
-    let mask = (1i64 << i64(bits)) - 1
-    var word = 0i64
-    var left = 0
-    for i in 0..4096 {
-        var value = word
-        if left < bits {
-            word = try r.i64()
-            value = value | (word << i64(left))
-            word = word >>> i64(bits - left)
-            left += 64 - bits
-        } else {
-            word = word >>> i64(bits)
-            left -= bits
+    let words = try r.bytes(longs * 8usize)
+    let start = blocks.len()
+    if count == 0usize {
+        direct(store.blocks.map, words, u64(width), mut blocks)
+    } else {
+        // An index past the palette's end finds a -1.
+        while palette.len() < 1usize << usize(width) {
+            palette.push(-1)
         }
-        let index = i32.wrap(value & mask)
-        var id = 0
-        if count == 0usize {
-            id = state(store, index)
-        } else {
-            let at = usize.wrap(index)
-            if at >= count {
-                fail "chunk palette index {index} exceeds palette size {count}"
+        if indirect(palette, words, u64(width), mut blocks) < 0 {
+            fail "a chunk palette index exceeds palette size {count}"
+        }
+    }
+    if looks {
+        for i in 0usize..4096usize {
+            let id = i32(blocks[start + i * 2usize]) | (i32(blocks[start + i * 2usize + 1usize]) << 8)
+            if is_thin(id) {
+                found.push(((y << 12) | i32.wrap(i), id))
             }
-            id = palette[at]
         }
-        if looks and is_thin(id) {
-            found.push(((y << 12) | i, id))
+    }
+}
+
+// Writes what `palette` has for each index of `width` bits, at most 8, in `words`, four blocks a turn. A value can be split
+// between two words. The sign of what it gives is that of the lowest entry used.
+fn indirect(palette: List<i32>, words: List<u8>, width: u64, blocks: mut List<u8>) -> i32 {
+    let mask = (1u64 << width) - 1
+    let (two, three, four) = (width * 2, width * 3, width * 4)
+    var (word, left, at, used) = (0u64, 0u64, 0usize, 0)
+    for _ in 0..1024 {
+        var bits = word
+        if left < four {
+            // The low bits of the next word complete the four.
+            word = u64_be(words, at)
+            at += 8usize
+            bits = bits | (word << left)
+            word = word >> (four - left)
+            left += 64 - four
+        } else {
+            word = word >> four
+            left -= four
         }
-        blocks.u8(u8.wrap(id))
-        blocks.u8(u8.wrap(id >> 8))
+        let a = palette[usize.wrap(bits & mask)]
+        let b = palette[usize.wrap((bits >> width) & mask)]
+        let c = palette[usize.wrap((bits >> two) & mask)]
+        let d = palette[usize.wrap((bits >> three) & mask)]
+        used = used | a | b | c | d
+        put_u64_le(mut blocks, u64.wrap(a) | (u64.wrap(b) << 16) | (u64.wrap(c) << 32) | (u64.wrap(d) << 48))
+    }
+    return used
+}
+
+// The same for a section without a palette: `width` bits are a state, and `map` has what becomes of it.
+fn direct(map: List<i32>, words: List<u8>, width: u64, blocks: mut List<u8>) {
+    let mask = (1u64 << width) - 1
+    var (word, left, at) = (0u64, 0u64, 0usize)
+    for _ in 0..4096 {
+        var bits = word
+        if left < width {
+            word = u64_be(words, at)
+            at += 8usize
+            bits = bits | (word << left)
+            word = word >> (width - left)
+            left += 64 - width
+        } else {
+            word = word >> width
+            left -= width
+        }
+        let index = usize.wrap(bits & mask)
+        let id = if index < map.len() { map[index] } else { 0 }
+        blocks.push(u8.wrap(id))
+        blocks.push(u8.wrap(id >> 8))
     }
 }
 
@@ -87,13 +127,13 @@ fn column(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
     w.u16(if empty { 1 } else { u16.wrap(mask) })
     // A section is 8,192 bytes of blocks and 2,048 for each layer of light, the light behind all of the blocks.
     let count = usize.wrap(if empty { 1 } else { mask.count_ones() })
-    var data = Writer.room(count * 12288usize + 256usize)
+    var data = roomy(count * 12288usize + 256usize)
     var light = Writer.room(count * 2048usize)
     var sky = Writer.room(if store.sky { count * 2048usize } else { 0usize })
     if empty {
-        data.raw([0; 10240])
+        data.extend([0; 10240])
         if store.sky {
-            data.raw([255; 2048])
+            data.extend([255; 2048])
         }
     }
     var found = List<(i32, i32)>()
@@ -106,19 +146,19 @@ fn column(store: mut Store, r: mut Reader, w: mut Writer) ! Error {
             }
         }
     }
-    data.raw(light.into_bytes())
-    data.raw(sky.into_bytes())
+    data.extend(light.into_bytes())
+    data.extend(sky.into_bytes())
     if full {
         for _ in 0..256 {
             let biome = try r.u8()
-            data.u8(if biome == 127 { 9 } else { biome })
+            data.push(if biome == 127 { 9 } else { biome })
         }
     }
     if r.left() != 0usize {
         fail "unexpected bytes after 1.9 chunk data"
     }
     store.thin.load(x, z, full, mask, found)
-    w.byte_array(data.into_bytes())
+    w.byte_array(data)
 }
 
 struct Chunk {}
@@ -263,9 +303,9 @@ fn invalid_palettes_cannot_index_past_their_entries() {
     data.raw(from_hex("0401008002"))
     data.raw([255; 2048])
     var r = Reader.new(data.into_bytes())
-    var w = Writer.new()
+    var blocks = List<u8>()
     var found = List<(i32, i32)>()
-    if let ok = section(store, mut r, mut w, 0, mut found) {
+    if let ok = section(store, mut r, mut blocks, 0, mut found) {
         panic("invalid palette index accepted")
     }
 }

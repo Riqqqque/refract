@@ -338,9 +338,17 @@ impl Handler<Store> for Chunk {
         }
         write(mut ctx.w, Form.Named, some(try heightmaps_spanning(h)))
         if whole {
-            for _ in 0usize..BIOMES {
-                ctx.w.i32(biome(try ctx.r.i32()))
+            // Most cells have the biome of the one before.
+            var (before, shown) = (0, biome(0))
+            var cells = try ctx.r.i32s(BIOMES)
+            for cell in mut cells {
+                if cell != before {
+                    before = cell
+                    shown = biome(cell)
+                }
+                cell = shown
             }
+            ctx.w.i32s(cells)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))

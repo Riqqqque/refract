@@ -70,8 +70,7 @@ fn layer(w: mut Writer, data: List<u8>?, sky: bool) {
             return
         }
     }
-    let fill = if sky and data == none { -1i64 } else { 0i64 }
-    for _ in 0..256 { w.i64(fill) }
+    if sky and data == none { w.raw([255; 2048]) } else { w.raw([0; 2048]) }
 }
 
 /// Remove heightmaps and non-air counts, and interleave light after each section.
@@ -101,10 +100,9 @@ impl Handler<Store> for Chunk {
             if (ctx.store.dimension ?? 0) == 0 { layer(mut out, light.sky.remove(y), true) }
         }
         if full {
-            for _ in 0..256 {
-                let biome = try data.i32()
-                out.i32(ctx.store.biomes.get(biome) ?? 1)
-            }
+            var columns = try data.i32s(256usize)
+            for biome in mut columns { biome = ctx.store.biomes.get(biome) ?? 1 }
+            out.i32s(columns)
         }
         while data.left() > 0usize {
             if (try data.u8()) != 0 { fail "unexpected bytes after chunk data" }
@@ -123,7 +121,7 @@ pub fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
         let n = try r.count(1usize << usize(bits))
         if n == 0usize { fail "empty local block palette" }
         w.count(n)
-        for _ in 0usize..n { w.varint(try ids.state(try r.varint())) }
+        for _ in r.map_states(mut w, n, ids.states.map)..n { w.varint(try ids.state(try r.varint())) }
         let words = try r.count(512usize)
         if words != 64usize * usize(bits) { fail "{words} longs in a {bits}-bit section" }
         w.count(words)

@@ -304,9 +304,17 @@ impl Handler<Store> for Chunk {
             if n != BIOMES {
                 fail "a whole chunk with {n} biomes, where 1.16.1 reads {BIOMES}"
             }
-            for _ in 0usize..n {
-                ctx.w.i32(ctx.store.biome(try ctx.r.varint()))
+            // Most cells have the biome of the one before.
+            var (before, shown) = (0, ctx.store.biome(0))
+            var cells = try ctx.r.varints(n)
+            for cell in mut cells {
+                if cell != before {
+                    before = cell
+                    shown = ctx.store.biome(cell)
+                }
+                cell = shown
             }
+            ctx.w.i32s(cells)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
         var data = Reader.new(try ctx.r.bytes(size))

@@ -124,10 +124,7 @@ pub fn put_frame(out: mut List<u8>, content: List<u8>, from: usize, to: usize) !
     let n = to - from
     try check_frame_length(n)
     put_varint(mut out, i32.wrap(n))
-    out.reserve(n)
-    for i in from..to {
-        out.push(content[i])
-    }
+    out.extend(content[from..to])
 }
 
 /// Adds an uncompressed packet to the end of `out` as one frame: the length, the ID, then
@@ -138,10 +135,7 @@ pub fn put_packet(out: mut List<u8>, id: i32, body: List<u8>, from: usize, to: u
     try check_frame_length(n)
     put_varint(mut out, i32.wrap(n))
     put_varint(mut out, id)
-    out.reserve(to - from)
-    for i in from..to {
-        out.push(body[i])
-    }
+    out.extend(body[from..to])
 }
 
 /// Adds the compressed form of the packet `packet[from..to]` (ID and body) to the end of `out`.
@@ -156,10 +150,7 @@ pub fn compress_packet(out: mut List<u8>, packet: List<u8>, from: usize, to: usi
     }
     if threshold > 0 and n < usize.wrap(threshold) {
         out.push(0)
-        out.reserve(n)
-        for i in from..to {
-            out.push(packet[i])
-        }
+        out.extend(packet[from..to])
         return
     }
     put_varint(mut out, i32.wrap(n))
@@ -174,10 +165,7 @@ pub fn decompress_packet(out: mut List<u8>, content: List<u8>, from: usize, to: 
     assert(from <= to and to <= content.len(), "the content's range isn't inside its buffer")
     let (declared, data) = try varint_at(content, from, to)
     if declared == 0 {
-        out.reserve(to - data)
-        for i in data..to {
-            out.push(content[i])
-        }
+        out.extend(content[data..to])
         return
     }
     if declared < threshold {
