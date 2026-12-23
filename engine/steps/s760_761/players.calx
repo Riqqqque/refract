@@ -1,0 +1,394 @@
+/// The list of players of step s760_761, going down: a 1.19.3 (761) server, a 1.19.2 (760) client.
+///
+/// 1.19.3 tells of a player and says apart from that whether they are in the list one sees with the Tab key. 1.19.2 lists
+/// every player it knows of, and shows a player in the world only if it knows them: it takes the skin from their entry. So
+/// one the server leaves out of the list has an entry only while it is needed. It comes right before they do, and goes
+/// when the player has had them in view for a moment: a game takes the skin when it first draws a player, and
+/// keeps it (`AbstractClientPlayer.getPlayerInfo`, 1.8.9 to 1.19.2 jars). Who comes near somebody they had behind a wall
+/// gets the entry for a moment once more. Somebody who isn't in sight of the player at all has none.
+///
+/// The player's own entry always stays. A game before 1.19.3 reads from it whether its own player is a spectator
+/// (`AbstractClientPlayer.isSpectator`), and is told who that is by the host (`Ctx.own_id`).
+module steps.s760_761.players
+
+import std.math
+import step.{Ctx, Handler}
+import steps.s760_761.store.{Listing, Store}
+import wire.{MAX_STRING, Uuid, Writer}
+
+const MAX_LIST: usize = 1048576
+
+/// The longest JSON text a component may be (`FriendlyByteBuf.writeComponent`).
+const MAX_JSON: i32 = 262144
+
+/// The bits of 1.19.3's `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action`, in
+/// order: add_player, initialize_chat, update_game_mode, update_listed, update_latency,
+/// update_display_name).
+const ADD_PLAYER: u8 = 0x01
+const INITIALIZE_CHAT: u8 = 0x02
+const UPDATE_GAME_MODE: u8 = 0x04
+const UPDATE_LISTED: u8 = 0x08
+const UPDATE_LATENCY: u8 = 0x10
+const UPDATE_DISPLAY_NAME: u8 = 0x20
+
+/// 1.19.2's `player_info` actions (`ClientboundPlayerInfoPacket.Action`).
+const ACTION_ADD: i32 = 0
+const ACTION_GAME_MODE: i32 = 1
+const ACTION_LATENCY: i32 = 2
+const ACTION_DISPLAY_NAME: i32 = 3
+const ACTION_REMOVE: i32 = 4
+
+/// How far away somebody can be to count as seen, and what is near.
+const FAR: f64 = 48.0
+const NEAR: f64 = 8.0
+/// The cosine of 40 degrees: somebody is in view to that much on either side of where the player looks.
+const VIEW: f64 = 0.766
+/// How many seconds they have to be in view, and how many their entry stays when they aren't.
+const SEEN: i32 = 2
+const UNSEEN: i32 = 10
+
+/// The rows of one `player_info`.
+struct Rows {
+    n: i32 = 0
+    w: Writer
+}
+
+impl Rows {
+    fn new() -> Rows { return Rows { w: Writer.new() } }
+
+    fn add(mut self, bytes: List<u8>) {
+        self.n += 1
+        self.w.raw(bytes)
+    }
+}
+
+fn send(ctx: mut Ctx<Store>, action: i32, rows: own Rows) {
+    if rows.n == 0 { return }
+    var w = Writer.new()
+    w.varint(action)
+    w.varint(rows.n)
+    w.raw(rows.w.into_bytes())
+    ctx.to_client("player_info", w)
+}
+
+fn key(who: Uuid) -> (i64, i64) { return (who.most, who.least) }
+
+fn id_bytes(who: (i64, i64)) -> List<u8> {
+    var w = Writer.new()
+    w.i64(who.0)
+    w.i64(who.1)
+    return w.into_bytes()
+}
+
+// What adds them to 1.19.2's list, with no profile key.
+fn row(it: Listing) -> List<u8> {
+    var w = Writer.new()
+    w.raw(id_bytes(it.who))
+    w.raw(it.profile)
+    w.varint(it.mode)
+    w.varint(it.ping)
+    w.raw(it.name)
+    w.present(false)
+    return w.into_bytes()
+}
+
+// Their entry has come for a while.
+fn begin(it: mut Listing) {
+    it.age = 0
+    it.seen = 0
+}
+
+/// `player_info` (vanilla `player_info_update`): 1.19.3's set of actions on each entry becomes
+/// 1.19.2's one action per packet. An added player is one `add_player` entry carrying the game
+/// mode, latency and display name the same packet sets (0, 0 and none where it doesn't: the
+/// values a 1.19.3 client starts from). Without an added player, the game
+/// mode, latency and display name updates are a packet each. `initialize_chat` (a chat session)
+/// has no 1.19.2 form. `update_listed` adds and removes players, as the module says.
+pub struct PlayerInfo {}
+
+impl Handler<Store> for PlayerInfo {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let actions = try ctx.r.u8()
+        let n = try ctx.r.count(MAX_LIST)
+        let me = ctx.own_id()
+        var added = Rows.new()
+        var modes = Rows.new()
+        var pings = Rows.new()
+        var names = Rows.new()
+        var gone = Rows.new()
+        for _ in 0usize..n {
+            let uuid = try ctx.r.uuid()
+            let who = key(uuid)
+            if (actions & ADD_PLAYER) != 0 {
+                var it = Listing { who: who, profile: try profile(mut ctx) }
+                if let before = ctx.store.players.all.find(who) {
+                    it.shown = before.shown
+                    it.wanted = before.wanted
+                    it.body = before.body
+                    it.x = before.x
+                    it.y = before.y
+                    it.z = before.z
+                }
+                ctx.store.players.all.insert(who, it)
+            }
+            if (actions & INITIALIZE_CHAT) != 0 and try ctx.r.present() {
+                // Session UUID, expiry, the key and Mojang's signature over it.
+                try ctx.r.skip(24usize)
+                _ = try ctx.r.byte_array(512usize)
+                _ = try ctx.r.byte_array(4096usize)
+            }
+            let mode: i32? = if (actions & UPDATE_GAME_MODE) != 0 { some(try ctx.r.varint()) } else { none }
+            let listed: bool? = if (actions & UPDATE_LISTED) != 0 { some(try ctx.r.bool()) } else { none }
+            let ping: i32? = if (actions & UPDATE_LATENCY) != 0 { some(try ctx.r.varint()) } else { none }
+            var name = Writer.new()
+            if (actions & UPDATE_DISPLAY_NAME) != 0 {
+                let has = try ctx.r.present()
+                name.present(has)
+                if has { name.string(try ctx.r.string(MAX_JSON), MAX_JSON) }
+            }
+            let shows = name.into_bytes()
+
+            // The game has nothing of a player it wasn't told of.
+            let it = mut ctx.store.players.all.find(who) else continue
+            it.mode = mode ?? it.mode
+            it.ping = ping ?? it.ping
+            if not shows.is_empty() { it.name = shows.copy() }
+            it.wanted = (listed ?? it.wanted) or me == some(uuid)
+            if (it.wanted and not it.shown) or (it.shown and (actions & ADD_PLAYER) != 0) {
+                it.shown = true
+                added.add(row(it))
+            } else if it.shown {
+                let id = id_bytes(who)
+                if let value = mode {
+                    modes.add(id)
+                    modes.w.varint(value)
+                }
+                if let value = ping {
+                    pings.add(id)
+                    pings.w.varint(value)
+                }
+                if not shows.is_empty() {
+                    names.add(id)
+                    names.w.raw(shows)
+                }
+            }
+            if listed == some(false) and it.shown and not it.wanted {
+                if it.body == none {
+                    it.shown = false
+                    gone.add(id_bytes(who))
+                } else {
+                    begin(mut it)
+                }
+            }
+        }
+        send(mut ctx, ACTION_ADD, added)
+        send(mut ctx, ACTION_GAME_MODE, modes)
+        send(mut ctx, ACTION_LATENCY, pings)
+        send(mut ctx, ACTION_DISPLAY_NAME, names)
+        send(mut ctx, ACTION_REMOVE, gone)
+    }
+}
+
+// The name and the properties, which both have in the same form.
+fn profile(ctx: mut Ctx<Store>) -> List<u8> ! Error {
+    var w = Writer.new()
+    w.string(try ctx.r.string(16), 16)
+    let properties = try ctx.r.count(MAX_LIST)
+    w.varint(i32.wrap(properties))
+    for _ in 0usize..properties {
+        w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        w.string(try ctx.r.string(MAX_STRING), MAX_STRING)
+        let signed = try ctx.r.present()
+        w.present(signed)
+        if signed { w.string(try ctx.r.string(MAX_STRING), MAX_STRING) }
+    }
+    return w.into_bytes()
+}
+
+/// `player_remove` (vanilla `player_info_remove`), which 1.19.2 doesn't have: `player_info`
+/// with `remove_player` and the UUIDs of those it knows of.
+pub struct PlayerRemove {}
+
+impl Handler<Store> for PlayerRemove {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let n = try ctx.r.count(MAX_LIST)
+        var gone = Rows.new()
+        for _ in 0usize..n {
+            let who = key(try ctx.r.uuid())
+            let it = ctx.store.players.all.remove(who) else continue
+            if it.shown { gone.add(id_bytes(who)) }
+        }
+        send(mut ctx, ACTION_REMOVE, gone)
+    }
+}
+
+/// `named_entity_spawn` (vanilla `add_player`): the entry of one who isn't in the list comes first.
+pub struct SpawnPlayer {}
+
+impl Handler<Store> for SpawnPlayer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let id = try ctx.r.varint()
+        let who = key(try ctx.r.uuid())
+        let (x, y, z) = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        var entry = Rows.new()
+        if let it = mut ctx.store.players.all.find(who) {
+            it.body = some(id)
+            it.x = x
+            it.y = y
+            it.z = z
+            it.met = false
+            it.met_near = false
+            begin(mut it)
+            if not it.shown {
+                it.shown = true
+                entry.add(row(it))
+            }
+            ctx.store.players.bodies.insert(id, who)
+        }
+        send(mut ctx, ACTION_ADD, entry)
+        ctx.pass()
+    }
+}
+
+/// `entity_teleport` (vanilla `teleport_entity`): watched for where a player has gone.
+pub struct Teleport {}
+
+impl Handler<Store> for Teleport {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        if let who = ctx.store.players.bodies.get(try ctx.r.varint()) {
+            let (x, y, z) = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+            if let it = mut ctx.store.players.all.find(who) {
+                it.x = x
+                it.y = y
+                it.z = z
+            }
+        }
+        ctx.pass()
+    }
+}
+
+/// These entities are gone.
+pub fn leave(ctx: mut Ctx<Store>, ids: List<i32>) {
+    var gone = Rows.new()
+    for id in ids {
+        let who = ctx.store.players.bodies.remove(id) else continue
+        let it = mut ctx.store.players.all.find(who) else continue
+        if it.body != some(id) { continue }
+        it.body = none
+        if it.shown and not it.wanted {
+            it.shown = false
+            gone.add(id_bytes(who))
+        }
+    }
+    send(mut ctx, ACTION_REMOVE, gone)
+}
+
+/// The client is in another world, where nobody is yet.
+pub fn clear(ctx: mut Ctx<Store>) {
+    ctx.store.players.bodies = Map<i32, (i64, i64)>()
+    var gone = Rows.new()
+    for it in mut ctx.store.players.all.values() {
+        it.body = none
+        if it.shown and not it.wanted {
+            it.shown = false
+            gone.add(id_bytes(it.who))
+        }
+    }
+    send(mut ctx, ACTION_REMOVE, gone)
+}
+
+/// `update_time`, which comes once a second: the entries of those the player has seen go.
+pub struct Second {}
+
+impl Handler<Store> for Second {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        var new = Rows.new()
+        var gone = Rows.new()
+        let (x, y, z) = (ctx.store.players.x, ctx.store.players.y, ctx.store.players.z)
+        let (yaw, pitch) = (f64(ctx.store.players.yaw), f64(ctx.store.players.pitch))
+        for it in mut ctx.store.players.all.values() {
+            if it.wanted or it.body == none { continue }
+            let away = distance(it.x - x, it.y - y, it.z - z)
+            let seen = in_view(it.x - x, it.z - z, away, yaw, pitch)
+            if it.shown {
+                it.age += 1
+                if seen { it.seen += 1 }
+                if it.seen >= SEEN {
+                    it.met = true
+                    it.met_near = it.met_near or away <= NEAR
+                } else if seen or it.age < UNSEEN {
+                    continue
+                }
+                it.shown = false
+                gone.add(id_bytes(it.who))
+            } else if seen and (not it.met or (not it.met_near and away <= NEAR)) {
+                it.shown = true
+                begin(mut it)
+                new.add(row(it))
+            }
+        }
+        send(mut ctx, ACTION_ADD, new)
+        send(mut ctx, ACTION_REMOVE, gone)
+    }
+}
+
+fn distance(x: f64, y: f64, z: f64) -> f64 { return (x * x + y * y + z * z).sqrt() }
+
+// Whether what is `x` and `z` from the player, `away` in all, is on the screen of one who looks along `yaw` and `pitch`.
+fn in_view(x: f64, z: f64, away: f64, yaw: f64, pitch: f64) -> bool {
+    if away > FAR or pitch > 50.0 or pitch < -50.0 { return false }
+    let flat = (x * x + z * z).sqrt()
+    let turn = yaw * math.PI / 180.0
+    return z * math.cos(turn) - x * math.sin(turn) > flat * VIEW
+}
+
+/// `position`, `look` and `position_look` (vanilla `move_player_pos`, `_rot` and `_pos_rot`), from the client: only watched, for
+/// what the player has in view.
+pub struct Position {}
+
+impl Handler<Store> for Position {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try stands(mut ctx)
+        ctx.pass()
+    }
+}
+
+pub struct Look {}
+
+impl Handler<Store> for Look {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try looks(mut ctx)
+        ctx.pass()
+    }
+}
+
+pub struct PositionLook {}
+
+impl Handler<Store> for PositionLook {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try stands(mut ctx)
+        try looks(mut ctx)
+        ctx.pass()
+    }
+}
+
+fn stands(ctx: mut Ctx<Store>) ! Error {
+    ctx.store.players.x = try ctx.r.f64()
+    ctx.store.players.y = try ctx.r.f64()
+    ctx.store.players.z = try ctx.r.f64()
+}
+
+fn looks(ctx: mut Ctx<Store>) ! Error {
+    ctx.store.players.yaw = try ctx.r.f32()
+    ctx.store.players.pitch = try ctx.r.f32()
+}
+
+@test
+fn somebody_is_in_view_in_front_of_the_player() {
+    // Yaw 0 looks along z, and 90 against x.
+    assert(in_view(0.0, 10.0, 10.0, 0.0, 0.0) and not in_view(0.0, -10.0, 10.0, 0.0, 0.0))
+    assert(in_view(-10.0, 0.0, 10.0, 90.0, 0.0) and in_view(-10.0, 0.0, 10.0, -270.0, 0.0) and not in_view(10.0, 0.0, 10.0, 90.0, 0.0))
+    assert(in_view(5.0, 10.0, 11.2, 0.0, 0.0) and not in_view(10.0, 10.0, 14.2, 0.0, 0.0))
+    assert(not in_view(0.0, 50.0, 50.0, 0.0, 0.0) and not in_view(0.0, 10.0, 10.0, 0.0, 80.0))
+}

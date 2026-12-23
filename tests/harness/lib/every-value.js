@@ -11,7 +11,7 @@ import { packetTable } from './protocol.js'
 const nbt = createRequire(import.meta.url)('prismarine-nbt')
 const t = nbt
 const id = s => t.string(`minecraft:${s}`)
-const [STATE, DIRECTION] = ['play', 'toClient']
+const STATE = 'play'
 
 /** Packets another sweep sends in full, or that only move the connection on. */
 const ELSEWHERE = /^(map_chunk|update_light|declare_commands|tags|start_configuration|transfer|kick_disconnect|custom_payload|debug_\w+|store_cookie|cookie_request)$/
@@ -94,12 +94,58 @@ const ONLY = [
   ['declare_recipes', /^stoneCutterRecipes\[\]\.slotDisplay\.type$/, v => [[...registry('slot_display', v.protocol)].find(([, name]) => /item_stack$/.test(name))[0]]]
 ]
 
+const long = n => 'Wide words '.repeat(n).slice(0, n)
+/** What a player writes, by packet and place: plain, empty, as long as their game lets them, and in letters of more than a byte. */
+const TYPED = [
+  [/^(chat|chat_message|chat_preview)$/, /message$|query$/, p => ['hello', long(p < 315 ? 100 : 256), 'søt 😀 §', 'https://example.org/a?b=c']],
+  [/^chat$/, /message$/, () => ['/help']],
+  [/^chat_command/, /command$/, () => ['help', `me ${long(253)}`, 'me søt 😀']],
+  [/^name_item$/, /name$/, p => ['Blade', '', long(p < 393 ? 30 : p < 755 ? 35 : 50), 'søt 😀']],
+  [/^edit_book$/, /pages\[\]$/, () => ['One page', '', long(255), long(1023), 'a line\nand one more\n', 'søt 😀']],
+  [/^edit_book$/, /title$/, () => ['Title', long(15), long(32), 'søt 😀']],
+  [/^update_sign$/, /text\d$/, p => p < 107 ? ['"A line"', '""', '{"text":"A line"}', JSON.stringify(long(40)), '"søt 😀"'] : ['A line', '', long(40), 'søt 😀']],
+  [/^tab_complete$/, /text$/, () => ['/gamemode ', '/', '', 'Ste', `/say ${long(200)}`]],
+  [/^update_command_block/, /command$/, () => ['say hi', '', `/say ${long(32000)}`]],
+  [/^settings$/, /locale$/, p => p < 315 ? ['en_US', 'nb_NO'] : ['en_us', 'nb_no', 'val_es', 'tlh_aa']],
+  [/^resource_pack_receive$/, /hash$/, () => ['0'.repeat(40), '']],
+  [/^update_structure_block$/, /name$/, () => ['minecraft:igloo/top', '', 'house']],
+  [/^update_structure_block$/, /metadata$/, () => ['', 'chest']],
+  [/^update_jigsaw_block$/, /jointType$/, () => ['aligned', 'rollable']],
+  [/^set_game_rule$/, /value$/, () => ['true', 'false', '3']],
+  [/^set_test_block$/, /message$/, () => ['', 'done']]
+]
+/** What a client sends once, or only as the answer to something no server of ours asks: another check has it. For the stacks see `creative-stacks.js`. */
+const ONCE = /^(set_creative_slot|custom_payload|keep_alive|configuration_acknowledged|chat_session_update|cookie_response|custom_click_action|debug_\w+)$/
+
+/** What an older game's server reads and no player of it sends: packet, place, and which of the values, or all. */
+const NEVER = [
+  // What is in the hotbar the game goes to by itself, and asks for nothing (`Inventory.pickSlot`).
+  [/^pick_item$/, /./, pick => !(pick >= 9 && pick <= 35)],
+  [/^pick_item$/, /^$/],
+  // Air, and a lit furnace, which was never an item.
+  [/^(set_creative_slot|window_click)$/, /^item\.blockId$/, pick => ['0', '62'].includes(String(pick))],
+  [/^set_creative_slot$/, /<(pot_decorations|container)>.*(decorations\[\]|itemId)$/, pick => String(pick) === '0'],
+  // The grid of a table has nine places, and the player's own things 36.
+  [/^prepare_crafting_grid$/, /craftingSlot$/, pick => !(pick >= 1 && pick <= 9)],
+  [/^prepare_crafting_grid$/, /playerSlot$/, pick => pick > 35],
+  // A painting is one of the server's list. 26.4 reads no other, and no server sends one.
+  [/^set_creative_slot$/, /<painting\/variant>(@|\.~)/, pick => pick !== 'id'],
+  // A chest that only opens for an item with a component 26.4 has under another name.
+  [/^set_creative_slot$/, /<lock>$/, pick => /swing_animation/.test(JSON.stringify(pick))]
+]
+/** Whether a player's game could send this case. */
+export const isSent = ({ packet, at, pick }) => !NEVER.some(([name, where, which]) => name.test(packet) && where.test(at) && (!which || which(pick)))
+
 /** The key a player's chat is signed with, which the game takes apart as it reads it. Nobody's, and the same in every run, so that the answers of a run hold for the next. */
 const KEY = createPublicKey({ key: { kty: 'RSA', n: Buffer.alloc(256, 0xb5).toString('base64url'), e: 'AQAB' }, format: 'jwk' }).export({ type: 'spki', format: 'der' })
 
 /** Every value to try at a place, plain one first, or null for the schema's own. */
-export function valuesAt (version, packet) {
+export function valuesAt (version, packet, direction = 'toClient') {
   const values = (path, type) => {
+    if (direction === 'toServer' && type === 'string') {
+      const typed = TYPED.filter(([name, where]) => name.test(packet) && where.test(path)).flatMap(t => t[2](version.protocol))
+      if (typed.length) return typed
+    }
     const only = ONLY.find(([name, where]) => name === packet && where.test(path))
     if (only) return only[2](version)
     if (type === 'buffer') return /publicKey\.keyBytes$/.test(path) ? [KEY] : null
@@ -111,7 +157,7 @@ export function valuesAt (version, packet) {
     if (type === 'string') return NAMED.find(([at]) => at.test(path))?.[1] ?? null
     // Number 0 is air among items. A stack in another can't be of it, and no recipe makes it.
     const air = !/\bresult\b/.test(path)
-    const meaning = meaningOf(version.protocol, STATE, DIRECTION, packet, path)
+    const meaning = meaningOf(version.protocol, STATE, direction, packet, path)
     const list = meaning && !/^(=|checked|opaque|server)/.test(meaning) ? names(version, meaning) : null
     if (list?.kind === 'bits') return [...list.all.map(([i]) => 2 ** i), 0]
     if (list) {
@@ -133,16 +179,17 @@ export function valuesAt (version, packet) {
   }
 }
 
-/** `[{ packet, at, pick, payload }]`: every packet there is a case for. */
-export function everyValue (version, { only = null, limit = 30000 } = {}) {
-  const table = packetTable(version, STATE, DIRECTION)
+/** `[{ packet, at, pick, payload }]`: every packet there is a case for, of those a server sends or of those a client does. */
+export function everyValue (version, { only = null, limit = 30000, direction = 'toClient' } = {}) {
+  const table = packetTable(version, STATE, direction)
+  const elsewhere = direction === 'toClient' ? ELSEWHERE : ONCE
   const out = []
   const unmade = []
   for (const packet of table.byName.keys()) {
-    if (only ? !only.test(packet) : ELSEWHERE.test(packet)) continue
+    if (only ? !only.test(packet) : elsewhere.test(packet)) continue
     const plain = new Set(SHARED.filter(([owner]) => owner !== packet).flatMap(e => e[1]))
-    const { cases, failures, cut } = casesFor(version, STATE, DIRECTION, packet, valuesAt(version, packet), { plain, limit })
-    for (const c of cases) out.push({ packet, at: c.at, pick: c.pick, payload: c.payload })
+    const { cases, failures, cut } = casesFor(version, STATE, direction, packet, valuesAt(version, packet, direction), { plain, limit })
+    for (const c of cases) out.push({ packet, at: c.at, pick: c.pick, payload: c.payload, data: c.data })
     for (const [where, why] of failures) unmade.push({ packet, where, why })
     if (cut) unmade.push({ packet, where: `${cut} more`, why: 'over the limit' })
   }

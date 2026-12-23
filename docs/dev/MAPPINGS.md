@@ -148,7 +148,9 @@ rules that produced it, for review.
 What to look for in a stand-in, in this order:
 
 1. **It keeps the shape and where it points**: stairs for stairs, with their half and facing. An item stays in
-   the same slot, and a block stays a block.
+   the same slot, and a block stays a block. Where nothing has the shape, one that is smaller is better than one that fills the block: a shelf
+   goes as an open trapdoor on its wall, which a display can also cover ([coats](LEGACY_TEXTURES.md#displays-over-a-stand-in)). But nothing that moves the player: a honey block went as slime, which
+   throws whoever lands on it up again.
 2. **It has the same color.** The packs give stairs, slabs, walls and doors no look of their own, so there everybody sees the
    stand-in, and of the other blocks those players do who have no pack. A wall in the wrong color is seen all the time, a wrong
    pattern hardly. `node tools/blocks/colors.mjs` says how far each stand-in is off, and what would be closer on all the versions it goes for.
@@ -512,6 +514,8 @@ override s340_393 block up 35:14 -> red_wool -- a numeric side takes id:meta
 
 A bare name on the source side means all its states. Block to block by bare names keeps the
 properties: each state goes to the nearest state of the new block, so the first line keeps the
-log's axis. Otherwise everything goes to the one state named, or to a bare name's default state.
+log's axis. A state named by some of its properties keeps the others in the same way: with
+`oak_shelf[facing=north] -> oak_trapdoor[facing=north,open=true]` a shelf in water is a trapdoor in water, a dry one a dry one, and
+what a shelf doesn't have, such as `half`, is the trapdoor's default. Some states to a bare name go to its default state.
 Run the generator, check the report's "Hand overrides" list, run `--check`, and commit the rule
 file with the regenerated output.

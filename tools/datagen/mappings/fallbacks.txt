@@ -106,6 +106,7 @@ fallback block pale_oak_log -> dark_oak_log
 fallback block pale_oak_wood -> dark_oak_wood
 fallback block pale_oak_leaves -> dark_oak_leaves
 fallback block pale_oak_sapling -> dark_oak_sapling
+fallback block cherry_sapling -> allium -- pink on a thin stem
 fallback block potted_pale_oak_sapling -> potted_dark_oak_sapling
 fallback block potted_mangrove_propagule -> potted_oak_sapling
 fallback block stripped_pale_oak_log | stripped_pale_oak_wood -> quartz_pillar -- nearly white, and it lies as the log does
@@ -145,7 +146,8 @@ fallback block bamboo_mosaic -> oak_planks
 fallback block crimson_nylium | warped_nylium -> netherrack
 fallback block crimson_fungus -> red_mushroom
 fallback block warped_fungus -> brown_mushroom
-fallback block crimson_roots | warped_roots | nether_sprouts -> dead_bush
+fallback block crimson_roots -> poppy
+fallback block warped_roots | nether_sprouts -> blue_orchid
 fallback block weeping_vines | weeping_vines_plant | twisting_vines | twisting_vines_plant -> vine
 fallback block shroomlight -> glowstone
 fallback block nether_wart_block -> red_wool
@@ -268,7 +270,8 @@ fallback block sculk_shrieker -> stone
 fallback block frogspawn -> lily_pad
 fallback block ochre_froglight -> glowstone
 fallback block verdant_froglight | pearlescent_froglight -> sea_lantern
-fallback block honey_block -> slime_block
+# As clear and as yellow. Slime is green, and throws whoever lands on it up again.
+fallback block honey_block -> orange_stained_glass
 fallback block honeycomb_block -> hay_block
 fallback block beehive | bee_nest -> oak_planks
 fallback block target -> hay_block
@@ -277,19 +280,25 @@ fallback block composter -> cauldron
 fallback block barrel -> crafting_table
 fallback block smoker | blast_furnace -> furnace
 fallback block cartography_table | fletching_table | smithing_table -> crafting_table
-fallback block grindstone | stonecutter -> stone
+# An anvil is as gray, as narrow and lies the same way. A stonecutter is 9/16 high, a slab 8/16.
+fallback block grindstone -> anvil
+fallback block stonecutter -> cobblestone_slab
+fallback item stonecutter -> stone -- a slab in the hand goes onto another slab
 fallback block loom -> crafting_table
 fallback block lectern -> bookshelf
 fallback block chiseled_bookshelf -> bookshelf
-fallback block bell -> stone
+fallback block bell -> gold_block
 fallback block soul_lantern -> lantern
 fallback block lantern -> torch
 fallback block soul_campfire -> campfire
 # Solid and 7/16 high, where fire is neither.
 fallback block campfire -> spruce_slab
 fallback block scaffolding -> ladder
-fallback block sweet_berry_bush -> dead_bush
-fallback block cornflower | lily_of_the_valley | wither_rose | torchflower | open_eyeblossom | closed_eyeblossom -> poppy
+fallback block sweet_berry_bush -> spruce_sapling
+fallback block cornflower -> blue_orchid
+fallback block lily_of_the_valley -> white_tulip
+fallback block wither_rose -> dead_bush
+fallback block torchflower | open_eyeblossom | closed_eyeblossom -> poppy
 fallback block pink_petals -> pink_tulip
 fallback block wildflowers -> dandelion
 fallback block leaf_litter -> dead_bush
@@ -313,7 +322,7 @@ fallback block jigsaw -> structure_block
 fallback block structure_void -> tripwire
 fallback block light -> torch
 fallback block barrier -> bedrock
-fallback block dried_ghast -> hay_block
+fallback block dried_ghast -> andesite
 fallback block dried_kelp_block -> green_terracotta
 fallback block kelp | kelp_plant | seagrass | tall_seagrass | sea_pickle -> water
 fallback block bubble_column -> water
@@ -379,7 +388,6 @@ shape block *_head | *_skull -> skeleton_skull
 shape block *_ore -> stone
 shape block *_bars -> iron_bars
 shape block *_lantern -> torch
-shape block *_golem_statue -> stone
 
 # Items with no block. Item rules also try the block rules above.
 #
@@ -508,7 +516,11 @@ shape item *_ingot -> iron_ingot
 # Blocks older versions lack, with a near neighbour.
 fallback block pumpkin -> carved_pumpkin -- 1.13 split the old pumpkin (with a face) into carved_pumpkin and a faceless pumpkin
 fallback block copper_chest -> chest
-fallback block *_shelf -> bookshelf
+fallback block *_shelf -> bookshelf -- the item. The block is a trapdoor against the wall (prefer.txt)
+fallback block copper_golem_statue | waxed_copper_golem_statue -> copper_block
+fallback block exposed_copper_golem_statue | waxed_exposed_copper_golem_statue -> exposed_copper
+fallback block weathered_copper_golem_statue | waxed_weathered_copper_golem_statue -> weathered_copper
+fallback block oxidized_copper_golem_statue | waxed_oxidized_copper_golem_statue -> oxidized_copper
 fallback block magma_block -> netherrack
 fallback block end_rod -> torch
 fallback block observer -> dispenser
@@ -569,6 +581,16 @@ fallback block candle_cake -> cake
 fallback block copper_torch -> torch
 fallback block copper_wall_torch -> wall_torch | torch
 fallback block golden_dandelion -> dandelion
+# In a pot stands what the plant is outside of one.
+fallback block potted_cornflower | potted_warped_roots -> potted_blue_orchid
+fallback block potted_lily_of_the_valley -> potted_white_tulip
+fallback block potted_wither_rose -> potted_dead_bush
+fallback block potted_torchflower | potted_open_eyeblossom | potted_closed_eyeblossom | potted_crimson_roots -> potted_poppy
+fallback block potted_crimson_fungus -> potted_red_mushroom
+fallback block potted_warped_fungus -> potted_brown_mushroom
+fallback block potted_cherry_sapling -> potted_allium
+fallback block potted_golden_dandelion -> potted_dandelion
+fallback block potted_poplar_sapling | potted_azalea_bush | potted_flowering_azalea_bush -> potted_oak_sapling
 fallback block potted_* -> flower_pot
 
 # Last resorts for blocks and items.

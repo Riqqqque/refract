@@ -25,6 +25,8 @@ pub struct Joined {
     pub mark: String
     pub url: String
     pub sha1: String
+    /// The SHA-1 the server's own has to have for it, or empty if the host has looked at that one.
+    pub of: String = ""
 }
 
 /// Short for the address of a server's own pack, in letters and digits: its FNV-1a in 64 bits.

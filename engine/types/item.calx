@@ -1848,7 +1848,7 @@ impl Items {
             // `DyedItemColor`: the colour, then the tooltip flag.
             DYED_COLOR => try r.copy_to(mut w, 5usize),
             // `ItemEnchantments`: enchantment and level pairs, then the tooltip flag. One the
-            // destination doesn't get is left out.
+            // destination doesn't get is left out, and so is one of level 0, which 1.21.2 and later refuse.
             ENCHANTMENTS | STORED_ENCHANTMENTS => {
                 let n = try r.count(MAX_LIST)
                 var body = Writer.new()
@@ -1856,7 +1856,8 @@ impl Items {
                 for _ in 0usize..n {
                     let enchantment = try self.ids.enchantment(try r.varint())
                     let level = try r.varint()
-                    if let e = enchantment {
+                    let e = enchantment else continue
+                    if level > 0 or before_1_21_2(self.ids.to) {
                         body.varint(e)
                         body.varint(level)
                         kept += 1
@@ -2212,14 +2213,14 @@ impl Items {
                     return true
                 }
                 try r.copy_to(mut w, 8usize)
-                // 26.3 adds `durability_damage` after the range (26.3 jar).
+                // 26.3 adds `durability_damage` after the range, which is 0 where a pack doesn't say (`Instrument.CODEC`, 26.3 jar).
                 if self.ids.from >= 777 {
                     let damage = try r.varint()
                     if self.ids.to >= 777 {
                         w.varint(damage)
                     }
                 } else if self.ids.to >= 777 {
-                    fail "an inline instrument has no durability damage for protocol {self.ids.to}"
+                    w.varint(0)
                 }
                 try self.text(mut r, mut w)
             },
@@ -2937,6 +2938,26 @@ fn teleport_randomly_loses_its_particle_flag() ! Error {
     var w = Writer.new()
     try items.consume_effects(mut r, mut w)
     assert(r.left() == 0usize and to_hex(w.into_bytes()) == "010341000000")
+}
+
+@test
+fn an_enchantment_of_level_0_stays_behind_going_up_to_1_21_2() ! Error {
+    // enchantments (9 in 1.21.1, 10 in 1.21.3): 1 at level 3 and 2 at level 0, shown.
+    let items = try Items.new(try Ids.between(767, 768))
+    assert((try run(items, "0101010009020103020001", 0)) == "010101000a01010301")
+}
+
+@test
+fn a_melody_written_out_gets_no_durability_damage_going_up() ! Error {
+    // Sound 1, 7 seconds, range 64, in 26.3 a durability damage, then the text "a".
+    let lower = "000240e000004280000008000161"
+    let higher = "000240e00000428000000008000161"
+    for (from, to, given, wanted) in [(776, 777, lower, higher), (777, 776, higher, lower)] {
+        var r = Reader.new(from_hex(String(given)))
+        var w = Writer.new()
+        assert(try (try Items.new(try Ids.between(from, to))).holder(mut r, mut w, Inline.Instrument))
+        assert(to_hex(w.into_bytes()) == wanted and r.left() == 0usize)
+    }
 }
 
 @test

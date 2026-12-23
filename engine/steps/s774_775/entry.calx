@@ -43,6 +43,8 @@ pub fn step() -> Step {
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // The entries of 26.1's grown animals and villagers start at 17.
+    t.plain_below(down, play, cb, "entity_metadata", 17)
     t.rewrite<UpdateTags>(down, play, cb, "tags")
 
     // Clientbound play: registry IDs.

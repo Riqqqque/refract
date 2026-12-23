@@ -1,5 +1,5 @@
-/// Copper armor on somebody, on a game that has none (`steps.s777_778.copper`), through the whole chain.
-module steps.copper_test
+/// Armor on somebody that is newer than the game (`steps.s777_778.armor`), through the whole chain.
+module steps.armor_test
 
 import gen.packets.{packet_names}
 import gen.versions.{protocols}
@@ -14,15 +14,19 @@ const SOMEBODY: i32 = 78
 /// `horse` among the entity types of 26.4 (registry report).
 const HORSE: i32 = 68
 
-/// The first protocol (1.21.9) with copper armor, and the first (1.14) with leather armor for a horse.
-const HAS_COPPER_FROM: i32 = 773
+/// The first protocol (1.14) with leather armor for a horse.
 const HAS_LEATHER_HORSE_FROM: i32 = 477
 
-/// Slots of `set_equipment` on 26.4, with the copper and the leather in them: feet, legs, chest, head, and a horse's body.
-const WORN: [(u8, i32, i32); 5] = [(2, 1098, 1094), (3, 1097, 1093), (4, 1096, 1092), (5, 1095, 1091), (6, 1431, 1436)]
-
-/// `dyed_color` with a dye like copper.
-const DYE: str = "3000ff875f"
+/// Slots of `set_equipment` on 26.4 (feet, legs, chest, head, and a horse's body), with what is in them, the leather for it, `dyed_color`
+/// with its dye, and the first protocol that has it: copper, netherite and a turtle shell.
+const WORN: [(u8, i32, i32, str, i32); 11] = [
+    (2, 1098, 1094, COPPER, 773), (3, 1097, 1093, COPPER, 773), (4, 1096, 1092, COPPER, 773), (5, 1095, 1091, COPPER, 773), (6, 1431, 1436, COPPER, 773),
+    (2, 1118, 1094, NETHERITE, 735), (3, 1117, 1093, NETHERITE, 735), (4, 1116, 1092, NETHERITE, 735), (5, 1115, 1091, NETHERITE, 735), (6, 1435, 1436, NETHERITE, 774),
+    (5, 1024, 1091, TURTLE, 393)
+]
+const COPPER: str = "3000ff875f"
+const NETHERITE: str = "30005e4e57"
+const TURTLE: str = "300047b656"
 
 /// `enchantment_glint_override`, and `equippable` for the head with no picture and nothing else said.
 const GLINT: str = "1501"
@@ -67,37 +71,27 @@ fn joined(client: i32) -> Translator ! Error {
 }
 
 @test
-fn copper_armor_on_somebody_is_leather_dyed_like_it() ! Error {
-    for client in protocols().filter(|p| p < HAS_COPPER_FROM) {
+fn newer_armor_on_somebody_is_leather_dyed_like_it() ! Error {
+    // 26.4 gets the packet as it is.
+    for client in protocols().filter(|p| p < 778) {
         var t = try joined(client)
-        for (slot, copper, leather) in WORN {
-            let horse = slot == 6
+        for (slot, armor, leather, dye, since) in WORN {
+            // Before 1.14 a horse has no leather, and both of these are iron or diamond there (`looks_test`).
+            if slot == 6 and client < HAS_LEATHER_HORSE_FROM { continue }
+            let itself = client >= since
             for (n, more) in [(0, ""), (1, GLINT)] {
-                let got = try seen(mut t, slot, copper, n, String(more))
-                let dyed = try seen(mut t, slot, leather, n + 1, "{more}{DYE}")
-                // Before 1.14 a horse stays in iron, and some of those games hear nothing of it this way.
-                let still = horse and client < HAS_LEATHER_HORSE_FROM
-                assert(if still { got == "" or got != dyed } else { got != "" and got == dyed }, "{client} {slot}: {got} for {dyed}")
+                let got = try seen(mut t, slot, armor, n, String(more))
+                let dyed = try seen(mut t, slot, leather, n + 1, "{more}{dye}")
+                assert(if itself { got == "" or got != dyed } else { got != "" and got == dyed }, "{client} {armor}: {got} for {dyed}")
             }
         }
     }
 }
 
 @test
-fn copper_armor_that_says_how_it_looks_is_left_alone() ! Error {
-    for client in protocols().filter(|p| p < HAS_COPPER_FROM) {
+fn armor_that_says_how_it_looks_is_left_alone() ! Error {
+    for client in protocols().filter(|p| p < 773) {
         var t = try joined(client)
-        assert((try seen(mut t, 5, 1095, 1, String(PLAIN_HEAD))) != (try seen(mut t, 5, 1091, 2, "{PLAIN_HEAD}{DYE}")), "{client}")
-    }
-}
-
-@test
-fn a_game_with_copper_armor_shows_its_own() ! Error {
-    // 26.4 gets the packet as it is.
-    for client in protocols().filter(|p| p >= HAS_COPPER_FROM and p < 778) {
-        var t = try joined(client)
-        for (slot, copper, leather) in WORN {
-            assert((try seen(mut t, slot, copper, 0, String())) != (try seen(mut t, slot, leather, 1, String(DYE))), "{client} {slot}")
-        }
+        assert((try seen(mut t, 5, 1095, 1, String(PLAIN_HEAD))) != (try seen(mut t, 5, 1091, 2, "{PLAIN_HEAD}{COPPER}")), "{client}")
     }
 }

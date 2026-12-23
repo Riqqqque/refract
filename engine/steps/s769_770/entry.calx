@@ -57,6 +57,9 @@ pub fn step() -> Step {
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 11.
+    t.plain_below(down, play, cb, "entity_metadata", 11)
     t.custom<SetEquipment>(down, play, cb, "entity_equipment")
     t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")
 

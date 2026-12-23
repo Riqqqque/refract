@@ -3,7 +3,7 @@
 module steps.s761_762.store
 
 import mappings.lookup.{IdMap}
-import steps.s761_762.display.{Displays, Vec3}
+import steps.s761_762.display.{Displays}
 import steps.s761_762.names.{GAME_EVENTS_762, NEW_GAME_EVENTS_762}
 import types.ids.{Ids, by_name}
 import types.window.{ShownAs}
@@ -49,12 +49,6 @@ pub const KIND_BOAT: i32 = 3
 const CHERRY_LEAVES_762: [i32; 3] = [29, 30, 31]
 const FALLING_SPORE_BLOSSOM_761: i32 = 70
 
-/// Where one of the displays over newer blocks is, and by how many steps of 1/4096 block it was moved toward the player last.
-pub struct Coat {
-    pub at: Vec3
-    pub by: (i32, i32, i32)
-}
-
 pub struct Store {
     /// Registry IDs from 1.19.4 to 1.19.3.
     pub down: Ids
@@ -74,8 +68,6 @@ pub struct Store {
     pub smithing: ShownAs
     /// The text, item and block displays, and the click areas.
     pub displays: Displays
-    /// Where the displays over newer blocks are that `s777_778` lays there (`coats`), by their IDs.
-    pub coats: Map<i32, Coat>
     /// How many of the client's moves an item it uses still belongs to its last click on a click area, or 0
     /// (`serverbound.UseItem`).
     pub click: i32
@@ -88,7 +80,6 @@ impl Store {
         self.sections = self.dimensions.get(name.copy()) ?? vanilla_sections(name)
         self.entities = Map<i32, i32>()
         self.displays.clear()
-        self.coats.clear()
     }
 }
 
@@ -176,7 +167,7 @@ pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
     let events = by_name(GAME_EVENTS_762.split(" "), game_events_761())
-    return Store { down: ids(762, 761)!, up: ids(761, 762)!, game_events: events, dimensions: Map<String, i32>(), sections: -1, damage_types: [], entities: Map<i32, i32>(), smithing: ShownAs.new(), displays: Displays.new(), coats: Map<i32, Coat>(), click: 0 }
+    return Store { down: ids(762, 761)!, up: ids(761, 762)!, game_events: events, dimensions: Map<String, i32>(), sections: -1, damage_types: [], entities: Map<i32, i32>(), smithing: ShownAs.new(), displays: Displays.new(), click: 0 }
 }
 
 @test

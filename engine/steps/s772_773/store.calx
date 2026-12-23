@@ -66,23 +66,17 @@ pub struct Hidden {
     pub root: String = ""
 }
 
-/// The mannequins, which the client has as players (`steps.s772_773.figures`), and where its player is.
+/// The mannequins, which the client has as players (`steps.s772_773.figures`).
 pub struct Figures {
     /// The one whose data hasn't come yet.
     pub waiting: Coming? = none
     pub known: Map<i32, Figure> = Map<i32, Figure>()
-    pub x: f64 = 0.0
-    pub y: f64 = 0.0
-    pub z: f64 = 0.0
 }
 
 /// A mannequin before its data.
 pub struct Coming {
     pub id: i32
     pub uuid: List<u8>
-    pub x: f64
-    pub y: f64
-    pub z: f64
     /// The whole spawn, as 1.21.8 has it.
     pub spawn: List<u8>
 }
@@ -90,24 +84,12 @@ pub struct Coming {
 /// One the client has.
 pub struct Figure {
     pub uuid: List<u8>
-    /// The entry in the list of players, for a client that sees it there.
-    pub entry: List<u8>
     /// The custom name, a component, or nothing.
     pub name: List<u8>
     pub shows: bool
-    pub x: f64
-    pub y: f64
-    pub z: f64
     /// The flags the server gave it, and its pose.
     pub flags: u8 = 0
     pub pose: i32 = 0
-    pub listed: bool = true
-    /// The seconds since the entry came, and those with the figure in view.
-    pub age: i32 = 0
-    pub seen: i32 = 0
-    /// Whether it has been in view with its entry there, and whether that was from nearby.
-    pub met: bool = false
-    pub met_near: bool = false
 }
 
 pub fn new_store() -> Store {

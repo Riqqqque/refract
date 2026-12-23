@@ -2,7 +2,7 @@
 ///
 /// ```
 /// xlate --server <protocol> --client <protocol> --state <state> --bound <bound>
-///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--sounds] [--strict]
+///       [--reverse-out <file>] [--times <file>] [--login <kind>] [--memory] [--settings <toml>] [--sounds] [--pack <url>] [--strict]
 /// ```
 ///
 /// Standard input is a stream of packets going `bound`, in the format of the side they come
@@ -78,6 +78,8 @@ struct Args {
     settings: String?
     /// The client has taken the pack with the newer sounds.
     sounds: bool
+    /// The address of the pack with the newer textures, which the client is offered then. It has to answer.
+    pack: String?
     /// Write what a player's heap holds after each input packet, in place of what the packets became.
     memory: bool
     /// Refuse to start if any step of the chain leaves a packet unhandled.
@@ -287,14 +289,20 @@ fn translate(t: mut Translator, only: Bound?, input: List<u8>, first_packet: i64
 // As much as Calcite lets a player's heap grow to when its owner sets nothing.
 const PLAYER_HEAP: usize = 268435456
 
+// The settings the arguments ask for, if they do.
+fn settings_of(args: Args) -> Settings? {
+    if args.settings == none and args.pack == none { return none }
+    var settings = Settings.read(args.settings.copy() ?? String())
+    settings.pack_url = args.pack.copy() ?? String()
+    return some(settings)
+}
+
 // The plugin lets go of the catalog of steps once the chain is made, and so does this.
 fn started(args: Args, state: State, join: bool) -> Translator? {
     var catalog = atlas()
     let ok(made) = Translator.new(mut catalog, args.client, args.server, Mode.Lenient) else return none
     var t = made
-    if let settings = args.settings {
-        t.configure(Settings.read(settings.copy()))
-    }
+    if let settings = settings_of(args) { t.configure(settings) }
     if args.sounds { t.sounding(true) }
     if state != State.Handshake {
         t.set_state(state)
@@ -387,7 +395,7 @@ fn main() {
         exit(if failed == some(0) { 0 } else { 1 })
     }
     var times = Times { wanted: args.times != none, spent: [] }
-    let login = args.login ?? String("none")
+    let login = args.login.copy() ?? String("none")
     if login != "none" and login != "compressed" and login != "plain" {
         usage_error("--login must be compressed or plain, not `{login}`")
     }
@@ -408,9 +416,7 @@ fn main() {
             exit(2)
         },
     }
-    if let settings = args.settings {
-        translator.configure(Settings.read(settings.copy()))
-    }
+    if let settings = settings_of(args) { translator.configure(settings) }
     if args.sounds { translator.sounding(true) }
     if state != State.Handshake {
         translator.set_state(state)

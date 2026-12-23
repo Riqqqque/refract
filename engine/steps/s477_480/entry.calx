@@ -4,8 +4,9 @@ module steps.s477_480.entry
 
 import gen.packets.{packet_names}
 import pipeline.{Atlas, Mode, Output, Translator}
+import session.{Seen}
 import state.{Bound, Dir, State}
-import step.{Ctx, Handler, Step, Table, expect_complete}
+import step.{Ctx, Handler, Quick, Step, Table, expect_complete}
 import steps.s498_573.forms.{value}
 import types.ids.{Ids}
 import types.v1161.{MAX_LIST, S_INT, S_VILLAGER_DATA, next}
@@ -31,6 +32,7 @@ pub fn step() -> Step {
     let cb = Bound.Clientbound
     t.custom<Spawn>(Dir.Down, State.Play, cb, "spawn_entity_living")
     t.custom<Metadata>(Dir.Down, State.Play, cb, "entity_metadata")
+    t.quick<Metadata>(Dir.Down, State.Play, cb, "entity_metadata")
     t.custom<Destroy>(Dir.Down, State.Play, cb, "entity_destroy")
     t.custom<Login>(Dir.Down, State.Play, cb, "login")
     t.custom<Respawn>(Dir.Down, State.Play, cb, "respawn")
@@ -91,6 +93,13 @@ impl Handler<Store> for Metadata {
         w.varint(id)
         try entries(ctx.store.ids, kind, mut ctx.r, mut w)
         ctx.to_client("entity_metadata", w)
+    }
+}
+
+// Only a merchant's metadata changes.
+impl Quick<Store> for Metadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if store.merchants.contains(try r.varint()) { Seen.Full } else { Seen.Same }
     }
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,23 +13,23 @@ const sources = readSources(root)
 const nothing = { all: false, why: [], calx: [], fmt: [], tests: [], versions: [], sweeps: [], sweepSome: [], sweepWhole: [], itemTable: false, plugin: false, harness: false, node: [], docs: false, packs: false }
 const jobs = ['check', 'test', 'plugin', 'sweeps', 'items', 'harness']
 
-// What the program itself prints, given the text of reach.js or no file at all.
-function printed(text, ...more) {
+// What the program itself prints, given the text of reach.js or no file at all. Whoever asks for several asks for them all at once.
+async function printed(text, ...more) {
   const folder = mkdtempSync(join(tmpdir(), 'ci-plan-'))
   try {
     const args = [fileURLToPath(new URL('ci-plan.mjs', import.meta.url))]
     if (text !== undefined) writeFileSync(args[1] = join(folder, 'reach.json'), text)
     args.push(...more)
-    const { status, stdout, stderr } = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } })
-    assert.equal(status, 0, stderr)
+    const { failed, stdout, stderr } = await new Promise(resolve => execFile(process.execPath, args, { env: { ...process.env, GITHUB_STEP_SUMMARY: '' } }, (failed, stdout, stderr) => resolve({ failed, stdout, stderr })))
+    assert.equal(failed, null, stderr)
     return { stderr, ...Object.fromEntries(stdout.trimEnd().split('\n').map(line => [line.slice(0, line.indexOf('=')), JSON.parse(line.slice(line.indexOf('=') + 1))])) }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
 }
 
-test('without an answer, or with one it can\'t use, everything runs', () => {
-  const { stderr, ...whole } = printed()
+test('without an answer, or with one it can\'t use, everything runs', async () => {
+  const { stderr, ...whole } = await printed()
   assert.deepEqual([whole.calx, whole.fmt, whole.tests, whole.node, whole.docs, whole.packs], [['all'], ['all'], ['all'], NODE_TESTS, true, true])
   assert.deepEqual(jobs.map(job => whole[job].length), [2, 5, 2, 2, 3, 2])
   const wrong = [
@@ -37,28 +37,29 @@ test('without an answer, or with one it can\'t use, everything runs', () => {
     ...[{ sweeps: ['new'] }, { sweepWhole: ['new'] }, { sweepSome: ['1.8.9'] }, { versions: ['1.8.9; x'] }, { versions: undefined }, { calx: undefined }, { calx: ['a b'] }, { calx: ['../a'] }, { calx: ['-x'] }, { calx: ['$(x)'] }, { fmt: ['engine/a.calx'] }, { node: ['a.js'] }, { harness: true }, { docs: 'no' }]
       .map(part => JSON.stringify({ ...nothing, ...part }))
   ]
-  for (const text of wrong) {
-    const { stderr, ...jobs } = printed(text)
+  await Promise.all(wrong.map(async (text) => {
+    const { stderr, ...jobs } = await printed(text)
     assert.deepEqual(jobs, whole, text)
     assert.match(stderr, /^::warning::What the change reaches is not known/, text)
-  }
+  }))
   // The same when reach.js itself says so.
   assert.deepEqual(plan(understood(reach(['.github/workflows/ci.yml'], sources))), whole)
 })
 
-test('main leaves out what was green and is the same, and looks at every version of the rest', () => {
+test('main leaves out what was green and is the same, and looks at every version of the rest', async () => {
   const since = '0123456789abcdef0123456789abcdef01234567'
   const step = JSON.stringify(reach(['engine/steps/s774_775/entry.calx'], sources))
-  const [there, here] = [printed(step), printed(step, '--since', since)]
+  const [there, here, everything, unread] = await Promise.all([printed(step), printed(step, '--since', since), printed(), printed('reach.js failed', '--since', since)])
   const some = (jobs) => jobs.sweeps.some(m => / 1\.8\.9 /.test(m.commands))
   assert.deepEqual([some(there), some(here)], [true, false])
   assert.deepEqual(here.sweeps.flatMap(m => m.names.split(', ')).sort(), there.sweeps.flatMap(m => m.names.split(', ')).sort())
-  assert.deepEqual([here.items, here.tests, here.node], [printed().items, there.tests, there.node])
+  assert.deepEqual([here.items, here.tests, here.node], [everything.items, [...there.together, ...there.tests], there.node])
+  // Each file is a program of its own there, as at night.
+  assert.deepEqual([here.together, here.test, everything.together], [[], everything.test, []])
   assert.match(inWords(plan(understood(nothing)), nothing, since).join('\n'), new RegExp(`changed since ${since}, .* The nightly runs everything`))
   // What can't be read runs everything here too.
-  const { stderr, ...whole } = printed('reach.js failed', '--since', since)
-  assert.deepEqual({ stderr: '', ...whole }, { ...printed(), stderr: '' })
-  assert.match(stderr, /^::warning::/)
+  assert.deepEqual({ ...unread, stderr: '' }, { ...everything, stderr: '' })
+  assert.match(unread.stderr, /^::warning::/)
 })
 
 test('a change that reaches nothing starts no job', () => {
@@ -71,14 +72,18 @@ test('a change in one step runs what uses the step', () => {
   const reached = understood(reach(['engine/steps/s107_108/entry.calx'], sources))
   const some = plan(reached)
   assert.deepEqual(some.fmt, ['engine/steps/s107_108/entry.calx'])
-  assert.ok(some.tests.length > 8 && some.tests.length < 100)
-  assert.deepEqual(some.test.map(m => m.part), ['1/2', '2/2', '1/3', '2/3', '3/3'])
+  assert.ok(some.together.length > 8 && some.together.length < 100)
+  // Every file is in one of the two lists, and one machine of each system takes both.
+  assert.deepEqual([...some.together, ...some.tests].sort(), [...reached.tests].sort())
+  assert.ok(some.together.every(f => f.startsWith('engine/')) && !some.tests.some(f => f.startsWith('engine/')))
+  assert.deepEqual(some.test.map(m => [m.os, m.part]), [['ubuntu-latest', '1/1'], ['windows-latest', '1/1']])
   assert.deepEqual(some.sweeps.flatMap(m => m.names.split(', ')).sort(), [...reached.sweeps].sort())
   assert.match(inWords(some, reached).join('\n'), /\*\*Not reached, so not run:\*\* .*the sweep refract_datagen/)
 })
 
 test('a few files of tests need one machine of each system', () => {
   const few = plan({ ...nothing, calx: ['engine/a.calx'], tests: ['engine/a.calx'] })
+  assert.deepEqual([few.together, few.tests], [[], ['engine/a.calx']])
   assert.deepEqual(few.test, [{ os: 'ubuntu-latest', part: '1/1', builds: '1/2' }, { os: 'windows-latest', part: '1/1', builds: '1/3' }])
 })
 
@@ -140,6 +145,7 @@ test('what the night shares out between machines is played whole', () => {
 
   const reads = text('reads')
   const parts = JSON.parse(/^ +part: (\[.*\])$/m.exec(reads)[1])
-  assert.deepEqual([...reads.matchAll(/matrix\.part \}\}\/(\d+)/g)].map(m => Number(m[1])), [parts.length, parts.length])
+  // The job's name, every value on its way down, and every value on its way up.
+  assert.deepEqual([...reads.matchAll(/matrix\.part \}\}\/(\d+)/g)].map(m => Number(m[1])), [parts.length, parts.length, parts.length])
   assert.deepEqual(parts, parts.map((_, i) => i + 1))
 })

@@ -1,6 +1,6 @@
 /// Another plugin on the server, for scenes and `every-value.js`: `/see <what>` shows the player who writes it something the
 /// server itself doesn't have, as plugins for lobbies, shops and quests do through Calcite's virtual objects. `/see less`
-/// changes what is shown, and `/see nothing` takes it all away. What a player answers to `/see question` everybody reads in the chat. "What the games themselves read" in docs/dev/TESTING.md.
+/// changes what is shown, and `/see nothing` takes it all away. `/see alone` leaves everybody who is there out of the player's list. What a player answers to `/see question` everybody reads in the chat. "What the games themselves read" in docs/dev/TESTING.md.
 import calcite.{AbiError, CALL_KIND_COMMAND, CALL_KIND_DIALOG, GlobalCtx, Player, RegionCtx, STATUS_OK, VirtualObject}
 import calcite.{VIRTUAL_KIND_BOSS_BAR, VIRTUAL_KIND_CAMERA, VIRTUAL_KIND_DIALOG, VIRTUAL_KIND_FAKE_BLOCK, VIRTUAL_KIND_FAKE_ENTITY, VIRTUAL_KIND_HOLOGRAM, VIRTUAL_KIND_SCOREBOARD, VIRTUAL_KIND_TAB_LIST, VIRTUAL_KIND_WORLD_BORDER}
 import calcite.kit.{CommandInput, Dialog, DialogAnswer, arg_spec, arg_text, command_spec, dialog_answer, input_of, to_bytes}
@@ -11,6 +11,18 @@ const MOST: u64 = 100
 
 fn text(s: String) -> Tag {
     return Tag.String(s.copy())
+}
+
+/// A UUID in the form with hyphens.
+fn uuid(most: u64, least: u64) -> String {
+    let digits = "0123456789abcdef"
+    var out = String()
+    for i in 0..32 {
+        if i == 8 or i == 12 or i == 16 or i == 20 { out.push('-') }
+        let digit = usize.wrap(((if i < 16 { most } else { least }) >> (60 - i % 16 * 4)) & 15)
+        out.push_str(digits[digit..digit + 1usize])
+    }
+    return out
 }
 
 fn map(fields: List<(str, Tag)>) -> Tag {
@@ -135,6 +147,12 @@ fn see(c: RegionCtx, player: Player, what: String) ! AbiError {
         var d = Dialog { title: "The shop", message: "What do you want?", buttons: ["Buy", "Sell", "Leave"] }
         d.fields.insert("amount", "How many")
         try c.virtual_show(try c.virtual_create(VIRTUAL_KIND_DIALOG, d.spec()), player)
+        return
+    }
+    if what == "alone" {
+        var all: List<Tag> = []
+        for p in try c.server_players() { all.push(text(uuid(p.uuid_most, p.uuid_least))) }
+        try c.virtual_show(try c.virtual_create(VIRTUAL_KIND_TAB_LIST, to_bytes(map([("mode", text("hidden_players")), ("players", Tag.List(all))]))), player)
         return
     }
     for (kind, spec) in things(what) {

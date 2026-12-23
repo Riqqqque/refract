@@ -41,6 +41,9 @@ Behind Velocity's forwarding Calcite can't know the address. By its code and its
 (`an_address_is_the_operators_or_the_players` in `src/plugin/packs.calx`) it then answers `denied` until
 `plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. With it set, every version from 1.13 to 26.3 got its pack in play, and kept it on the next server behind the same proxy ([Behind Velocity](TESTING.md#behind-velocity)).
 
+A server with a pack of its own asks before `login`, which Velocity doesn't hand on to a game up to 1.20.1. Those are asked as soon as they are in the
+world (`vouch` in `engine/steps/s777_778/packs.calx`). The plugin knows of a Velocity by the question Calcite asks it at the login.
+
 The other way Calcite has, one pack for every plugin and every client (`assets/` in the bundle), can't be used: a plugin
 can't choose by version there, the pack's `pack.mcmeta` lacks what older games need, and it would change the game
 for players on 26.4.1, who need nothing.
@@ -167,7 +170,7 @@ From 1.14 on there are three rules more:
 
 From 1.19.4 on a game has items on display, and a display can lie over a block. So a block that no state is left for keeps its stand-in, and Refract lays its *coat* over that:
 displays of items that draw the newer block (`tools/textures/coats.js`, `engine/steps/s777_778/laid.calx`). On 1.14 to 1.19.3 each display is an armor stand that nobody sees or can touch, with the
-item on its head (`engine/steps/s761_762/coats.calx`). Nothing can touch a display. What the player bumps into, aims at, clicks and digs is
+item on its head (`engine/steps/s777_778/coats.calx`). Nothing can touch a display. What the player bumps into, aims at, clicks and digs is
 the stand-in under it, and light falls on both alike.
 
 | | What Refract does about it |
@@ -175,7 +178,7 @@ the stand-in under it, and light falls on both alike.
 | **The stand-in may not stick out.** A display can't hide what is beside it | Only a block that covers its stand-in whole gets one: stairs on stairs, a wall on a wall, a lantern on a lantern. `coats.js` compares them dot for dot, in every state |
 | **Two faces in one place flicker** | A coat is a five-thousandth of a block larger on each side, which is too little to hide the frame around the block or the cracks in it. Beyond the player's reach a game can't tell so little apart, and the whole coat moves up to a four-hundredth of a block toward the player |
 | **A display is as bright as the place it is in.** The lower side of stairs fills its block's, so it's dark on one side and light on the other | A side that fills the block's is a model of its own, shown from the place beside it, and only while the player can come to see that side |
-| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block. An armor stand costs a game several times as much, so there are 512 at most: see the runs below |
+| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block. In a dense town that changes 75 displays for each tick of a sprint. They go past the steps between (`engine/alike.calx`), or it would take a millisecond of each tick for one player on 1.19.4. An armor stand costs a game several times as much, so there are 512 at most: see the runs below |
 | **An armor stand** is a block and a half under what it wears, and draws it at 0.4375 of its size. From 1.16 on it is as bright as the brightest place it reaches into, and a stand is two blocks high | The model says for a head how large it is and where, so the stand is in the display's own place. It is a small one, which is just under a block high |
 | **An armor stand on 1.14.4** stays where it is when a teleport moves it by less than a thirty-second of a block (`ClientPacketListener`, jar), so coats some way off flickered | It is moved by steps of 1/4096 block, which every version takes. The distances a coat is moved by are whole ones of those |
 | **Up to 1.16.1** Refract sets every marker stand on fire, unseen, because the heads and blocks servers build things of were black there ([s736_751](../steps/notes/s736_751.md)). A stand on fire is as bright by night as by day | Not those that wear a coat. Each is in the place whose light it has to have |
@@ -439,10 +442,22 @@ the stack, and 1.20 to 1.20.4 in its NBT. It comes off again when a creative pla
   (`atlases/armor_trims.json`), two packs in one have one, and that is the server's.
 
 Others are easier, because `set_equipment` is for their picture alone. Wherever the pack doesn't show copper armor on them, or there is no pack, they wear leather armor dyed
-like copper ([`copper.calx`](../../engine/steps/s777_778/copper.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
-first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before.
+like copper ([`armor.calx`](../../engine/steps/s777_778/armor.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
+first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before. Netherite armor up to 1.15.2, a horse's from 1.14 to 1.21.1 and
+a turtle shell up to 1.12.2 go the same way, each in its own color.
 
-What the player has on is in their inventory, and up to 1.19.4 it is always iron armor there, in the window and from behind.
+Up to 1.13.2 a horse's armor is a number that only iron, gold and diamond armor have. So newer armor on a horse is sent as its usual stand-in there, whatever the pack has for the
+item: copper and leather are iron, netherite is diamond.
+
+What the player has on is in their inventory, where the game goes by the stack. So up to 1.19.4 a stack of copper armor is a stack of that dyed leather armor, wherever it lies, with
+the pack or without it (`own_leather`), and netherite armor is from 1.9 to 1.15.2. It has the armor's name and a mark, is as worn as the armor, and comes back as itself. With
+the pack it has the armor's own picture too: the game puts the dye on the first layer of whatever model leather armor has, so the picture is there twice, and the second layer covers
+the first. What stays as it was:
+
+- copper boots on 1.17 to 1.19.4 are iron boots, because the game lets who wears leather ones walk on powder snow, and the server doesn't
+- netherite armor on 1.8 is diamond armor, because that game counts the armor bar from the items, and leather would empty most of it. Later ones are told
+- a turtle shell up to 1.12.2 is its stand-in
+- up to 1.16.1 the game says "Dyed" below the name
 
 **Blocks.** A tool finds which block goes on which carrier (section 3).
 
@@ -582,7 +597,7 @@ What was looked at:
 | **Displays over a stand-in**, in Mojang's own 1.19.4, 1.20.1, 1.21.1, 1.21.4, 1.21.11, 26.2 and 26.3 beside 26.4.1 (scene `displays-over-blocks.json`, run 51210279695; run 51211802288 on 1.19.4, 1.21.4 and 26.2 with 1,024 displays) | Read: the page of all of them on 1.19.4, the least alike pairs of 1.19.4, 1.21.4 and 26.2, and a house of newer blocks from outside, from inside, from 20 blocks away and by night. Each is itself. What differs is the shade: a display is evenly lit, so the soft shadow in a corner is missing. In the first run fine dark dots showed between two displays some way off, in the second none. A stone put against such stairs, fence and wall in creative went where it does in 26.4.1 |
 | **Armor stands over a stand-in**, in Mojang's own 1.14.4, 1.15.2, 1.16.5, 1.18.2 and 1.19.3 beside 26.4.1 (scene `displays-over-blocks.json`, run 51236476520) | Read: the house from outside, from above, from inside, from 20 blocks away and by night, a block of stairs and one of a fence before and after they were dug, a wall aimed at, and the 30 least alike pairs of 1.14.4, 1.16.5 and 1.18.2 of 255 to 368. Each is itself, dug where it was aimed at, and as bright as its place. The light goes from block to block in steps where 26.4.1 blends it, and a chain on 1.14 and 1.15 is a fence |
 | **What armor stands cost those games** (scene `coats-cost.json`: a floor of 1,024 stairs, all in view, drawn by the processor; run 51240594230) | With 509 stands 1.14.4 went from 36 to 19 pictures a second, 1.16.5 from 33 to 23 and 1.19.3 from 14 to 9, so 24, 13 and 44 ms of each picture. With 791, while the limit was still 1,024, it was 47, 19 and 52 ms (run 51236625088), so the limit is 512. Not seen on a machine with a graphics card |
-| **How long a call of the plugin takes** that hands them out (bots on 1.14.4 to 1.20.4, `/profile plugins`) | Up to 20.3 ms on GitHub's machines when 170 packets went down in one call (run 51237152831), and Calcite ends a connection at 20. Now a small packet counts for more ([ARCHITECTURE.md](ARCHITECTURE.md)), and it is 3.6 to 4.6 ms on 1.17.1, 1.19.4 and 1.21.1 |
+| **How long a call of the plugin takes** that hands them out (bots on 1.14.4 to 1.20.4, `/profile plugins`) | Up to 20.3 ms on GitHub's machines while each went through all the steps, 170 packets in one call (run 51237152831), and Calcite ends a connection at 20. Since then the steps see one of each kind (`engine/alike.calx`) |
 | **The same on 0.2.0's packs**, to see that the test finds a miss (run 51071200542) | It names three of four places of leaf litter and both ages of a torchflower crop on 1.19.2, and the spore blossom on 1.16.5. The same places in 26.4.1 all land, so the test points right |
 | **What that changed in the packs**, beside 26.4.1 (runs 51057747923, 51060544250 and 51064670278, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3, 1,086 on 1.19.4, 679 on 1.20.4, 685 on 1.21.1 and 396 on 1.21.11) | Right, with the same differences as before |
 | **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong. So are 1.14.4, 1.15.2, 1.19.4, 1.20.4, 1.21.1 and 1.21.11 with the packs in the recipe's new form (run 51064670278), with 3,798, 3,724, 3,431, 1,716, 1,714 and 1,016 |

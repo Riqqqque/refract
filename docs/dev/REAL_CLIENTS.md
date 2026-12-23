@@ -173,11 +173,12 @@ gh workflow run real-client.yml -f versions=eras -f control=false -f scenario=re
 The player looks at three newer blocks, holds a newer item, walks and says something. Then the server restarts under them, on Linux in place, and they do it all again. Then once more, and 35 seconds of standing about. Nobody gives them the
 item a second time. It needs a Calcite that [hands on players on older versions](CALCITE_LIMITS.md#what-the-host-controls), and [bots](TESTING.md#through-a-restart) do the same on all versions at once.
 
-On 23 December 2026 (run 51212114022) all twelve stayed connected through both restarts. Ten of them had everything as before. Look at the pictures too, since no check sees what a block looks like:
+On 23 December 2026 (run 51236368304) all twelve passed every check, and the pictures show the same blocks and the same item before and after both restarts. Look at them too, since no check sees
+what a block looks like. The world was back 0.8 to 3.6 seconds after the command.
 
-- **1.18.2 lost its newer textures.** Each game is offered the pack once more after a restart and loads everything again, for 14 to 33 seconds up to 1.18.2 on these machines, which draw
-  without a graphics card and run two games at once. 1.18.2 answered after 32 seconds, and Refract waits for 30. Newer games took 3 to 6.
-- **1.15.2 walked 1.1 blocks** after the first restart in the time the others walk 5, and 5.2 after the second. Why isn't known.
+That takes [a game that keeps its pack](ARCHITECTURE.md#the-plugin). In a run a few hours before (51212114022) each was offered it once more after a restart and loaded everything again, for 14 to 33 seconds up to
+1.18.2 on these machines, which draw without a graphics card and run two games at once. 1.18.2 answered after 32 seconds, and as Refract waits for 30 it lost its newer textures. 1.15.2 got only 1.1 blocks far
+in the time the others walk 5.
 
 ## Scenes
 
@@ -301,7 +302,10 @@ Known limits:
    connects through a small gate that passes the bytes on. Clients from 1.14 to 1.19.4 connect while they
    still load their textures, and on a slow machine that crashes them on Mojang's server too, so the gate
    opens when they are done. Only the first connection waits: the game also fetches its resource packs
-   through the gate. The gate also adds the latency you ask for.
+   through the gate. The gate also adds the latency you ask for. A game gives up on a silent server after
+   30 seconds, so one that hasn't loaded after 25 is stopped at the gate and started again, without a server
+   this time. It loads for as long as it takes and joins as 1.17 does. The log says so, and `starts` in the
+   report is 2.
    1.17 crashes on any server when it is started that way, so it joins through Multiplayer, Direct Connection.
 
 **Mojang's files stay on the runner.** They go in a folder outside the repository and outside what is

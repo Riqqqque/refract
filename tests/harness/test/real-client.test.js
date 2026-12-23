@@ -272,6 +272,28 @@ test('the gate holds the client until it opens, then passes bytes both ways', as
   echo.close()
 })
 
+test('a game that is stopped at the gate is never let in, and the one started after it is', async () => {
+  let heard = ''
+  const server = net.createServer(socket => socket.on('data', d => { heard += d }))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  let open
+  const gate = await startGate({ port: 0, to: server.address().port, open: () => new Promise(resolve => { open = resolve }) })
+  const knock = async (says) => {
+    const client = net.connect({ port: gate.port, host: '127.0.0.1' })
+    client.on('error', () => {})
+    client.write(says)
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  await knock('first')
+  gate.hangUp()
+  await knock('second')
+  open()
+  await new Promise(resolve => setTimeout(resolve, 200))
+  assert.equal(heard, 'second')
+  await gate.stop()
+  server.close()
+})
+
 test('every version says when it has loaded what it draws with', () => {
   for (const line of [
     'Created: 512x512 textures-atlas',

@@ -8,7 +8,6 @@ import std.bytes.{base64}
 import std.nbt.{Tag}
 import session.{Seen}
 import step.{Ctx, Handler, Quick}
-import steps.s761_762.coats
 import steps.s761_762.displays.{board, camera, displayed, metadata, remove, spawn, step_by, teleport}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
@@ -313,10 +312,6 @@ impl Handler<Store> for SpawnEntity {
         let entity = try ctx.r.varint()
         let uuid = try ctx.r.uuid()
         let kind = try ctx.r.varint()
-        if coats.is_one(entity) {
-            try coats.arrives(mut ctx, entity)
-            return
-        }
         if let what = displayed(kind) {
             try spawn(mut ctx, entity, uuid, what)
             return
@@ -349,7 +344,6 @@ impl Handler<Store> for RemoveEntities {
         for _ in 0usize..n {
             let entity = try ctx.r.varint()
             _ = ctx.store.entities.remove(entity)
-            _ = ctx.store.coats.remove(entity)
             gone.push(entity)
             gone.extend(try remove(mut ctx, entity))
         }
@@ -460,10 +454,6 @@ pub struct EntityMetadata {}
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        if coats.is_one(entity) {
-            try coats.metadata(mut ctx, entity)
-            return
-        }
         if ctx.store.displays.has(entity) {
             try metadata(mut ctx, entity)
             return
@@ -491,6 +481,14 @@ impl Handler<Store> for EntityMetadata {
         }
         w.u8(v120.END)
         ctx.to_client("entity_metadata", w)
+    }
+}
+
+// A display is shown by something else.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.displays.has(entity) { Seen.Full } else { Seen.Same }
     }
 }
 

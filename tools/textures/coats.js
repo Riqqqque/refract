@@ -20,7 +20,7 @@ const DISPLAYS = 762
 // A small stand is less than a block high. That matters from 1.16 on, where a stand is as bright as the brightest place it reaches into. What it wears on its
 // head has 0.7 * 0.625 of its size (`CustomHeadLayer`), and its middle is so high above the stand's feet: 1.501 (`LivingEntityRenderer`) less the way down to the joint
 // of its head, and up again by a quarter of a block (1.14.4, 1.16.5, 1.17.1 and 1.19.3 jars). The feet are that much above the floor of their place (`FEET` in
-// engine/steps/s761_762/coats.calx).
+// engine/steps/s777_778/coats.calx).
 const WORN = 0.7 * 0.625
 const MIDDLE = 1.501 - 0.03125 - 0.7 * 1.0625 + 0.7 * 0.25
 const FEET = 20 / 4096

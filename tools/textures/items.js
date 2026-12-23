@@ -37,6 +37,26 @@ function uncolored (base, definition, flat) {
 }
 
 /**
+ * The leather armor a newer piece goes as in the player's own windows, dyed in the color of the piece, or undefined. The engine has the
+ * same rule, and why (`own_leather` in engine/steps/s777_778/armor.calx).
+ */
+export function leatherFor (name, protocol) {
+  const [, kind, part] = /^(copper|netherite)_(boots|leggings|chestplate|helmet)$/.exec(name) ?? []
+  const is = kind === 'copper' ? protocol < TRIMS && !(part === 'boots' && protocol >= 755) : kind && protocol > 47 && protocol < 735
+  return is ? `leather_${part}` : undefined
+}
+
+// The model of a piece that goes as leather armor. The game puts the dye on the first layer of any model that one has, so the piece's own
+// picture is there twice, and the second covers the first.
+function overDye (files, name) {
+  const { textures: { layer0, ...others }, elements } = resolve(files.newest, `item/${name}`)
+  if (elements || Object.keys(others).length) throw new Error(`${name} is drawn another way now`)
+  files.texture(layer0)
+  files.put(`assets/refract/models/item/${name}.json`, text({ parent: 'item/generated', textures: { layer0, layer1: layer0 } }))
+  return `refract:item/${name}`
+}
+
+/**
  * The model of a block that keeps its own colors on the stand-in `base`: where the game would color it by
  * that one, it gets a copy the game leaves alone. A color of the item's own is put on its picture.
  */
@@ -109,11 +129,12 @@ export function dressItems (files, missing, named, more = new Map()) {
       out.push({ id, name, worn: worn(files, name) })
       continue
     }
-    let model = shape(files, name, definition.model)
+    const leather = leatherFor(name, protocol)
+    let model = leather ? overDye(files, name) : shape(files, name, definition.model)
     if (!model) model = kept(files, name, base, mainModel(definition.model).model, definition)
     files.model(model)
     const flat = !model.startsWith('refract:') && !resolve(newest, model).elements
-    const other = uncolored(base, definition, flat)
+    const other = leather ?? uncolored(base, definition, flat)
     const shownAs = other ? named(other) : base
     out.push({ id, name, ...(other && { as: other }), worn: worn(files, name) })
     if (protocol >= NAMED) {
@@ -205,7 +226,7 @@ export function dressWorn (files, missing, named, uses, items) {
     const { name, id, base } = item
     const { stackSize, maxDurability = 0 } = items.get(name)
     const nth = resting.indexOf(item)
-    const as = nth >= 0 ? SHARES[Math.floor(nth * SHARES.length / resting.length)] : stackSize > 1 ? STACKS : maxDurability && uses(base) ? base : CARRIER
+    const as = leatherFor(name, files.protocol) ?? (nth >= 0 ? SHARES[Math.floor(nth * SHARES.length / resting.length)] : stackSize > 1 ? STACKS : maxDurability && uses(base) ? base : CARRIER)
     if (!groups.has(as)) groups.set(as, [])
     groups.get(as).push({ id, name, as, uses: maxDurability, carried: as !== base, rests: nth >= 0 })
   }
@@ -217,7 +238,7 @@ export function dressWorn (files, missing, named, uses, items) {
     const worn = group.filter(i => i.uses).length
     const models = group.map(({ name }) => {
       const definition = newest.json(`items/${name}.json`)
-      const model = dyed(files, name, definition.model) ?? shape(files, name, definition.model) ?? painted(files, name, mainModel(definition.model))
+      const model = leatherFor(name, files.protocol) ? overDye(files, name) : dyed(files, name, definition.model) ?? shape(files, name, definition.model) ?? painted(files, name, mainModel(definition.model))
       // Up to 1.12.2 `stone_stairs` is cobblestone, and `pumpkin` has a face.
       return model.startsWith('refract:') ? model : bare(files.named(model))
     })
