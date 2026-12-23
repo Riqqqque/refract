@@ -7,8 +7,8 @@ import { listen, summon } from '../entities.js'
 const FAR = { x: HOME.x + 400, z: HOME.z + 400 }
 /** How long the player is away, in milliseconds. */
 const AWAY = [50, 250, 600, 1500]
-/** Where the mobs stand from the player's place, in three chunks. */
-const BESIDE = [[0, 2], [0, 18], [-18, 2]]
+/** Where the mobs stand from the player's place, each in a chunk of its own. The far ones are sent last. */
+const BESIDE = [[0, 2], [0, 18], [-34, 2], [34, 34], [-34, -34], [2, -50]]
 const OWN_CHUNK = 404
 const chunkOf = (x, z) => `${Math.floor(x / 16)} ${Math.floor(z / 16)}`
 
@@ -47,7 +47,10 @@ export default {
     const go = ({ x, z }) => server.order(`tp ${ctx.username} ${x + 0.5} ${HOME.y} ${z + 0.5} 0 0`)
     const places = ({ x, z }) => BESIDE.map(([dx, dz]) => ({ x: x + dx + 0.5, z: z + dz + 0.5 }))
     const old = ctx.protocol <= OWN_CHUNK
+    // The server keeps both places, so it knows of the mobs there at once.
+    const kept = how => Promise.all([HOME, FAR].map(({ x, z }) => server.ask(`forceload ${how} ${x - 50} ${z - 66} ${x + 50} ${z + 50}`)))
     try {
+      await kept('add')
       for (const at of places(HOME)) await summon(ctx, heard, 'cow', at)
       heard.packets.length = 0
       const world = follow(ctx.protocol)
@@ -75,6 +78,7 @@ export default {
     } finally {
       heard.stop()
       await go(HOME)
+      await kept('remove')
       await server.ask('tp @e[type=minecraft:cow] 8 -400 8')
     }
     return { summary: rows.join('; ') }
