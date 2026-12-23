@@ -101,6 +101,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
   guess.calx            What such a client shows after a click, by the rules of its own game.
   checksums.calx        What a client from 1.21.5 on means by the checksum of a stand-in it clicks on.
+  kept_packs.calx       Which resource packs a client has, so that it keeps them when the server restarts under it.
   session.calx          Per-connection storage and per-side protocol states.
   settings.calx         The operator's settings: the catalog, and one connection's values.
   diag.calx             What one connection lost, consumed or substituted, for debug mode.
@@ -454,7 +455,7 @@ can't read, but not a field it needs.
 
 Calcite accepts the TCP connection. Refract intercepts the handshake, leaves the native
 protocol alone, and claims a known older protocol with `TRANSLATE_FLAG_CONNECTION_HEAP`.
-Two bytes pass the announced protocol from the handshake to the first frame. That frame
+Three bytes pass the announced protocol, and whether Refract does the login, from the handshake to the first frame. That frame
 clears the byte buffer. The SDK then retains an ordinary Calx session in the connection heap.
 
 The claim also says that the connection can be taken up again (`TRANSLATE_FLAG_RESUME`, plugin API 1.20;
@@ -462,6 +463,15 @@ an older Calcite refuses the flag, and Refract then claims without it). After a 
 new process's Refract the same handshake, and the first frame is then one of play: the chain starts there with
 nothing known of the client. Calcite has the client configured again next, which starts its game over, so
 nothing of the old chain is missed.
+
+One thing outlasts that in the client: its resource packs. Offered once more, a game takes the pack out, loads all it has, puts it
+in and loads all of it again, for the look it had before. So `engine/kept_packs.calx` follows at the client's end of the chain
+which packs it is offered and which it says it has loaded, and the plugin keeps that in the connection's byte buffer
+whenever it changes. Calcite hands the buffer to the new process with the handshake, and `claim` puts it behind its three bytes. When the server
+or Refract offers one of those packs there, with the same SHA-1 and from 1.20.3 on the same UUID, the packet goes no further, and the
+chain gets the answers of a client that has loaded it. This is done once for each pack. After one the client doesn't have,
+the rest go out as well, since the last to come lies on top. 1.20.2 lets go of its packs as it goes back to
+configuration, so it is asked as always, and so is every client if Calcite hands on no bytes.
 
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
