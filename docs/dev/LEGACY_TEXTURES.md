@@ -41,6 +41,9 @@ Behind Velocity's forwarding Calcite can't know the address. By its code and its
 (`an_address_is_the_operators_or_the_players` in `src/plugin/packs.calx`) it then answers `denied` until
 `plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. With it set, every version from 1.13 to 26.3 got its pack in play, and kept it on the next server behind the same proxy ([Behind Velocity](TESTING.md#behind-velocity)).
 
+A server with a pack of its own asks before `login`, which Velocity doesn't hand on to a game up to 1.20.1. Those are asked as soon as they are in the
+world (`vouch` in `engine/steps/s777_778/packs.calx`). The plugin knows of a Velocity by the question Calcite asks it at the login.
+
 The other way Calcite has, one pack for every plugin and every client (`assets/` in the bundle), can't be used: a plugin
 can't choose by version there, the pack's `pack.mcmeta` lacks what older games need, and it would change the game
 for players on 26.4.1, who need nothing.

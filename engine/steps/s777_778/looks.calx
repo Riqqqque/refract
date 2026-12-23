@@ -50,6 +50,10 @@ pub struct Look {
     pub phase: Phase = Phase.Off
     /// The packs the server, or another plugin, sent of its own.
     pub others: List<Uuid> = []
+    /// Those of them the server was told the client has before the client was asked (`packs.vouch`).
+    pub vouched: List<Uuid> = []
+    /// Whether the client has had its first `login`.
+    pub entered: bool = false
     /// Whether it lies beneath one of those (`textures.theirs`), and what stays hidden then, once the
     /// plugin has looked.
     pub beneath: bool = false
