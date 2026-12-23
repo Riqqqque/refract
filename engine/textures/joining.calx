@@ -14,7 +14,7 @@
 /// 4. Behind that go the files of Refract's that the server's own doesn't have, the server's list, the lines of those files, and the end. Then the new
 ///    pack is put up.
 ///
-/// An owner's pack can have 15 MB and tens of thousands of files, and no step has more of it than one piece. The pieces stay in the folder, so that
+/// An owner's pack can have 50 MB and tens of thousands of files, and no step has more of it than one piece. The pieces stay in the folder, so that
 /// the next version's pack is made without fetching them again.
 ///
 /// The result is somebody else's work with Refract's behind it. It stays in this server's folder and goes to its

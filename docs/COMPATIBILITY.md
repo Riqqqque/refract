@@ -23,7 +23,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
-| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In survival, a middle click on a newer block doesn't take it in hand; with Refract 0.2.0 a middle click on a newer block in creative gives another one |
 | 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; worn copper armor looks like iron armor; with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
 | 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory |
@@ -31,21 +31,21 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser |
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
+| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 95 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
 | 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
 | 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown |
-| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown |
+| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
 | 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |

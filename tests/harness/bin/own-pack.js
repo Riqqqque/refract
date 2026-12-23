@@ -24,7 +24,7 @@ until then and before the player came. "each" is how much time it took from one 
   --out <file>       where the report goes (default standard output)
   --log-dir <dir>    the servers' logs`
 
-/** What it says of a pack that is over the limit, as one with 40,000 files is on 1.20.2 and older. */
+/** What it says of a pack that is over the limit, on 1.20.2 and older. */
 const LARGE = /larger than the \d+ MB of newer_textures_joined_mb/
 /** What Refract says once it knows what the server's own pack leaves, or that it can't tell. */
 const SAID = /Beside the server's own resource pack|see stand-ins for newer items|without the newer textures/
