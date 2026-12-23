@@ -2,7 +2,7 @@
 module steps.s777_778.coats
 
 import step.{Ctx}
-import steps.s777_778.laid.{RINGS, Said}
+import steps.s777_778.laid.{DISPLAYS, RINGS, Said}
 import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END}
 import textures.looks.{How}
@@ -27,8 +27,6 @@ const VECTOR: i32 = 39
 const QUATERNION: i32 = 40
 
 const SPECTATOR: i32 = 3
-/// The first protocol with items on display.
-const DISPLAYS: i32 = 762
 /// How many are taken away with one packet. 1.17 has one for each (`steps.s755_756`), and one packet may only take so many steps in all
 /// (`pipeline.MAX_HOPS`): 26 for each of these on the way to 1.8.
 const TOGETHER: usize = 128

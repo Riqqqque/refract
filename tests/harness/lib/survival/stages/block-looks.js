@@ -8,9 +8,9 @@ import { loadVersion } from '../../versions.js'
 import { at, spot } from '../context.js'
 
 const NEWEST = 779
-// Where the client looks at all of them at once: far enough that it gets them in chunks. It is about as long as it is wide, because the client has only four
-// chunks to each side.
-const FIELD = { x: 200, y: -60, z: 200, wide: 76 }
+// Where the client looks at all of them at once: far enough that it gets them in chunks. It is nine chunks wide and starts where a chunk does, because the
+// client has only four chunks to each side and one more straight ahead.
+const FIELD = { x: 208, y: -60, z: 208, wide: 72 }
 const HERE = at(2, 0, 0)
 const TOOLS = [['pickaxe', 'iron_pickaxe'], ['axe', 'iron_axe'], ['shovel', 'iron_shovel'], ['hoe', 'iron_hoe']]
 const PATIENCE = 4000
