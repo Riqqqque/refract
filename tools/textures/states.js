@@ -74,7 +74,8 @@ function newDrawer (jar, loose) {
 }
 
 const pictures = new WeakMap()
-function alphaOf (jar, name) {
+/** What `alpha` gives for the picture `name`, or null if `jar` has none of that name. */
+export function alphaOf (jar, name) {
   if (!pictures.has(jar)) pictures.set(jar, new Map())
   const seen = pictures.get(jar)
   if (!seen.has(name)) seen.set(name, jar.has(`textures/${name}.png`) ? alpha(jar.read(`textures/${name}.png`)) : null)
@@ -125,7 +126,7 @@ export function alpha (png) {
   return { width, height, at: out }
 }
 
-const UV = { down: e => [e.from[0], 16 - e.to[2], e.to[0], 16 - e.from[2]], up: e => [e.from[0], e.from[2], e.to[0], e.to[2]], north: e => [16 - e.to[0], 16 - e.to[1], 16 - e.from[0], 16 - e.from[1]], south: e => [e.from[0], 16 - e.to[1], e.to[0], 16 - e.from[1]], west: e => [e.from[2], 16 - e.to[1], e.to[2], 16 - e.from[1]], east: e => [16 - e.to[2], 16 - e.to[1], 16 - e.from[2], 16 - e.from[1]] }
+export const UV = { down: e => [e.from[0], 16 - e.to[2], e.to[0], 16 - e.from[2]], up: e => [e.from[0], e.from[2], e.to[0], e.to[2]], north: e => [16 - e.to[0], 16 - e.to[1], 16 - e.from[0], 16 - e.from[1]], south: e => [e.from[0], 16 - e.to[1], e.to[0], 16 - e.from[1]], west: e => [e.from[2], 16 - e.to[1], e.to[2], 16 - e.from[1]], east: e => [16 - e.to[2], 16 - e.to[1], 16 - e.from[2], 16 - e.from[1]] }
 
 // What a face shows of what is behind it, by the part of its texture that is on it: 0 nothing, 1 all of
 // it through holes, 2 some of it as through colored glass.
@@ -163,7 +164,8 @@ export function still (jar, name) {
 /** Whether the picture `name` has a dot that shows what is behind it. */
 export const holed = (jar, name) => alphaOf(jar, name).at.some(a => a < 255)
 
-const texture = (textures, name) => {
+/** The picture a face of a model shows, by the name it has there. */
+export const texture = (textures, name) => {
   for (let i = 0; name?.startsWith('#') && i < 10; i++) name = textures[name.slice(1)]
   return name
 }
@@ -233,7 +235,7 @@ export function reach (boxes, side) {
 
 // A point or a direction turned as a blockstates file turns a model: around x, then around y.
 const TURNS = [([x, y, z]) => [x, z, -y], ([x, y, z]) => [-z, y, x]]
-function turned (point, { x = 0, y = 0 }, middle = 8) {
+export function turned (point, { x = 0, y = 0 }, middle = 8) {
   let p = point.map(n => n - middle)
   for (const [i, angle] of [x, y].entries()) for (let n = 0; n < angle / 90; n++) p = TURNS[i](p)
   return p.map(n => n + middle)
@@ -265,13 +267,14 @@ function coversOf (parts, whole, outside = false) {
   return out
 }
 
-function facing (side, turn) {
+/** The side of its place that `side` of a model comes to by `turn`. */
+export function facing (side, turn) {
   const to = turned([0, 1, 2].map(i => i === AXIS[side] ? (side === 'down' || side === 'north' || side === 'west' ? -1 : 1) : 0), turn, 0)
   return SIDES.find(s => to[AXIS[s]] === (s === 'down' || s === 'north' || s === 'west' ? -1 : 1))
 }
 
 // Along a side: where the picture's left and top are, from the element's corners. As UV above has it.
-const PLACES = {
+export const PLACES = {
   down: ({ from: f, to: t }, a, b) => [f[0] + a * (t[0] - f[0]), f[1], t[2] - b * (t[2] - f[2])],
   up: ({ from: f, to: t }, a, b) => [f[0] + a * (t[0] - f[0]), t[1], f[2] + b * (t[2] - f[2])],
   north: ({ from: f, to: t }, a, b) => [t[0] - a * (t[0] - f[0]), t[1] - b * (t[1] - f[1]), f[2]],
@@ -293,7 +296,7 @@ const BLOCK = { from: [0, 0, 0], to: [16, 16, 16] }
 
 // What a blockstates file's "uvlock" does with a side's picture: it lies on the side the model's turn brings it to
 // as if that had not been turned. Gives the place in the picture for one before it, and the way back.
-function lock (side, turn) {
+export function lock (side, turn) {
   const to = facing(side, turn)
   return {
     on: ([u, v]) => SPOTS[to](turned(PLACES[side](BLOCK, u / 16, v / 16), turn)),
@@ -302,7 +305,7 @@ function lock (side, turn) {
 }
 
 // How an element is turned, seen from outside the model.
-function leaning (r, turn) {
+export function leaning (r, turn) {
   if (!r?.axis) return r && [r, turn]
   const axis = turned(['x', 'y', 'z'].map(a => a === r.axis ? 1 : 0), turn, 0)
   const sign = axis.reduce((a, b) => a + b)

@@ -1,6 +1,7 @@
 // One version's pack: which looks go on what of its own, and the files that give them those looks.
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { meta } from './clients.js'
+import { COATS, coated, dressCoats } from './coats.js'
 import { dataFile, itemId, items, stateOf } from './data.js'
 import { FACTS } from './facts/all.mjs'
 import { factsOf } from './facts.js'
@@ -76,22 +77,6 @@ export async function make (entry, world, minecraftData) {
   const client = await fetchJar(version)
   const files = new Files(newest, client, protocol)
   files.put('pack.mcmeta', text(meta(format)))
-  let looks = []
-  let lacks = 0
-  let bases = []
-  const down = below(protocol, 'item')
-  if (protocol >= WORN) {
-    const list = dataFile(minecraftData, version, 'items')
-    const names = nameOf(list, protocol)
-    const missing = protocol >= 477 ? missingItems(protocol, names) : lackedWorn(protocol)
-    lacks = missing.length
-    const named = name => names.get(down[itemId(name)])
-    if (protocol >= 477) looks = dressItems(files, missing, named)
-    else {
-      const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
-      ;({ looks, bases } = dressWorn(files, missing, named, name => lasts.get(named(name)), items))
-    }
-  }
   const flat = protocol < FLAT
   const list = entry.blocks && !flat && dataFile(minecraftData, version, 'blocks')
   const up = above(protocol)
@@ -105,6 +90,24 @@ export async function make (entry, world, minecraftData) {
     down: below(protocol),
     up
   })
+  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: id => chosen.states[below(protocol)[id]] }).coats : []
+  const laid = coats.length ? dressCoats(files, coats) : null
+  let looks = []
+  let lacks = 0
+  let bases = []
+  const down = below(protocol, 'item')
+  if (protocol >= WORN) {
+    const list = dataFile(minecraftData, version, 'items')
+    const names = nameOf(list, protocol)
+    const missing = protocol >= 477 ? missingItems(protocol, names) : lackedWorn(protocol)
+    lacks = missing.length
+    const named = name => names.get(down[itemId(name)])
+    if (protocol >= 477) looks = dressItems(files, missing, named, laid?.numbers)
+    else {
+      const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
+      ;({ looks, bases } = dressWorn(files, missing, named, name => lasts.get(named(name)), items))
+    }
+  }
   if (chosen) dressBlocks(files, chosen.shown)
   // Among those told apart by their wear these have no number: they go as another item, and that is all.
   const stones = chosen && flat ? dressStones(files, chosen.shown, new Set(looks.map(i => i.name))) : []
@@ -134,6 +137,7 @@ export async function make (entry, world, minecraftData) {
     swaps: stones.length / 2,
     list,
     chosen,
+    coats: laid && { all: coats, items: laid.items, patterns: laid.patterns, blocks: laid.blocks, models: laid.models.length },
     states: runs(pairs, id => stateOf(id)[0]),
     turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }

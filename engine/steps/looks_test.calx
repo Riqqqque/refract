@@ -1639,3 +1639,73 @@ fn each_pack(from: usize) ! Error {
         }
     }
 }
+
+// A block at 1, 70, 1 next to the player, and what the client gets for it now and with the packets after it: names and bodies.
+fn laid_with(rig: mut Rig, state: i32) -> List<(String, List<u8>)> ! Error {
+    var got = List<(String, List<u8>)>()
+    _ = rig.block(state)
+    for _ in 0..6 {
+        for (i, name) in rig.names().enumerate() { got.push((name.copy(), rig.out.body(rig.out.to_client[i]))) }
+        assert(rig.out.problems.is_empty(), "{rig.client}: {rig.out.problems.map(|p| p.message.copy()).join(" ")}")
+        var alive = Writer.new()
+        alive.i64(5)
+        _ = rig.server("keep_alive", alive)
+    }
+    return got.filter(|p| p.0 != "keep_alive")
+}
+
+@test
+fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error {
+    var seen = 0usize
+    for pack in packs() {
+        for client in pack.protocols {
+            let looks = looks_for(client)
+            // Displays are there from 1.19.4 on.
+            assert(client >= 762 or looks.coats.is_empty())
+            if looks.coats.is_empty() { continue }
+            seen += 1
+            let plain = below(client, Registry.BlockState)
+            var rig = Rig.new(client, ON)
+            rig.login()
+            _ = rig.server("chunk_batch_start", Writer.new())
+            _ = rig.answer(LOADED)
+            var at = Writer.new()
+            for v in [2.5, 70.0, 1.5] { at.f64(v) }
+            at.u8(1)
+            assert(rig.does("position", at).is_empty())
+            for (first, count) in looks.coats.runs() {
+                // One state of each is enough, and all of them have models but two slabs on each other.
+                var found = -1
+                for state in first..first + count { if found == -1 and looks.coats.count(state) > 0 { found = state } }
+                assert(found != -1, "{client}: {first} has no coat")
+                let got = try laid_with(mut rig, found)
+                assert(got[0].0 == "block_change" and got[0].1.len() > 8usize)
+                var r = Reader.new(got[0].1.copy())
+                _ = try r.position(client)
+                assert((try r.varint()) == plain[usize.wrap(found)], "{client}: {found} isn't its stand-in")
+                let spawned = got.filter(|p| p.0 == "spawn_entity").len()
+                assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
+                let (_, models) = looks.coats.of(found)!
+                var marks = 0usize
+                for model in models {
+                    var mark = Writer.new()
+                    if client < 766 {
+                        // TAG_Int CustomModelData.
+                        mark.raw(String("CustomModelData").to_bytes())
+                        mark.i32(model.number)
+                    } else if client < 769 {
+                        mark.varint(model.number)
+                    } else {
+                        mark.f32(f32.nearest(model.number))
+                    }
+                    let hex = to_hex(mark.into_bytes())
+                    if got.any(|p| p.0 == "entity_metadata" and to_hex(p.1).contains(hex)) { marks += 1 }
+                }
+                assert(marks == spawned, "{client}: {marks} of {spawned} displays of {found} name their model")
+                let gone = (try laid_with(mut rig, 1)).map(|p| p.0.copy())
+                assert(gone.contains(String("entity_destroy")) and not gone.contains(String("spawn_entity")), "{client}: {gone.join(" ")}")
+            }
+        }
+    }
+    assert(seen >= 16usize, "{seen} versions have displays")
+}

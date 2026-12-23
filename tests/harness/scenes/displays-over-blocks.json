@@ -1,0 +1,38 @@
+{
+  "gallery": ["1.19.4", "1.20.1", "1.20.4", "1.21.1", "1.21.4", "1.21.11", "26.2", "26.3"],
+  "pages": "coats",
+  "commands": [
+    "time set noon",
+    "gamemode creative {player}",
+    "fill 24 -61 4 34 -61 14 stone",
+    "fill 24 -60 4 34 -57 4 red_concrete_stairs[facing=south]",
+    "fill 24 -60 14 34 -57 14 blue_wool_stairs[facing=north,half=top]",
+    "fill 24 -60 5 24 -57 13 poplar_fence[north=true,south=true]",
+    "fill 34 -60 5 34 -57 13 sulfur_brick_wall[north=tall,south=tall,up=false]",
+    "fill 24 -56 4 34 -56 14 white_wool_slab[type=bottom]",
+    "setblock 29 -60 9 torch",
+    "setblock 27 -57 9 copper_lantern[hanging=true]",
+    "setblock 31 -57 9 oxidized_copper_chain",
+    "fill 24 -60 4 25 -59 4 air",
+    "setblock 22 -52 2 barrier"
+  ],
+  "steps": [
+    { "key": "F1" },
+    { "stand": [20.5, 0, -1.5], "look": [28, 2, 6] }, { "wait": 2500 }, { "shot": "outside" },
+    { "stand": [22.5, 9, 2.5], "look": [28, 4.5, 8] }, { "wait": 1500 }, { "shot": "roof" },
+    { "stand": [29.5, 0, 6.5], "look": [29.5, 4, 12] }, { "wait": 1500 }, { "shot": "ceiling" },
+    { "stand": [32.5, 0, 12.5], "look": [25, 2, 5] }, { "wait": 1500 }, { "shot": "inside" },
+    { "stand": [4.5, 0, 9.5], "look": [24, 2, 9.5] }, { "wait": 2500 }, { "shot": "20 blocks away" },
+    { "command": "time set midnight" },
+    { "stand": [20.5, 0, -1.5], "look": [28, 2, 6] }, { "wait": 2500 }, { "shot": "outside at night" },
+    { "stand": [29.5, 0, 6.5], "look": [29.5, 4, 12] }, { "wait": 1500 }, { "shot": "ceiling at night" },
+    { "command": "time set noon" },
+    { "key": "F1" },
+    { "stand": [28.5, 0, 1.5], "look": [28.5, 1.5, 4.2] }, { "wait": 800 }, { "shot": "aims at stairs" },
+    { "left": 80 }, { "wait": 800 }, { "shot": "stairs gone" }, { "expect": "block 28 -59 4 minecraft:air" },
+    { "stand": [22.5, 0, 9.5], "look": [24.5, 1.5, 9.5] }, { "wait": 800 }, { "shot": "aims at a fence" },
+    { "left": 80 }, { "wait": 800 }, { "shot": "fence gone" }, { "expect": "block 24 -59 9 minecraft:air" },
+    { "stand": [36.5, 0, 9.5], "look": [34.5, 1.5, 9.5] }, { "wait": 800 }, { "shot": "aims at a wall" },
+    { "left": 80 }, { "wait": 800 }, { "expect": "block 34 -59 9 minecraft:air" }
+  ]
+}

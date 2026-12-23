@@ -111,7 +111,7 @@ export function howMuch (acts) {
     if (lent && lent.missing !== lacks) throw new Error(`Protocol ${id} lacks ${lacks} blocks, and ${lent.missing} by the pack`)
     const lacked = own ? 0 : lacksItems.get(id)
     const row = {
-      blocks: { count: blocks.size - lacks + (lent ? lent.shown + (lent.left.same ?? 0) : 0), of: blocks.size },
+      blocks: { count: blocks.size - lacks + (lent ? lent.shown + lent.coats + (lent.left.same ?? 0) : 0), of: blocks.size },
       items: { count: kinds - lacked + (pack?.items ?? 0), of: kinds },
       mobs: counted(itself, sums.mobs),
       sounds: counted(recordings, sums.sounds),

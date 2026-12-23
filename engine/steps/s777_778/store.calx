@@ -4,6 +4,7 @@ module steps.s777_778.store
 import steps.s777_778.bundles.{NOTHING}
 import steps.s777_778.hand.{Hand}
 import steps.s777_778.items.{Items}
+import steps.s777_778.laid.{Laid}
 import steps.s777_778.looks.{Look}
 import steps.s777_778.obstacles.{Obstacles, body_of}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
@@ -52,6 +53,8 @@ pub struct Store {
     pub look: Look = Look {}
     /// What the player holds, for a client whose pack can't show all of it there.
     pub hand: Hand = Hand {}
+    /// The newer blocks that look like themselves only with something laid over them.
+    pub coats: Laid
 }
 
 pub fn new_store() -> Store {
@@ -59,7 +62,7 @@ pub fn new_store() -> Store {
     // build fault.
     let down = Items.new(Maps.between(778, 777)!)
     let up = Items.new(Maps.between(777, 778)!)
-    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], obstacles: Obstacles.new(), cursor_sent: false }
+    return Store { down: down, up: up, entities: Map<i32, i32>(), me: -1, min_ys: [], dimension: -1, jukebox: -1, fires: Fires.new(), punched: [], obstacles: Obstacles.new(), cursor_sent: false, coats: Laid.new() }
 }
 
 /// Tells the storage which client it is for, whose texts the codecs write.
@@ -77,6 +80,7 @@ impl Store {
         self.punched.clear()
         self.hand.start()
         self.obstacles.clear()
+        self.coats.leave()
         self.mount = -1
     }
 
