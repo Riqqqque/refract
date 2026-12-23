@@ -4,9 +4,10 @@
 module steps.s775_776.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import step.{Ctx, Handler, Through}
 import steps.s775_776.store.{BED_BLOCK_ENTITY, FALLING_BLOCK, PLAYER, Store}
-import types.chunk.{sections_marking}
+import types.chunk.{map_kinds, sections_marking}
+import types.column.{Column}
 import types.cutting.{Cuts, item_set}
 import types.item.{SetOf}
 import types.lpvec
@@ -16,6 +17,7 @@ import types.recipe.{recipe_display, slot_display}
 import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -336,32 +338,39 @@ impl Handler<Store> for Chunk {
         ctx.r.widen(after)
 
         let n = try ctx.r.count(MAX_LIST)
-        var kept = 0
         var entities = Writer.new()
-        for _ in 0usize..n {
-            var one = Writer.new()
-            try ctx.r.copy_to(mut one, 3usize)
-            let kind = try ctx.store.down.ids.block_entity(try ctx.r.varint())
-            one.varint(kind ?? 0)
-            try copy_nbt(mut ctx.r, mut one)
-            if kind != none {
-                entities.raw(one.into_bytes())
-                kept += 1
-            }
-        }
-        let bottom = min_y ?? 0
-        for at in beds {
-            let section = at / 4096
-            let i = at % 4096
-            entities.u8(u8.wrap(((i & 15) << 4) | ((i >> 4) & 15)))
-            entities.i16(i16.wrap(bottom + section * 16 + (i >> 8)))
-            entities.varint(BED_BLOCK_ENTITY)
-            entities.u8(0)
-            kept += 1
-        }
+        let kept = (try map_kinds(ctx.store.down.ids, Form.Nameless, i32.wrap(n), mut ctx.r, mut entities)) + i32.wrap(beds.len())
+        add_beds(beds, min_y ?? 0, mut entities)
         ctx.w.varint(kept)
         ctx.w.raw(entities.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// A block entity for each bed, whose places in the chunk are `beds` (`types.chunk.sections_marking`).
+fn add_beds(beds: List<i32>, bottom: i32, w: mut Writer) {
+    for at in beds {
+        let section = at / 4096
+        let i = at % 4096
+        w.u8(u8.wrap(((i & 15) << 4) | ((i >> 4) & 15)))
+        w.i16(i16.wrap(bottom + section * 16 + (i >> 8)))
+        w.varint(BED_BLOCK_ENTITY)
+        w.u8(0)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        let min_y = store.min_y()
+        let beds = if min_y == none { List<i32>() } else { try column.marked(store.beds) }
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        if column.count > 0 or not beds.is_empty() {
+            var w = Writer.new()
+            column.count = (try map_kinds(store.down.ids, Form.Nameless, column.count, mut column.entities, mut w)) + i32.wrap(beds.len())
+            add_beds(beds, min_y ?? 0, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

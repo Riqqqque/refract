@@ -1,0 +1,83 @@
+/// Where a mob is after the server has moved it, read from the server's own packets (docs/steps/notes/s777_778.md has their form).
+module whereabouts
+
+import wire.{Reader, WireError}
+
+/// The most places in one packet.
+const MAX_LIST: usize = 65536
+
+/// The server's IDs of the packets that move a mob. Each starts with the mob's number.
+pub struct Moves {
+    step: i32
+    step_and_look: i32
+    pub path: i32
+    cart: i32
+    teleport: i32
+}
+
+/// The place of `name` in `names`, or -1.
+pub fn place(names: List<String>, name: str) -> i32 {
+    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+}
+
+/// Those of a server of the newest protocol, whose clientbound play packets are `packets`.
+pub fn moves(packets: List<String>) -> Moves {
+    return Moves {
+        step: place(packets, "rel_entity_move"),
+        step_and_look: place(packets, "entity_move_look"),
+        path: place(packets, "sync_entity_position"),
+        cart: place(packets, "move_minecart"),
+        teleport: place(packets, "entity_teleport"),
+    }
+}
+
+fn spot(r: mut Reader) -> (f64, f64, f64) ! WireError { return (try r.f64(), try r.f64(), try r.f64()) }
+
+impl Moves {
+    pub fn all(self) -> List<i32> { return [self.step, self.step_and_look, self.path, self.cart, self.teleport] }
+
+    pub fn has(self, id: i32) -> bool {
+        return id == self.step or id == self.step_and_look or id == self.path or id == self.cart or id == self.teleport
+    }
+
+    /// Where a mob that was at `from` is after packet `id`, which `r` has read the mob's number of. The same place if the packet moves nobody.
+    pub fn after(self, id: i32, r: mut Reader, from: (f64, f64, f64)) -> (f64, f64, f64) ! WireError {
+        var to = from
+        if id == self.step or id == self.step_and_look {
+            let steps = (try r.varint()) >> 1
+            if steps > 0 { _ = try r.bool() }
+            for _ in 0..steps.max(1) {
+                if steps > 0 { _ = try r.varint() }
+                let x = f64(try r.i16()) / 4096.0
+                let y = f64(try r.i16()) / 4096.0
+                let z = f64(try r.i16()) / 4096.0
+                to = (to.0 + x, to.1 + y, to.2 + z)
+            }
+        } else if id == self.path {
+            // One place, or those on the way with the time of each.
+            let on_the_way = try r.varint() == 1
+            let stops = if on_the_way { try r.count(MAX_LIST) } else { 1usize }
+            for _ in 0usize..stops {
+                to = try spot(mut r)
+                if on_the_way { _ = try r.varint() }
+            }
+        } else if id == self.cart {
+            for _ in 0usize..(try r.count(MAX_LIST)) {
+                to = try spot(mut r)
+                // The speed, two angles and the weight.
+                try r.skip(30usize)
+            }
+        } else if id == self.teleport {
+            let there = try spot(mut r)
+            // The speed and the angles, then which parts are added to what was.
+            try r.skip(32usize)
+            let added = try r.i32()
+            to = (
+                if added & 1 != 0 { from.0 + there.0 } else { there.0 },
+                if added & 2 != 0 { from.1 + there.1 } else { there.1 },
+                if added & 4 != 0 { from.2 + there.2 } else { there.2 },
+            )
+        }
+        return to
+    }
+}

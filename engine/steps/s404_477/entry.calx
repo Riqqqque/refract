@@ -55,6 +55,8 @@ pub fn step() -> Step {
     t.quick<Move>(down, play, cb, "rel_entity_move")
     t.quick<Move>(down, play, cb, "entity_move_look")
     t.custom<Teleport>(down, play, cb, "entity_teleport")
+    // An orb begins with its ID and its place too.
+    t.custom<Teleport>(down, play, cb, "spawn_entity_experience_orb")
     t.custom<PlayerMove>(down, play, cb, "position")
     t.custom<PlayerMove>(down, play, sb, "position")
     t.custom<PlayerMove>(down, play, sb, "position_look")

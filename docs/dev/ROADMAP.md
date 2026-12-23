@@ -26,6 +26,8 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   themselves, 1.12.2 507 of 863, 1.13.2 538 of 713, 1.14.4 488 of 635, 1.16.5 435 of 548, 1.18.2 338 of 413 and 1.21.1 220 of 251. They are there for the nearest blocks up to 32 blocks away,
   1,024 at most and 512 stands. Farther off, or in a city of newer stairs, a player sees the stand-ins. *Seen* in Mojang's own game. What still goes
   as something else is what the game draws by code (signs, copper chests, golem statues), and a few whose stand-in sticks out or that give light.
+  From 16 blocks away a stand-in can come through its armor stand in stripes: *seen* on one step of stairs on 1.14.4. More and smaller
+  steps in `RINGS` of `laid.calx` should mend it.
 - **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
   stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
   right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
@@ -156,10 +158,6 @@ out. All *read in the client's files* unless it says otherwise.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
-- **A call that took too long on 1.13.2**, *seen once*: 21.9 ms of 20 for the game's answer that it has the pack, behind a Velocity, with 41 players who came back at once
-  after a restart on a machine with four processors. With that answer the first 16 packets go that were kept back for it. By loop turns it is the dearest call of a join with the
-  pack: 1.7 million on 1.13.2, 1.5 on 1.12.2, 1.1 on 1.20.1 and 0.4 on 1.21.5, *counted* with `xlate`. Nearly all of it is the list of recipes, which takes 1.5 million with the pack and
-  0.6 without. `slowest.js` doesn't see it, as nobody there has a pack.
 - **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
   connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
   known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,

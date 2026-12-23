@@ -9,7 +9,8 @@ import { rng } from './synth.js'
 import { loadVersion } from './versions.js'
 
 const V = loadVersion(779)
-const PACK = '5e7a0c1b-6f2d-4e83-a4d3-82e1b0c59467'
+/** Refract's own, by its UUID. */
+export const PACK = '5e7a0c1b-6f2d-4e83-a4d3-82e1b0c59467'
 /** Where the client is told to get the pack from. Nobody fetches it here. */
 export const PACK_URL = 'http://127.0.0.1:1/newer.zip'
 const [ACCEPTED, LOADED] = [3, 0]

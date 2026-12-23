@@ -7,7 +7,7 @@ import { listen } from '../entities.js'
 
 /** The number of the first model (`COAT_NUMBERS` in tools/textures/coats.js). */
 const FIRST = 14100000
-/** The first version with items on display. Before it each is an armor stand, so far above the floor of its place (`FEET` in coats.calx of s761_762). */
+/** The first version with items on display. Before it each is an armor stand, so far above the floor of its place (`FEET` in coats.calx of s777_778). */
 const DISPLAYS = 762
 /** How many there are at most (`MOST` and `MOST_STANDS` in laid.calx). */
 const MOST = 1024
@@ -133,7 +133,7 @@ export default {
       await stand(100, 0)
       if (!await ctx.until(() => !now().length, 5000)) ctx.problem(`100 blocks away there are still ${now().length} displays`)
       await check('come back', await stand(0, 0))
-      // Another world has none of them. In creative, or the fall there ends deadly here.
+      // Another world has none of them. In creative until the player says they stand on the ground, or the fall there ends deadly here.
       await server.order(`gamemode creative ${ctx.username}`)
       await server.order(`execute in minecraft:the_nether run tp ${ctx.username} 8.5 200 8.5`)
       await ctx.idle(1500)
@@ -141,6 +141,8 @@ export default {
       await server.order(`execute in minecraft:overworld run tp ${ctx.username} 8.5 -60 8.5 0 0`)
       const anew = () => shown(heard.since(since, PACKETS), protocol, sides, lift, goesAs)
       if (!await ctx.until(() => placed.every(b => anew().some(d => Math.abs(d.at[0] - b.pos.x - 0.5) < NEAR && Math.abs(d.at[2] - b.pos.z - 0.5) < NEAR)), 8000)) ctx.problem('back from the Nether the client wasn\'t shown all of them again')
+      await ctx.until(() => client.bot?.entity.onGround ?? true, 5000)
+      await ctx.idle(500)
       await server.order(`gamemode survival ${ctx.username}`)
 
       // Who watches as a spectator sees stands that are invisible, so there are none.

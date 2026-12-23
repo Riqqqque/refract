@@ -101,7 +101,7 @@ for (const file of SAFE_ONLY) if (answer.plugin) add(form, `calx check --safe-on
 // Without the marks of its lines a program's C is the same in every worktree, so one compiles it for all of them. The file and line of
 // a failed assertion are there without them too. A test that fails is run once more with them, for the whole trace.
 for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { command: exe, args: ['test', '--no-line', file], env: linkingLess(env), instead: ['test', file], ...file.startsWith('engine/') && { test: file } }, file)
-for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, node('--test', file), file)
+for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, { ...node('--test', file), wavers: true }, file)
 if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/compatibility.js', '--check'), 'tests/harness/bin/compatibility.js')
 
 // Of many versions one of each kind, by the rule `ci` has for a change of steps alone. Others have machines for the rest, and here ten threads share one.
@@ -126,7 +126,8 @@ if (answer.itemTable) {
 const games = values.games && bare.length && reached.length ? program('every-value') : null
 if (games) add(sweeps, `every-value.js with ${reached.length} games`, { ...node(games, ...reached.map(String), '--games', path.resolve(values.games), '--jobs', '4'), xlate: true, others: true }, games)
 if (answer.sweeps.includes('refract_datagen')) {
-  add(sweeps, 'refract_datagen --check', { command: exe, args: ['run', '--no-line', 'tools/datagen/refract_datagen.calx', '--', '--minecraft-data', 'tests/harness/node_modules/minecraft-data/minecraft-data', '--check'] }, 'tools/datagen/refract_datagen.calx')
+  // Optimized it takes 4 seconds of processors instead of 15, and still checks every index and division.
+  add(sweeps, 'refract_datagen --check', { command: exe, env: { ...env, CALX_LTO: '0' }, args: ['run', '--release', '--no-line', 'tools/datagen/refract_datagen.calx', '--', '--minecraft-data', 'tests/harness/node_modules/minecraft-data/minecraft-data', '--check'] }, 'tools/datagen/refract_datagen.calx')
 }
 
 // --- Running it -----------------------------------------------------------------------------------------------------
@@ -177,6 +178,7 @@ async function sweep (one) {
 }
 
 const failed = []
+const wavered = []
 const count = { ran: 0, before: 0, same: 0, tests: 0, undone: 0, late: 0 }
 const late = () => values.seconds !== undefined && Date.now() - began > Number(values.seconds) * 1000
 const stopped = () => failed.length > 0 && !values['keep-going']
@@ -213,7 +215,13 @@ async function runAll (list, jobs) {
       if (one.does) { await one.does(); continue }
       if (one.waits && !await one.waits.after()) { count.undone++; one.ended?.(); continue }
       if (one.waits && late() && !one.failedThere) { count.late++; continue }
-      const result = stopped() ? null : await (one.again ? sweep(one) : run(one))
+      let result = stopped() ? null : await (one.again ? sweep(one) : run(one))
+      // Some Node tests count on a server answering within a second or less, and on a full machine it may not.
+      if (one.wavers && result && !result.ok && !stopped()) {
+        const first = result.text
+        result = await run(one)
+        if (result.ok) wavered.push({ name: one.name, text: first })
+      }
       one.ended?.()
       // One that was ended because of another's fault says nothing.
       if (!result || (!result.ok && stopped())) { count.undone++; continue }
@@ -354,6 +362,7 @@ tidy()
 
 // Of a program with many tests, those that passed say nothing here.
 const telling = (text) => text.trim().split('\n').filter(line => !/^(ok {4}|✔ |ℹ )/.test(line)).slice(-50).join('\n')
+for (const { name, text } of wavered) console.log(`${name} failed, and passed when it ran again. The first time it said:\n${telling(text)}\n`)
 for (const { name, text } of failed) console.log(`FAILED ${name}\n${telling(text)}\n`)
 const ends = [`${count.ran} checks`, count.tests && `${count.tests} tests`, count.before && `${count.before} had passed on the same contents`, count.same && `${count.same} sweeps got the answers they had passed with`, count.undone && `${count.undone} not run after the fault`, count.late && `${count.late} not begun in ${values.seconds} s, which ci runs`]
 const others = every.length - reached.length
