@@ -1,0 +1,25 @@
+{
+  "commands": [
+    "time set noon",
+    "gamemode creative {player}",
+    "fill 24 -61 0 34 -61 10 stone",
+    "fill 24 -60 6 34 -56 6 stripped_birch_log",
+    "setblock 25 -58 5 shelf_mushroom[age=0,facing=north]",
+    "setblock 27 -58 5 shelf_mushroom[age=1,facing=north]",
+    "setblock 29 -59 5 shelf_mushroom[age=0,facing=north]",
+    "setblock 29 -58 5 shelf_mushroom[age=1,facing=north]",
+    "fill 32 -60 2 32 -57 2 stripped_birch_log",
+    "setblock 32 -58 1 shelf_mushroom[age=1,facing=north]",
+    "setblock 32 -58 3 shelf_mushroom[age=1,facing=south]",
+    "setblock 31 -58 2 shelf_mushroom[age=1,facing=west]",
+    "setblock 33 -58 2 shelf_mushroom[age=0,facing=east]"
+  ],
+  "steps": [
+    { "key": "F1" },
+    { "stand": [27.5, 0, 1.5], "look": [27.5, 2, 6] }, { "wait": 2500 }, { "shot": "on a wall" },
+    { "stand": [26.5, 0, 3.5], "look": [27.5, 2.4, 5.6] }, { "wait": 1200 }, { "shot": "from below" },
+    { "stand": [27.5, 3, 3.2], "look": [27.5, 2.2, 5.6] }, { "wait": 1200 }, { "shot": "from above" },
+    { "stand": [29.8, 0, 0], "look": [32.5, 2.4, 2.5] }, { "wait": 1200 }, { "shot": "around a trunk" },
+    { "stand": [34.9, 0, 4.6], "look": [32.5, 2.4, 2.5] }, { "wait": 1200 }, { "shot": "the other side" }
+  ]
+}
