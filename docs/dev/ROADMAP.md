@@ -165,8 +165,6 @@ out. All *read in the client's files* unless it says otherwise.
   second or two later. In one night (run 51240426147) it was once each in the visits of 1.13.2 (10.2 ms), 1.15.2 (10.3) and 1.21.3 (13.2 on the processor), 3 of 52, three seconds after the start with nobody on. The night before
   (run 51232380070) had 0 of 52. It was also seen in runs 51212256404 (10.7 ms) and 51232779934 (12.8), before the late packs and the Calcite they need. Against that stand 24,000 steps on GitHub's machines, some with every processor
   busy, of 1.35 ms at most (run 51243531578). Nobody has caught the step it is.
-- **A server with a resource pack of its own can have Refract switched off**, *seen once* in two runs with ordinary joins (run 51237414340): three steps over 10 ms while the packs were joined, then four of the players' questions
-  about them within a second, and Calcite turns a plugin off after five in a minute. *Read in code:* every question reads and writes all that is remembered of the pack that is looked into. Start: `Now` in `engine/textures/looking.calx`.
 
 ### Tools and tests
 
