@@ -32,10 +32,12 @@ pub const TOOLTIP_DISPLAY: i32 = 18
 pub const EQUIPPABLE: i32 = 32
 /// `trim` in 26.4's own numbering, as only the step from there asks for it. In 26.1's this is another one that nobody asks for.
 pub const TRIM_778: i32 = 59
+/// `dyed_color`, the same way.
+pub const DYED_COLOR_778: i32 = 48
 /// What the lines of an enchantment the client lacks go into, and its glint (`steps.s777_778.unseen`).
 pub const LORE: i32 = 11
 pub const GLINT: i32 = 21
-const LOOKED_AT: [i32; 11] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY, EQUIPPABLE, TRIM_778, LORE, GLINT]
+const LOOKED_AT: [i32; 12] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY, EQUIPPABLE, TRIM_778, LORE, GLINT, DYED_COLOR_778]
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
 pub struct Patch {

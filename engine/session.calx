@@ -24,6 +24,7 @@ import mappings.lookup.{Registry}
 import nbt.tag.{Form, read, write}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State}
+import types.column.{Column}
 import wire.{Position, Reader, Writer}
 
 /// Something a handler asked for. The pipeline carries them out in the order they were asked,
@@ -67,6 +68,8 @@ pub enum Effect {
     AskPack(String)
     /// Have the host say when this client's pack is served (`Ctx.await_pack`).
     AwaitPack
+    /// Have the host send the client its chunks and items once more (`Ctx.resend`).
+    Resend
     /// Tell the host that the server wants chat signed and this client can't (`Ctx.chat_refused`).
     ChatRefused
     /// A registry entry was shown as another (`Ctx.substituted`). Only asked for while the
@@ -155,6 +158,9 @@ pub interface Instance {
     /// Has the quick handler `handler` look at the packet in `r`. One that fails says `Full`, and the full handler then
     /// fails too and says why.
     fn see(mut self, handler: usize, r: mut Reader, w: mut Writer) -> Seen
+
+    /// Has the handler `handler` change a chunk that goes through several steps in one piece (`step.Through`). False if it can't.
+    fn pass(mut self, handler: usize, column: mut Column) -> bool
 
     /// Runs the handler `io.call.handler` and gives `io` back with what the handler did.
     fn run(mut self, io: own Io, codec: mut Codec) -> Io
@@ -281,6 +287,11 @@ impl Session {
         return self.instances[step].see(handler, mut r, mut w)
     }
 
+    /// Has step number `step` change a chunk that goes through several steps in one piece.
+    pub fn pass(mut self, step: usize, handler: usize, column: mut Column) -> bool {
+        return self.instances[step].pass(handler, mut column)
+    }
+
     /// Runs a handler of step number `step`, with that step's storage.
     pub fn run(mut self, step: usize, io: own Io) -> Io {
         return self.instances[step].run(io, mut self.codec)
@@ -303,6 +314,8 @@ struct Echo {
 
 impl Instance for Echo {
     fn see(mut self, handler: usize, r: mut Reader, w: mut Writer) -> Seen { return Seen.Full }
+
+    fn pass(mut self, handler: usize, column: mut Column) -> bool { return false }
 
     fn run(mut self, io: own Io, codec: mut Codec) -> Io {
         self.runs += 1

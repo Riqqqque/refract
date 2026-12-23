@@ -4,15 +4,17 @@
 module steps.s764_765.clientbound
 
 import nbt.tag.{Form, copy, skip}
-import step.{Ctx, Handler}
+import step.{Ctx, Handler, Through}
 import steps.s764_765.crafter.{RESULT, pane}
 import steps.s764_765.store.{FALLING_BLOCK, SHULKER_BULLET_764, Store, TNT, TNT_BLOCK_STATE, WIND_CHARGE}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.sound.{sound_held}
 import types.stats
 import types.substitute.{note}
 import types.v120
-import wire.{MAX_STRING, Writer}
+import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -155,21 +157,38 @@ impl Handler<Store> for Chunk {
         ctx.w.measured(part)
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
-        var kept = 0
-        var entities = Writer.new()
-        for _ in 0usize..n {
-            let start = ctx.r.mark()
-            try ctx.r.skip(3usize)
-            let kind = try ctx.r.varint()
-            try skip(mut ctx.r, Form.Nameless)
-            if supported(kind) {
-                ctx.r.copy_since(start, mut entities)
-                kept += 1
-            }
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(entities.into_bytes())
+        var written = Writer.new()
+        ctx.w.varint(try entities(n, mut ctx.r, mut written))
+        ctx.w.raw(written.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk that 1.20.2 has too, and gives how many those are.
+fn entities(n: usize, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    var kept = 0
+    for _ in 0usize..n {
+        let start = r.mark()
+        try r.skip(3usize)
+        let kind = try r.varint()
+        try skip(mut r, Form.Nameless)
+        if supported(kind) {
+            r.copy_since(start, mut w)
+            kept += 1
+        }
+    }
+    return kept
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try entities(usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

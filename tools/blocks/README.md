@@ -9,7 +9,7 @@ node tools/textures/facts/fetch.mjs <folder>      # 1.14.4 and newer, from Mojan
 node tools/blocks/old-facts.mjs <folder>          # 1.8.9 to 1.13.2, from their servers
 node tools/blocks/table.mjs build/xlate <folder>  # the counts, one column per version
 node tools/blocks/table.mjs build/xlate <folder> --only 'lower for the client' --clients 47
-node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or with --check whether they are up to date
+node tools/blocks/digging.mjs build/xlate <folder>/servers <folder>  # engine/gen/digging.*, or with --check whether they are up to date
 node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/BLOCKS.md is counted
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
@@ -47,14 +47,16 @@ pattern: warped planks are as green as dark prismarine, and have boards.
 ## The digging speed
 
 `digging.mjs` writes how hard every block state of every version is and which tools dig it, for `engine/dig_speed.calx`. The
-engine compares the server's block with the one the client is shown while it runs, so a new stand-in needs no new
-table. Run it again for a new version of the game. The table still counts "too early" and "too slow" by what the client does by
+engine compares the server's block with the one the client is shown while it runs. From 1.17 on the server's tags say what
+digs a block, and a stand-in is in those of what it stands for, so run it again after a change of the stand-ins and for a new version
+of the game. `tests/harness/bin/tags.js` says when the table has other tools than the tags. The table still counts "too early" and "too slow" by what the client does by
 itself, without the help.
 
 ## What a middle click gives
 
 `breaks.mjs` writes what each block sounds like when it breaks and how many pieces fly, for `engine/world_events.calx`: only for blocks an older game lacks, and
 for sounds it gets with Refract's pack. The sets of sounds are plain data in 26.4's client. Make it again after a change of `tools/textures/sounds.txt`.
+It also writes what each block sounds like when it is put down, for `engine/own_hands.calx`: 1.8 doesn't play that for the player who does it.
 
 `picks.mjs` writes which item each block of 26.4 gives when it is picked, and whether it fills its place for who aims at it, for `engine/picks.calx`, and which items aim for themselves, for `engine/pours.calx`. Nearly every block gives the
 item of its own name. The others were read in the game's code (`getCloneItemStack` in 26.4.1), and the file names them. Look there for blocks of a new version whose item has another name.

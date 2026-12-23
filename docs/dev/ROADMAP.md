@@ -20,14 +20,15 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Up to 1.19.3 most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 248 of 635,
-  1.16.5 213 of 548, 1.18.2 164 of 413, and the games before
-  1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
+- **Up to 1.13.2 most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, and the games before
+  1.13 between 50 and 60 of 900, because they have few states to spare. None is left that anything newer could use
   ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
-  [BLOCK_LOOKS](../BLOCK_LOOKS.md). An armor stand with the block on its head could do there what a display does from 1.19.4 on. Nobody has tried it. Start: `tools/textures/coats.js`.
-- **From 1.19.4 on the rest is shown by [displays](LEGACY_TEXTURES.md#displays-over-a-stand-in)**, for the nearest blocks up to 32 blocks away and at most 1,024 displays. Farther off, or in a
-  city of newer stairs, a player sees the stand-ins. *Seen* in Mojang's own game. What still goes as something else is what the game draws by code (signs, copper chests, shelves), brittle ice,
-  a sulfur spike and an icicle.
+  [BLOCK_LOOKS](../BLOCK_LOOKS.md). From 1.9 on an armor stand could wear them as it does on 1.14, on items told apart by their wear. Nobody has tried it. Start: `tools/textures/coats.js`.
+- **From 1.14 on [displays](LEGACY_TEXTURES.md#displays-over-a-stand-in) show the rest**, up to 1.19.3 armor stands: 488 of 635 on 1.14.4, 435 of 548 on 1.16.5, 338 of 413 on 1.18.2, 220 of 251 on
+  1.21.1. They are there for the nearest blocks up to 32 blocks away, 1,024 at most and 512 stands. Farther off, or in a city of newer stairs, a player sees the stand-ins. *Seen* in Mojang's own game. What still goes
+  as something else is what the game draws by code (signs, copper chests, golem statues), and a few whose stand-in sticks out or that give light.
+  From 16 blocks away a stand-in can come through its armor stand in stripes: *seen* on one step of stairs on 1.14.4. More and smaller
+  steps in `RINGS` of `laid.calx` should mend it.
 - **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
   stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
   right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
@@ -36,10 +37,7 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 25 MB**, or over what the owner has set, 50 at most, goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
-- **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
-  Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
-- **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
-  bots. The same would mend it, and Calcite has no call for that. Start: `asked` in `plugin/textures.calx`.
+- **Who joins a server with a pack of its own while the packs are made** gets Refract's at the next join on 1.20.3 and newer. *Read in code.* Start: `arrived` in `engine/steps/s777_778/packs.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
@@ -59,10 +57,9 @@ packets. What is left:
   color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.
 - **A piglin head on someone's head is a skeleton skull** up to 1.19.2. It is right in a slot and in the hand, but the game draws a worn
   skull with code of its own, which no pack changes. *Measured* in the packets.
-- **The player's own copper armor looks like iron armor when worn** up to 1.19.4, and on 1.20 to 1.21.1 a piece with a trim of its own. On others it is leather dyed like copper. Netherite armor
-  on the player is diamond armor up to 1.15.2, and dark leather on others.
-  Leather in the player's own window would need a look of its own in the pack, and on 1.8 it counts for less in the armor bar. A horse's looks like iron armor up to 1.13.2.
-  Nothing else in a stack changes what armor looks like there. Why is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). *Read in code.*
+- **The player's own copper armor looks like iron armor when worn** on 1.20 to 1.21.1 if the piece has a trim of its own, and to who hasn't got the pack on 1.20 to 1.21.8. On others it is
+  leather dyed like copper there, as it is on everybody up to 1.19.4 (but for the player's own boots from 1.17 on). It could be on the player too. A horse's looks like iron armor up to 1.13.2.
+  Why is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). *Read in code.*
 - **A hotbar saved in creative mode forgets enchantments in full boxes** if it was saved while many boxes were in sight and is loaded
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
@@ -99,13 +96,14 @@ packets. What is left:
   can't ask for it. *Read in code*, and counted from the games' own light of each block. It takes a call in Calcite that sends one player a chunk's light. Up to 1.13.2 light comes only with the
   blocks.
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
-  server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
-  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
+- **A refused placing is only tried on samples**: doors, beds, a tall plant and buckets when the
+  server says no (scene `refused-halves.json`, and `protected` and `buckets` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
+  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
-  On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
-  does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
+- **A fence keeps an arm toward a fence the server refused beside it**, on 1.13 to 1.18.2: the game turns the blocks around by itself, and nobody tells it of those again. *Seen in Mojang's own
+  client* on 1.13.2, 1.14.4, 1.16.5 and 1.18.2 (run 51245575815), and not on 1.12.2, which works it out as it draws, nor on 1.19.4. Panes, walls, stairs and chests should do the same. Start:
+  `engine/halves.calx`, which does it for the upper half of a door, and `Ctx.ask_around`. The stack in the hand also looks one smaller then, on 1.21.4 too.
 - A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
   could be one Calcite hides from the player. *Read in code.*
 
@@ -143,7 +141,7 @@ out. All *read in the client's files* unless it says otherwise.
 - **What an older game still doesn't see of the world**: the purple line from where an enderman, a shulker, a dragon egg or a player who ate a chorus fruit was to where they went, up to 26.2: 26.3 draws it for an event of its
   own. The cloud at the place an enderman or a player left is there, because the server still sends the older word for that too; copper that is scraped or waxed up to 1.16.5, dust under a mace up to 1.20.4, and flames of a trial spawner. Their sounds are there.
   *Read in code.* Start: `LEFT` in `tests/harness/lib/world-events.js`, and `engine/world_events.calx`.
-- **What the pack's sounds don't reach yet**: what a player digs, steps on and places themselves, which a game plays by itself; what a mob does and the server only says by a number
+- **What the pack's sounds don't reach yet**: what a player digs and steps on, and from 1.9 on what they place, which a game plays by itself; copper that a player scrapes or waxes up to 1.16.5, which only others hear; what a mob does and the server only says by a number
   (`entity_status`: an evoker's fangs, a totem up to 1.10.2, an armadillo that peeks), sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
   *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
@@ -161,15 +159,17 @@ out. All *read in the client's files* unless it says otherwise.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
   don't make a general implementation.
 - **Many players at once**: joins at the same moment, memory per player and frame times during heavy play are not measured.
-- **A call that took too long on 1.13.2**, *seen once*: 21.9 ms of 20 for the game's answer that it has the pack, behind a Velocity, with 41 players who came back at once
-  after a restart on a machine with four processors. With that answer the first 16 packets go that were kept back for it. By loop turns it is the dearest call of a join with the
-  pack: 1.7 million on 1.13.2, 1.5 on 1.12.2, 1.1 on 1.20.1 and 0.4 on 1.21.5, *counted* with `xlate`. Nearly all of it is the list of recipes, which takes 1.5 million with the pack and
-  0.6 without. `slowest.js` doesn't see it, as nobody there has a pack.
 - **A call that took too long on 1.21.1**, *seen once* and ours until shown otherwise: 20.262 ms of 20 in `net`, which cost the player the
   connection. There were ten bots, the machine was busy to 94 to 99 %, and the player was flying over new land. The packet isn't
   known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
   the dearest on 1.21.1 is the registries at the join with 548,000 (1.21.8: 320,000), and a chunk in flight takes at most 74,000 (60,000).
   A million is 0.5 to 1.7 ms ([how](TESTING.md#the-slowest-call)).
+- **Making the texture packs goes over its 10 ms now and then**, *suspected* to be a slow moment of the machine, and not shown. Calcite then drops that step, Refract takes it again, and the packs come a
+  second or two later. In one night (run 51240426147) it was once each in the visits of 1.13.2 (10.2 ms), 1.15.2 (10.3) and 1.21.3 (13.2 on the processor), 3 of 52, three seconds after the start with nobody on. The night before
+  (run 51232380070) had 0 of 52. It was also seen in runs 51212256404 (10.7 ms) and 51232779934 (12.8), before the late packs and the Calcite they need. Against that stand 24,000 steps on GitHub's machines, some with every processor
+  busy, of 1.35 ms at most (run 51243531578). Nobody has caught the step it is.
+- **A server with a resource pack of its own can have Refract switched off**, *seen once* in two runs with ordinary joins (run 51237414340): three steps over 10 ms while the packs were joined, then four of the players' questions
+  about them within a second, and Calcite turns a plugin off after five in a minute. *Read in code:* every question reads and writes all that is remembered of the pack that is looked into. Start: `Now` in `engine/textures/looking.calx`.
 
 ### Tools and tests
 
@@ -184,8 +184,9 @@ out. All *read in the client's files* unless it says otherwise.
 - **A real account behind a Velocity** is not tried. Bots on every version from 1.13 are, and Mojang's own client on 20 of them, with a login service of ours
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **An error in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves it out on most versions. The other parts of those visits passed.
-  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
-    every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
+  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 19 versions from 1.14 to 1.21.8, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
+    every version from 1.14 on: the others changed worlds 200 times each on Mojang's own server and didn't say it (run 51243011228), but on those that did it was often once in 200. 1.21.4 logged it in a visit (run 51067464342), as the player
+    went into the Nether, and not on Mojang's own server in 400 changes. There 1.15 said it once from the thread that draws too, and that is still an error to us.
     Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.
 
 ## Translation and multiplayer checks

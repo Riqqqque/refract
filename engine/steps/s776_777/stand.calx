@@ -1,0 +1,94 @@
+/// The brewing stand's window in step s776_777.
+///
+/// Since 26.3 a potion can brew faster and a fuel can last longer, so the server tells how long each lasts in all beside what is
+/// left of it: four numbers (`BrewingStandBlockEntity.DATA_TOTAL_BREW_TIME` and `DATA_TOTAL_FUEL_USES`, 26.3 jar) where 26.2's
+/// `BrewingStandMenu` keeps two. A client that is told of a number its window lacks fails (`AbstractContainerMenu.setData`),
+/// and from 1.20.5 on that ends its connection. It draws what is left against 400 ticks and 20 uses, so it gets both
+/// measured by those.
+module steps.s776_777.stand
+
+import step.{Ctx, Handler}
+import steps.s776_777.store.{Stand, Store, TICKS, USES}
+import wire.{Writer}
+
+/// `brewing_stand` in the menu registry (registry reports; the same number in both).
+const BREWING_STAND: i32 = 11
+
+const TIME: i16 = 0
+const FUEL: i16 = 1
+const TIME_IN_ALL: i16 = 2
+const FUEL_IN_ALL: i16 = 3
+
+// Tells the client `number` of its window.
+fn tell(ctx: mut Ctx<Store>, window: i32, number: i16, value: i32) {
+    var body = Writer.new()
+    body.varint(window)
+    body.i16(number)
+    body.i16(i16.wrap(value))
+    ctx.to_client("craft_progress_bar", body)
+}
+
+// `left` of `all`, as so much of `whole`: nothing only when nothing is left.
+fn share(left: i32, all: i32, whole: i32) -> i32 {
+    if left <= 0 or all <= 0 { return 0 }
+    return i32.wrap(((i64(left) * i64(whole) + i64(all) - 1) / i64(all)).min(i64(whole)))
+}
+
+/// `open_window` (vanilla `open_screen`): whether it is a brewing stand.
+pub struct OpenScreen {}
+
+impl Handler<Store> for OpenScreen {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        let menu = try ctx.r.varint()
+        ctx.store.stand = if menu == BREWING_STAND { some(Stand { window: window }) } else { none }
+        ctx.pass()
+    }
+}
+
+/// `craft_progress_bar` (vanilla `container_set_data`): of a brewing stand, what 26.2 has of it.
+pub struct SetData {}
+
+impl Handler<Store> for SetData {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let window = try ctx.r.varint()
+        var stand = ctx.store.stand.take() else {
+            ctx.pass()
+            return
+        }
+        if window != stand.window {
+            ctx.store.stand = some(stand)
+            ctx.pass()
+            return
+        }
+        let number = try ctx.r.i16()
+        let value = i32(try ctx.r.i16())
+        match number {
+            TIME => { stand.time = value },
+            FUEL => { stand.fuel = value },
+            TIME_IN_ALL => { stand.time_in_all = value },
+            FUEL_IN_ALL => { stand.fuel_in_all = value },
+            _ => {},
+        }
+        let time = share(stand.time, stand.time_in_all, TICKS)
+        let fuel = share(stand.fuel, stand.fuel_in_all, USES)
+        if (number == TIME or number == TIME_IN_ALL) and stand.shown_time != some(time) {
+            stand.shown_time = some(time)
+            tell(mut ctx, window, TIME, time)
+        }
+        if (number == FUEL or number == FUEL_IN_ALL) and stand.shown_fuel != some(fuel) {
+            stand.shown_fuel = some(fuel)
+            tell(mut ctx, window, FUEL, fuel)
+        }
+        ctx.store.stand = some(stand)
+    }
+}
+
+@test
+fn what_is_left_is_measured_by_what_the_client_takes_for_all() {
+    assert(share(400, 400, TICKS) == 400 and share(1, 400, TICKS) == 1 and share(0, 400, TICKS) == 0)
+    assert(share(100, 200, TICKS) == 200 and share(1, 20000, TICKS) == 1)
+    assert(share(7, 10, USES) == 14 and share(3, 60, USES) == 1 and share(60, 60, USES) == 20)
+    // Before the first brew there is no time in all, and 26.3 draws nothing.
+    assert(share(5, 0, TICKS) == 0 and share(-1, 20, USES) == 0)
+}

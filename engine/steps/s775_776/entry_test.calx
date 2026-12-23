@@ -269,3 +269,11 @@ fn spectating_names_the_entity_plus_one() {
     var t = translator(State.Play)
     assert(up(mut t, "spectate_entity", String("05")) == ["{sb("spectator_action")}:06"])
 }
+
+@test
+fn a_minecart_with_tnt_is_lit_by_the_number_the_client_knows() {
+    var t = translator(State.Play)
+    assert(down(mut t, State.Play, "entity_status", String("0000000546")) == ["{cb("entity_status")}:000000050a"])
+    // A wolf that shakes itself keeps its number.
+    assert(down(mut t, State.Play, "entity_status", String("0000000508")) == ["{cb("entity_status")}:0000000508"])
+}

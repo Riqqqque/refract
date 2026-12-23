@@ -93,3 +93,53 @@ override s764_765 block down crafter[orientation=west_up] -> dropper[facing=west
 override s764_765 block down crafter[orientation=east_up] -> dropper[facing=east] -- its front
 override s764_765 block down crafter[orientation=north_up] -> dropper[facing=north] -- its front
 override s764_765 block down crafter[orientation=south_up] -> dropper[facing=south] -- its front
+
+# A shelf is 5/16 deep and on the wall behind it, an open trapdoor of the same wood 3/16. A bookshelf fills the whole block.
+override s772_773 block down oak_shelf[facing=north] -> oak_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down oak_shelf[facing=south] -> oak_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down oak_shelf[facing=west] -> oak_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down oak_shelf[facing=east] -> oak_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down spruce_shelf[facing=north] -> spruce_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down spruce_shelf[facing=south] -> spruce_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down spruce_shelf[facing=west] -> spruce_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down spruce_shelf[facing=east] -> spruce_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down birch_shelf[facing=north] -> birch_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down birch_shelf[facing=south] -> birch_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down birch_shelf[facing=west] -> birch_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down birch_shelf[facing=east] -> birch_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down jungle_shelf[facing=north] -> jungle_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down jungle_shelf[facing=south] -> jungle_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down jungle_shelf[facing=west] -> jungle_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down jungle_shelf[facing=east] -> jungle_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down acacia_shelf[facing=north] -> acacia_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down acacia_shelf[facing=south] -> acacia_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down acacia_shelf[facing=west] -> acacia_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down acacia_shelf[facing=east] -> acacia_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down dark_oak_shelf[facing=north] -> dark_oak_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down dark_oak_shelf[facing=south] -> dark_oak_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down dark_oak_shelf[facing=west] -> dark_oak_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down dark_oak_shelf[facing=east] -> dark_oak_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down mangrove_shelf[facing=north] -> mangrove_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down mangrove_shelf[facing=south] -> mangrove_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down mangrove_shelf[facing=west] -> mangrove_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down mangrove_shelf[facing=east] -> mangrove_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down cherry_shelf[facing=north] -> cherry_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down cherry_shelf[facing=south] -> cherry_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down cherry_shelf[facing=west] -> cherry_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down cherry_shelf[facing=east] -> cherry_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down pale_oak_shelf[facing=north] -> pale_oak_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down pale_oak_shelf[facing=south] -> pale_oak_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down pale_oak_shelf[facing=west] -> pale_oak_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down pale_oak_shelf[facing=east] -> pale_oak_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down bamboo_shelf[facing=north] -> bamboo_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down bamboo_shelf[facing=south] -> bamboo_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down bamboo_shelf[facing=west] -> bamboo_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down bamboo_shelf[facing=east] -> bamboo_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down crimson_shelf[facing=north] -> crimson_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down crimson_shelf[facing=south] -> crimson_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down crimson_shelf[facing=west] -> crimson_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down crimson_shelf[facing=east] -> crimson_trapdoor[facing=east,open=true] -- the same wood on the same wall
+override s772_773 block down warped_shelf[facing=north] -> warped_trapdoor[facing=north,open=true] -- the same wood on the same wall
+override s772_773 block down warped_shelf[facing=south] -> warped_trapdoor[facing=south,open=true] -- the same wood on the same wall
+override s772_773 block down warped_shelf[facing=west] -> warped_trapdoor[facing=west,open=true] -- the same wood on the same wall
+override s772_773 block down warped_shelf[facing=east] -> warped_trapdoor[facing=east,open=true] -- the same wood on the same wall

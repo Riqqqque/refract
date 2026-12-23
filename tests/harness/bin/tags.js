@@ -1,5 +1,7 @@
 // Send Calcite's tags through the whole chain to every client that has tags, and look for what a
-// real client needs of them: every tag its code names, and members of its own registries.
+// real client needs of them: every tag its code names, and members of its own registries. From 1.17 on they also say what digs a
+// block, and engine/dig_speed.calx has to count with the same.
+import { digTable, TOOLS } from '../lib/dig-table.js'
 import { splitFrames } from '../lib/framing.js'
 import { parsePacket } from '../lib/protocol.js'
 import { targetData } from '../lib/registry-audit.js'
@@ -31,6 +33,7 @@ const STRANGERS = [
   ['block', 'mineable/pickaxe', 755, 764, 'redstone_lamp'],
   ['block', 'needs_stone_tool', 755, 764, 'redstone_lamp']
 ]
+const digging = digTable()
 for (const protocol of (clients.length ? clients.map(toProtocol) : PROTOCOLS).filter(p => p >= 393)) {
   const version = loadVersion(protocol)
   const frames = splitFrames(translate(xlate, protocol, input))
@@ -59,6 +62,11 @@ for (const protocol of (clients.length ? clients.map(toProtocol) : PROTOCOLS).fi
     const members = groups.get('minecraft:' + registry)?.get('minecraft:' + tag) ?? []
     for (const name of names.split(' ')) if (members.includes(byName[registry].get(name))) errors.push(`${registry} ${tag} has ${name}`)
   }
+  // The first version with the tags for that is 1.17.
+  const states = protocol >= 755 && digging.get([...digging.keys()].filter(p => p >= protocol).sort((a, b) => a - b)[0])
+  const told = TOOLS.map(tool => new Set(groups.get('minecraft:block')?.get('minecraft:mineable/' + tool) ?? []))
+  const otherwise = !states ? [] : blockRows.filter(({ id, minStateId }) => states[minStateId] && String(states[minStateId].tools) !== String(TOOLS.filter((_, i) => told[i].has(id))))
+  if (otherwise.length) errors.push(`engine/gen/digging.bin has other tools for ${otherwise.slice(0, 6).map(b => b.name).join(', ')}: run tools/blocks/digging.mjs`)
   if (errors.length) {
     console.error(protocol, errors.length, JSON.stringify(errors.slice(0, 8)))
     process.exitCode = 1

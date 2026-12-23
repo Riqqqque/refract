@@ -51,6 +51,21 @@ const REL_Z: i32 = 4
 const REL_YAW: i32 = 8
 const REL_PITCH: i32 = 16
 
+/// What a 26.2 client takes a brew and a load of fuel for (`BrewingStandScreen`).
+pub const TICKS: i32 = 400
+pub const USES: i32 = 20
+
+/// An open brewing stand: the server's four numbers, and the two the client has.
+pub struct Stand {
+    pub window: i32
+    pub time: i32 = 0
+    pub fuel: i32 = 0
+    pub time_in_all: i32 = TICKS
+    pub fuel_in_all: i32 = USES
+    pub shown_time: i32? = none
+    pub shown_fuel: i32? = none
+}
+
 pub struct Store {
     /// Item stacks, particles, block states and the rest from 26.3 to 26.2.
     pub down: Items
@@ -78,6 +93,8 @@ pub struct Store {
     /// The client's last action in this tick is one the server swings the arm for (see
     /// `serverbound.Swing`).
     pub used: bool
+    /// The brewing stand the player has open.
+    pub stand: Stand?
 }
 
 /// Tells the item codec which client the names of its stand-ins are for.
@@ -105,6 +122,7 @@ pub fn new_store() -> Store {
         teleports: [],
         held: none,
         used: false,
+        stand: none,
     }
 }
 

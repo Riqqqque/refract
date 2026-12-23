@@ -1,0 +1,233 @@
+/// Texts a player wrote by hand, as a game up to 1.20.4 keeps them on an item, for the newest server.
+///
+/// Up to 1.20.4 the name, the lore and the pages on an item are JSON in its tag, and the game reads them
+/// forgivingly: a color it doesn't know is no color, `"bold":"true"` is bold, a number is its digits
+/// (`Component.Serializer`, `Style.Serializer`, 1.13 to 1.20.4 jars). From 1.20.5 on they are parts of the
+/// packet, and a server that can't read one closes the connection (`ComponentSerialization.CODEC`, 26.4.1 jar).
+/// A player in creative mode sends such an item by taking it from a saved hotbar.
+///
+/// So what the older game reads past goes, and what it reads in its own way is written the way it means:
+///
+/// - `color`: one of the sixteen or a `#` with up to six digits. `reset`, which 1.13 to 1.15.2 know, is no color;
+/// - the five flags and `interpret`: yes or no, also when written as a word;
+/// - `text`, `translate` and the like: a string, also when written as a number. An object with none of them
+///   has an empty `text`;
+/// - `extra` and `with`: lists with something in them;
+/// - `font`: a name the game can read.
+///
+/// A text as a server or a game writes it stays as it is.
+module types.handmade
+
+import std.json.{Json, parse}
+import std.nbt.{Tag}
+
+const MAX_DEPTH: i32 = 64
+
+const COLORS: str = "black dark_blue dark_green dark_aqua dark_red dark_purple gold gray dark_gray blue green aqua red light_purple yellow white"
+const FLAGS: str = "bold italic underlined strikethrough obfuscated interpret"
+/// What a text can say, one of which it needs, and what goes with them as a string.
+const CONTENTS: str = "text translate keybind selector nbt score"
+const STRINGS: str = "text translate keybind selector nbt insertion fallback block entity storage"
+
+/// The JSON text of a component as the NBT 1.20.5 and later read. A text that isn't JSON is taken as plain text, as 1.20.4 does.
+pub fn text_tag(text: String) -> Tag {
+    return match parse(text.copy()) {
+        ok(json) => component(json, 0),
+        err(_) => Tag.String(text.copy()),
+    }
+}
+
+fn component(v: Json, depth: i32) -> Tag {
+    if depth > MAX_DEPTH { return Tag.String(String("")) }
+    match v {
+        Json.Array(items) => {
+            let list = parts(items, depth)
+            return if list.len() > 0 { Tag.List(list) } else { Tag.String(String("")) }
+        },
+        Json.Object(members) => return Tag.Compound(object(members, depth)),
+        other => return Tag.String(letters(other) ?? String("")),
+    }
+}
+
+// Each of `items` as a compound, as a list holds one kind of tag.
+fn parts(items: List<Json>, depth: i32) -> List<Tag> {
+    var list = List<Tag>()
+    for item in items {
+        list.push(match component(item, depth + 1) {
+            Tag.Compound(m) => Tag.Compound(m),
+            other => alone(other),
+        })
+    }
+    return list
+}
+
+// A string as a component of its own, and a list as the first of its parts with the others behind it, as the game reads one.
+fn alone(text: own Tag) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    if let Tag.List(list) = text {
+        m.insert(String("text"), Tag.String(String("")))
+        m.insert(String("extra"), Tag.List(list))
+    } else {
+        m.insert(String("text"), text)
+    }
+    return Tag.Compound(m)
+}
+
+fn object(members: LinkedMap<String, Json>, depth: i32) -> LinkedMap<String, Tag> {
+    var m = LinkedMap<String, Tag>()
+    var says = false
+    for (key, value) in members {
+        let tag = member(key, value, depth) else continue
+        says = says or CONTENTS.split(" ").contains(key)
+        m.insert(key.copy(), tag)
+    }
+    if not says { m.insert(String("text"), Tag.String(String(""))) }
+    return m
+}
+
+// The value of a component's `key`, or none if the older game reads past it.
+fn member(key: String, value: Json, depth: i32) -> Tag? {
+    if STRINGS.split(" ").contains(key) {
+        let words = letters(value) else return none
+        return some(Tag.String(words))
+    }
+    if FLAGS.split(" ").contains(key) {
+        return match value {
+            Json.Bool(b) => some(Tag.Byte(if b { 1 } else { 0 })),
+            Json.Str(word) => some(Tag.Byte(if word.to_lower_root() == "true" { 1 } else { 0 })),
+            _ => none,
+        }
+    }
+    match key {
+        "color" => {
+            let Json.Str(name) = value else return none
+            return if is_color(name) { some(Tag.String(name.copy())) } else { none }
+        },
+        "font" => {
+            let Json.Str(name) = value else return none
+            return if is_name(name) { some(Tag.String(name.copy())) } else { none }
+        },
+        "extra" | "with" => {
+            let Json.Array(items) = value else return none
+            let list = parts(items, depth)
+            return if list.len() > 0 { some(Tag.List(list)) } else { none }
+        },
+        "separator" => return some(component(value, depth + 1)),
+        "score" => {
+            let Json.Object(of) = value else return none
+            var m = LinkedMap<String, Tag>()
+            for part in ["name", "objective"] {
+                let given = of.find(part) else return none
+                let words = letters(given) else return none
+                m.insert(String(part), Tag.String(words))
+            }
+            return some(Tag.Compound(m))
+        },
+        // It says what the other keys say, and only 1.20.3 and 1.20.4 know it.
+        "type" => return none,
+        _ => return some(tag_of(value, depth + 1)),
+    }
+}
+
+// A value the older game reads as a string.
+fn letters(v: Json) -> String? {
+    return match v {
+        Json.Str(s) => some(s.copy()),
+        Json.Bool(b) => some("{b}"),
+        Json.Int(i) => some("{i}"),
+        Json.UInt(u) => some("{u}"),
+        Json.Big(b) => some(b.copy()),
+        Json.Float(f) => some("{f}"),
+        _ => none,
+    }
+}
+
+fn is_color(name: String) -> bool {
+    if not name.starts_with("#") { return COLORS.split(" ").contains(name) }
+    let digits = name.to_bytes()
+    if digits.len() < 2usize or digits.len() > 7usize { return false }
+    for d in digits[1usize..] {
+        if not (is_digit(d) or (d >= 65u8 and d <= 70u8) or (d >= 97u8 and d <= 102u8)) { return false }
+    }
+    return true
+}
+
+fn is_digit(b: u8) -> bool {
+    return b >= 48u8 and b <= 57u8
+}
+
+/// Whether the game can read `name` as the name of something: small letters, digits and `_-.`, with one colon at most
+/// and slashes behind it (`Identifier.parse`).
+pub fn is_name(name: String) -> bool {
+    let halves = name.split(":")
+    if halves.len() > 2usize { return false }
+    for (i, half) in halves.enumerate() {
+        for b in half.to_bytes() {
+            let slash = b == 47u8 and i + 1usize == halves.len()
+            if not ((b >= 97u8 and b <= 122u8) or is_digit(b) or b == 95u8 or b == 45u8 or b == 46u8 or slash) { return false }
+        }
+    }
+    return true
+}
+
+// What the newest server doesn't look into, such as the older form of a click.
+fn tag_of(v: Json, depth: i32) -> Tag {
+    if depth > MAX_DEPTH { return Tag.String(String("")) }
+    match v {
+        Json.Null => return Tag.String(String("")),
+        Json.Bool(b) => return Tag.Byte(if b { 1 } else { 0 }),
+        Json.Int(i) => return Tag.Int(i32.wrap(i)),
+        Json.UInt(u) => return Tag.Long(i64.wrap(u)),
+        Json.Big(b) => return Tag.String(b.copy()),
+        Json.Float(f) => return Tag.Double(f),
+        Json.Str(s) => return Tag.String(s.copy()),
+        Json.Array(items) => {
+            var list = List<Tag>()
+            for item in items {
+                list.push(match tag_of(item, depth + 1) {
+                    Tag.Compound(m) => Tag.Compound(m),
+                    other => alone(other),
+                })
+            }
+            return Tag.List(list)
+        },
+        Json.Object(members) => {
+            var m = LinkedMap<String, Tag>()
+            for (key, item) in members {
+                m.insert(key.copy(), tag_of(item, depth + 1))
+            }
+            return Tag.Compound(m)
+        },
+    }
+}
+
+@test
+fn a_text_as_a_game_writes_it_stays() {
+    let given = ##"{"text":"a","color":"#12ab34","bold":true,"extra":["b",{"translate":"c.d","with":["e",{"text":"f"}]}],"clickEvent":{"action":"open_url","value":"https://g"}}"##
+    let wanted = ##"{bold:1b,clickEvent:{action:"open_url",value:"https://g"},color:"#12ab34",extra:[{text:"b"},{translate:"c.d",with:[{text:"e"},{text:"f"}]}],text:"a"}"##
+    assert("{text_tag(String(given))}" == wanted, "{text_tag(String(given))}")
+}
+
+@test
+fn what_the_older_game_forgives_is_written_as_it_means_it() {
+    for (given, wanted) in [
+        (#"{"text":"a","color":"reset"}"#, #"{text:"a"}"#),
+        (#"{"text":"a","color":"Red","font":"My Font"}"#, #"{text:"a"}"#),
+        (##"{"text":"a","color":"#1234567","bold":"True","italic":1}"##, ##"{bold:1b,text:"a"}"##),
+        (#"{"text":5,"extra":[],"type":"text"}"#, #"{text:"5"}"#),
+        (#"{"translate":"a","with":[5,true]}"#, #"{translate:"a",with:[{text:"5"},{text:"true"}]}"#),
+        (#"{"color":"red","extra":["a",["b","c"]]}"#, #"{color:"red",extra:[{text:"a"},{extra:[{text:"b"},{text:"c"}],text:""}],text:""}"#),
+        (#"{"score":{"name":"a"}}"#, #"{text:""}"#),
+        ("[]", "\"\""),
+        ("7", "\"7\""),
+        ("not json \{", "\"not json \{\""),
+    ] {
+        assert("{text_tag(String(given))}" == wanted, "{given}: {text_tag(String(given))}")
+    }
+}
+
+@test
+fn a_name_is_small_letters_with_one_colon() {
+    for name in ["minecraft:default", "a", "a:b/c.d-e_f", "a/b"] { assert(is_name(String(name)), name) }
+    for name in ["A", "a b", "a:b:c", "a/b:c", "ä"] { assert(not is_name(String(name)), name) }
+}

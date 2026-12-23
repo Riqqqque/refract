@@ -2,7 +2,7 @@
 module steps.s765_766.items_test
 
 import nbt.tag.{Form, read, write}
-import std.nbt.{Tag}
+import std.nbt.{Tag, parse_snbt}
 import steps.s765_766.items.{slot_down}
 import steps.s765_766.store.{Store, new_store}
 import steps.s765_766.up.{slot_up}
@@ -134,6 +134,37 @@ fn potions_books_and_fireworks_go_both_ways() {
 }
 
 // 1.20.1 and older throw away an owner with neither a name nor an id (`types.heads`).
+// What a stack with `tag` in a 1.20.4 game is there again once the server has it.
+fn there_and_back(tag: String) -> String {
+    let s = new_store()
+    var w = Writer.new()
+    w.present(true)
+    w.varint(837)
+    w.i8(1)
+    write(mut w, Form.Nameless, some(parse_snbt(tag)!))
+    return tag_of(down(s, up(s, w.into_bytes())))
+}
+
+@test
+fn what_a_command_gives_comes_within_what_the_server_reads() {
+    let long = "a".repeat(40usize)
+    for (given, wanted) in [
+        (#"{Enchantments:[{id:"minecraft:sharpness",lvl:1000s},{id:"minecraft:unbreaking",lvl:0s}]}"#, #"{Enchantments:[{id:"minecraft:sharpness",lvl:255s}]}"#),
+        (#"{Damage:-5,RepairCost:-1}"#, #"{Damage:0,RepairCost:0}"#),
+        (#"{Recipes:["minecraft:stick","Not A Name"]}"#, #"{Recipes:["minecraft:stick"]}"#),
+        (#"{SkullOwner:{Name:"A name that is too long",Id:[I;1,2,3,4]}}"#, #"{SkullOwner:{Id:[I;1,2,3,4]}}"#),
+        (#"{SkullOwner:{Name:"Someone",Id:[I;1,2,3,4]}}"#, #"{SkullOwner:{Id:[I;1,2,3,4],Name:"Someone"}}"#),
+        (#"{BlockEntityTag:{Items:[{Slot:0b,id:"minecraft:stone",Count:127b}]}}"#, #"{BlockEntityTag:{Items:[{Count:99b,Slot:0b,id:"minecraft:stone"}]}}"#),
+    ] {
+        assert(there_and_back(String(given)) == wanted, "{given}: {there_and_back(String(given))}")
+    }
+    let book = there_and_back("\{title:\"{long}\",author:\"b\",generation:7,pages:['\"c\"']\}")
+    assert(book.contains("title:\"{"a".repeat(32usize)}\"") and book.contains("generation:3"), book)
+    // An item with nothing but a level 0 shines all the same.
+    let shining = there_and_back(String(#"{Enchantments:[{id:"minecraft:sharpness",lvl:0s}]}"#))
+    assert(shining.starts_with("\{Enchantments:[") and not shining.contains("sharpness"), shining)
+}
+
 @test
 fn a_head_with_only_a_skin_has_an_id_on_the_way() {
     let s = new_store()

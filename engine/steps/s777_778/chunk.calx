@@ -30,12 +30,14 @@ import steps.s777_778.laid.{Coated}
 import steps.s777_778.maps.{FIRE_FIRST, FIRE_LAST, is_fire}
 import steps.s777_778.obstacles.{Found, shape_of}
 import types.chunk.{bits_for}
+import types.column.{Column, Section}
 import types.fires.{Burning}
 import textures.looks.{Coats, looks_for}
 import types.ids.{Ids}
 import wire.{Reader, Writer, from_hex, to_hex}
 
 const BLOCKS: usize = 4096
+const MAX_LIST: usize = 1048576
 const BLOCK_BIOMES: usize = 4096
 const BLOCK_INDIRECT_MAX: u8 = 8
 const BIOME_INDIRECT_MAX_777: u8 = 3
@@ -86,26 +88,7 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
     if bits == 0 {
         let id = try r.varint()
         w.varint(try ids.state(id))
-        let shape = shape_of(client, id)
-        if shape >= 0 {
-            for i in 0usize..BLOCKS {
-                obstacles.add(i, shape)
-            }
-        }
-        let models = coats.count(id)
-        if models > 0 {
-            for i in 0usize..BLOCKS {
-                coated.add(i, id, models)
-            }
-        }
-        if not is_fire(id) {
-            return none
-        }
-        var all = Burning.new(section)
-        for i in 0usize..BLOCKS {
-            all.set(i, true)
-        }
-        return some(all)
+        return all_of(id, client, coats, section, mut obstacles, mut coated)
     }
     if bits <= BLOCK_INDIRECT_MAX {
         let n = try r.count(BLOCKS)
@@ -116,53 +99,17 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
         for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
             w.varint(try ids.state(try r.varint()))
         }
-        var (any, solid, covered) = (false, false, false)
-        for id in blocks {
-            any = any or (id >= FIRE_FIRST and id <= FIRE_LAST)
-            solid = solid or shape_of(client, id) >= 0
-            covered = covered or coats.count(id) > 0
-        }
         let start = r.mark()
         try r.copy_to(mut w, longs(BLOCKS, bits) * 8usize)
-        if not any and not solid and not covered {
+        if not remembers(blocks, 0usize, n, client, coats) {
             return none
         }
-        var burns = List<bool>()
-        var shapes = List<i32>()
-        // How many models the coat of each has, 0 where it has none.
-        var worn = List<i32>()
-        for id in blocks {
-            burns.push(is_fire(id))
-            shapes.push(shape_of(client, id))
-            worn.push(coats.count(id))
-        }
-        // All three are rare enough to read the section's blocks a second time.
+        // Rare enough to read the section's blocks a second time.
         let end = r.mark()
         r.seek(start)
-        var found = Burning.new(section)
-        let per = 64usize / usize(bits)
-        let mask = (1i64 << i64(bits)) - 1
-        var word = 0i64
-        for i in 0usize..BLOCKS {
-            if i % per == 0usize {
-                word = try r.i64()
-            }
-            let entry = usize.wrap((word >> i64.wrap((i % per) * usize(bits))) & mask)
-            if entry >= n {
-                continue
-            }
-            if burns[entry] {
-                found.set(i, true)
-            }
-            if shapes[entry] >= 0 {
-                obstacles.add(i, shapes[entry])
-            }
-            if worn[entry] > 0 {
-                coated.add(i, blocks[entry], worn[entry])
-            }
-        }
+        let found = try those_in(blocks, bits, client, coats, mut r, section, mut obstacles, mut coated)
         r.seek(end)
-        return if any { some(found) } else { none }
+        return found
     }
     if bits != bits_for(ids.maps.value.states.len()) or bits != bits_for(ids.maps.value.states.dst_len) {
         fail "a direct block palette of {bits} bits, where protocol {ids.from} has {ids.maps.value.states.len()} states and {ids.to} has {ids.maps.value.states.dst_len}"
@@ -206,6 +153,133 @@ fn states(ids: Ids, client: i32, coats: Coats, r: mut Reader, w: mut Writer, sec
         w.i64(out)
     }
     return burning
+}
+
+// Whether one of `blocks[from..to]` is a fire, an obstacle or a block with a coat.
+fn remembers(blocks: List<i32>, from: usize, to: usize, client: i32, coats: Coats) -> bool {
+    for i in from..to {
+        let id = blocks[i]
+        if (id >= FIRE_FIRST and id <= FIRE_LAST) or shape_of(client, id) >= 0 or coats.count(id) > 0 { return true }
+    }
+    return false
+}
+
+// `states` for a section where every block is `id`.
+fn all_of(id: i32, client: i32, coats: Coats, section: i32, obstacles: mut Found, coated: mut Coated) -> Burning? {
+    let shape = shape_of(client, id)
+    if shape >= 0 {
+        for i in 0usize..BLOCKS {
+            obstacles.add(i, shape)
+        }
+    }
+    let models = coats.count(id)
+    if models > 0 {
+        for i in 0usize..BLOCKS {
+            coated.add(i, id, models)
+        }
+    }
+    if not is_fire(id) {
+        return none
+    }
+    var all = Burning.new(section)
+    for i in 0usize..BLOCKS {
+        all.set(i, true)
+    }
+    return some(all)
+}
+
+// `states` for a section of the palette `blocks`, whose longs `r` is at.
+fn those_in(blocks: List<i32>, bits: u8, client: i32, coats: Coats, r: mut Reader, section: i32, obstacles: mut Found, coated: mut Coated) -> Burning? ! Error {
+    var any = false
+    var burns = List<bool>()
+    var shapes = List<i32>()
+    // How many models the coat of each has, 0 where it has none.
+    var worn = List<i32>()
+    for id in blocks {
+        any = any or is_fire(id)
+        burns.push(is_fire(id))
+        shapes.push(shape_of(client, id))
+        worn.push(coats.count(id))
+    }
+    var found = Burning.new(section)
+    let per = 64usize / usize(bits)
+    let mask = (1i64 << i64(bits)) - 1
+    var word = 0i64
+    for i in 0usize..BLOCKS {
+        if i % per == 0usize {
+            word = try r.i64()
+        }
+        let entry = usize.wrap((word >> i64.wrap((i % per) * usize(bits))) & mask)
+        if entry >= blocks.len() {
+            continue
+        }
+        if burns[entry] {
+            found.set(i, true)
+        }
+        if shapes[entry] >= 0 {
+            obstacles.add(i, shapes[entry])
+        }
+        if worn[entry] > 0 {
+            coated.add(i, blocks[entry], worn[entry])
+        }
+    }
+    return if any { some(found) } else { none }
+}
+
+/// Takes a 26.4 chunk apart in `column` up to its block entities, which `column.r` is at then (`types.column`), and gives what
+/// `sections` gives. The biomes are a 26.3 client's already, and the block states are still 26.4's. None if a section has more
+/// kinds of blocks than a palette holds, which is left to `sections`.
+pub fn open(client: i32, coats: Coats, column: mut Column) -> (List<Burning>, List<Found>, List<Coated>)? ! Error {
+    column.x = try column.r.i32()
+    column.z = try column.r.i32()
+    let from = column.r.mark()
+    for _ in 0usize..(try column.r.count(MAX_LIST)) {
+        _ = try column.r.varint()
+        let long = try column.r.count(MAX_LIST)
+        try column.r.skip(long * 8usize)
+    }
+    var maps = Writer.new()
+    column.r.copy_since(from, mut maps)
+    column.maps = maps.into_bytes()
+    let size = try column.r.count(MAX_LIST * 8usize)
+    let end = column.r.mark() + size
+    var fires = List<Burning>()
+    var obstacles = List<Found>()
+    var laid = List<Coated>()
+    var section = 0
+    while column.r.mark() < end {
+        let blocks = try column.r.i16()
+        let fluids = try column.r.i16()
+        let bits = try column.r.u8()
+        if bits > BLOCK_INDIRECT_MAX { return none }
+        let first = column.states.len()
+        let n = if bits == 0 { 1usize } else { try column.r.count(BLOCKS) }
+        try column.r.varints_onto(n, mut column.states)
+        let packed = column.r.mark()
+        let marked = remembers(column.states, first, first + n, client, coats)
+        if bits > 0 and not marked { try column.r.skip(longs(BLOCKS, bits) * 8usize) }
+        if marked {
+            var found = Found.new(section)
+            var coated = Coated.new(section)
+            let burning = if bits == 0 {
+                all_of(column.states[first], client, coats, section, mut found, mut coated)
+            } else {
+                try those_in(column.states[first..first + n], bits, client, coats, mut column.r, section, mut found, mut coated)
+            }
+            if let b = burning { fires.push(b) }
+            if not found.is_empty() { obstacles.push(found) }
+            if not coated.is_empty() { laid.push(coated) }
+        }
+        let biome = column.biomes.len()
+        try biomes(mut column.r, mut column.biomes)
+        let biome_end = column.biomes.len()
+        let biome_bits = column.biomes.at(biome)
+        let biome_longs = if biome_bits == 0 { 0usize } else { longs(64usize, biome_bits) }
+        column.sections.push(Section { blocks: blocks, fluids: fluids, bits: bits, from: first, to: first + n, longs: packed, biome: biome, biome_longs: biome_end - biome_longs * 8usize, biome_end: biome_end })
+        section += 1
+    }
+    if column.r.mark() != end { return none }
+    return some((fires, obstacles, laid))
 }
 
 /// Copies the biome containers of `chunk_biomes` (one per section, back to back) from 26.4 to

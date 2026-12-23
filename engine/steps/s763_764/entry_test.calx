@@ -5,6 +5,7 @@ module steps.s763_764.entry_test
 
 import gen.packets.{packet_names}
 import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import settings.{Settings}
 import state.{Bound, State}
 import step.{Step, expect_complete}
 import steps.s763_764.entry.{step}
@@ -224,6 +225,27 @@ fn a_configuration_disconnect_and_pack_reach_the_client_in_play() {
     let pack = "1b687474703a2f2f3132372e302e302e313a392f7061636b2e7a6970000001117b2274657874223a2270726f6d7074227d"
     let push = down(mut t, config, "resource_pack_send", String(pack))
     assert(push == ["c {cb("resource_pack_send")}:{pack}"], "{push}")
+}
+
+// Behind a Velocity, which hands on nothing before `login`. Later on it hands on everything.
+@test
+fn behind_a_velocity_a_pack_reaches_the_client_after_login() {
+    var t = configuring()
+    var settings = Settings.defaults()
+    settings.proxied = true
+    t.configure(settings)
+    let config = State.Configuration
+    let pack = "1b687474703a2f2f3132372e302e302e313a392f7061636b2e7a6970000001117b2274657874223a2270726f6d7074227d"
+    _ = down(mut t, config, "registry_data", String("0a00"))
+    let offer = down(mut t, config, "resource_pack_send", String(pack))
+    assert(offer.is_empty(), "{offer}")
+    _ = down(mut t, config, "finish_configuration", String(""))
+    let got = down(mut t, State.Play, "login", login_in(String(OVERWORLD)))
+    assert(got.len() == 2usize and got[0].starts_with("c {cb("login")}:") and got[1] == "c {cb("resource_pack_send")}:{pack}", "{got}")
+    _ = down(mut t, State.Play, "start_configuration", String(""))
+    for bound in [Bound.Serverbound, Bound.Clientbound] { t.set_node_state(1usize, bound, config) }
+    let again = down(mut t, config, "resource_pack_send", String(pack))
+    assert(again == ["c {cb("resource_pack_send")}:{pack}"], "{again}")
 }
 
 @test

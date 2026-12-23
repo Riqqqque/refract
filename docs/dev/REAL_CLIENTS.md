@@ -31,10 +31,10 @@ gh run download <run id> -D out        # one folder per version
 | `together` | `true` to have all of `versions`, two to five, on one server and one machine, in place of the scenario ([below](#several-at-once)). |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
 | `latency` | How many milliseconds late each way is. Real players are not on the server's own machine, and some faults only show then. |
-| `pack` | What the player does about resource packs. The run waits until Refract has made its packs, but not with `early`: there the client joins while they are made, waits for its pack, and says yes. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to it after 35 seconds, longer than a game stays that hears nothing. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked, and with `own` from 1.20.3 on that it fetches Refract's too, without a question of its own. There is a picture of each question. `sounds` says yes on a server where a bot of the same version has been before, so the pack with the newer sounds is there too; in all the others `newer_sounds` is off. With the scene `all-sounds.json` the game's own log then says which of the 2,049 sounds it plays right. The pack for 1.8 is turned on for this, unless you give `settings` of your own: those then need `newer_textures_1_8 = true`. `asked` and `by-hand` are for scenes about the message on 1.8, with the settings as they come: with `asked` the folder isn't there until the step `question`, and with `by-hand` the game starts with the pack already among its own. |
+| `pack` | What the player does about resource packs. The run waits until Refract has made its packs, but not with `early`: there the client joins while they are made, waits for its pack, and says yes. With `late` that takes half a minute, so the client is let in without, and says yes in the world, at the step `question` of a scene such as `late-pack.json`. `yes` and `no` answer the game's question. `broken` says yes, and the download then fails with a 404. `own` gives the server a pack of its own, with pink diamonds, and says yes to it after 35 seconds, longer than a game stays that hears nothing. The check fails when the game asks more or fewer times than it should, or doesn't fetch what it should, so on a version without a pack it checks that nothing is asked, and with `own` from 1.20.3 on that it fetches Refract's too, without a question of its own. There is a picture of each question. `sounds` says yes on a server where a bot of the same version has been before, so the pack with the newer sounds is there too; in all the others `newer_sounds` is off. With the scene `all-sounds.json` the game's own log then says which of the 2,049 sounds it plays right. The pack for 1.8 is turned on for this, unless you give `settings` of your own: those then need `newer_textures_1_8 = true`. `asked` and `by-hand` are for scenes about the message on 1.8, with the settings as they come: with `asked` the folder isn't there until the step `question`, and with `by-hand` the game starts with the pack already among its own. |
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
-| `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
+| `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-23`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
 | `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots-1`. With a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, each has a machine of its own, `at_once` at the same time, and an artifact with its number. [`bots.js`](TESTING.md#a-round-of-bots) fills this in and reads the answer. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. Its folder is uploaded for everybody to see, so only the reports in it are: `.log`, `.txt`, `.md`, `.json` and `.png`. A world, or a recording of what a server sent, never is |
 
 ### Only what a change reaches
@@ -58,8 +58,11 @@ then `refract.calcite` was put in `plugins/` and it was started again. No settin
 the world's seed are the harness's, and the world is an ordinary one. It takes no `settings` and no `pack`.
 
 The player says yes to the pack where the game asks, looks around, walks, chats, runs `/give` as an operator, breaks a pale oak log,
-sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, hits a
+sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, opens every other kind of window, hits a
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
+
+The windows are the 22 in `WINDOWS` of `lib/real-client/tour.js`, from a furnace that is burning to a llama with a chest. A new kind of window goes there too. The game has to open each of them and still be there: from 1.21.2 on a game leaves the server
+when it gets a number its window has no place for, and up to 26.2 a brewing stand did that, unseen, because the bots took any number. There is a picture of each, but only one that didn't open is on the sheets of pictures.
 
 It waits for the thing itself wherever something shows it: the server's answer, the game's own log, which tells an operator what the console has done (`t.tell`), or the picture. The right edge of the
 hotbar is the same in every version, so a picture that has it as it is has no window, menu or loading screen over the game (`t.seesGame`, `t.seesWindow`). A fixed wait is left only before a picture for a person to look at. Use these in a new scene too.
@@ -67,8 +70,8 @@ hotbar is the same in every version, so a picture that has it as it is has no wi
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
 in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`), and what the game's sound engine says by itself as the player changes worlds.
 That is `Stop: Invalid name parameter.`, and up to 1.13.2 `Error in class 'Source'` with `Channel null in method 'stop'`: word for word, from the sound engine's own thread, within five seconds of a change of world, and only on the versions
-that have said it on Mojang's own server without Refract (`SOUND_ENGINE` in the same file has them, with the runs). There it came 10 times in 2,200 changes. Each report counts these lines on every version, and the run's table says how often they came in all visits
-together, so that one can see if it becomes more. On any other version the line is an error. When it is all that was wrong, the report says where it was seen without Refract, and the visit is played once more: the second one counts, and
+that have said it on Mojang's own server without Refract (`SOUND_ENGINE` in the same file has them, with the runs). There it came 34 times in 8,600 changes. Each report counts these lines on every version, and the run's table says how often they came in all visits
+together, so that one can see if it becomes more. On any other version the line is an error. When it is all that was wrong, the report says on how many versions it was seen without Refract, and the visit is played once more: the second one counts, and
 the first is beside it in `refract-first`.
 Up to 1.10.2 a game that draws a frame between the two packets a dropped item comes in says `Item entity <id> has no item?!`, and shows a block of stone for that frame. It does so on Mojang's own server too, for one item in 2,000
 to 30,000 that come into sight (`LATE_ITEM` in the same file has the versions and the runs). So the line is let through on those versions when it is no more than one frame of an item, which is three lines, and no more than two items of a visit. The report counts
@@ -97,7 +100,7 @@ node tests/harness/bin/looks.js out/client-*/*/refract/report.json
 `release-file.yml` plays them all with the file it builds, on the public Calcite named there ([BUILDING](BUILDING.md#a-release)). To play them again, or without the rest:
 
 ```sh
-gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f file_run=<its run id> -f calcite=nightly-2026-12-22
+gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f file_run=<its run id> -f calcite=nightly-2026-12-23
 gh workflow run real-client.yml -f versions=all -f scenario=tour -f control=false -f at_once=26 -f per_machine=2 -f ref=$(git rev-parse origin/main)      # built from main
 ```
 
@@ -173,11 +176,12 @@ gh workflow run real-client.yml -f versions=eras -f control=false -f scenario=re
 The player looks at three newer blocks, holds a newer item, walks and says something. Then the server restarts under them, on Linux in place, and they do it all again. Then once more, and 35 seconds of standing about. Nobody gives them the
 item a second time. It needs a Calcite that [hands on players on older versions](CALCITE_LIMITS.md#what-the-host-controls), and [bots](TESTING.md#through-a-restart) do the same on all versions at once.
 
-On 23 December 2026 (run 51212114022) all twelve stayed connected through both restarts. Ten of them had everything as before. Look at the pictures too, since no check sees what a block looks like:
+On 23 December 2026 (run 51236368304) all twelve passed every check, and the pictures show the same blocks and the same item before and after both restarts. Look at them too, since no check sees
+what a block looks like. The world was back 0.8 to 3.6 seconds after the command.
 
-- **1.18.2 lost its newer textures.** Each game is offered the pack once more after a restart and loads everything again, for 14 to 33 seconds up to 1.18.2 on these machines, which draw
-  without a graphics card and run two games at once. 1.18.2 answered after 32 seconds, and Refract waits for 30. Newer games took 3 to 6.
-- **1.15.2 walked 1.1 blocks** after the first restart in the time the others walk 5, and 5.2 after the second. Why isn't known.
+That takes [a game that keeps its pack](ARCHITECTURE.md#the-plugin). In a run a few hours before (51212114022) each was offered it once more after a restart and loaded everything again, for 14 to 33 seconds up to
+1.18.2 on these machines, which draw without a graphics card and run two games at once. 1.18.2 answered after 32 seconds, and as Refract waits for 30 it lost its newer textures. 1.15.2 got only 1.1 blocks far
+in the time the others walk 5.
 
 ## Scenes
 
@@ -189,6 +193,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | `beside` | Test plugins on the server beside Refract, by their folder in `tests/harness/plugins`: `["song"]` has `/own-song` for the player to say, which puts a disc whose song is written out in the stack in the middle of the inventory's first row. The game's commands can't make one. `["header"]` has `/own-header`, which puts plain words over and under the player list (`tests/harness/scenes/plain-words.json`). `["shown"]` has `/see <what>`, for what plugins show one player through Calcite: `holograms`, `people`, `displays`, `sidebar`, `scores`, `team`, `players`, `bars`, `blocks`, `border`, `question` and `camera`; `/see less` changes them and `/see nothing` takes them away (`shown-by-plugins.json`). The run builds them. On your own machine `bash tests/harness/plugins/build.sh song` puts it beside `refract.calcite`. |
 | `own` | With `pack` set to `own`: `{"items": ["saddle"], "blocks": ["tnt"]}` has the server's pack change these as well. They look like its pink diamond. With `"sounds": ["block.deepslate.step"]` the pack brings the newest game's recording of each as a sound of its own, `own:block.deepslate.step`. |
 | `operator` | `true` for a player who is an operator from before they join. |
+| `protected` | How many blocks around the world's spawn only operators may change, `spawn-protection` in `server.properties`. It holds as soon as the server has an operator, such as after the command `op Somebody`, and until the last is gone. |
 | `subtitles` | `true` to have the client write the sounds it plays in the corner, as its own setting does (1.9 and newer). That is how to see on a picture what a player hears. `sounds` below reads it from the game's own log. |
 | `max_fps` | How many pictures a second the game may draw, which is 30 unless you say otherwise. `260` lifts the limit, to read on the debug screen what something costs it. |
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |

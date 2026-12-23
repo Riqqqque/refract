@@ -12,6 +12,12 @@ const ANY_ANGLE = 776
 
 const spread = name => name.includes(':') ? name.split(':') : ['minecraft', name]
 
+/** Whether `pack` leaves the clouds of a game as they shouldn't be: up to 1.16.5 they would hang right above the sea. */
+export function clouds (pack, protocol) {
+  const gone = pack.files.has('assets/minecraft/textures/environment/clouds.png')
+  return gone === protocol < SINCE.sky ? [] : [gone ? 'this game has no clouds, for no reason' : 'the clouds of this game are at sea level']
+}
+
 /** What is wrong with `pack`, a jar.js `Jar` of the finished zip, on top of `client`. */
 export function faults (pack, client, protocol) {
   const out = []

@@ -57,6 +57,16 @@ node tools/textures/sounds.js 1.16.5     # every sound it lacks too, with the re
 node tools/textures/sounds.js --write    # after a change to sounds.txt or for a new version; --check says whether it is up to date
 ```
 
+The same lists say how loud and how high a game plays each recording, and Mojang has moved that from the server into them for clicks, anvils, saddles and others.
+`loudness.js` compares every game's list with the newest one's, for the sound the translator gives that game, and writes `engine/gen/loudness.calx`:
+
+```sh
+node tools/textures/loudness.js build/xlate            # for a new version, or after a change to what stands in for a sound; --check says whether it is up to date
+```
+
+Only where most of the recordings are the same: another recording is as loud as it is, and no list says how loud that is. The clicks of newer wood are an
+exception, since every older server said how loud those are.
+
 A recording is one file at Mojang's, listed by its SHA-1, so none has to be fetched to choose among them. `sounds.txt` says what
 a sound is worth, and how much of that a second and a third recording of it still are: steps come back all the time, and one
 recording over and over sounds wrong. The best for its size comes first, up to 5 MB for a player. What an older game has under another name

@@ -14,7 +14,7 @@ import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
 import { JOINED, besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
-import { faultLines } from './survival/diagnostics.js'
+import { faultLines, overBudget } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
@@ -530,7 +530,10 @@ async function joinWithPack (bot) {
   await joined
 }
 
-const TIGHT = `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+const GRANTED = fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')
+const TIGHT = `${GRANTED}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+// Half the usual time for a packet: nobody may come near what gets a player thrown out.
+const HALF = `${GRANTED}frame-budget-ms = 10\n`
 
 /** Keeps every core busy eight times over until it is stopped. */
 function keepBusy () {
@@ -585,7 +588,8 @@ export async function runFirstStart ({ when, protocols, task, plugin, calcite, l
 /**
  * Players of `protocols` who join a server while it makes its packs for the first time, all at once. `soon`: the packs
  * take a few seconds, and everyone gets theirs before the world. `late`: they take half a minute, so everyone is let in
- * after ten seconds with the usual stand-ins, and gets the pack at the next join. `never`: they can't be made, so nobody waits.
+ * after ten seconds with the usual stand-ins, and stays. They are offered the pack in the world, and with it the block and the item
+ * they have change. `never`: they can't be made, so nobody waits.
  */
 export async function runEarly ({ protocols, task, plugin, calcite, logDir, log }) {
   const { backend: port, spare } = portsFor(task)
@@ -596,31 +600,31 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log 
     const mojang = await slowMojang(spare[0], delay)
     let backend
     try {
-      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, copyLogTo: path.join(logDir, `${when}.log`) })
+      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, capabilities: HALF, copyLogTo: path.join(logDir, `${when}.log`) })
       const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
-      const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true })))
+      const stays = when === 'late' ? ready : undefined
+      const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true, stays })))
       if (ready()) report.problems.push(`${when}: the packs were there before the players`)
       if (when === 'never' && !await until(() => backend.proc.lines.some(l => /No newer textures for/.test(l)), READY_WITHIN)) throw new Error('the plugin did not give up')
-      const runs = await all(when, when === 'soon' ? packs : [])
+      const runs = await all(when, when === 'soon' || stays ? packs : [])
       for (const r of runs) {
         r.answer = `${when}, ${r.answer}`
         // A game leaves that hears nothing for 30 seconds, and nobody likes to wait.
         if (!(r.times?.spawn < (when === 'never' ? 6000 : 16000))) r.problems.push(`in the world after ${r.times?.spawn} ms`)
       }
       report.runs.push(...runs)
-      if (when === 'late') {
-        if (ready()) report.problems.push('late: the packs were there before the players had looked around')
-        if (!await until(ready, READY_WITHIN)) throw new Error('the plugin made no packs')
-        report.runs.push(...(await all('next', packs)).map(r => ({ ...r, answer: `late, the next join, ${r.answer}` })))
-      }
     } catch (e) {
       report.problems.push(`${when}: ${e.stack}`)
     } finally {
       await backend?.stop()
       await mojang.stop()
     }
+    // A step of making the packs that Calcite drops is taken again. A packet throws the player out.
+    const over = overBudget(backend?.proc.lines.filter(l => /packet/.test(l)) ?? [])
+    if (over) report.problems.push(`${when}: ${over}`)
+    report.slowestMs = { ...report.slowestMs, [when]: backend?.profile?.slowestMs }
   }
-  report.ok = report.problems.length === 0 && report.runs.length === 4 * protocols.length && report.runs.every(r => r.problems.length === 0)
+  report.ok = report.problems.length === 0 && report.runs.length === 3 * protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
 
@@ -742,7 +746,7 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
   return report
 }
 
-async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fresh', on18 = false }) {
+async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fresh', on18 = false, stays }) {
   const username = `${name}${protocol}`
   // The textures on 1.8 are off until the server's owner turns them on (docs/dev/LEGACY_TEXTURES.md).
   const pack = protocol === 47 && !on18 ? undefined : packs.find(p => p.protocols.includes(protocol))
@@ -766,15 +770,44 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     const model = components?.find(c => c.type === 'item_model')?.data
     return itemCount ? client.itemNames.get(itemId) + (model ? ` ${model}` : '') : null
   }
+  // The player has a block in sight and an item in the hand when the packs are ready, and both come once more.
+  const changes = async (own) => {
+    // 26.3 has the amethyst shard itself.
+    const [item, block] = [modern ? ['ice_crystal'] : ITEMS.find(([item]) => item === 'amethyst_shard'), SCENE[10]]
+    const seen = () => ({ item: look(), block: modern ? null : shown(client, LATER) })
+    // The others may have set it already. Nothing is there before somebody is in the world.
+    backend.command(`setblock ${LATER.x} ${LATER.y} ${LATER.z} minecraft:${block[0]}`)
+    await own.setSlot(36, item[0], 3)
+    await until(() => look() && (modern || !/^(0:0|air)$/.test(shown(client, LATER) ?? 'air')), 5000)
+    const before = seen()
+    if (report.offers || stays()) report.problems.push('the pack was there before the player had looked around')
+    if (!await until(stays, READY_WITHIN)) throw new Error('the plugin made no packs')
+    await until(() => report.pack, 10000)
+    report.times.pack = Date.now() - started
+    const want = modern ? `${before.item} minecraft:${item[0]}` : dressedItem(item, protocol, before.item)
+    const wrong = () => {
+      const now = seen()
+      const problems = []
+      if (want instanceof RegExp ? !want.test(now.item) : now.item !== want) problems.push(`${item[0]} in the hand is still ${now.item}, expected ${want}`)
+      const why = modern ? null : dressedProblem(block, protocol, now.block, before.block)
+      if (why) problems.push(`${block[0]} in sight is still ${now.block}, ${why}`)
+      return problems
+    }
+    await until(() => !wrong().length, 5000)
+    report.problems.push(...wrong())
+    await own.setSlot(36, 'air')
+    await until(() => !look(), 5000)
+  }
   try {
     await joined
     report.times = { spawn: Date.now() - started }
+    const own = new ServerView(backend, username)
+    if (stays && pack) await changes(own)
     if (pack) await until(() => report.pack, 10000)
     else await sleep(2000)
     if (report.offers !== (pack ? 1 : 0)) report.problems.push(`${report.offers} offers`)
     if (pack && report.pack?.url !== `http://127.0.0.1:${port}/${pack.sha1}.zip`) report.problems.push(`the pack is offered at ${report.pack?.url}`)
     if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
-    const own = new ServerView(backend, username)
     if (byWear(protocol)) {
       // Without the pack the stand-in is worn by the same share, 95 of 190 uses.
       const [item, want] = pack ? WORN[1] : [WORN[1][0], /^iron_pickaxe:125$/]

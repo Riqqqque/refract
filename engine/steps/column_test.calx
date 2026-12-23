@@ -1,0 +1,173 @@
+/// A chunk that goes through several steps in one piece (`types.column`) comes out as it does handler by handler, which is how it
+/// goes while the translator keeps diagnostics.
+module steps.column_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import nbt.tag.{Form, write}
+import pipeline.{Atlas, Mode, Output, Routed, Translator}
+import state.{Bound, State}
+import std.nbt.{Tag}
+import std.random.{Random}
+import steps.all.{step_between}
+import wire.{MAX_STRING, Writer, to_hex}
+
+const SERVER: i32 = 779
+const SECTIONS: i32 = 24
+// Block states and block entity types of 26.4.
+const STATES: i32 = 37840
+const KINDS: i32 = 48
+
+fn send(t: mut Translator, state: State, name: str, body: own Writer) -> String {
+    let id = packet_names(SERVER, state, Bound.Clientbound)[..].position(|n| n == name)!
+    var out = Output.new()
+    match t.clientbound(i32.wrap(id), body.into_bytes(), mut out) {
+        Routed.Forward(_) => return String("forwarded"),
+        Routed.Translated => {},
+    }
+    var got = String()
+    for p in out.to_client { got.push_str("{p.id}:{to_hex(out.body(p))} ") }
+    for p in out.problems { got.push_str("{p.message} ") }
+    return got
+}
+
+// A client in a world 384 blocks high from -64 on.
+fn joined(atlas: mut Atlas, client: i32, diagnose: bool) -> Translator {
+    var t = match Translator.new(mut atlas, client, SERVER, Mode.Strict) {
+        ok(made) => made,
+        err(e) => panic(e.message),
+    }
+    if diagnose { t.diagnose() }
+    t.set_state(State.Configuration)
+    // Before 1.20.2 there is no configuration: those are in the game already.
+    for (node, protocol) in t.chain().enumerate() {
+        if protocol >= 764 { continue }
+        t.set_node_state(node, Bound.Serverbound, State.Play)
+        t.set_node_state(node, Bound.Clientbound, State.Play)
+    }
+    var world = LinkedMap<String, Tag>()
+    world.insert(String("min_y"), Tag.Int(-64))
+    world.insert(String("height"), Tag.Int(SECTIONS * 16))
+    world.insert(String("logical_height"), Tag.Int(SECTIONS * 16))
+    var worlds = Writer.new()
+    worlds.string(String("minecraft:dimension_type"), MAX_STRING)
+    worlds.varint(1)
+    worlds.string(String("minecraft:overworld"), MAX_STRING)
+    worlds.bool(true)
+    write(mut worlds, Form.Nameless, some(Tag.Compound(world)))
+    _ = send(mut t, State.Configuration, "registry_data", worlds)
+    _ = send(mut t, State.Configuration, "finish_configuration", Writer.new())
+    t.set_state(State.Play)
+    var w = Writer.new()
+    w.i32(1)
+    w.bool(false)
+    for _ in 0..4 { w.varint(0) }
+    for _ in 0..3 { w.bool(false) }
+    w.varint(0)
+    w.string(String("minecraft:overworld"), MAX_STRING)
+    for _ in 0..2 { w.varint(0) }
+    for _ in 0..2 { w.bool(false) }
+    w.varint(0)
+    w.varint(63)
+    for _ in 0..2 { w.bool(false) }
+    assert(send(mut t, State.Play, "login", w) != "", "{client} got no login")
+    return t
+}
+
+// A number from 0 to below `n`.
+fn any(r: mut Random, n: i32) -> i32 { return i32.wrap(r.below(u64(u32.wrap(n)))) }
+
+fn longs(r: mut Random, w: mut Writer, entries: i32, bits: i32, below: i32) {
+    let per = 64 / bits
+    for l in 0..(entries + per - 1) / per {
+        var word = 0i64
+        for j in 0..per {
+            if l * per + j < entries { word = word | (i64(any(mut r, below)) << i64(j * bits)) }
+        }
+        w.i64(word)
+    }
+}
+
+// A chunk of any blocks there are. With `wide`, a section has more kinds of them than a palette holds.
+fn chunk(r: mut Random, sections: i32, wide: bool) -> Writer {
+    var data = Writer.new()
+    for s in 0..sections {
+        data.i16(i16.wrap(any(mut r, 4097)))
+        data.i16(i16.wrap(any(mut r, 4097)))
+        let bits = if wide and s == 5 { 16 } else { [0, 0, 4, 5, 8][usize.wrap(any(mut r, 5))] }
+        data.u8(u8.wrap(bits))
+        if bits == 0 { data.varint(any(mut r, STATES)) }
+        if bits == 16 { longs(mut r, mut data, 4096, bits, STATES) }
+        if bits > 0 and bits < 16 {
+            let n = 1 + any(mut r, 1 << bits)
+            data.varint(n)
+            for _ in 0..n { data.varint(any(mut r, STATES)) }
+            longs(mut r, mut data, 4096, bits, n)
+        }
+        let biome_bits = [0, 1, 2, 4][usize.wrap(any(mut r, 4))]
+        data.u8(u8.wrap(biome_bits))
+        if biome_bits == 0 {
+            data.varint(any(mut r, 65))
+        } else {
+            let n = 1 << biome_bits
+            data.varint(n)
+            for i in 0..n { data.varint(i * 4) }
+            longs(mut r, mut data, 4096, biome_bits, n)
+        }
+    }
+    var w = Writer.new()
+    w.i32(any(mut r, 200) - 100)
+    w.i32(any(mut r, 200) - 100)
+    w.varint(2)
+    for kind in [1, 4] {
+        w.varint(kind)
+        w.varint(37)
+        for _ in 0..37 { w.i64(i64.wrap(r.next_u64())) }
+    }
+    let bytes = data.into_bytes()
+    w.varint(i32.wrap(bytes.len()))
+    w.raw(bytes)
+    let entities = any(mut r, 6)
+    w.varint(entities)
+    for _ in 0..entities {
+        w.u8(u8.wrap(any(mut r, 256)))
+        w.i16(i16.wrap(any(mut r, 320)))
+        w.varint(any(mut r, KINDS))
+        var tag = LinkedMap<String, Tag>()
+        tag.insert(String("CustomName"), Tag.String(String("Box")))
+        write(mut w, Form.Nameless, some(Tag.Compound(tag)))
+    }
+    // The four masks, and the light of two sections.
+    for mask in [6, 0, 0, 6] {
+        w.varint(if mask == 0 { 0 } else { 1 })
+        if mask != 0 { w.u8(u8.wrap(mask)) }
+    }
+    w.varint(2)
+    for _ in 0..2 {
+        w.varint(2048)
+        for _ in 0..2048 { w.u8(u8.wrap(any(mut r, 256))) }
+    }
+    w.varint(0)
+    return w
+}
+
+@test
+fn a_chunk_in_one_piece_is_the_same_as_step_by_step() {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    for client in protocols() {
+        // 26.4 has the server's chunks as they are.
+        if client >= 778 { continue }
+        var whole = joined(mut atlas, client, false)
+        var steps = joined(mut atlas, client, true)
+        var r = Random.new(u64(u32.wrap(client)))
+        // One with a section that has no palette, and one that ends too early, go step by step for both.
+        for (i, (sections, wide)) in [(SECTIONS, false), (SECTIONS, false), (SECTIONS, true), (SECTIONS - 1, false), (SECTIONS, false)].enumerate() {
+            let body = chunk(mut r, sections, wide).into_bytes()
+            let (a, b) = (Writer.on(body.copy()), Writer.on(body))
+            let got = send(mut whole, State.Play, "map_chunk", a)
+            let want = send(mut steps, State.Play, "map_chunk", b)
+            assert(want.len() > 1000 or sections != SECTIONS, "{client}, chunk {i}: {want}")
+            assert(got == want, "{client}, chunk {i}: {got.len()} and {want.len()} long")
+        }
+    }
+}

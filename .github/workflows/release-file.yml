@@ -14,7 +14,7 @@ on:
         description: The branch, tag or commit to build Refract from (empty for the workflow's own)
         default: ""
       calcite:
-        description: The public Calcite release to pack and play with, such as nightly-2026-12-22
+        description: The public Calcite release to pack and play with, such as nightly-2026-12-23
         required: true
       before:
         description: The version to update from, such as v0.1.0 (empty for none)
