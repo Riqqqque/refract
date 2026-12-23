@@ -79,6 +79,7 @@ permissions:
 
 env:
   CALX_NO_UPDATE_CHECK: "1"
+  TRY_CALX: poll-on-1220
 
 jobs:
   build:
@@ -164,7 +165,7 @@ jobs:
       - name: Name the file after its sources
         id: built
         if: inputs.file_run == ''
-        run: echo "key=$(bash harness/.github/scripts/built-key.sh plugin "${{ steps.calcite.outputs.key }}" refract)" >> "$GITHUB_OUTPUT"
+        run: echo "key=try-$TRY_CALX-$(bash harness/.github/scripts/built-key.sh plugin "${{ steps.calcite.outputs.key }}" refract)" >> "$GITHUB_OUTPUT"
 
       - name: Look whether it is built already
         id: file

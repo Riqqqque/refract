@@ -44,11 +44,23 @@ runs:
       if: steps.need.outputs.calx == 'true'
       with:
         path: ~/.calx
-        key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}
+        key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ env.TRY_CALX }}
     - if: steps.need.outputs.calx == 'true'
       shell: bash
       run: |
         bash "$GITHUB_ACTION_PATH/../../scripts/install-calx.sh"
+        # Only on this branch, which is for measuring: the compiler and its runtime from the branch of ellipog/calx#231.
+        if [ -n "${TRY_CALX:-}" ] && [ ! -f "$HOME/.calx/tried-$TRY_CALX" ]; then
+          git clone -q --depth 1 -b "$TRY_CALX" https://github.com/TrygveDev/calx "$RUNNER_TEMP/calx-src"
+          CC=clang CXX=clang++ cmake -S "$RUNNER_TEMP/calx-src/compiler" -B "$RUNNER_TEMP/calx-built" -DCALX_VERSION="$(cat "$HOME/.calx/VERSION")" > /dev/null
+          cmake --build "$RUNNER_TEMP/calx-built" -j 4 | tail -2
+          cp "$RUNNER_TEMP/calx-built/calx" "$HOME/.calx/bin/calx"
+          rm -rf "$HOME/.calx/runtime" "$HOME/.calx/std"
+          cp -r "$RUNNER_TEMP/calx-src/runtime" "$RUNNER_TEMP/calx-src/std" "$HOME/.calx/"
+          touch "$HOME/.calx/tried-$TRY_CALX"
+          "$HOME/.calx/bin/calx" version
+          grep -c cx_plugin_poll_at "$HOME/.calx/runtime/calx_rt.h"
+        fi
         # GITHUB_PATH takes a path the next steps' shells understand; on Windows that is C:\...
         if command -v cygpath > /dev/null; then cygpath -w "$HOME/.calx/bin" >> "$GITHUB_PATH"; else echo "$HOME/.calx/bin" >> "$GITHUB_PATH"; fi
         echo "CALX_CACHE=$RUNNER_TEMP/calx-cache" >> "$GITHUB_ENV"
@@ -70,9 +82,9 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/calx-cache
-        key: calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
+        key: calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}${{ env.TRY_CALX }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
         restore-keys: |
-          calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}-
+          calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}${{ env.TRY_CALX }}-
     # Several jobs may need the same one at the same time. Then each builds it, and the first that is done keeps it.
     - if: inputs.xlate != '' && steps.xlate.outputs.cache-hit != 'true'
       shell: bash
