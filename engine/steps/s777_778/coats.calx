@@ -26,6 +26,10 @@ const STACK: i32 = 7
 const VECTOR: i32 = 39
 const QUATERNION: i32 = 40
 
+const SPECTATOR: i32 = 3
+/// The first protocol with items on display.
+const DISPLAYS: i32 = 762
+
 // The place beside a block that a model is shown from.
 const BESIDE: [(i32, i32, i32); 7] = [(0, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)]
 
@@ -35,6 +39,10 @@ pub fn lay(ctx: mut Ctx<Store>) ! Error {
     let said = ctx.store.coats.look()
     try tell(mut ctx, said)
 }
+
+/// The player is in game mode `mode` now. Before 1.19.4 what lies over a block is an armor stand (`steps.s761_762.coats`), and who watches as a spectator sees
+/// those that are invisible too, like ghosts (`Entity.isInvisibleTo`, 1.14.4 and 1.19.3 jars). They get the stand-ins alone.
+pub fn plays(ctx: mut Ctx<Store>, mode: i32) { ctx.store.coats.hide(mode == SPECTATOR and ctx.words.client < DISPLAYS) }
 
 /// The client hasn't the pack any longer.
 pub fn undress(ctx: mut Ctx<Store>) {

@@ -104,6 +104,8 @@ pub struct Laid {
     looked: Place?
     /// What the client was shown in the world before.
     left: List<Shown>
+    /// Whether the player is to see none.
+    hidden: bool = false
     /// How often the nearest were looked for.
     turn: i32
     next: i32
@@ -213,6 +215,12 @@ impl Laid {
         if changed and self.near(at.x >> 4, at.z >> 4) { self.looked = none }
     }
 
+    /// Whether the player is to see none.
+    pub fn hide(mut self, on: bool) {
+        if self.hidden != on { self.looked = none }
+        self.hidden = on
+    }
+
     /// The player is at `to`.
     pub fn went(mut self, to: Place) { self.at = some(to) }
 
@@ -225,6 +233,7 @@ impl Laid {
 
     // The nearest blocks with a coat, with their states, nearest or not.
     fn nearest(self, eye: Place) -> List<(Position, i32)> {
+        if self.hidden { return [] }
         var sections = List<(i32, i64, usize)>()
         let (cx, cy, cz) = (i32.saturate(eye.0.floor()) >> 4, i32.saturate(eye.1.floor()) >> 4, i32.saturate(eye.2.floor()) >> 4)
         let around = (FAR + 15) / 16
@@ -458,6 +467,18 @@ fn what_was_shown_in_another_world_goes() {
     laid.set(Position { x: 3, y: 64, z: 0 }, state)
     assert(laid.due() and told(laid.look()) == (1usize, 0usize, 1usize))
     assert(told(laid.undress()) == (0usize, 0usize, 1usize) and laid.count(state) == 0)
+}
+
+@test
+fn who_is_to_see_none_sees_none() {
+    var laid = dressed((0.5, 64.0, 0.5))
+    let (state, _) = stairs(laid)
+    laid.set(Position { x: 3, y: 64, z: 0 }, state)
+    _ = laid.look()
+    laid.hide(true)
+    assert(laid.due() and told(laid.look()) == (0usize, 0usize, 1usize) and not laid.due())
+    laid.hide(false)
+    assert(laid.due() and told(laid.look()) == (1usize, 0usize, 0usize))
 }
 
 @test

@@ -124,6 +124,14 @@ export default {
       const anew = () => shown(heard.since(since, PACKETS), protocol, sides)
       if (!await ctx.until(() => placed.every(b => anew().some(d => Math.abs(d.at[0] - b.pos.x - 0.5) < NEAR && Math.abs(d.at[2] - b.pos.z - 0.5) < NEAR)), 8000)) ctx.problem('back from the Nether the client wasn\'t shown all of them again')
 
+      // Who watches as a spectator sees stands that are invisible, so there are none.
+      if (protocol < DISPLAYS) {
+        await server.order(`gamemode spectator ${ctx.username}`)
+        if (!await ctx.until(() => !now().length, 3000)) ctx.problem(`a spectator has ${now().length} stands`)
+        await server.order(`gamemode survival ${ctx.username}`)
+        await check('in survival again', await stand(0, 0))
+      }
+
       // More than there may be: a floor of them, of which the nearest have theirs.
       const slab = coats.find(c => /_(slab|stairs)$/.test(name(c.first)))
       const floor = stateText(slab.first + slab.states.findIndex((models, i) => models.length && !/waterlogged=true/.test(stateText(slab.first + i))))
