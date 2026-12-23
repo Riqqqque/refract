@@ -83,7 +83,7 @@ const SEARCH: u32 = 5
 // Nothing waits for this one.
 const WRITTEN: u32 = 6
 
-/// How many packs are looked into while the server runs, times the versions that need it.
+/// How many packs are looked into while the server runs, times the packs of Refract's.
 const JOBS: usize = 64
 /// After so many ticks a look that failed is taken again for the next player: 60 seconds.
 const AGAIN: i64 = 1200
@@ -107,6 +107,7 @@ enum Stage {
 // One pack for one version.
 struct Job {
     url: String
+    /// The first protocol of Refract's pack.
     protocol: i32
     stage: Stage = Stage.Waiting
     /// The tick somebody asked for it.
@@ -260,13 +261,15 @@ fn answer_of(job: usize) -> String {
 /// Somebody wants to know what the server's pack at `url` leaves for clients of `protocol`: the connection that is told so, if there is one. `tick` is the server's.
 pub fn wanted<H: Host>(h: mut H, url: String, protocol: i32, connection: u64?, tick: i64) {
     var now = recalled(h)
-    let at = now.jobs.position(|j| j.url == url and j.protocol == protocol) ?? now.jobs.len()
-    if at == JOBS or pack_for(protocol) == none {
+    // All that share a pack of Refract's have the same looks.
+    let first = if let pack = pack_for(protocol) { pack.protocols[0] } else { 0 }
+    let at = now.jobs.position(|j| j.url == url and j.protocol == first) ?? now.jobs.len()
+    if at == JOBS or first == 0 {
         // A server that gives each player an address of their own.
         if let c = connection { h.tell(c, left_message(none)) }
         return
     }
-    if at == now.jobs.len() { now.jobs.push(Job { url: url.copy(), protocol: protocol, since: tick }) }
+    if at == now.jobs.len() { now.jobs.push(Job { url: url.copy(), protocol: first, since: tick }) }
     let long_ago = tick - now.jobs[at].since > AGAIN or tick < now.jobs[at].since
     if now.jobs[at].stage == Stage.Failed and long_ago {
         now.jobs[at].stage = Stage.Waiting
@@ -714,6 +717,15 @@ fn a_pack_with_many_files_is_looked_into_piece_by_piece() {
 }
 
 @test
+fn no_block_is_looked_at_for_a_pack_that_changes_items_alone() {
+    var h = pretend(20)
+    h.theirs = zip_of([(String("pack.mcmeta"), String("own")), ("{MODELS}/new_11.json", String("own")), (String("assets/minecraft/textures/block/stone.png"), String("own"))])
+    h.comes(765, 1, 0)
+    _ = h.runs()
+    assert(h.told == [(1, left_message(some(Hidden { items: [23], runs: [] })))] and h.calls == 6, "{h.calls}: {h.log}")
+}
+
+@test
 fn a_step_that_is_dropped_is_taken_again() {
     for files in [20usize, 6000] {
         var whole = pretend(files)
@@ -796,12 +808,13 @@ fn a_pack_that_changes_meanwhile_is_read_from_the_start() {
 fn where_a_game_holds_one_pack_the_two_are_joined() {
     for files in [20usize, 6000] {
         var h = pretend(files)
-        for protocol in [340, 754] { h.comes(protocol, 1, 0) }
+        // 1.12.2 and 1.16.5, and 1.12 and 1.16.3 with the same two packs.
+        for protocol in [340, 754, 335, 753] { h.comes(protocol, 1, 0) }
         _ = h.runs()
         let whole = own_of(h.theirs)!
-        assert(h.joined.len() == 2usize and h.log.is_empty() and whole.count == files + 5, "{h.log}")
+        assert(h.joined.len() == 2usize and h.told.len() == 2usize and h.log.is_empty() and whole.count == files + 5, "{h.log}")
         for (i, (protocol, theirs)) in h.joined.enumerate() {
-            assert(protocol == [340, 754][i] and theirs.list == whole.list and theirs.count == whole.count and theirs.parts)
+            assert(protocol == [335, 751][i] and theirs.list == whole.list and theirs.count == whole.count and theirs.parts)
             assert(theirs.size == whole.size and theirs.start == whole.start and theirs.len == whole.len)
         }
     }
