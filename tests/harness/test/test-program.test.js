@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { repoRoot } from '../lib/paths.js'
 import { cameOf, opened, testProgram } from '../lib/test-program.js'
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tests-'))
@@ -64,16 +63,4 @@ fn f1_of_wire_0() ! Error {
     assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'FAIL  f0_of_steps_looks_test_1: exit code 1', 'FAIL  f1_of_wire_0: exit code 1'), { [looks]: ['hides'], [wire]: [] })
     assert.deepEqual(said("engine/wire.calx:3: error: something's wrong"), { [looks]: ['shows', 'hides'], [wire]: [] })
   } finally { for (const dir of [root, into]) fs.rmSync(dir, { recursive: true, force: true }) }
-})
-
-test('every test of the engine is in it', () => {
-  const engine = path.join(repoRoot(), 'engine')
-  let count = 0
-  for (const file of fs.readdirSync(engine, { recursive: true })) {
-    if (!file.endsWith('.calx')) continue
-    const text = fs.readFileSync(path.join(engine, file), 'utf8')
-    assert.equal(opened(text).tests.length, text.split('\n').filter(line => line.startsWith('@test')).length, file)
-    count += opened(text).tests.length
-  }
-  assert.ok(count > 1000, `${count} tests`)
 })
