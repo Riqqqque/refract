@@ -444,7 +444,7 @@ fn a_client_in_a_block_it_lacks_is_told_beside_it() {
     assert(last == ["{sb("look")}:c2b400004120000001"])
     assert(up(mut t, "flying", String("01")) == ["{sb("flying")}:01"])
     // Where the server puts the player stands.
-    let arrived = "{sb("teleport_confirm")}:07"
-    assert(up(mut t, "teleport_confirm", "07") == [arrived])
+    let accept = "07{move_to(2.5, 64.0, 0.5, true)}"
+    assert(up(mut t, "teleport_confirm", accept.copy()) == ["{sb("teleport_confirm")}:{accept}"])
     assert(up(mut t, "position_look", move_to(2.5, 64.0, 0.5, true)) == ["{looked}:{move_to(2.5, 64.0, 0.5, true)}"])
 }

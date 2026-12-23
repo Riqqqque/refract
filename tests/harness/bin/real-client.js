@@ -507,7 +507,7 @@ run(async () => {
   })
   // 1.8 is offered the pack only if its player asks for it, or the server's owner turns it on.
   // Without --pack nobody answers the game's question, and whether it comes would hang on how soon the packs are made.
-  const packs = !values.pack ? 'newer_textures = false\n' : `${BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'}${values.pack === 'sounds' ? '' : 'newer_sounds = false\n'}`
+  const packs = !values.pack ? 'newer_textures = false\n' : `${BY_CHAT.includes(values.pack) ? '' : 'newer_textures_1_8 = true\n'}newer_sounds = ${values.pack === 'sounds'}\n`
   const settings = values.settings ? fs.readFileSync(values.settings, 'utf8') : `debug = true\ntrace = true\ntrace_lines_per_tick = 200\n${packs}`
   if (values.pack && !/^trace = true\s*$/m.test(settings)) throw new Error('--pack reads the trace, so the settings need `trace = true`')
 

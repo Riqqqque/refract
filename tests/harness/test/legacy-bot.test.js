@@ -10,7 +10,7 @@ import blockFor from 'prismarine-block'
 import registryFor from 'prismarine-registry'
 import { framePacket, readVarInt, scanFrames } from '../lib/framing.js'
 import { clientLibrary } from '../lib/versions.js'
-import { correctPackets, droppedItem, entityName, northernEdge, prepareRegistry, runBot, signBlock, verifyMove } from '../lib/bot.js'
+import { correctPackets, droppedItem, entityName, northernEdge, onePerTick, prepareRegistry, runBot, signBlock, verifyMove } from '../lib/bot.js'
 
 test('the server snapshot must confirm the exact move and clear the hotbar', () => {
   const move = { from: 36, to: 9, item: 'dirt', count: 1 }
@@ -148,4 +148,13 @@ test('the gameplay bot really announces the selected protocol', async t => {
     assert.equal(report.client.announced, version)
     assert.equal(report.ok, false)
   }
+})
+
+test('a bot moves at most once before its tick ends', () => {
+  const sent = []
+  const client = { write: (name) => { sent.push(name) } }
+  onePerTick(client)
+  // The late answer to a teleport comes between two ticks.
+  for (const name of ['position', 'tick_end', 'position_look', 'position', 'swing', 'tick_end', 'look', 'tick_end']) client.write(name, {})
+  assert.deepEqual(sent, ['position', 'tick_end', 'position_look', 'swing', 'tick_end', 'look', 'tick_end'])
 })

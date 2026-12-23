@@ -5,7 +5,7 @@ import steps.s777_778.bundles.{NOTHING}
 import steps.s777_778.hand.{Hand}
 import steps.s777_778.items.{Items}
 import steps.s777_778.looks.{Look}
-import steps.s777_778.obstacles.{Obstacles}
+import steps.s777_778.obstacles.{Obstacles, body_of}
 import steps.s777_778.maps.{DROWNED_778, FROSTBITE_778, HUSK_778, Maps, ZOMBIE_778, ZOMBIE_VILLAGER_778, ZOMBIFIED_PIGLIN_778}
 import types.fires.{Fires}
 import wire.{Position}
@@ -42,6 +42,8 @@ pub struct Store {
     pub punched: List<Position>
     /// The blocks the client walks into and the server doesn't let it.
     pub obstacles: Obstacles
+    /// The entity the player rides, or -1 (`clientbound.SetPassengers`).
+    pub mount: i32 = -1
     /// Whether the server found the cursor of the last click wrong, and sent it (`serverbound.ContainerClick`).
     pub cursor_sent: bool
     /// What the client has on the cursor (`bundles`).
@@ -75,6 +77,15 @@ impl Store {
         self.punched.clear()
         self.hand.start()
         self.obstacles.clear()
+        self.mount = -1
+    }
+
+    /// The player rides `vehicle` now, or, if not `mine`, others do.
+    pub fn ride(mut self, vehicle: i32, mine: bool) {
+        // Somebody else got on or off the same one, or another one has riders.
+        if mine == (vehicle == self.mount) { return }
+        self.mount = if mine { vehicle } else { -1 }
+        self.obstacles.board(if mine { body_of(self.entities.get(vehicle) ?? -1) } else { none })
     }
 
     /// The lowest block Y of the player's dimension, or none until it is known.

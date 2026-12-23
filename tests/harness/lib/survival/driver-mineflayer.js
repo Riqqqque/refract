@@ -4,7 +4,7 @@
 // client sends them, so a stage does not depend on what mineflayer happens to do.
 import { createRequire } from 'node:module'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { correctPackets, droppedItem, entityName, prepareRegistry, signChat, traceClient, watchParser } from '../bot.js'
+import { correctPackets, droppedItem, entityName, onePerTick, prepareRegistry, signChat, traceClient, watchParser } from '../bot.js'
 import { clientLibrary, loadVersion } from '../versions.js'
 import { consoleLiftFor } from '../lift.js'
 import { predictClick } from './clicks.js'
@@ -45,21 +45,6 @@ export function inventoryIndexToWindow (n) {
   if (n <= 8) return n + 36
   if (n >= 36 && n <= 39) return 44 - n
   return n === 40 ? 45 : n
-}
-
-// From 1.21.2 a client ends each tick with a packet and moves at most once in it; the server kicks
-// for a second move. After a respawn mineflayer answers the teleport late and moves again at once.
-function onePerTick (client) {
-  const write = client.write
-  let moved = false
-  client.write = function (name, params) {
-    if (name === 'tick_end') moved = false
-    else if (/^(?:position|position_look|look|flying)$/.test(name)) {
-      if (moved) return
-      moved = true
-    }
-    return write.call(this, name, params)
-  }
 }
 
 // Keeps the last move that was sent, for `press`.
