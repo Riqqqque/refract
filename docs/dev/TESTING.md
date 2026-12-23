@@ -592,7 +592,9 @@ older version is told to join again, and the check fails.
 26.4.1 stayed through both restarts, and only 1.20.2 was offered a pack again. The new process had their connections 0.7 seconds after the command, and the last of
 them was in the game again after 1.8.
 
-Behind a Velocity all 41 stayed (run 51236396259). In the run before (51212569396) the one on 1.13.2 was thrown out after the first restart, for [a call that took too long](ROADMAP.md#joining-and-tags).
+Behind a Velocity all 41 stayed (run 51236396259). In the run before (51212569396) the one on 1.13.2 was thrown out after the first restart, for a call of 21.9 ms:
+the list of recipes, which went out as soon as the game said that it had the pack. That list goes a few steps at a time now, and the dearest call of that moment has 0.5 million
+loop turns instead of 1.7 ([the slowest call](#the-slowest-call)).
 
 ## Proving the harness
 
