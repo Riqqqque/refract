@@ -54,7 +54,7 @@ fi
 case "$mode" in
   key)
     if [ -n "$release" ]; then echo "calcite-$os-x64-$release-${sum:0:16}"
-    else echo "calcite-$os-x64-$commit-$calx"; fi
+    else echo "calcite-$os-x64-$commit-$calx-idle-steps"; fi
     ;;
   get)
     mkdir -p "${2:?usage: get-calcite.sh get <dir>}"
@@ -65,6 +65,11 @@ case "$mode" in
       git -C "$work/src" checkout -q FETCH_HEAD
       # Beside the runner's own Calx, which finds its library in the home folder. So this one gets a home of its own.
       CALX_RELEASE="$calx" CALX_DEST="$work/home/.calx" bash "$here/install-calx.sh"
+      # Only on this branch, which is for measuring: the allocator of ellipog/calx#220.
+      for file in calx_alloc.c calx_thread.c; do
+        curl --fail --silent --show-error --retry 5 "https://raw.githubusercontent.com/TrygveDev/calx/idle-steps-on-0622/runtime/$file" -o "$work/home/.calx/runtime/$file"
+      done
+      grep -c "sweep_step" "$work/home/.calx/runtime/calx_alloc.c"
       (cd "$work/src" && HOME="$work/home" CALX_CACHE="$work/cache" "$work/home/.calx/bin/calx" build --release src/calcite.calx -o "$dir/calcite$([ "$os" = linux ] || echo .exe)")
       exit 0
     fi
