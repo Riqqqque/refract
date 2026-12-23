@@ -38,6 +38,8 @@ pub fn step() -> Step {
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // What a slime has moves from 16 on.
+    t.plain_below(down, play, cb, "entity_metadata", 16)
     t.rewrite<Teams>(down, play, cb, "teams")
     t.rewrite<UpdateTags>(down, play, cb, "tags")
 

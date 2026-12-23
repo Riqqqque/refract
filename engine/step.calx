@@ -443,6 +443,8 @@ pub struct Row {
     pub handler: usize
     /// Which quick handler looks at the packet first, or -1.
     pub quick: i32 = -1
+    /// Below which index the step leaves the plain entries of a metadata packet alone, or 0 (`Table.plain_below`).
+    pub first: i32 = 0
 }
 
 /// A step being written. `S` is the step's storage type: one value of it exists per
@@ -540,6 +542,20 @@ impl<S> Table<S> {
                 self.problems.push("{packet_label(dir, state, bound, source)}: the packet already has a quick handler")
             }
         }
+    }
+
+    /// The step changes nothing in a metadata packet `source` whose entries are all plain and have an index below `first`
+    /// (`types.plain.highest`), so such a packet goes by the handler already declared for it. `plain.ODD` for a step that
+    /// leaves all plain entries alone. If a quick handler is declared, it is asked about such a packet, and only about such a
+    /// one: it says `Full` for an entity whose packets the step has to see, and `Same` for the others.
+    pub fn plain_below(mut self, dir: Dir, state: State, bound: Bound, source: str, first: i32) {
+        if let i = find_row(self.rows, dir, state, bound, source) {
+            if self.rows[i].action == Action.Rewrite or self.rows[i].action == Action.Custom {
+                self.rows[i].first = first
+                return
+            }
+        }
+        self.problems.push("{packet_label(dir, state, bound, source)}: the packet has no handler it could go by")
     }
 
     /// The packet `source` has no counterpart on the other side and needs nothing in its place.
@@ -743,6 +759,8 @@ pub struct Hop {
     pub handler: usize
     /// The quick handler that looks at it first, or -1.
     pub quick: i32 = -1
+    /// Below which index the step leaves the plain entries of a metadata packet alone, or 0.
+    pub first: i32 = 0
 }
 
 /// The protocol a packet going `bound` is in before `step` handles it in direction `dir`, and
@@ -777,6 +795,7 @@ pub fn resolve(step: Step, dir: Dir, state: State, bound: Bound, names: Names) -
             hop.action = step.rows[i].action
             hop.handler = step.rows[i].handler
             hop.quick = step.rows[i].quick
+            hop.first = step.rows[i].first
             hop.login_codec = step.rows[i].login_codec
             if hop.action != Action.Drop {
                 hop.dest = if step.rows[i].dest.len() == 0usize { name.copy() } else { step.rows[i].dest.copy() }
@@ -1068,6 +1087,17 @@ fn a_packet_has_at_most_one_quick_handler() {
     t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
     let wrong = mistakes(t.build(nothing), toy_names)
     assert(wrong == [String("down play clientbound `keep_alive`: the packet already has a quick handler"), String("down play clientbound `chat_message`: the packet already has an action")], "{wrong}")
+}
+
+@test
+fn only_a_packet_with_a_handler_can_go_by_it() {
+    var t = Table<Nothing>.new(1, 2)
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.plain_below(Dir.Down, State.Play, Bound.Clientbound, "keep_alive", 9)
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    t.plain_below(Dir.Down, State.Play, Bound.Clientbound, "chat_message", 9)
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong == [String("down play clientbound `chat_message`: the packet has no handler it could go by")], "{wrong}")
 }
 
 @test

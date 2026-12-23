@@ -33,6 +33,9 @@ pub fn step() -> Step {
     t.rewrite<SpawnLiving>(down, play, cb, "spawn_entity_living")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 10.
+    t.plain_below(down, play, cb, "entity_metadata", 10)
 
     // Clientbound play: chunks and blocks.
     t.rewrite<Chunk>(down, play, cb, "map_chunk")

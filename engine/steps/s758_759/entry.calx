@@ -54,6 +54,9 @@ pub fn step() -> Step {
     t.quick<Moved>(down, play, cb, "entity_look")
     t.quick<Moved>(down, play, cb, "entity_teleport")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A boat's wood and a minecart's block are at 11.
+    t.plain_below(down, play, cb, "entity_metadata", 11)
     t.rewrite<EntityEffect>(down, play, cb, "entity_effect")
     t.rewrite<RemoveEntityEffect>(down, play, cb, "remove_entity_effect")
     t.custom<KeepAlive>(down, play, cb, "keep_alive")

@@ -1,5 +1,5 @@
 // The other ways a player is moved: by a distance, several times at once, to where they already
-// stand, off a vehicle, right after a respawn and to another dimension. Each while walking, so
+// stand, off a vehicle and right after a respawn. Most of them while walking, so
 // moves are on their way, and after each the server must follow the client again.
 import { HOME } from '../context.js'
 
@@ -20,11 +20,14 @@ export default {
       let stop = false
       const from = client.position()
       const walking = walk ? client.walkTo(from.x + 12, from.z, () => stop) : null
-      await ctx.idle(400)
-      await move()
-      await ctx.idle(latency)
-      stop = true
-      await walking
+      try {
+        await ctx.idle(400)
+        await move()
+        await ctx.idle(latency)
+      } finally {
+        stop = true
+        await walking
+      }
       await ctx.idle(settle + 2 * latency)
       const refused = server.since(mark, /moved too quickly|moved wrongly/).length
       const apart = far(await place(), client.position())
@@ -55,7 +58,7 @@ export default {
     await server.order('gamerule minecraft:keep_inventory true')
     await kind('right after a respawn', async () => {
       await server.order(`kill ${me}`)
-      await client.respawn()
+      // The client asks to come back by itself.
       if (!await ctx.until(async () => !client.dead() && (await server.data('Health')) > 0, 8000)) throw new Error('no respawn')
       await server.order(`tp ${me} 4.5 ${HOME.y} 4.5`)
     }, { settle: 1500 })

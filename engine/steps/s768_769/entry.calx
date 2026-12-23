@@ -37,6 +37,8 @@ pub fn step() -> Step {
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 11.
+    t.plain_below(down, play, cb, "entity_metadata", 11)
     t.rewrite<UpdateTags>(down, play, cb, "tags")
 
     // Clientbound play: registry IDs.

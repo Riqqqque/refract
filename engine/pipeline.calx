@@ -85,6 +85,7 @@ import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, stat
 import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.parts.{Parts}
+import types.plain
 import textures.sounds.{Newer, newer_for}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
@@ -363,6 +364,8 @@ struct Stop {
     dest_id: i32
     handler: i32
     quick: i32
+    // Below which index the step leaves the plain entries of a metadata packet alone, or 0.
+    first: i32
 }
 
 fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<Legs> {
@@ -379,7 +382,7 @@ fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
             }
             rows.push(size)
             var to: List<i32> = [0; usize.wrap(size)]
-            var stops: List<Stop> = [Stop { trigger: Trigger.None, action: Action.Same, login_codec: false, dest_id: -1, handler: 0, quick: -1 }; usize.wrap(size)]
+            var stops: List<Stop> = [Stop { trigger: Trigger.None, action: Action.Same, login_codec: false, dest_id: -1, handler: 0, quick: -1, first: 0 }; usize.wrap(size)]
             // From the end the packets leave at, so that where the next node leads is known.
             for i in 0usize..nodes.len() {
                 let node = if clientbound { i } else { nodes.len() - 1usize - i }
@@ -392,7 +395,7 @@ fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
                     if i == 0usize { continue }
                     let k = if clientbound { next } else { node }
                     let far = steps[k].value.tables[t][id].dest_id
-                    stops[row + id] = Stop { trigger: trigger, action: steps[k].value.tables[t][id].action, login_codec: steps[k].value.tables[t][id].login_codec, dest_id: far, handler: i32.wrap(steps[k].value.tables[t][id].handler), quick: steps[k].value.tables[t][id].quick }
+                    stops[row + id] = Stop { trigger: trigger, action: steps[k].value.tables[t][id].action, login_codec: steps[k].value.tables[t][id].login_codec, dest_id: far, handler: i32.wrap(steps[k].value.tables[t][id].handler), quick: steps[k].value.tables[t][id].quick, first: steps[k].value.tables[t][id].first }
                     if trigger != Trigger.None { continue }
                     if far >= 0 and is_forward(steps[k].value.tables[t][id].action) {
                         to[row + id] = to[usize.wrap(rows[next] + far)]
@@ -2029,6 +2032,8 @@ impl Translator {
         var node = from
         var id = first_id
         var packet = body
+        // The highest index of a metadata packet whose entries are plain, once a step asks for it.
+        var top = -1
         loop {
             let state = self.session.state(node, way)
             let t = table_index(state, way)
@@ -2056,7 +2061,17 @@ impl Translator {
                 self.recycle(packet)
                 return
             }
-            let hop = self.routes.value.legs[t].stops[at]
+            var hop = self.routes.value.legs[t].stops[at]
+            if hop.first > 0 and top < 0 { top = plain.highest(packet, self.routes.value.nodes[node].value.protocol) }
+            if top >= 0 and hop.first > top and hop.quick < 0 and self.session.aligned(way) {
+                // The steps in a row that leave it alone.
+                while hop.first > top and hop.quick < 0 and hop.dest_id >= 0 and self.hops_left > 0 {
+                    node = if clientbound { node - 1usize } else { node + 1usize }
+                    id = hop.dest_id
+                    self.hops_left -= 1
+                    hop = self.routes.value.legs[t].stops[usize.wrap(self.routes.value.legs[t].rows[node] + id)]
+                }
+            }
             if hop.trigger != Trigger.None { self.apply(node, way, hop.trigger) }
             if node == exit {
                 out.push(way, id, packet)
@@ -2066,10 +2081,15 @@ impl Translator {
             let k = if clientbound { node - 1usize } else { node }
             let next = if clientbound { node - 1usize } else { node + 1usize }
             var action = hop.action
-            if hop.quick >= 0 and self.late_work == none {
-                let (seen, after) = self.look(k, hop.quick, way, packet)
-                packet = after
-                if seen != Seen.Full { action = Action.Same }
+            if top < hop.first or hop.first == 0 {
+                if hop.quick >= 0 and self.late_work == none {
+                    let (seen, after) = self.look(k, hop.quick, way, packet)
+                    packet = after
+                    if seen != Seen.Full { action = Action.Same }
+                    if seen == Seen.Written { top = -1 }
+                } else if hop.first > 0 and hop.quick < 0 {
+                    action = Action.Same
+                }
             }
             match action {
                 Action.Same => {},

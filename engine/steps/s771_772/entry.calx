@@ -15,6 +15,7 @@ import steps.s771_772.clientbound.{Advancements, ContainerContent, ContainerSetS
 import steps.s771_772.registries.{RegistryData, UpdateTags}
 import steps.s771_772.serverbound.{ContainerClick, SetCreativeModeSlot}
 import steps.s771_772.store.{Store, new_store}
+import types.plain
 
 pub fn step() -> Step {
     var t = Table<Store>.new(771, 772)
@@ -30,6 +31,7 @@ pub fn step() -> Step {
     // Clientbound play.
     t.rewrite<UpdateTags>(down, play, cb, "tags")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.plain_below(down, play, cb, "entity_metadata", plain.ODD)
     t.custom<LevelEvent>(down, play, cb, "world_event")
     t.rewrite<Statistics>(down, play, cb, "statistics")
     t.rewrite<LevelParticles>(down, play, cb, "world_particles")

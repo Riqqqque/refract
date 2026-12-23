@@ -8,13 +8,14 @@
 module steps.s736_751.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s736_751.store.{ARMOR_STAND, BRUTE_EGG, FALLING_BLOCK, Kind, PIGLIN, PIGLIN_BRUTE, Store}
 import types.sound.{numbered}
 import types.substitute.{note}
 import types.tags.{restore}
 import types.v1161.{MAX_LIST, S_BYTE, entry_value, next, particle_data, recipes, sections, skip_value, slot}
-import wire.{MAX_STRING, Writer}
+import wire.{MAX_STRING, Reader, Writer}
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
 /// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
@@ -131,6 +132,17 @@ impl Handler<Store> for EntityMetadata {
             try entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(0xFF)
+    }
+}
+
+// An armor stand's flags say whether it is a marker (`stand`).
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return match store.kinds.get(entity) {
+            some(Kind.Stand(_, _)) => Seen.Full,
+            _ => Seen.Same,
+        }
     }
 }
 
