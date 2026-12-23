@@ -7,9 +7,11 @@ import mappings.lookup.{IdMap}
 import nbt.tag.{Form, write}
 import std.nbt.{Tag}
 import session.{Seen}
-import step.{Ctx, Handler, Quick}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s769_770.store.{EXPERIENCE_ORB, FALLING_BLOCK, ITEM, MOOSHROOM, Orb, PIG, STRIDER, Store, horse_like, minecart, needs_speed, vanilla_sections}
 import types.chunk.{sections_counted}
+import types.column.{Column}
+import types.ids.{Ids}
 import types.item.{SetOf}
 import types.sound.{sound_held}
 import types.stats
@@ -20,6 +22,7 @@ import types.metadata
 import types.particle.{particle}
 import types.recipe.{recipe_display, slot_display}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -398,56 +401,83 @@ pub struct Chunk {}
 impl Handler<Store> for Chunk {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try ctx.r.copy_to(mut ctx.w, 8usize)
-        let maps = try ctx.r.count(MAX_LIST)
-        var surface: Tag? = none
-        var motion: Tag? = none
-        for _ in 0usize..maps {
-            let kind = try ctx.r.varint()
-            let longs = try ctx.r.count(MAX_LIST)
-            var data = List<i64>()
-            for _ in 0usize..longs {
-                data.push(try ctx.r.i64())
-            }
-            if kind == WORLD_SURFACE {
-                surface = some(Tag.LongArray(data))
-            } else if kind == MOTION_BLOCKING {
-                motion = some(Tag.LongArray(data))
-            }
-        }
-        var compound = LinkedMap<String, Tag>()
-        if let m = motion {
-            compound.insert(String("MOTION_BLOCKING"), m)
-        }
-        if let s = surface {
-            compound.insert(String("WORLD_SURFACE"), s)
-        }
-        write(mut ctx.w, Form.Nameless, some(Tag.Compound(compound)))
+        try heightmaps(mut ctx.r, mut ctx.w)
         let size = try ctx.r.count(MAX_LIST * 8usize)
         let after = try ctx.r.narrow(size)
         let part = ctx.w.measure(size)
         try sections_counted(ctx.store.down.ids, mut ctx.r, mut ctx.w, ctx.store.sections)
         ctx.w.measured(part)
         ctx.r.widen(after)
-        let entities = try ctx.r.count(MAX_LIST)
-        var kept = 0
+        let n = try ctx.r.count(MAX_LIST)
         var body = Writer.new()
-        for _ in 0usize..entities {
-            // Packed x and z, then y.
-            var one = Writer.new()
-            try ctx.r.copy_to(mut one, 3usize)
-            let kind = try ctx.store.down.ids.block_entity(try ctx.r.varint())
-            if let k = kind {
-                one.varint(k)
-            }
-            try copy_nbt_down(mut ctx.r, mut one, mut ctx.words)
-            if kind != none {
-                body.raw(one.into_bytes())
-                kept += 1
-            }
-        }
-        ctx.w.varint(kept)
+        ctx.w.varint(try entities(ctx.store.down.ids, n, mut ctx.r, mut body, mut ctx.words))
         ctx.w.raw(body.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// The heightmaps of a chunk: a list in 1.21.5, a compound by their names in 1.21.4.
+fn heightmaps(r: mut Reader, w: mut Writer) ! Error {
+    let maps = try r.count(MAX_LIST)
+    var surface: Tag? = none
+    var motion: Tag? = none
+    for _ in 0usize..maps {
+        let kind = try r.varint()
+        let longs = try r.count(MAX_LIST)
+        var data = List<i64>()
+        for _ in 0usize..longs {
+            data.push(try r.i64())
+        }
+        if kind == WORLD_SURFACE {
+            surface = some(Tag.LongArray(data))
+        } else if kind == MOTION_BLOCKING {
+            motion = some(Tag.LongArray(data))
+        }
+    }
+    var compound = LinkedMap<String, Tag>()
+    if let m = motion {
+        compound.insert(String("MOTION_BLOCKING"), m)
+    }
+    if let s = surface {
+        compound.insert(String("WORLD_SURFACE"), s)
+    }
+    write(mut w, Form.Nameless, some(Tag.Compound(compound)))
+}
+
+// Copies the `n` block entities of a chunk that 1.21.4 has too, and gives how many those are.
+fn entities(ids: Ids, n: usize, r: mut Reader, w: mut Writer, words: mut Words) -> i32 ! Error {
+    var kept = 0
+    for _ in 0usize..n {
+        // Packed x and z, then y.
+        var one = Writer.new()
+        try r.copy_to(mut one, 3usize)
+        let kind = try ids.block_entity(try r.varint())
+        if let k = kind {
+            one.varint(k)
+        }
+        try copy_nbt_down(mut r, mut one, mut words)
+        if kind != none {
+            w.raw(one.into_bytes())
+            kept += 1
+        }
+    }
+    return kept
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if store.sections >= 0 and usize.wrap(store.sections) != column.sections.len() { return false }
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        var from = Reader.new(column.maps.copy())
+        var maps = Writer.new()
+        try heightmaps(mut from, mut maps)
+        column.maps = maps.into_bytes()
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try entities(store.down.ids, usize.wrap(column.count), mut column.entities, mut w, mut words)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

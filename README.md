@@ -46,7 +46,7 @@ Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on
 | 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 TNT, creepers and all other explosions make no sound (up to 1.14.4) |
 | 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
 | 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
-| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and with Refract 0.2.0 blocks the player puts down make no sound; the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and with Refract 0.2.0 blocks the player puts down and what they pick up make no sound; the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
 

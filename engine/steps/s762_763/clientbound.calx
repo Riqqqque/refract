@@ -5,16 +5,19 @@
 module steps.s762_763.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import step.{Ctx, Handler, Through}
 import steps.s762_763.blocks.{block_entity_nbt}
 import steps.s762_763.store.{Store, old_menu}
 import types.chunk.{sections_counted}
+import types.column.{Column}
 import types.features.{copy_features}
+import types.ids.{Ids}
 import types.sound.{sound_held}
 import types.stats
 import types.substitute.{note}
 import types.v120
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -111,18 +114,41 @@ impl Handler<Store> for Chunk {
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            // Packed X and Z, Y.
-            try ctx.r.copy_to(mut ctx.w, 3usize)
-            let kind = try ctx.r.varint()
-            let old = (try ctx.store.down.block_entity(kind)) else {
-                fail "block entity type {kind} has no 1.19.4 counterpart"
-            }
-            ctx.w.varint(old)
-            try block_entity_nbt(kind, mut ctx.r, mut ctx.w)
-        }
+        try entities(ctx.store.down, n, mut ctx.r, mut ctx.w)
         ctx.w.bool(true)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk.
+fn entities(ids: Ids, n: usize, r: mut Reader, w: mut Writer) ! Error {
+    for _ in 0usize..n {
+        // Packed X and Z, Y.
+        try r.copy_to(mut w, 3usize)
+        let kind = try r.varint()
+        let old = (try ids.block_entity(kind)) else {
+            fail "block entity type {kind} has no 1.19.4 counterpart"
+        }
+        w.varint(old)
+        try block_entity_nbt(kind, mut r, mut w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if store.sections >= 0 and usize.wrap(store.sections) != column.sections.len() { return false }
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            try entities(store.down, usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        // Whether the light at the edges can be trusted comes before the masks.
+        var masks = Writer.new()
+        masks.bool(true)
+        masks.append(column.masks)
+        column.masks = masks
+        return true
     }
 }
 

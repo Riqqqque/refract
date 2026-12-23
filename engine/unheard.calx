@@ -4,6 +4,10 @@
 /// (`LightningBolt.tick`): up to 1.16.5 a bolt was seen and not heard. And gear that breaks is a number since 1.14, `entity_event` 47 to 52,
 /// 65 and 68 (`LivingEntity.handleEntityEvent`), with which 1.13.2 and older do nothing.
 ///
+/// 1.8 waits for more. Whatever is picked up makes a pop, and experience rings, in the game itself since 1.9
+/// (`ClientPacketListener.handleTakeItemEntity`). 1.8 asks for the same sounds there (`NetHandlerPlayClient.handleCollectItem`), but of its
+/// `World.playSoundAtEntity`, which does nothing in a client: its server said it as well.
+///
 /// So those clients get the sound as well, as loud and as high as the game has it. All this is at the server's end of the chain and in
 /// the server's format, so the steps and the pack do the rest.
 ///
@@ -23,17 +27,22 @@ import world_events.{Chance, place, sound_body}
 /// The first protocol (1.17) that thunders by itself, and the first (1.14) that knows when gear breaks.
 const THUNDERS_FROM: i32 = 755
 const BREAKS_FROM: i32 = 477
+/// The first (1.9) that hears what is picked up.
+const PICKS_FROM: i32 = 107
 
-/// `lightning_bolt` among the entity types of 26.4.1, and the shield among its items.
+/// `lightning_bolt` and `experience_orb` among the entity types of 26.4.1, and the shield among its items.
 const BOLT: i32 = 80
+const ORB: i32 = 50
 const SHIELD: i32 = 1471
 
-/// The sounds, by their numbers in 26.4.1: `entity.lightning_bolt.thunder`, `entity.lightning_bolt.impact`, `entity.item.break` and
-/// `item.shield.break`.
+/// The sounds, by their numbers in 26.4.1: `entity.lightning_bolt.thunder`, `entity.lightning_bolt.impact`, `entity.item.break`,
+/// `item.shield.break`, `entity.item.pickup` and `entity.experience_orb.pickup`.
 pub const THUNDER: i32 = 663
 pub const IMPACT: i32 = 662
 const GEAR_BREAKS: i32 = 653
 const SHIELD_BREAKS: i32 = 1007
+const POP: i32 = 654
+const RING: i32 = 450
 
 /// `SoundSource`.
 const WEATHER: i32 = 3
@@ -50,6 +59,9 @@ const OFF_HAND_SLOT: i32 = 9
 /// `Entity.DATA_SILENT` in 26.4.1, a boolean.
 const SILENT: u8 = 4
 
+/// How many orbs are kept in mind. One that is forgotten pops like an item.
+const MOST_ORBS: usize = 4096
+
 /// What a (client, server) pair needs.
 pub struct Unheard {
     client: i32
@@ -59,6 +71,8 @@ pub struct Unheard {
     spawn: i32
     metadata: i32
     status: i32
+    collect: i32
+    gone: i32
     sound: i32
     sound_of: i32
 }
@@ -68,6 +82,8 @@ pub struct Ear {
     player: i32 = -1
     // A bolt that is there and may be silent, and where.
     bolt: (i32, (f64, f64, f64))? = none
+    // The experience that lies about, for 1.8.
+    orbs: List<i32> = []
 }
 
 impl Ear {
@@ -82,13 +98,15 @@ pub fn unheard(client: i32, server: i32, names: List<String>) -> Unheard? {
     let ok(maps) = Maps.between(778, 777) else return none
     return some(Unheard {
         client, items: Items.new(maps), login: place(names, "login"), spawn: place(names, "spawn_entity"), metadata: place(names, "entity_metadata"),
-        status: place(names, "entity_status"), sound: place(names, "sound_effect"), sound_of: place(names, "entity_sound_effect"),
+        status: place(names, "entity_status"), collect: place(names, "collect"), gone: place(names, "entity_destroy"),
+        sound: place(names, "sound_effect"), sound_of: place(names, "entity_sound_effect"),
     })
 }
 
 impl Unheard {
     /// The server's packets that `hears` has to see, but for those after a bolt (`Ear.waits`).
     pub fn watched(self) -> List<i32> {
+        if self.client < PICKS_FROM { return [self.login, self.spawn, self.status, self.collect, self.gone] }
         return if self.client < BREAKS_FROM { [self.login, self.spawn, self.status] } else { [self.login, self.spawn] }
     }
 
@@ -110,8 +128,27 @@ impl Unheard {
             let ok(player) = r.i32() else return out
             e = Ear { player }
         } else if id == self.spawn {
-            let ok(bolt) = bolt_in(mut r) else return out
-            e.bolt = bolt
+            let ok(both) = spawned(mut r) else return out
+            let (entity, kind) = both
+            if kind == BOLT {
+                let ok(at) = place_of(mut r) else return out
+                e.bolt = some((entity, at))
+            } else if kind == ORB and self.client < PICKS_FROM {
+                if e.orbs.len() >= MOST_ORBS { _ = e.orbs.remove(0usize) }
+                e.orbs.push(entity)
+            }
+        } else if self.client < PICKS_FROM and id == self.collect {
+            let ok(what) = r.varint() else return out
+            let ring = e.orbs.contains(what)
+            let pitch = if ring { chance.around(0.9, 0.35, true) } else { chance.around(2.0, 1.4, true) }
+            out.push(self.follows(what, if ring { RING } else { POP }, if ring { 0.1 } else { 0.2 }, pitch, mut chance))
+        } else if self.client < PICKS_FROM and id == self.gone {
+            if e.orbs.is_empty() { return out }
+            let ok(count) = r.varint() else return out
+            for _ in 0..count {
+                let ok(what) = r.varint() else return out
+                if let at = e.orbs.position(|o| o == what) { _ = e.orbs.remove(at) }
+            }
         } else if id == self.status and self.client < BREAKS_FROM {
             let ok(who) = r.i32() else return out
             let ok(what) = r.u8() else return out
@@ -121,7 +158,9 @@ impl Unheard {
                 let slot = if i32(what) == OFF_HAND { OFF_HAND_SLOT } else { hands.hand() }
                 shield = (hands.stack(slot)?.item ?? -1) == SHIELD
             }
-            out.push(self.breaks(who, if shield { SHIELD_BREAKS } else { GEAR_BREAKS }, mut chance))
+            let pitch = chance.around(0.8, 0.4, false)
+            // Whose gear it is can't be seen here. It mostly is a player's, and only decides which slider the sound obeys.
+            out.push(self.follows(who, if shield { SHIELD_BREAKS } else { GEAR_BREAKS }, 0.8, pitch, mut chance))
         }
         return out
     }
@@ -148,14 +187,14 @@ impl Unheard {
         return out
     }
 
-    // Whose gear it is can't be seen here. It mostly is a player's, and only decides which slider the sound obeys.
-    fn breaks(self, who: i32, sound: i32, chance: mut Chance) -> Sent {
+    // A sound where the entity `who` is.
+    fn follows(self, who: i32, sound: i32, volume: f32, pitch: f32, chance: mut Chance) -> Sent {
         var w = Writer.new()
         w.raw(number(sound))
         w.varint(PLAYERS)
         w.varint(who)
-        w.f32(0.8)
-        w.f32(chance.around(0.8, 0.4, false))
+        w.f32(volume)
+        w.f32(pitch)
         w.i64(i64(chance.next()))
         return Sent { id: self.sound_of, body: w.into_bytes() }
     }
@@ -167,13 +206,14 @@ fn number(sound: i32) -> List<u8> {
     return w.into_bytes()
 }
 
-// The bolt a `spawn_entity` brings, if it brings one.
-fn bolt_in(r: mut Reader) -> (i32, (f64, f64, f64))? ! Error {
+// What a `spawn_entity` brings, and what kind of entity that is.
+fn spawned(r: mut Reader) -> (i32, i32) ! Error {
     let id = try r.varint()
     try r.skip(16usize)
-    if (try r.varint()) != BOLT { return none }
-    return some((id, (try r.f64(), try r.f64(), try r.f64())))
+    return (id, try r.varint())
 }
+
+fn place_of(r: mut Reader) -> (f64, f64, f64) ! Error { return (try r.f64(), try r.f64(), try r.f64()) }
 
 @test
 fn a_bolt_is_heard_once_and_a_silent_one_not() ! Error {
@@ -182,7 +222,7 @@ fn a_bolt_is_heard_once_and_a_silent_one_not() ! Error {
     let old = unheard(754, NEWEST, names)!
     let hands = Hands.new()
     var chance = Chance {}
-    let spawned = |kind: i32| {
+    let brought = |kind: i32| {
         var w = Writer.new()
         w.varint(7)
         for _ in 0..16 { w.u8(0) }
@@ -203,7 +243,7 @@ fn a_bolt_is_heard_once_and_a_silent_one_not() ! Error {
         (BOLT, 6, List<u8>(), 2usize), (BOLT, 2, told(7, true), 0), (BOLT, 2, told(7, false), 2), (BOLT, 2, told(8, true), 2), (BOLT, 2, List<u8>(), 2), (BOLT - 1, 6, List<u8>(), 0),
     ] {
         var ear = Ear {}
-        assert(old.hears(mut ear, hands, 1, spawned(kind), mut chance).is_empty() and ear.waits() == (kind == BOLT))
+        assert(old.hears(mut ear, hands, 1, brought(kind), mut chance).is_empty() and ear.waits() == (kind == BOLT))
         let out = old.hears(mut ear, hands, then, body, mut chance)
         assert(out.len() == heard and not ear.waits(), "{kind} {then}: {out.len()}")
         if heard == 0 { continue }
@@ -243,5 +283,39 @@ fn gear_that_breaks_is_heard() ! Error {
         if heard == 0 { continue }
         var r = Reader.new(out[0].body.copy())
         assert(out[0].id == 5 and (try r.varint()) == GEAR_BREAKS + 1 and (try r.varint()) == PLAYERS and (try r.varint()) == who and (try r.f32()) == 0.8)
+    }
+}
+
+@test
+fn what_1_8_picks_up_is_heard() ! Error {
+    let names: List<String> = [String("login"), String("spawn_entity"), String("entity_status"), String("collect"), String("entity_destroy"), String("entity_sound_effect")]
+    let brought = |id: i32, kind: i32| {
+        var w = Writer.new()
+        w.varint(id)
+        for _ in 0..16 { w.u8(0) }
+        w.varint(kind)
+        for _ in 0..3 { w.f64(1.5) }
+        w.into_bytes()
+    }
+    let numbers = |all: List<i32>| {
+        var w = Writer.new()
+        for n in all { w.varint(n) }
+        w.into_bytes()
+    }
+    var chance = Chance {}
+    let hands = Hands.new()
+    assert(not unheard(107, NEWEST, names)!.watched().contains(3))
+    let old = unheard(47, NEWEST, names)!
+    var ear = Ear {}
+    for (id, kind) in [(7, ORB), (8, ORB), (9, ORB), (300, 74)] { assert(old.hears(mut ear, hands, 1, brought(id, kind), mut chance).is_empty()) }
+    // Two orbs go away, and one is known by its number no more.
+    assert(old.hears(mut ear, hands, 4, numbers([3, 300, 8, 9]), mut chance).is_empty() and ear.orbs == [7])
+    for (id, sound, volume, low, high) in [(7, RING, 0.1f32, 0.55f32, 1.25f32), (300, POP, 0.2, 0.6, 3.4), (8, POP, 0.2, 0.6, 3.4)] {
+        let out = old.hears(mut ear, hands, 3, numbers([id, 1, 1]), mut chance)
+        assert(out.len() == 1usize and out[0].id == 5)
+        var r = Reader.new(out[0].body.copy())
+        assert((try r.varint()) == sound + 1 and (try r.varint()) == PLAYERS and (try r.varint()) == id and (try r.f32()) == volume)
+        let pitch = try r.f32()
+        assert(pitch >= low and pitch <= high, "{id}: {pitch}")
     }
 }
