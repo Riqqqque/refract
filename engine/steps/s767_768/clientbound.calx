@@ -5,7 +5,8 @@ module steps.s767_768.clientbound
 
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s767_768.bundles.{newer}
 import steps.s767_768.choices.{CHEST, CHOICES, FIRST}
 import steps.s767_768.cutting.{MENU, recipe_name}
@@ -367,34 +368,34 @@ impl Handler<Store> for MoveMinecart {
 /// `rel_entity_move` (vanilla `move_entity_pos`): only watched, for the entity's position.
 pub struct RelEntityMove {}
 
-impl Handler<Store> for RelEntityMove {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.r.varint()
-        if let m = ctx.store.entities.get(id) {
-            let x = f64(try ctx.r.i16()) / 4096.0
-            let y = f64(try ctx.r.i16()) / 4096.0
-            let z = f64(try ctx.r.i16()) / 4096.0
-            _ = moved(mut ctx.store, id, x, y, z, m.yaw, m.pitch, REL_X | REL_Y | REL_Z)
+impl Quick<Store> for RelEntityMove {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if let m = store.entities.get(id) {
+            let x = f64(try r.i16()) / 4096.0
+            let y = f64(try r.i16()) / 4096.0
+            let z = f64(try r.i16()) / 4096.0
+            _ = moved(mut store, id, x, y, z, m.yaw, m.pitch, REL_X | REL_Y | REL_Z)
         }
-        ctx.pass()
+        return Seen.Same
     }
 }
 
 /// `entity_move_look` (vanilla `move_entity_pos_rot`): only watched, as `rel_entity_move`.
 pub struct EntityMoveLook {}
 
-impl Handler<Store> for EntityMoveLook {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let id = try ctx.r.varint()
-        if ctx.store.entities.get(id) != none {
-            let x = f64(try ctx.r.i16()) / 4096.0
-            let y = f64(try ctx.r.i16()) / 4096.0
-            let z = f64(try ctx.r.i16()) / 4096.0
-            let yaw = degrees(try ctx.r.u8())
-            let pitch = degrees(try ctx.r.u8())
-            _ = moved(mut ctx.store, id, x, y, z, yaw, pitch, REL_X | REL_Y | REL_Z)
+impl Quick<Store> for EntityMoveLook {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if store.entities.get(id) != none {
+            let x = f64(try r.i16()) / 4096.0
+            let y = f64(try r.i16()) / 4096.0
+            let z = f64(try r.i16()) / 4096.0
+            let yaw = degrees(try r.u8())
+            let pitch = degrees(try r.u8())
+            _ = moved(mut store, id, x, y, z, yaw, pitch, REL_X | REL_Y | REL_Z)
         }
-        ctx.pass()
+        return Seen.Same
     }
 }
 

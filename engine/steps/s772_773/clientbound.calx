@@ -12,7 +12,8 @@ module steps.s772_773.clientbound
 
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s772_773.figures
 import steps.s772_773.golems
 import steps.s772_773.store.{COPPER_GOLEM, FALLING_BLOCK, MANNEQUIN, PLAYER, Store, metadata_index}
@@ -194,10 +195,11 @@ impl Handler<Store> for UpdateAttributes {
 /// `entity_velocity` (vanilla `set_entity_motion`).
 pub struct EntityVelocity {}
 
-impl Handler<Store> for EntityVelocity {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        try velocity(mut ctx.r, mut ctx.w)
+impl Quick<Store> for EntityVelocity {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        w.varint(try r.varint())
+        try velocity(mut r, mut w)
+        return Seen.Written
     }
 }
 

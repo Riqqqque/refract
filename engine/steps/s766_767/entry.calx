@@ -45,7 +45,7 @@ pub fn step() -> Step {
     // Clientbound play: watched.
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<BundleDelimiter>(down, play, cb, "bundle_delimiter")
-    t.custom<EntityVelocity>(down, play, cb, "entity_velocity")
+    t.quick<EntityVelocity>(down, play, cb, "entity_velocity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<Position>(down, play, cb, "position")
     t.custom<OpenWindow>(down, play, cb, "open_window")

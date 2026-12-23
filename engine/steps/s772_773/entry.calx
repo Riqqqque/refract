@@ -41,7 +41,7 @@ pub fn step() -> Step {
     t.custom<Login>(down, play, cb, "login")
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<UpdateAttributes>(down, play, cb, "entity_update_attributes")
-    t.rewrite<EntityVelocity>(down, play, cb, "entity_velocity")
+    t.quick<EntityVelocity>(down, play, cb, "entity_velocity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
     t.custom<Respawn>(down, play, cb, "respawn")
