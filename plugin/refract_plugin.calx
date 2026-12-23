@@ -61,7 +61,6 @@ fn load(ctx: u64) -> i32 {
     return STATUS_OK
 }
 
-@export_c("calcite_v1_on_call")
 extern "C" fn getrusage(who: i32, usage: *u64) -> i32
 
 // Milliseconds on the CPU in the program and in the kernel, pages that were fetched, and how often the thread had to give its place away.
@@ -72,6 +71,7 @@ fn usage() -> List<u64> {
     return [out[0] * 1000000 + out[1], out[2] * 1000000 + out[3], out[8], out[9], out[14], out[15]]
 }
 
+@export_c("calcite_v1_on_call")
 fn call(ctx: u64, kind: u32, target: u64, len: u32) -> i32 {
     if kind == CALL_KIND_FRAME {
         return connection_frame(ctx, target, len, create)
