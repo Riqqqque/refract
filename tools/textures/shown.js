@@ -12,7 +12,9 @@ const named = id => (names ??= new Map([...newest].map(([name, i]) => [i.id, nam
 /**
  * The block states of the pack for `protocol`, as pairs of 26.4's IDs: `looks` are newer blocks, each with
  * the state it borrows, and `real` are states that lent theirs, each with the one that looks the same. `items` are the
- * names of the items that go as another one because of the pack, name => name.
+ * names of the items that go as another one because of the pack, name => name. `coats` are the newer blocks that stay their stand-in and
+ * have displays over it (coats.js): for each block which models each of its states has, { first, states: [[model * 8 + side]], pattern }, where blocks
+ * with the same `pattern` have the same.
  */
 export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
   let at = 9
@@ -45,9 +47,20 @@ export function shownOn (protocol, table = fs.readFileSync(TABLE)) {
       for (let i = 0; i < count; i++) pairs.push([first + i, target + i * step])
     }
     const lent = new Set(pairs.map(p => p[0]))
-    return { looks: pairs.filter(p => lent.has(p[1])), real: pairs.filter(p => !lent.has(p[1])), items }
+    const list = one => Array.from({ length: varint() }, one)
+    list(varint)
+    const patterns = list(() => list(() => list(varint)))
+    let block = 0
+    const coats = list(() => {
+      block += varint()
+      const pattern = varint()
+      varint()
+      varint()
+      return { first: block, pattern, states: patterns[pattern] }
+    })
+    return { looks: pairs.filter(p => lent.has(p[1])), real: pairs.filter(p => !lent.has(p[1])), items, coats }
   }
-  return { looks: [], real: [], items: new Map() }
+  return { looks: [], real: [], items: new Map(), coats: [] }
 }
 
 /** State `id` of 26.4 as a command has it: `oak_log[axis=x]`. */

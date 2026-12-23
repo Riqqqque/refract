@@ -37,10 +37,10 @@ Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on
 | Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
 |---|:---:|---:|---:|---:|---:|---:|---|
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
-| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | After a restart of the server players have to join again themselves |
-| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
-| 1.21.2 to 1.21.8 | ✅ | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
-| 1.19.4 to 1.21.1 | ✅ | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
+| 26.1 to 26.3 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | After a restart of the server players have to join again themselves |
+| 1.21.9 to 1.21.11 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
+| 1.21.2 to 1.21.8 | ✅ | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
+| 1.19.4 to 1.21.1 | ✅ | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
 | 1.19 to 1.19.3 | ✅ | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
 | 1.17 to 1.18.2 | ✅ | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 95 % | The same |
 | 1.14 to 1.16.5 | ✅ | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 TNT, creepers and all other explosions make no sound (up to 1.14.4) |

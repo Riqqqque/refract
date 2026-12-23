@@ -17,6 +17,13 @@ export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : c
  */
 export const pieces = (file, how, pictures, more = []) => ({ kind: 5, file, how, pictures, ...more.length && { more } })
 
+/**
+ * The model in `file` turned by `x` and `y` as a blockstates file does, with every element larger by `grow` thousandths of a sixteenth on each side and
+ * without what only a block has. `how` says as engine/textures/turned.calx reads it how the pictures are turned first, and `without` which sides of the
+ * block go, a bit for each.
+ */
+export const turnedBy = (file, how, x, y, grow, without) => ({ kind: 6, file, how, turn: x / 90 + y / 90 * 4, grow, without })
+
 // In the order the engine has them.
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 
@@ -155,8 +162,8 @@ function plain ({ name, __comment, comment, shade_direction_override: up, ...e }
   return up ? { ...e, shade: false } : e
 }
 
-// The file a model has its elements from: its own or one of its parents'.
-function shaped (jar, name) {
+/** The file a model has its elements from: its own or one of its parents'. */
+export function shaped (jar, name) {
   const file = `models/${bare(name)}.json`
   const m = jar.json(file)
   return m.elements ? file : shaped(jar, m.parent)

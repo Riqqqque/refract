@@ -263,6 +263,19 @@ mark is added: what a trade costs from 1.20.5 and slot displays that hold only a
 has room for components. From 1.21.5 a click carries hashes of the client's stacks and is not
 restored: the server compares them with its own and sends the slot again if they differ.
 
+### Enchantments a game lacks
+
+A game says nothing of an enchantment it doesn't know: a book of Density was blank on 1.20.4. So `steps/s777_778/unseen.calx`
+writes those as lines above the item's own lore, as the newest game writes them: gray, a curse red, not slanted, the level left out
+if there is only one. It knows from the client's version which of the game's own it has. A data pack's reach clients from 1.21 on,
+which get the server's list, and are lines on the older ones. What the server hides (`tooltip_display`) stays hidden.
+
+An item with none that the game knows also gets `enchantment_glint_override`. Up to 1.20.4 that is an entry in the item's list of
+enchantments that names none, and up to 1.12.2 one with the number -1, since there an entry without a number is Protection.
+
+`Refract|unseen` in the item's own data is the number of lines, plus 1024 if the glint is ours. When a creative player hands the
+stack back, `unshow` takes them off by it.
+
 ### Creative stacks
 
 A server in creative mode keeps the stack the player's game sends, and an older game only sends what it knows. So each

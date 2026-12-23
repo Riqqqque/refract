@@ -23,20 +23,14 @@ pub struct Cloth {
 /// holes where they are.
 const PLAIN: u32 = 1
 const FLAT: u32 = 2
-const SIDES: [str; 6] = ["down", "up", "north", "south", "west", "east"]
+pub const SIDES: [str; 6] = ["down", "up", "north", "south", "west", "east"]
 
 /// The models of `sources`, which have elements, as one, with each face whose cloth has holes as the pieces between
 /// them.
 pub fn cut_out(sources: List<List<u8>>, how: u32, cloths: List<Cloth>) -> List<u8> ! String {
     var elements = List<Json>()
     for source in sources {
-        let text = String.from_utf8(source.copy()) else fail String("a model isn't text")
-        let model = match parse(text) {
-            ok(json) => json,
-            err(e) => fail "a model: {e}",
-        }
-        let Json.Array(its) = model.get("elements") ?? Json.Null else fail String("the model has no elements")
-        for e in its { elements.push(e.copy()) }
+        elements.extend(try elements_of(source))
     }
     var pictures = List<Decoded?>()
     var out = String("\{")
@@ -92,11 +86,22 @@ pub fn cut_out(sources: List<List<u8>>, how: u32, cloths: List<Cloth>) -> List<u
     return out.to_bytes()
 }
 
-fn corner(e: Json, name: String) -> List<f64> ! String {
+/// The elements of `source`, a model that has some itself.
+pub fn elements_of(source: List<u8>) -> List<Json> ! String {
+    let text = String.from_utf8(source.copy()) else fail String("a model isn't text")
+    let model = match parse(text) {
+        ok(json) => json,
+        err(e) => fail "a model: {e}",
+    }
+    let Json.Array(its) = model.get("elements") ?? Json.Null else fail String("the model has no elements")
+    return its.copy()
+}
+
+pub fn corner(e: Json, name: String) -> List<f64> ! String {
     return try numbers(e.get(name) ?? Json.Null, 3)
 }
 
-fn numbers(v: Json, count: usize) -> List<f64> ! String {
+pub fn numbers(v: Json, count: usize) -> List<f64> ! String {
     var out = List<f64>()
     if let Json.Array(items) = v {
         for i in items { out.push(i.as_f64() ?? 0.0) }
@@ -105,7 +110,7 @@ fn numbers(v: Json, count: usize) -> List<f64> ! String {
     return out
 }
 
-fn list(all: List<f64>) -> String {
+pub fn list(all: List<f64>) -> String {
     var out = String("[")
     for (i, n) in all.enumerate() {
         if i > 0 { out.push(',') }
@@ -117,9 +122,9 @@ fn list(all: List<f64>) -> String {
     return out
 }
 
-// For each side: the axis its picture goes along from left to right and whether it goes against it, and the
-// same from top to bottom.
-fn along(side: String) -> (usize, bool, usize, bool) {
+/// For each side: the axis its picture goes along from left to right and whether it goes against it, and the
+/// same from top to bottom.
+pub fn along(side: String) -> (usize, bool, usize, bool) {
     return match side {
         "down" => (0, false, 2, true),
         "up" => (0, false, 2, false),
@@ -130,9 +135,9 @@ fn along(side: String) -> (usize, bool, usize, bool) {
     }
 }
 
-// The part `uv` of a picture and the way it is turned on its side, once the picture has turned `quarters` clockwise
-// around its middle.
-fn locked(uv: own List<f64>, turn: usize, quarters: u32) -> (List<f64>, usize) {
+/// The part `uv` of a picture and the way it is turned on its side, once the picture has turned `quarters` clockwise
+/// around its middle.
+pub fn locked(uv: own List<f64>, turn: usize, quarters: u32) -> (List<f64>, usize) {
     return match quarters {
         0 => (uv, turn),
         1 => ([uv[1], 16.0 - uv[2], uv[3], 16.0 - uv[0]], (turn + 1) % 4),
@@ -141,8 +146,8 @@ fn locked(uv: own List<f64>, turn: usize, quarters: u32) -> (List<f64>, usize) {
     }
 }
 
-// The part of a picture a side has when its model doesn't say.
-fn usual(side: String, from: List<f64>, to: List<f64>) -> List<f64> {
+/// The part of a picture a side has when its model doesn't say.
+pub fn usual(side: String, from: List<f64>, to: List<f64>) -> List<f64> {
     let (u, left, v, up) = along(side)
     let (l, r) = if left { (16.0 - to[u], 16.0 - from[u]) } else { (from[u], to[u]) }
     let (t, b) = if up { (16.0 - to[v], 16.0 - from[v]) } else { (from[v], to[v]) }

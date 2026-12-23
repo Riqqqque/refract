@@ -21,16 +21,34 @@ export function spot (n) {
 }
 
 /**
+ * States with displays over them: every form blocks have, shared out among those that have the same, as stairs do. At most a page of each kind, and each
+ * block once at least.
+ */
+export function coated (coats) {
+  return [...Map.groupBy(coats, c => c.pattern).values()].flatMap(blocks => {
+    const forms = new Map()
+    for (const [i, models] of blocks[0].states.entries()) {
+      const key = models.join()
+      if (key && (!forms.has(key) || !dry(blocks[0].first + forms.get(key)))) forms.set(key, i)
+    }
+    const all = [...forms.values()]
+    const count = Math.max(blocks.length, Math.min(all.length, PICTURE))
+    return Array.from({ length: count }, (_, n) => blocks[n % blocks.length].first + all[Math.floor(n * Math.max(1, all.length / count)) % all.length])
+  })
+}
+const dry = id => stateOf(id)[1].waterlogged !== 'true'
+
+/**
  * The pictures of the pack for `version`: lists of block states as a command has them. First each look
- * the pack has, then the real blocks that lent a state for one, in that very state.
+ * the pack has, then what has displays over it, then the real blocks that lent a state for one, in that very state.
  */
 export function pictures (version) {
-  const { looks } = shownOn(toProtocol(version))
+  const { looks, coats } = shownOn(toProtocol(version))
   const firsts = new Map()
   for (const [id, carrier] of looks) if (!firsts.has(carrier)) firsts.set(carrier, id)
   const lenders = new Map()
   for (const carrier of firsts.keys()) lenders.set(stateOf(carrier)[0], carrier)
-  return [['looks', [...firsts.values()]], ['lenders', [...lenders.values()]]].flatMap(([kind, ids]) => {
+  return [['looks', [...firsts.values()]], ['coats', coated(coats)], ['lenders', [...lenders.values()]]].flatMap(([kind, ids]) => {
     const states = ids.map(stateText)
     return Array.from({ length: Math.ceil(states.length / PICTURE) }, (_, i) => ({ name: `${kind} ${i + 1}`, states: states.slice(i * PICTURE, (i + 1) * PICTURE) }))
   })
@@ -39,11 +57,11 @@ export function pictures (version) {
 /** Which of the packs named in a scene the game `version` shows: its own, or all of them if it has none there. */
 export const galleryOf = (wanted, version) => [wanted].flat().includes(version) ? [version] : [wanted].flat()
 
-/** Builds each picture of the packs for `versions` and takes it. */
-export async function showGallery (t, versions) {
+/** Builds each picture of the packs for `versions` and takes it, or only those of the kind `pages`. */
+export async function showGallery (t, versions, pages) {
   const wide = COLUMNS + 2
   const all = versions.flatMap(version => {
-    const found = pictures(version)
+    const found = pictures(version).filter(p => !pages || p.name.startsWith(pages))
     if (!found.length) throw new Error(`the pack for ${version} has no blocks`)
     return found.map(p => ({ ...p, name: `${version} ${p.name}` }))
   })

@@ -86,8 +86,8 @@ export function faults (pack, client, protocol) {
 // A picture painted in one color stands for the gray one.
 const plain = drawn => drawn && drawn.replace(new RegExp(`${PAINTED}\\b`, 'g'), '$1')
 
-// The files of a pack on top of the client's, as resolve of files.js asks for them.
-class Layers {
+/** The files of a pack on top of the client's, as resolve of files.js asks for them. */
+export class Layers {
   constructor (pack, client) { Object.assign(this, { pack, client }) }
 
   find (file) {

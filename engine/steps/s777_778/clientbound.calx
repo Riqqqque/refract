@@ -6,6 +6,7 @@ module steps.s777_778.clientbound
 import step.{Ctx, Handler}
 import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, sections}
+import steps.s777_778.coats.{lay}
 import steps.s777_778.hand.{in_own, item_of}
 import steps.s777_778.items.{SetOf}
 import steps.s777_778.looks.{send_alike}
@@ -320,11 +321,13 @@ impl Handler<Store> for BlockChange {
         let at = try ctx.r.position(ctx.from)
         let state = try ctx.r.varint()
         ctx.store.obstacles.set(at, state)
+        ctx.store.coats.set(at, state)
         if ctx.store.changed(at, is_fire(state)) {
             fire_out(mut ctx, at)
         }
         ctx.w.position(at, ctx.to)
         ctx.w.varint(try ctx.store.down.maps.state(state))
+        try lay(mut ctx)
     }
 }
 
@@ -383,12 +386,14 @@ impl Handler<Store> for MultiBlockChange {
             let at = Position { x: x * 16 + (within >> 8), y: y * 16 + (within & 15), z: z * 16 + ((within >> 4) & 15) }
             let shape = ctx.store.obstacles.shape(state)
             if shape >= 0 or not obstacles.is_empty() { set_in(mut obstacles, y, within, shape) }
+            ctx.store.coats.set(at, state)
             if ctx.store.changed(at, is_fire(state)) {
                 fire_out(mut ctx, at)
             }
             ctx.w.varlong((i64(try ctx.store.down.maps.state(state)) << 12) | (record & 0xFFF))
         }
         ctx.store.obstacles.load(x, z, obstacles)
+        try lay(mut ctx)
     }
 }
 
@@ -414,7 +419,7 @@ impl Handler<Store> for Chunk {
         let size = try ctx.r.count(MAX_LIST * 8usize)
         let after = try ctx.r.narrow(size)
         let part = ctx.w.measure(size)
-        var (fires, obstacles) = try sections(ctx.store.down.maps.ids, ctx.words.client, mut ctx.r, mut ctx.w)
+        var (fires, obstacles, coated) = try sections(ctx.store.down.maps.ids, ctx.words.client, ctx.store.coats.coats, mut ctx.r, mut ctx.w)
         ctx.w.measured(part)
         ctx.r.widen(after)
         if let bottom = ctx.store.min_y() {
@@ -426,9 +431,14 @@ impl Handler<Store> for Chunk {
                 obstacles[i].section += bottom >> 4
             }
             ctx.store.obstacles.load(x, z, obstacles)
+            for i in 0usize..coated.len() {
+                coated[i].section += bottom >> 4
+            }
+            ctx.store.coats.load(x, z, coated)
         } else {
             ctx.store.fires.unload(x, z)
             ctx.store.obstacles.unload(x, z)
+            ctx.store.coats.unload(x, z)
         }
         // The block entities: packed x and z, y, type and data.
         let entities = try ctx.r.count(MAX_LIST)
@@ -526,7 +536,33 @@ impl Handler<Store> for UnloadChunk {
         let x = try ctx.r.i32()
         ctx.store.fires.unload(x, z)
         ctx.store.obstacles.unload(x, z)
+        ctx.store.coats.unload(x, z)
         ctx.pass()
+    }
+}
+
+/// `chunk_batch_finished`, unchanged: what of these chunks is near the player can be shown (`coats`).
+pub struct ChunksDone {}
+
+impl Handler<Store> for ChunksDone {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        try lay(mut ctx)
+    }
+}
+
+/// `update_view_position` (vanilla `set_chunk_cache_center`), unchanged: the chunk the player is in. One who sits on something that
+/// another player steers, or looks through another's eyes, says nothing of where they are.
+pub struct ViewCenter {}
+
+impl Handler<Store> for ViewCenter {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let x = try ctx.r.varint()
+        let z = try ctx.r.varint()
+        ctx.w.varint(x)
+        ctx.w.varint(z)
+        ctx.store.coats.went_with(x, z)
+        try lay(mut ctx)
     }
 }
 
