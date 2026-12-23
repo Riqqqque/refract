@@ -18,6 +18,9 @@ pub fn stacks(t: mut Table<Store>) {
     t.rewrite<Living>(down, play, cb, "spawn_entity_living")
     t.rewrite<Player>(down, play, cb, "named_entity_spawn")
     t.rewrite<Metadata>(down, play, cb, "entity_metadata")
+    t.quick<Metadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 9.
+    t.plain_below(down, play, cb, "entity_metadata", 9)
     t.rewrite<Particles>(down, play, cb, "world_particles")
     t.rewrite<Equipment>(down, play, cb, "entity_equipment")
     t.rewrite<WindowItems>(down, play, cb, "window_items")

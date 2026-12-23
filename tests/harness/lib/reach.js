@@ -15,6 +15,8 @@ const COMPATIBILITY = 'tests/harness/bin/compatibility.js'
 const ITEMS = 'tests/harness/bin/item-table.js'
 // What makes the resource packs, and what of the engine it runs for that.
 const PACKS = ['tools/textures/build.js', 'tools/textures/pack.calx']
+// What runs the engine's tests as one program: all of them, when it isn't the same any more.
+const ENGINE_TESTS = 'tests/harness/bin/engine-tests.js'
 const VERSIONS = 'tests/harness/lib/versions.js'
 // They name every step to look one up by its number, and use none.
 const LISTS_THEM = 'engine/steps/all.calx'
@@ -244,7 +246,8 @@ export function reach (changed, sources) {
   const itself = closure(changed.filter(f => f in sources), users, (user, used) => used === XLATE)
   const swept = [...SWEEPS.map(sweepFile), ITEMS]
   // Nor does another translator say which versions it treats as before.
-  const translator = closure(changed.filter(f => f in sources && !/^(engine|plugin)\//.test(f)), users).has(XLATE)
+  const around = closure(changed.filter(f => f in sources && !/^(engine|plugin)\//.test(f)), users)
+  const translator = around.has(XLATE)
   const node = files.filter(f => isNodeTest(f) && reached.has(f))
   // Only steps say which clients are far from them. What else a sweep uses can touch all of them.
   const some = newest !== Infinity && !translator && swept.some(f => reached.has(f)) ? named(served.length > QUICK ? oneOfEach(served) : served) : []
@@ -256,7 +259,7 @@ export function reach (changed, sources) {
     }),
     fmt: changed.filter(f => inCi(f) && f in sources),
     calx: entries(files.filter(f => inCi(f) && reached.has(f)), users),
-    tests: files.filter(f => inCi(f) && reached.has(f) && hasTests(sources[f])),
+    tests: files.filter(f => inCi(f) && (reached.has(f) || (f.startsWith('engine/') && around.has(ENGINE_TESTS))) && hasTests(sources[f])),
     sweeps: [...SWEEPS.filter(name => reached.has(sweepFile(name))), ...reached.has(DATAGEN) ? ['refract_datagen'] : []],
     sweepVersions: swept.some(f => itself.has(f)) || translator ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
     // The versions a pull request's sweeps look at, `[]` for all of them, and the sweeps that see all anyhow, as they are another program now.

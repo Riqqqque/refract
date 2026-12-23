@@ -3,16 +3,17 @@
 /// lists what this step doesn't handle yet.
 ///
 /// Chat crosses unsigned both ways (`chat` has the choice and its cost); the player list goes
-/// back to one action per packet; 1.19.3's registry codec loses its sound compounds; entity
+/// back to one action per packet, without those the server leaves out (`players`); 1.19.3's registry codec loses its sound compounds; entity
 /// metadata loses the `LONG` serializer and the camel; registry IDs are mapped in every packet
 /// that carries them: block states, blocks, items, sounds, entity types and block entity types.
 module steps.s760_761.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s760_761.chat.{ChatCommand, ChatMessage, PlayerChat, PlayerInfo, PlayerRemove, ProfilelessChat, ServerData}
+import steps.s760_761.chat.{ChatCommand, ChatMessage, PlayerChat, ProfilelessChat, ServerData}
 import steps.s760_761.clientbound.{Advancements, BlockAction, BlockChange, BlockEntityData, Chunk, ContainerContent, ContainerSetSlot, Cooldown, EntityMetadata, EntitySound, Explosion, LevelEvent, LevelParticles, Login, MerchantOffers, MultiBlockChange, RemoveEntities, Respawn, SetEquipment, Sound, SpawnEntity, Statistics, UpdateRecipes, UpdateTags}
 import steps.s760_761.commands.{Commands}
+import steps.s760_761.players.{Look, PlayerInfo, PlayerRemove, Position, PositionLook, Second, SpawnPlayer, Teleport}
 import steps.s760_761.serverbound.{ContainerClick, LoginStart, SetCreativeModeSlot}
 import steps.s760_761.store.{Store, new_store}
 
@@ -32,6 +33,9 @@ pub fn step() -> Step {
     t.rewrite<ServerData>(down, play, cb, "server_data")
     t.custom<PlayerInfo>(down, play, cb, "player_info")
     t.custom<PlayerRemove>(down, play, cb, "player_remove")
+    t.custom<SpawnPlayer>(down, play, cb, "named_entity_spawn")
+    t.custom<Teleport>(down, play, cb, "entity_teleport")
+    t.custom<Second>(down, play, cb, "update_time")
     t.discard(down, play, cb, "hide_message")
     t.discard(down, play, cb, "feature_flags")
 
@@ -69,6 +73,9 @@ pub fn step() -> Step {
     t.rewrite<ChatCommand>(down, play, sb, "chat_command")
     t.discard(down, play, sb, "message_acknowledgement")
     t.discard(down, play, sb, "chat_preview")
+    t.custom<Position>(down, play, sb, "position")
+    t.custom<Look>(down, play, sb, "look")
+    t.custom<PositionLook>(down, play, sb, "position_look")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
     return t.build(new_store)

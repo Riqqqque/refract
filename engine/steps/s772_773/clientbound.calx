@@ -12,7 +12,8 @@ module steps.s772_773.clientbound
 
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s772_773.figures
 import steps.s772_773.golems
 import steps.s772_773.store.{COPPER_GOLEM, FALLING_BLOCK, MANNEQUIN, PLAYER, Store, metadata_index}
@@ -112,13 +113,13 @@ impl Handler<Store> for Respawn {
     }
 }
 
-/// `update_time`, which comes once a second: watched for the figures.
+/// `update_time`, which comes once a second: a figure that still waits for its data gets none.
 pub struct Second {}
 
 impl Handler<Store> for Second {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.pass()
-        figures.second(mut ctx)
+        figures.go_on(mut ctx)
     }
 }
 
@@ -139,10 +140,7 @@ impl Handler<Store> for SpawnEntity {
         ctx.store.entities.insert(id, kind)
         let mapped = try ctx.store.down.ids.entity(kind)
         w.varint(if kind == COPPER_GOLEM { golems.shown_as(ctx.words.client, mapped) } else if kind == MANNEQUIN { figures.shown_as() } else { mapped })
-        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
-        w.f64(at.0)
-        w.f64(at.1)
-        w.f64(at.2)
+        try ctx.r.copy_to(mut w, 24usize)
         var moving = Writer.new()
         try velocity(mut ctx.r, mut moving)
         // Pitch, yaw, head yaw.
@@ -151,7 +149,7 @@ impl Handler<Store> for SpawnEntity {
         w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
         w.raw(moving.into_bytes())
         if kind == MANNEQUIN {
-            figures.come(mut ctx, id, uuid, at, w.into_bytes())
+            figures.come(mut ctx, id, uuid, w.into_bytes())
             return
         }
         ctx.to_client("spawn_entity", w)
@@ -194,10 +192,11 @@ impl Handler<Store> for UpdateAttributes {
 /// `entity_velocity` (vanilla `set_entity_motion`).
 pub struct EntityVelocity {}
 
-impl Handler<Store> for EntityVelocity {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.w.varint(try ctx.r.varint())
-        try velocity(mut ctx.r, mut ctx.w)
+impl Quick<Store> for EntityVelocity {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        w.varint(try r.varint())
+        try velocity(mut r, mut w)
+        return Seen.Written
     }
 }
 
@@ -268,6 +267,14 @@ impl Handler<Store> for EntityMetadata {
         }
         w.u8(metadata.END)
         ctx.to_client("entity_metadata", w)
+    }
+}
+
+// A mannequin is shown as a player (`figures.tell`).
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.entities.get(entity) == some(MANNEQUIN) { Seen.Full } else { Seen.Same }
     }
 }
 

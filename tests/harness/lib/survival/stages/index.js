@@ -13,6 +13,7 @@ import commands from './commands.js'
 import question from './question.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
+import teleportKinds from './teleport-kinds.js'
 import substitute from './substitute.js'
 import window from './window.js'
 import use from './use.js'
@@ -36,6 +37,10 @@ import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
 import ownWorlds from './own-worlds.js'
+import modes from './modes.js'
+import elytra from './elytra.js'
+import bed from './bed.js'
+import otherPlayer from './other-player.js'
 import guesses from './guesses.js'
 import crossing from './crossing.js'
 import scoreboard from './scoreboard.js'
@@ -75,6 +80,7 @@ import bundle from './bundle.js'
 import shelves from './shelves.js'
 import usedOnce from './used-once.js'
 import stacks from './stacks.js'
+import hidden from './hidden.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import pickBlock from './pick-block.js'
@@ -85,6 +91,7 @@ import border from './border.js'
 import map from './map.js'
 import explorerMap from './explorer-map.js'
 import sounds from './sounds.js'
+import ownSounds from './own-sounds.js'
 import hoard from './hoard.js'
 
 export const STAGES = [
@@ -100,7 +107,7 @@ export const STAGES = [
   names,
   place,
   fire,
-  teleport,
+  teleport, teleportKinds,
   text,
   newerTexts,
   kick,
@@ -116,7 +123,7 @@ export const STAGES = [
   sneak,
   effects,
   vitals,
-  worlds,
+  worlds, modes, elytra, bed, otherPlayer,
   ownWorlds,
   fight,
   blows,
@@ -125,7 +132,7 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
-  mannequin,
+  mannequin, hidden,
   floatingText,
   riders,
   displays,
@@ -168,5 +175,5 @@ export const STAGES = [
   border,
   map,
   explorerMap,
-  sounds
+  sounds, ownSounds
 ]

@@ -162,6 +162,10 @@ const BOXES_1_8 = {
   farmland: Array(16).fill([[0, 0, 0, 1, 1, 1]])
 }
 
+// How hard blocks up to 1.12.2 are in the game where minecraft-data has 0, so that a bot broke them at one click, and the one it is the
+// other way round for (tools/blocks reads that from the games too).
+const HARDNESS = [[/^double_stone_slab$|_fence_gate$/, 2], [/_mushroom_block$/, 0.2], [/^waterlily$/, 0]]
+
 // Before 1.13 prismarine-block gives every ladder, door or bed the box of metadata 0, although the data has one for each.
 function boxesByMetadata (registry, protocol) {
   const { blocks, shapes } = registry.blockCollisionShapes
@@ -169,6 +173,7 @@ function boxesByMetadata (registry, protocol) {
     const own = blocks[block.name]
     if (Array.isArray(own)) block.stateShapes = own.map(id => shapes[id])
     if (protocol === 47 && BOXES_1_8[block.name]) block.stateShapes = BOXES_1_8[block.name]
+    block.hardness = HARDNESS.find(([name]) => name.test(block.name))?.[1] ?? block.hardness
   }
 }
 

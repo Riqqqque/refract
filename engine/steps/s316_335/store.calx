@@ -51,9 +51,7 @@ fn set_block(ids: mut Ids, id: i32, block: i32, damage: i32, map_item: bool = tr
 /// which is only downgraded at the boundary below 210.
 pub fn make(hi: i32, lo: i32) -> Store {
     var ids = Ids.between(hi, lo)!
-    if hi == 335 {
-        set_block(mut ids, 252, 12, 0)
-    } else if hi == 315 {
+    if hi == 315 {
         ids.maps.value.entities.map[102] = 102
         ids.maps.value.entities.map[30] = 30
     } else if hi == 210 {
@@ -79,11 +77,15 @@ fn magma_and_polar_bears_are_1_10s_own() ! Error {
     let middle = make(315, 210)
     let newer = make(335, 316)
     assert((try middle.ids.state(3408)) == 3408 and (try older.ids.state(3408)) == 1392)
-    // Glazed terracotta and concrete keep their color, whichever way the former is turned.
+    // Glazed terracotta, concrete and its powder keep their color, whichever way the first is turned.
     for color in 0..16 {
-        for way in 0..16 { assert((try newer.ids.state((235 + color) * 16 + way)) == 159 * 16 + color) }
-        assert((try newer.ids.item((235 + color) * 16)) == 159 * 16 + color)
-        assert((try newer.ids.state(251 * 16 + color)) == 35 * 16 + color and (try newer.ids.item(251 * 16 + color)) == 35 * 16 + color)
+        // The glaze is as bright as wool. Orange and black are nearer to the terracotta.
+        let glazed = (if color == 1 or color == 15 { 159 } else { 35 }) * 16 + color
+        for way in 0..16 { assert((try newer.ids.state((235 + color) * 16 + way)) == glazed) }
+        assert((try newer.ids.item((235 + color) * 16)) == glazed)
+        for block in [251, 252] {
+            assert((try newer.ids.state(block * 16 + color)) == 35 * 16 + color and (try newer.ids.item(block * 16 + color)) == 35 * 16 + color)
+        }
     }
     assert((try older.ids.state(216 * 16 + 4)) == 155 * 16 + 3)
     assert((try older.ids.state(216 * 16 + 8)) == 155 * 16 + 4)
@@ -93,7 +95,6 @@ fn magma_and_polar_bears_are_1_10s_own() ! Error {
     assert((try older.ids.item(217 * 16)) == 166 * 16)
     assert((try middle.ids.entity(102)) == 102 and (try older.ids.entity(102)) == 92)
     assert((try newer.ids.state(4030)) == 574)
-    assert((try newer.ids.item(249 * 16)) == 159 * 16 + 14)
     assert((try newer.ids.entity(105)) == 65 and (try newer.ids.entity(37)) == 34)
     assert((try make(316, 315).ids.item(452 * 16)) == 371 * 16)
 }

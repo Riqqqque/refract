@@ -98,6 +98,13 @@ test('a test reaches itself, and a doc nobody reads reaches nothing', () => {
   assert.deepEqual([none.all, none.fmt, none.calx, none.tests, none.sweeps, none.node, none.versions, none.plugin, none.docs], [false, [], [], [], [], [], [], false, false])
 })
 
+test('another program that runs the engine\'s tests runs all of them, and an engine file it names doesn\'t', () => {
+  const runner = { 'tests/harness/lib/test-program.js': "const LONG = ['engine/wire.calx']\n", 'tests/harness/bin/engine-tests.js': "import { LONG } from '../lib/test-program.js'\n" }
+  const tests = (file) => reach([file], { ...sources, ...runner }).tests
+  assert.deepEqual(tests('tests/harness/lib/test-program.js'), ['engine/wire.calx', 'engine/steps/chain_test.calx', 'engine/steps/s765_766/entry_test.calx'])
+  for (const file of ['engine/wire.calx', 'engine/steps/chain_test.calx']) assert.deepEqual(tests(file), of(file).tests)
+})
+
 test('a file that a program names reaches it, but not by its name in a comment', () => {
   assert.deepEqual(of('docs/PAGE.md').node, ['tests/harness/test/page.test.js'])
   assert.deepEqual(of('tests/harness/lib/facts.json').node, ['tests/harness/test/facts.test.js'])

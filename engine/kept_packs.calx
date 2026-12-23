@@ -141,7 +141,8 @@ pub struct Packs {
     has: List<Pack> = []
     // Offered, and not answered to the end yet.
     asked: List<Pack> = []
-    // The server's own in the packet that is on its way to the client, if that has one.
+    // The server's own that it offered last, until the client is offered that or what it became. Behind a Velocity that is
+    // some packets later.
     theirs: Own? = none
     // Two were offered at once to a client whose answers don't say which they are about.
     unsure: bool = false
@@ -151,8 +152,8 @@ pub struct Packs {
 impl Packs {
     /// A packet from either side, before the chain has it: notes the pack in one from the server (`way_down`).
     pub fn comes(mut self, packets: PackPackets, way_down: bool, in_game: bool, id: i32, body: List<u8>) {
-        self.theirs = none
         if not way_down or packets.several() or id != (if in_game { packets.server.0 } else { packets.server.1 }) { return }
+        self.theirs = none
         let ours = pack_for(packets.client) else return
         let ok(pack) = offered(true, body) else return
         if not pack.sha1.is_empty() { self.theirs = some(Own { mark: mark_of(pack.url), sha1: pack.sha1, ours: ours.sha1.copy() }) }
@@ -178,7 +179,7 @@ impl Packs {
         }
         let ok(read) = offered(packets.several(), body) else return none
         var pack = read
-        if let from = self.theirs { if from.sha1 != pack.sha1 { pack.of = some(from.copy()) } }
+        if let from = self.theirs.take() { if from.sha1 != pack.sha1 { pack.of = some(from) } }
         if let at = self.has.position(|p| p.before and p.id == pack.id and p.sha1 == pack.sha1) {
             self.has[at].before = false
             self.has[at].url = pack.url.copy()
@@ -377,6 +378,9 @@ fn a_pack_made_of_the_servers_own_says_so_after_a_restart() {
     for (id, sha1, made) in [(4, "ab", true), (4, "cd", false), (3, "ab", false)] {
         var p = Packs {}
         p.comes(packets, true, false, id, theirs)
+        // Other packets may come before the client is asked.
+        p.comes(packets, true, false, 9, [])
+        p.comes(packets, false, false, 2, [])
         assert(p.sent(packets, true, 1, test_offer(none, sha1)) == none)
         p.comes(packets, false, false, 2, test_answer(340, none, LOADED))
         p.answered(packets, test_answer(340, none, LOADED))

@@ -17,55 +17,55 @@ stacks that don't come back whole when a creative player moves them.
 
 | Version | Not in that game | Used alike | Broken | Another kind | Block or item | Held back | Used another way | Stack size | Durability | Material | Known word in English | Changed on the way back |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1.8 to 1.8.9 | 1135 | 1515 | 0 | 160 | 106 | 0 | 29 | 51 | 1 | 131 | 2 | 0 of 31102 |
-| 1.9 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.9.1 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.9.2 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.9.3 to 1.9.4 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 137 | 3 | 0 of 31102 |
-| 1.10 to 1.10.2 | 1098 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 136 | 2 | 0 of 31102 |
-| 1.11 | 1066 | 1542 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 119 | 3 | 0 of 31102 |
-| 1.11.1 to 1.11.2 | 1065 | 1542 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 119 | 3 | 0 of 31102 |
-| 1.12 | 1000 | 1543 | 0 | 130 | 97 | 0 | 27 | 34 | 1 | 103 | 3 | 0 of 31102 |
-| 1.12.1 | 1000 | 1543 | 0 | 130 | 97 | 0 | 27 | 34 | 1 | 103 | 3 | 0 of 31102 |
-| 1.12.2 | 1000 | 1543 | 0 | 130 | 97 | 0 | 27 | 34 | 1 | 103 | 3 | 0 of 31102 |
-| 1.13 | 901 | 1565 | 0 | 110 | 77 | 0 | 26 | 33 | 1 | 101 | 0 | 0 of 31102 |
-| 1.13.1 | 896 | 1565 | 0 | 110 | 77 | 0 | 26 | 33 | 1 | 101 | 0 | 0 of 31102 |
-| 1.13.2 | 896 | 1565 | 0 | 110 | 77 | 0 | 26 | 33 | 1 | 101 | 0 | 0 of 31102 |
-| 1.14 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.1 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.2 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.3 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.14.4 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 99 | 3 | 0 of 31102 |
-| 1.15 | 802 | 1589 | 0 | 93 | 64 | 0 | 26 | 22 | 1 | 98 | 3 | 0 of 31102 |
-| 1.15.1 | 802 | 1589 | 0 | 93 | 64 | 0 | 26 | 22 | 1 | 98 | 3 | 0 of 31102 |
-| 1.15.2 | 802 | 1589 | 0 | 93 | 64 | 0 | 26 | 22 | 1 | 98 | 3 | 0 of 31102 |
-| 1.16 | 711 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.1 | 711 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.2 | 710 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.3 | 710 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.16.4 to 1.16.5 | 710 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 96 | 2 | 0 of 31102 |
-| 1.17 | 586 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.17.1 | 586 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.18 to 1.18.1 | 585 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.18.2 | 585 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 83 | 2 | 0 of 31102 |
-| 1.19 | 534 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
-| 1.19.1 to 1.19.2 | 534 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
-| 1.19.3 | 500 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 77 | 2 | 0 of 31102 |
-| 1.19.4 | 458 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 76 | 9 | 0 of 31102 |
-| 1.20 to 1.20.1 | 431 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31102 |
-| 1.20.2 | 431 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 74 | 4 | 0 of 31102 |
-| 1.20.3 to 1.20.4 | 374 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 49 | 4 | 0 of 31102 |
-| 1.20.5 to 1.20.6 | 356 | 1654 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31102 |
-| 1.21 to 1.21.1 | 353 | 1654 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 48 | 0 | 0 of 31102 |
-| 1.21.2 to 1.21.3 | 311 | 1655 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 46 | 0 | 0 of 31102 |
-| 1.21.4 | 301 | 1656 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31102 |
-| 1.21.5 | 290 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 45 | 0 | 0 of 31102 |
-| 1.21.6 | 271 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31102 |
-| 1.21.7 to 1.21.8 | 270 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 44 | 0 | 0 of 31102 |
-| 1.21.9 to 1.21.10 | 198 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 1.21.11 | 181 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 26.1 to 26.1.2 | 180 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
-| 26.2 | 149 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 36 | 0 | 0 of 31102 |
+| 1.8 to 1.8.9 | 1135 | 1515 | 0 | 160 | 106 | 0 | 29 | 51 | 1 | 181 | 2 | 0 of 31102 |
+| 1.9 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 187 | 3 | 0 of 31102 |
+| 1.9.1 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 187 | 3 | 0 of 31102 |
+| 1.9.2 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 187 | 3 | 0 of 31102 |
+| 1.9.3 to 1.9.4 | 1105 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 187 | 3 | 0 of 31102 |
+| 1.10 to 1.10.2 | 1098 | 1525 | 0 | 149 | 97 | 0 | 28 | 51 | 1 | 186 | 2 | 0 of 31102 |
+| 1.11 | 1066 | 1542 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 169 | 3 | 0 of 31102 |
+| 1.11.1 to 1.11.2 | 1065 | 1542 | 0 | 130 | 97 | 0 | 28 | 34 | 1 | 169 | 3 | 0 of 31102 |
+| 1.12 | 1000 | 1543 | 0 | 130 | 97 | 0 | 27 | 34 | 1 | 118 | 3 | 0 of 31102 |
+| 1.12.1 | 1000 | 1543 | 0 | 130 | 97 | 0 | 27 | 34 | 1 | 118 | 3 | 0 of 31102 |
+| 1.12.2 | 1000 | 1543 | 0 | 130 | 97 | 0 | 27 | 34 | 1 | 118 | 3 | 0 of 31102 |
+| 1.13 | 901 | 1565 | 0 | 110 | 77 | 0 | 26 | 33 | 1 | 115 | 0 | 0 of 31102 |
+| 1.13.1 | 896 | 1565 | 0 | 110 | 77 | 0 | 26 | 33 | 1 | 115 | 0 | 0 of 31102 |
+| 1.13.2 | 896 | 1565 | 0 | 110 | 77 | 0 | 26 | 33 | 1 | 115 | 0 | 0 of 31102 |
+| 1.14 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 113 | 3 | 0 of 31102 |
+| 1.14.1 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 113 | 3 | 0 of 31102 |
+| 1.14.2 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 113 | 3 | 0 of 31102 |
+| 1.14.3 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 113 | 3 | 0 of 31102 |
+| 1.14.4 | 809 | 1588 | 0 | 93 | 64 | 0 | 26 | 23 | 1 | 113 | 3 | 0 of 31102 |
+| 1.15 | 802 | 1589 | 0 | 93 | 64 | 0 | 26 | 22 | 1 | 112 | 3 | 0 of 31102 |
+| 1.15.1 | 802 | 1589 | 0 | 93 | 64 | 0 | 26 | 22 | 1 | 112 | 3 | 0 of 31102 |
+| 1.15.2 | 802 | 1589 | 0 | 93 | 64 | 0 | 26 | 22 | 1 | 112 | 3 | 0 of 31102 |
+| 1.16 | 711 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 107 | 2 | 0 of 31102 |
+| 1.16.1 | 711 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 107 | 2 | 0 of 31102 |
+| 1.16.2 | 710 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 107 | 2 | 0 of 31102 |
+| 1.16.3 | 710 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 107 | 2 | 0 of 31102 |
+| 1.16.4 to 1.16.5 | 710 | 1595 | 0 | 78 | 58 | 0 | 26 | 22 | 1 | 107 | 2 | 0 of 31102 |
+| 1.17 | 586 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 94 | 2 | 0 of 31102 |
+| 1.17.1 | 586 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 94 | 2 | 0 of 31102 |
+| 1.18 to 1.18.1 | 585 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 94 | 2 | 0 of 31102 |
+| 1.18.2 | 585 | 1646 | 0 | 29 | 26 | 0 | 9 | 20 | 1 | 94 | 2 | 0 of 31102 |
+| 1.19 | 534 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 88 | 2 | 0 of 31102 |
+| 1.19.1 to 1.19.2 | 534 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 88 | 2 | 0 of 31102 |
+| 1.19.3 | 500 | 1648 | 0 | 27 | 25 | 0 | 8 | 19 | 1 | 88 | 2 | 0 of 31102 |
+| 1.19.4 | 458 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 87 | 9 | 0 of 31102 |
+| 1.20 to 1.20.1 | 431 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 85 | 4 | 0 of 31102 |
+| 1.20.2 | 431 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 85 | 4 | 0 of 31102 |
+| 1.20.3 to 1.20.4 | 374 | 1650 | 0 | 26 | 24 | 0 | 7 | 19 | 1 | 60 | 4 | 0 of 31102 |
+| 1.20.5 to 1.20.6 | 356 | 1654 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 59 | 0 | 0 of 31102 |
+| 1.21 to 1.21.1 | 353 | 1654 | 0 | 26 | 24 | 0 | 7 | 0 | 0 | 59 | 0 | 0 of 31102 |
+| 1.21.2 to 1.21.3 | 311 | 1655 | 0 | 25 | 23 | 0 | 7 | 0 | 0 | 52 | 0 | 0 of 31102 |
+| 1.21.4 | 301 | 1656 | 0 | 24 | 22 | 0 | 7 | 0 | 0 | 51 | 0 | 0 of 31102 |
+| 1.21.5 | 290 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 51 | 0 | 0 of 31102 |
+| 1.21.6 | 271 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 50 | 0 | 0 of 31102 |
+| 1.21.7 to 1.21.8 | 270 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 50 | 0 | 0 of 31102 |
+| 1.21.9 to 1.21.10 | 198 | 1661 | 0 | 19 | 17 | 0 | 7 | 0 | 0 | 42 | 0 | 0 of 31102 |
+| 1.21.11 | 181 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 42 | 0 | 0 of 31102 |
+| 26.1 to 26.1.2 | 180 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 42 | 0 | 0 of 31102 |
+| 26.2 | 149 | 1668 | 0 | 19 | 17 | 0 | 0 | 0 | 0 | 42 | 0 | 0 of 31102 |
 | 26.3 | 28 | 1685 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 of 31102 |
 | 26.4 | 0 | 1685 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 of 31102 |
 
@@ -241,77 +241,112 @@ Told by the tool that digs it best. The game hears from Refract how fast the ser
 | Items | What | Shown as | Versions | Why |
 |---|---|---|---|---|
 | `copper_chest` (8) | pickaxe as axe | `trapped_chest` | 1.8 to 1.21.8 | Dug at the server's speed. |
-| `copper_door` (8) | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `copper_bulb` (8) | pickaxe as nothing special | `redstone_lamp` | 1.8 to 1.20.2 | Dug at the server's speed. |
-| `copper_trapdoor` (8) | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
+| `netherite_block`, `*_glazed_terracotta` (14), `*_concrete` (16), `tube_coral_block`, `brain_coral_block`, `bubble_coral_block`, `fire_coral_block`, `horn_coral_block` | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
 | `lightning_rod` (8) | pickaxe as nothing special | `end_rod` | 1.9 to 1.16.5 | One click is enough to break it. It is gone when the server is through. |
-| `*_concrete` (16) | pickaxe as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
+| `*_wool_slab` (4) | nothing special as pickaxe | `purpur_slab` | 1.9 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `*_wool_stairs` (4) | nothing special as pickaxe | `purpur_stairs` | 1.9 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `*_concrete_powder` (16) | shovel as nothing special | `*_wool` | 1.8 to 1.11.2 | Dug at the server's speed. |
 | `shulker_box`, `*_shulker_box` (16) | pickaxe as axe | `trapped_chest` | 1.8 to 1.10.2 | Dug at the server's speed. |
-| `gray_wool_slab`, `black_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `gray_wool_stairs`, `black_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `copper_trapdoor` (8) | pickaxe as axe | `oak_trapdoor` | 1.8 to 1.12.2 | Dug at the server's speed. |
-| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `warped_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `warped_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.21.1 | Wool has none then, and wood has them in the most colors. |
-| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.21.1 | Wool has none then, and wood has them in the most colors. |
+| `copper_door` (4) | pickaxe as axe | `spruce_door` | 1.8 to 1.15.2 | Dug at the server's speed. |
+| `stripped_pale_oak_log`, `stripped_pale_oak_wood` | axe as pickaxe | `quartz_pillar` | 1.8 to 1.21.1 | Dug at the server's speed. |
+| `copper_door`, `waxed_copper_door` | pickaxe as axe | `acacia_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
+| `exposed_copper_door`, `waxed_exposed_copper_door` | pickaxe as axe | `jungle_door` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 1.19.2 | Wool has none then, and wood has them in the most colors. |
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 1.19.2 | Wool has none then, and wood has them in the most colors. |
-| `light_blue_wool_slab`, `cyan_wool_slab`, `blue_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
-| `light_blue_wool_stairs`, `cyan_wool_stairs`, `blue_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
+| `yellow_concrete_slab`, `lime_concrete_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.19.2 | Dug at the server's speed. |
+| `yellow_concrete_stairs`, `lime_concrete_stairs` | pickaxe as axe | `oak_stairs` | 1.8 to 1.19.2 | Dug at the server's speed. |
 | `sculk`, `sculk_catalyst` | hoe as nothing special | `*_wool` | 1.8 to 1.18.2 | Dug at the server's speed. |
-| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `crimson_slab` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `crimson_stairs` | 1.16 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `copper_door` (4) | pickaxe as axe | `warped_door` | 1.16 to 1.20.2 | Dug at the server's speed. |
+| `copper_trapdoor` (4) | pickaxe as axe | `warped_trapdoor` | 1.16 to 1.20.2 | Dug at the server's speed. |
 | `azalea`, `flowering_azalea` | nothing special as hoe | `oak_leaves` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `copper_trapdoor`, `waxed_copper_trapdoor` | pickaxe as axe | `acacia_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
+| `exposed_copper_trapdoor`, `waxed_exposed_copper_trapdoor` | pickaxe as axe | `jungle_trapdoor` | 1.13 to 1.20.2 | Dug at the server's speed. |
 | `snow_brick_slab` | shovel as pickaxe | `quartz_slab` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `snow_brick_stairs` | shovel as pickaxe | `quartz_stairs` | 1.8 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `straw_bed` | hoe as nothing special | `*_bed` | 1.8 to 26.2 | Dug at the server's speed. |
-| `orange_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `orange_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `red_wool_slab` | nothing special as axe | `acacia_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `red_wool_stairs` | nothing special as axe | `acacia_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `green_wool_slab` | nothing special as axe | `oak_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `green_wool_stairs` | nothing special as axe | `oak_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `brown_wool_slab` | nothing special as axe | `spruce_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `brown_wool_stairs` | nothing special as axe | `spruce_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `magenta_wool_slab`, `purple_wool_slab` | nothing special as axe | `dark_oak_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
-| `magenta_wool_stairs`, `purple_wool_stairs` | nothing special as axe | `dark_oak_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
+| `black_wool_slab` | nothing special as pickaxe | `nether_brick_slab` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `black_wool_stairs` | nothing special as pickaxe | `nether_brick_stairs` | 1.8 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `brown_concrete_slab` | pickaxe as axe | `spruce_slab` | 1.8 to 26.2 | Dug at the server's speed. |
+| `brown_concrete_stairs` | pickaxe as axe | `spruce_stairs` | 1.8 to 26.2 | Dug at the server's speed. |
+| `copper_trapdoor` (4) | pickaxe as axe | `spruce_trapdoor` | 1.13 to 1.15.2 | Dug at the server's speed. |
 | `dried_ghast` | nothing special as hoe | `hay_block` | 1.8 to 1.21.5 | Dug at the server's speed. |
-| `resin_block` | nothing special as pickaxe | `*_terracotta` | 1.8 to 1.21.3 | Dug at the server's speed. |
 | `pale_moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.21.1 | Dug at the server's speed. |
 | `pale_moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.21.1 | Dug at the server's speed. |
+| `light_blue_wool_slab` | nothing special as pickaxe | `prismarine_brick_slab` | 1.13 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `light_blue_wool_stairs` | nothing special as pickaxe | `prismarine_brick_stairs` | 1.13 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `cyan_wool_slab` | nothing special as pickaxe | `prismarine_slab` | 1.13 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `cyan_wool_stairs` | nothing special as pickaxe | `prismarine_stairs` | 1.13 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `vault` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.4 | Dug at the server's speed. |
 | `trial_spawner` | nothing special as pickaxe | `spawner` | 1.8 to 1.20.2 | Dug at the server's speed. |
 | `snow_brick_wall` | shovel as pickaxe | `diorite_wall` | 1.14 to 26.3 | Snow has no such shape then, and this is the whitest. |
 | `calibrated_sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.19.4 | Dug at the server's speed. |
 | `sniffer_egg` | nothing special as axe | `*_mushroom_block` | 1.8 to 1.19.4 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
-| `pink_wool_slab` | nothing special as axe | `birch_slab` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
-| `pink_wool_stairs` | nothing special as axe | `birch_stairs` | 1.8 to 1.19.3 | Wool has none then, and wood has them in the most colors. |
+| `light_gray_wool_slab` | nothing special as pickaxe | `andesite_slab` | 1.14 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `light_gray_wool_stairs` | nothing special as pickaxe | `andesite_stairs` | 1.14 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_slab` | nothing special as pickaxe | `smooth_quartz_slab` | 1.14 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_stairs` | nothing special as pickaxe | `smooth_quartz_stairs` | 1.14 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `orange_wool_slab` | nothing special as pickaxe | `smooth_red_sandstone_slab` | 1.14 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `orange_wool_stairs` | nothing special as pickaxe | `smooth_red_sandstone_stairs` | 1.14 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `decorated_pot` | nothing special as pickaxe | `terracotta` | 1.8 to 1.19.3 | The block is shown as this too. It is at least as big as the real one, because the server puts a player back who walks into more than they see. |
+| `resin_block` | nothing special as pickaxe | `*_concrete` | 1.12 to 1.21.3 | Dug at the server's speed. |
 | `yellow_wool_slab`, `lime_wool_slab` | nothing special as axe | `bamboo_slab` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `yellow_wool_stairs`, `lime_wool_stairs` | nothing special as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `yellow_concrete_slab`, `lime_concrete_slab` | pickaxe as axe | `bamboo_slab` | 1.19.3 to 26.2 | Dug at the server's speed. |
+| `yellow_concrete_stairs`, `lime_concrete_stairs` | pickaxe as axe | `bamboo_stairs` | 1.19.3 to 26.2 | Dug at the server's speed. |
 | `mangrove_roots` | axe as shovel | `dirt` | 1.8 to 1.18.2 | Dug at the server's speed. |
 | `sculk_shrieker` | hoe as pickaxe | `stone` | 1.8 to 1.18.2 | Dug at the server's speed. |
-| `red_wool_slab` | nothing special as axe | `jungle_slab` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
-| `red_wool_stairs` | nothing special as axe | `jungle_stairs` | 1.8 to 1.18.2 | Wool has none then, and wood has them in the most colors. |
 | `reinforced_deepslate` | nothing special as pickaxe | `stone` | 1.8 to 1.18.2 | Dug at the server's speed. |
 | `packed_mud` | pickaxe as shovel | `dirt` | 1.8 to 1.18.2 | Dug at the server's speed. |
+| `pale_oak_planks` | axe as pickaxe | `smooth_quartz` | 1.13 to 1.21.1 | Dug at the server's speed. |
 | `sculk_sensor` | hoe as axe | `daylight_detector` | 1.8 to 1.16.5 | Dug at the server's speed. |
 | `moss_carpet` | hoe as nothing special | `*_carpet` | 1.8 to 1.16.5 | Dug at the server's speed. |
 | `moss_block` | hoe as nothing special | `*_wool` | 1.8 to 1.16.5 | Dug at the server's speed. |
+| `pale_oak_slab` | axe as pickaxe | `smooth_quartz_slab` | 1.14 to 1.21.1 | Dug at the server's speed. |
+| `pale_oak_stairs` | axe as pickaxe | `smooth_quartz_stairs` | 1.14 to 1.21.1 | Dug at the server's speed. |
+| `warped_planks` | axe as pickaxe | `dark_prismarine` | 1.8 to 1.15.2 | Dug at the server's speed. |
 | `warped_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.15.2 | Dug at the server's speed. |
 | `shroomlight` | hoe as nothing special | `glowstone` | 1.8 to 1.15.2 | Dug at the server's speed. |
+| `gray_wool_slab` | nothing special as pickaxe | `deepslate_brick_slab` | 1.17 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `gray_wool_stairs` | nothing special as pickaxe | `deepslate_brick_stairs` | 1.17 to 26.2 | Wool has none then, and wood has them in the most colors. |
+| `gray_wool_slab` | nothing special as pickaxe | `stone_brick_slab` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
+| `light_blue_wool_stairs`, `cyan_wool_stairs` | nothing special as pickaxe | `stone_brick_stairs` | 1.8 to 1.12.2 | Wool has none then, and wood has them in the most colors. |
+| `gray_wool_stairs` | nothing special as pickaxe | `stone_brick_stairs` | 1.8 to 1.15.2 | Wool has none then, and wood has them in the most colors. |
 | `honeycomb_block` | nothing special as hoe | `hay_block` | 1.8 to 1.14.4 | Dug at the server's speed. |
-| `red_wool_slab` | nothing special as axe | `mangrove_slab` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `red_wool_stairs` | nothing special as axe | `mangrove_stairs` | 1.19 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `white_wool_slab`, `light_gray_wool_slab` | nothing special as axe | `pale_oak_slab` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `white_wool_stairs`, `light_gray_wool_stairs` | nothing special as axe | `pale_oak_stairs` | 1.21.2 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `pink_wool_slab` | nothing special as axe | `cherry_slab` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
-| `pink_wool_stairs` | nothing special as axe | `cherry_stairs` | 1.19.4 to 26.2 | Wool has none then, and wood has them in the most colors. |
 | `bamboo` | axe as nothing special | `sugar_cane` | 1.8 to 1.13.2 | One click is enough to break it. It is gone when the server is through. |
 | `composter` | axe as pickaxe | `cauldron` | 1.8 to 1.13.2 | Dug at the server's speed. |
+| `pale_oak_slab` | axe as pickaxe | `quartz_slab` | 1.8 to 1.13.2 | Dug at the server's speed. |
+| `pale_oak_stairs` | axe as pickaxe | `quartz_stairs` | 1.8 to 1.13.2 | Dug at the server's speed. |
+| `orange_wool_slab` | nothing special as pickaxe | `*_sandstone_slab` | 1.8 to 1.13.2 | Wool has none then, and wood has them in the most colors. |
+| `orange_wool_stairs` | nothing special as pickaxe | `*_sandstone_stairs` | 1.8 to 1.13.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_slab` | nothing special as pickaxe | `quartz_slab` | 1.8 to 1.13.2 | Wool has none then, and wood has them in the most colors. |
+| `white_wool_stairs` | nothing special as pickaxe | `quartz_stairs` | 1.8 to 1.13.2 | Wool has none then, and wood has them in the most colors. |
+| `light_gray_wool_slab` | nothing special as pickaxe | `smooth_stone_slab` | 1.8 to 1.13.2 | Wool has none then, and wood has them in the most colors. |
+| `light_gray_wool_stairs` | nothing special as pickaxe | `stone_brick_stairs` | 1.8 to 1.13.2 | Wool has none then, and wood has them in the most colors. |
 | `snow_brick_wall` | shovel as pickaxe | `cobblestone_wall` | 1.8 to 1.13.2 | Snow has no such shape then, and this is the whitest. |
+| `warped_slab` | axe as pickaxe | `dark_prismarine_slab` | 1.13 to 1.15.2 | Dug at the server's speed. |
+| `warped_stairs` | axe as pickaxe | `dark_prismarine_stairs` | 1.13 to 1.15.2 | Dug at the server's speed. |
+| `pale_oak_planks` | axe as pickaxe | `quartz_block` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `warped_slab` | axe as pickaxe | `stone_brick_slab` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `warped_stairs` | axe as pickaxe | `stone_brick_stairs` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `dried_kelp_block` | hoe as pickaxe | `*_terracotta` | 1.8 to 1.12.2 | Dug at the server's speed. |
+| `cyan_wool_slab` | nothing special as pickaxe | `smooth_stone_slab` | 1.8 to 1.12.2 | Wool has none then, and wood has them in the most colors. |
+| `light_blue_wool_slab` | nothing special as pickaxe | `stone_brick_slab` | 1.8 to 1.12.2 | Wool has none then, and wood has them in the most colors. |
 | `petrified_oak_slab` | pickaxe as axe | `oak_slab` | 1.8 to 1.12.2 | Dug at the server's speed. |
 | `conduit` | pickaxe as nothing special | `beacon` | 1.8 to 1.12.2 | Dug at the server's speed. |
 | `nether_wart_block` | hoe as nothing special | `*_wool` | 1.8 to 1.9.4 | Dug at the server's speed. |
-| `chorus_plant`, `chorus_flower` | axe as pickaxe | `end_stone` | 1.8 to 1.8.9 | Dug at the server's speed. |
+| `gray_wool_slab` | nothing special as pickaxe | `polished_blackstone_brick_slab` | 1.16 to 1.16.5 | Wool has none then, and wood has them in the most colors. |
+| `gray_wool_stairs` | nothing special as pickaxe | `polished_blackstone_brick_stairs` | 1.16 to 1.16.5 | Wool has none then, and wood has them in the most colors. |
+| `*_wool_slab` (4) | nothing special as pickaxe | `smooth_stone_slab` | 1.8 to 1.8.9 | Wool has none then, and wood has them in the most colors. |
+| `*_wool_stairs` (4) | nothing special as pickaxe | `stone_brick_stairs` | 1.8 to 1.8.9 | Wool has none then, and wood has them in the most colors. |
+| `chorus_plant`, `chorus_flower` | axe as pickaxe | `*_terracotta` | 1.8 to 1.8.9 | Dug at the server's speed. |
 
 ### A name the game has a word for
 

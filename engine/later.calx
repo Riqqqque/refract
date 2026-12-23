@@ -20,7 +20,12 @@ pub struct Late {
     pub body: List<u8>
     /// Whether no step after the one that sent it has seen it.
     pub fresh: bool
+    /// Its kind, if it is one of many like it whose body has its places in front (`alike.calx`). `FORGET` stands for none of them, but
+    /// for the word that what was learned of them no longer holds.
+    pub kind: i32 = 0
 }
+
+pub const FORGET: i32 = -1
 
 pub struct Later {
     waiting: Deque<Late>

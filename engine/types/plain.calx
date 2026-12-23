@@ -1,0 +1,85 @@
+/// A look at an `entity_metadata` packet that copies nothing.
+///
+/// Hundreds of these come in a second, and nearly all of them say one of a few things: how much air a mob has left (index 1), its
+/// health (9), that it burns or sneaks (0). Such entries are plain: a byte, an int, a float or a boolean, written the same way
+/// everywhere. Most steps change none of them below an index of their own, so the engine looks at the packet once and passes it by
+/// their handlers (`step.Table.plain_below`).
+module types.plain
+
+import wire.{from_hex}
+
+/// What `highest` gives for a packet that isn't only plain entries: more than any index.
+pub const ODD: i32 = 256
+
+const END: u8 = 0xFF
+
+/// The living entity's flags, where a step has to see what the player itself does with its hands (`s773_774`).
+const LIVING_FLAGS: i32 = 8
+
+/// The highest index in the metadata packet `body` of `protocol`, or `ODD` if an entry isn't plain, if it holds the living
+/// entity's flags, or if it isn't whole. 0 if there are no entries.
+///
+/// The serializers byte (0) and int (1) have kept their numbers since 1.9. A float is 3 since 1.19.3 (761), which put the long
+/// at 2, and 2 before; a boolean is 8, and 7 from 1.13 (393) to 1.19.2. Older metadata isn't looked at.
+pub fn highest(body: List<u8>, protocol: i32) -> i32 {
+    if protocol < 393 { return ODD }
+    let float: u8 = if protocol >= 761 { 3 } else { 2 }
+    let boolean: u8 = if protocol >= 761 { 8 } else { 7 }
+    let size = body.len()
+    var at = after_varint(body, 0usize)
+    var top = 0
+    while at < size {
+        let index = i32(body[at])
+        if index == i32(END) { return if at + 1usize == size { top } else { ODD } }
+        if at + 2usize >= size { return ODD }
+        let serializer = body[at + 1usize]
+        at += 2usize
+        if serializer == 1 {
+            at = after_varint(body, at)
+        } else if serializer == float {
+            at += 4usize
+        } else if serializer == boolean or (serializer == 0 and index != LIVING_FLAGS) {
+            at += 1usize
+        } else {
+            return ODD
+        }
+        if index > top { top = index }
+    }
+    return ODD
+}
+
+// Where the VarInt at `at` ends, or the end of the packet if it doesn't.
+fn after_varint(body: List<u8>, at: usize) -> usize {
+    let size = body.len()
+    for i in at..(at + 5usize).min(size) {
+        if body[i] < 0x80 { return i + 1usize }
+    }
+    return size
+}
+
+@test
+fn plain_entries_give_their_highest_index() {
+    // Air, and air with health.
+    assert(highest(from_hex("ac020101ac02ff"), 779) == 1)
+    assert(highest(from_hex("050101ac02090341a00000ff"), 779) == 9)
+    assert(highest(from_hex("05000020100801ff"), 779) == 16)
+    assert(highest(from_hex("05ff"), 779) == 0)
+}
+
+@test
+fn floats_and_booleans_have_the_numbers_of_their_time() {
+    assert(highest(from_hex("05090241a00000ff"), 760) == 9)
+    assert(highest(from_hex("05090241a00000ff"), 761) == ODD)
+    assert(highest(from_hex("05090341a00000ff"), 760) == ODD)
+    assert(highest(from_hex("05030701ff"), 393) == 3)
+    assert(highest(from_hex("05030801ff"), 760) == ODD)
+    assert(highest(from_hex("05010100ff"), 340) == ODD)
+}
+
+@test
+fn anything_else_is_for_the_handlers() {
+    // The flags of a living entity, a long, an item, bytes after the end, and packets cut short.
+    for hex in ["05080001ff", "05010205ff", "05080700ff", "050101ac02ffff", "050101ac02", "050101", "050101ac", "0501", "05", "", "ffffffffffff", "0501018080808080ff", "05090341a0"] {
+        assert(highest(from_hex(hex), 779) == ODD, hex)
+    }
+}

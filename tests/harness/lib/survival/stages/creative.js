@@ -1,6 +1,9 @@
+import { createRequire } from 'node:module'
 import { isEmpty } from '../items.js'
 import { withLengths } from '../../item-sweep.js'
 import { loadVersion } from '../../versions.js'
+
+const t = createRequire(import.meta.url)('prismarine-nbt')
 
 // Stacks with something in them that one version or another doesn't know. A player in creative mode moves
 // each to another slot, which the game does by itself: it tells the server what lies in both. The server
@@ -30,41 +33,79 @@ const sorted = (_, v) => typeof v === 'bigint' ? String(v) : v && typeof v === '
 /** A server stack with all its components, the same for equal stacks. */
 export const stackText = stack => stack ? `${stack.count} ${stack.name} ${JSON.stringify(stack.components, sorted)}` : 'nothing'
 
+/** Moves each of `stacks` to another slot, as a creative player. The names of those moved. */
+export async function moveInCreative (ctx, stacks) {
+  const { server, client } = ctx
+  const put = (slot, raw) => creativePut(ctx, slot, raw)
+  const text = stackText
+  const seen = []
+  await server.order(`gamemode creative ${server.username}`)
+  try {
+    if (!await ctx.until(() => client.gameMode() === 'creative')) ctx.problem('the client never heard that it is in creative mode')
+    for (const [i, [item, count]] of stacks.entries()) {
+      const [from, to] = [36 + i, 9 + i]
+      const name = item.replace(/\[.*/, '')
+      if (!await ctx.give(from, item, count)) continue
+      const had = (await server.inventory())[from]
+      const raw = client.slots()[from]
+      // One of the first stack stays where it was, as with a right click.
+      const left = i === 0 && count > 1 ? 1 : 0
+      put(from, left ? { ...raw, itemCount: left } : null)
+      put(to, { ...raw, itemCount: count - left })
+      const want = [left ? text({ ...had, count: left }) : 'nothing', text({ ...had, count: count - left })]
+      let got
+      const done = await ctx.until(async () => {
+        const own = await server.inventory()
+        got = [text(own[from]), text(own[to])]
+        return got[0] === want[0] && got[1] === want[1]
+      })
+      if (!done) want.forEach((w, n) => { if (got[n] !== w) ctx.problem(`${name}: the server has ${got[n]} ${n ? 'where it went' : 'where it was'}, not ${w}`) })
+      seen.push(name)
+    }
+  } finally {
+    await server.order(`gamemode survival ${server.username}`)
+    await ctx.until(() => client.gameMode() === 'survival')
+  }
+  return seen
+}
+
+/**
+ * Takes a sword out of a saved hotbar, made by a command in a world of the player's own. Up to 1.20.4 the game lets a tag say anything,
+ * and the newest server closes the connection over a level above 255, a cost below 0 or a color it doesn't know.
+ */
+async function takeSaved (ctx) {
+  const { server, client, protocol } = ctx
+  if (protocol >= 766) return
+  await server.order(`gamemode creative ${server.username}`)
+  try {
+    await ctx.until(() => client.gameMode() === 'creative')
+    await ctx.give(36, 'diamond_sword', 1)
+    const plain = client.slots()[36]
+    const old = protocol < 393
+    const tag = {
+      [old ? 'ench' : 'Enchantments']: t.list(t.comp([{ id: old ? t.short(16) : t.string('minecraft:sharpness'), lvl: t.short(1000) }])),
+      RepairCost: t.int(-1),
+      display: t.comp({ Name: t.string(old ? 'Bane' : '{"text":"Bane","color":"reset","bold":"true"}') })
+    }
+    creativePut(ctx, 37, { ...plain, nbtData: t.comp(tag) })
+    let got
+    const taken = await ctx.until(async () => {
+      got = (await server.inventory())[37]
+      return got?.components['minecraft:enchantments']?.['minecraft:sharpness'] === 255
+    })
+    if (!taken) ctx.problem(`a sword from a saved hotbar: the server has ${stackText(got)}`)
+  } finally {
+    await server.order(`gamemode survival ${server.username}`)
+    await ctx.until(() => client.gameMode() === 'survival')
+  }
+}
+
 export default {
   name: 'creative',
-  timeoutMs: 45000,
+  timeoutMs: 60000,
   async run (ctx) {
-    const { server, client } = ctx
-    const put = (slot, raw) => creativePut(ctx, slot, raw)
-    const text = stackText
-    const seen = []
-    await server.order(`gamemode creative ${server.username}`)
-    try {
-      if (!await ctx.until(() => client.gameMode() === 'creative')) ctx.problem('the client never heard that it is in creative mode')
-      for (const [i, [item, count]] of STACKS.entries()) {
-        const [from, to] = [36 + i, 9 + i]
-        const name = item.replace(/\[.*/, '')
-        await ctx.give(from, item, count)
-        const had = (await server.inventory())[from]
-        const raw = client.slots()[from]
-        // One of the first stack stays where it was, as with a right click.
-        const left = i === 0 ? 1 : 0
-        put(from, left ? { ...raw, itemCount: left } : null)
-        put(to, { ...raw, itemCount: count - left })
-        const want = [left ? text({ ...had, count: left }) : 'nothing', text({ ...had, count: count - left })]
-        let got
-        const done = await ctx.until(async () => {
-          const own = await server.inventory()
-          got = [text(own[from]), text(own[to])]
-          return got[0] === want[0] && got[1] === want[1]
-        })
-        if (!done) want.forEach((w, n) => { if (got[n] !== w) ctx.problem(`${name}: the server has ${got[n]} ${n ? 'where it went' : 'where it was'}, not ${w}`) })
-        seen.push(name)
-      }
-    } finally {
-      await server.order(`gamemode survival ${server.username}`)
-      await ctx.until(() => client.gameMode() === 'survival')
-    }
+    const seen = await moveInCreative(ctx, STACKS)
+    await takeSaved(ctx)
     return { seen }
   }
 }

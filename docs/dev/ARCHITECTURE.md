@@ -96,6 +96,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   spyglass.calx         The narrow view through a spyglass, for a client that has none.
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
+  unheard.calx          The thunder and the gear that breaks, which today's server leaves to the game and an older game to the server.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
@@ -191,6 +192,8 @@ A step lives in `engine/steps/sLLL_HHH/` and describes one adjacent pair. For ea
 | rewrite | A function reads the body in source format and writes it in destination format. | Decode and encode |
 | drop | The other side has no such packet and needs nothing in its place. | None |
 | custom | A function that may emit any number of packets toward the client and toward the server, read and write the step's connection storage, and ask for a state change. | Whatever it does |
+
+A rewrite or custom can have a quick handler that looks at the packet first, for the small packets that come most often (STEPS.md, "Quick handlers"), and it says which metadata packets can go by it (STEPS.md, "Plain metadata").
 
 A step must give an action for every packet that exists on only one side. `calx test` on the step
 fails if one is missing. A packet without one is **unhandled**. A stub is a step with no actions
@@ -306,6 +309,12 @@ It leaves in the `Output` of a later packet, whichever way that one goes. What t
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
 (`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
 each version ([TESTING.md](TESTING.md#the-slowest-call)).
+
+Some packets a step sends by the hundred, and they differ only in a few places: the displays over a town's newer blocks have an ID and a
+place of their own, and a model, of which there are some dozens. A step sends those with `Ctx.to_client_alike` and says where the places
+are (`engine/alike.calx`). The first of a kind goes down the chain with marks there. What comes out at the client's end is kept, and the places
+of all others are filled in there, so 16 steps cost no more than one. If a mark comes out changed or not at all, that kind goes through the steps
+like any packet.
 
 Full shulker boxes are shortened for the same reason, before the first step sees them ([MAPPINGS.md](MAPPINGS.md), "Creative
 stacks").
@@ -472,6 +481,10 @@ or Refract offers one of those packs there, with the same SHA-1 and from 1.20.3 
 chain gets the answers of a client that has loaded it. This is done once for each pack. After one the client doesn't have,
 the rest go out as well, since the last to come lies on top. 1.20.2 lets go of its packs as it goes back to
 configuration, so it is asked as always, and so is every client if Calcite hands on no bytes.
+
+A client up to 1.20.1 may have the one pack made of the server's own and Refract's ([how](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours)).
+A process that has just started may not have that one ready when the players are back, a second later. So the bytes also say where it is and which pack of the
+server's it stands for (address and SHA-1), and Refract offers it in that one's place as if the plugin had it (`Packs.joined`).
 
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,

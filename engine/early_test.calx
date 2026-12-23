@@ -114,6 +114,67 @@ fn a_mob_comes_behind_its_chunk() {
 }
 
 @test
+fn a_mob_that_moves_waits_for_the_chunk_it_moves_to() {
+    for client in [47, 340, 404] {
+        var t = playing(client)
+        _ = down(mut t, client, "map_chunk", chunk(0, 0))
+        // Somebody far away, who is back right after that.
+        assert(down(mut t, client, "spawn_entity", spawn(20, 400.0, 400.0)).is_empty())
+        var back = numbers([20, 0])
+        for v in [3.0, 64.0, 3.0] { back.f64(v) }
+        for _ in 0..3 { back.f32(0.0) }
+        back.bool(true)
+        let all = down(mut t, client, "sync_entity_position", back)
+        assert(not all.is_empty() and all[0] == "spawn_entity_living 20" and all.contains("entity_teleport 20"), "{client}: {all}")
+        // One that walks over the edge, half a block at a time, and one that jumps by 20 blocks.
+        assert(down(mut t, client, "spawn_entity", spawn(21, 16.9, 3.0)).is_empty())
+        assert(down(mut t, client, "rel_entity_move", walked(21)).is_empty())
+        assert(of(down(mut t, client, "rel_entity_move", walked(21)), 21).contains("spawn_entity_living 21"), "{client}")
+        assert(down(mut t, client, "spawn_entity", spawn(22, 23.0, 3.0)).is_empty())
+        var jump = numbers([22])
+        for v in [-20.0, 0.0, 0.0, 0.0, 0.0, 0.0] { jump.f64(v) }
+        jump.f32(0.0)
+        jump.f32(0.0)
+        jump.i32(7)
+        jump.bool(true)
+        assert(of(down(mut t, client, "entity_teleport", jump), 22).contains("spawn_entity_living 22"), "{client}")
+        // One on a path of two places, and one that is told of two steps at once.
+        assert(down(mut t, client, "spawn_entity", spawn(24, 23.0, 3.0)).is_empty())
+        var path = numbers([24, 1, 2])
+        for x in [17.0, 15.0] {
+            for v in [x, 64.0, 3.0] { path.f64(v) }
+            path.varint(1)
+        }
+        path.bool(false)
+        for _ in 0..3 { path.f32(0.0) }
+        path.bool(true)
+        assert(of(down(mut t, client, "sync_entity_position", path), 24).contains("spawn_entity_living 24"), "{client}")
+        assert(down(mut t, client, "spawn_entity", spawn(25, 16.9, 3.0)).is_empty())
+        var steps = numbers([25, 5])
+        steps.bool(false)
+        for _ in 0..2 {
+            steps.varint(1)
+            for v in [-2048i16, 0i16, 0i16] { steps.i16(v) }
+        }
+        assert(of(down(mut t, client, "rel_entity_move", steps), 25).contains("spawn_entity_living 25"), "{client}")
+        // One that walks out of the chunk that comes then.
+        assert(down(mut t, client, "spawn_entity", spawn(23, 32.4, 3.0)).is_empty())
+        assert(down(mut t, client, "rel_entity_move", walked(23)).is_empty())
+        assert(down(mut t, client, "map_chunk", chunk(2, 0)).is_empty(), "{client}")
+        assert(of(down(mut t, client, "map_chunk", chunk(1, 0)), 23).contains("spawn_entity_living 23"), "{client}")
+    }
+}
+
+// Half a block against x.
+fn walked(mob: i32) -> Writer {
+    var w = numbers([mob, 1])
+    w.i16(-2048)
+    w.i16(0)
+    w.i16(0)
+    return w
+}
+
+@test
 fn a_mob_that_is_gone_before_its_chunk_never_comes() {
     for client in [47, 340] {
         var t = playing(client)

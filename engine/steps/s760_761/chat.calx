@@ -1,4 +1,4 @@
-/// Chat and the player list of step s760_761, going down: a 1.19.3 (761) server, a 1.19.2 (760)
+/// Chat of step s760_761, going down: a 1.19.3 (761) server, a 1.19.2 (760)
 /// client. `docs/steps/notes/s760_761.md` ("Chat signing") has the choice and its cost; in
 /// short, nothing signed crosses this step:
 ///
@@ -22,8 +22,6 @@ import step.{Ctx, Handler}
 import steps.s760_761.store.{Store}
 import wire.{MAX_STRING, Writer}
 
-const MAX_LIST: usize = 1048576
-
 /// The longest JSON text a component may be (`FriendlyByteBuf.writeComponent`).
 const MAX_JSON: i32 = 262144
 
@@ -33,23 +31,6 @@ const SIGNATURE: usize = 256
 /// How many messages a last-seen list holds at most (`LastSeenMessages.LAST_SEEN_MESSAGES_MAX`,
 /// 1.19.3: 20).
 const LAST_SEEN: usize = 20
-
-/// The bits of 1.19.3's `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action`, in
-/// order: add_player, initialize_chat, update_game_mode, update_listed, update_latency,
-/// update_display_name).
-const ADD_PLAYER: u8 = 0x01
-const INITIALIZE_CHAT: u8 = 0x02
-const UPDATE_GAME_MODE: u8 = 0x04
-const UPDATE_LISTED: u8 = 0x08
-const UPDATE_LATENCY: u8 = 0x10
-const UPDATE_DISPLAY_NAME: u8 = 0x20
-
-/// 1.19.2's `player_info` actions (`ClientboundPlayerInfoPacket.Action`).
-const ACTION_ADD: i32 = 0
-const ACTION_GAME_MODE: i32 = 1
-const ACTION_LATENCY: i32 = 2
-const ACTION_DISPLAY_NAME: i32 = 3
-const ACTION_REMOVE: i32 = 4
 
 /// `player_chat` (vanilla `player_chat`): an unsigned 1.19.2 message, as a vanilla 1.19.2
 /// offline server sends one (captured): no previous signature, an empty signature, no
@@ -224,132 +205,6 @@ impl Handler<Store> for ServerData {
         if try ctx.r.bool() { ctx.chat_refused() }
         ctx.w.bool(false)
         ctx.w.bool(false)
-    }
-}
-
-/// `player_info` (vanilla `player_info_update`): 1.19.3's set of actions on each entry becomes
-/// 1.19.2's one action per packet. An added player is one `add_player` entry carrying the game
-/// mode, latency and display name the same packet sets (0, 0 and none where it doesn't: the
-/// values a 1.19.3 client starts from), with no profile key. Without an added player, the game
-/// mode, latency and display name updates are a packet each. `initialize_chat` (a chat session)
-/// and `update_listed` have no 1.19.2 form: 1.19.2 lists every player it knows.
-pub struct PlayerInfo {}
-
-impl Handler<Store> for PlayerInfo {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let actions = try ctx.r.u8()
-        let n = try ctx.r.count(MAX_LIST)
-        var add = Writer.new()
-        var game_mode = Writer.new()
-        var latency = Writer.new()
-        var display = Writer.new()
-        for _ in 0usize..n {
-            let uuid = try ctx.r.bytes(16usize)
-            var entry = Writer.new()
-            if (actions & ADD_PLAYER) != 0 {
-                entry.string(try ctx.r.string(16), 16)
-                let properties = try ctx.r.count(MAX_LIST)
-                entry.varint(i32.wrap(properties))
-                for _ in 0usize..properties {
-                    entry.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                    entry.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                    let signed = try ctx.r.present()
-                    entry.present(signed)
-                    if signed {
-                        entry.string(try ctx.r.string(MAX_STRING), MAX_STRING)
-                    }
-                }
-            }
-            if (actions & INITIALIZE_CHAT) != 0 {
-                if try ctx.r.present() {
-                    // Session UUID, expiry, the key and Mojang's signature over it.
-                    try ctx.r.skip(24usize)
-                    _ = try ctx.r.byte_array(512usize)
-                    _ = try ctx.r.byte_array(4096usize)
-                }
-            }
-            var mode = 0
-            if (actions & UPDATE_GAME_MODE) != 0 {
-                mode = try ctx.r.varint()
-                game_mode.raw(uuid)
-                game_mode.varint(mode)
-            }
-            if (actions & UPDATE_LISTED) != 0 {
-                _ = try ctx.r.bool()
-            }
-            var ping = 0
-            if (actions & UPDATE_LATENCY) != 0 {
-                ping = try ctx.r.varint()
-                latency.raw(uuid)
-                latency.varint(ping)
-            }
-            var name: String? = none
-            if (actions & UPDATE_DISPLAY_NAME) != 0 {
-                if try ctx.r.present() {
-                    name = some(try ctx.r.string(MAX_JSON))
-                }
-                display.raw(uuid)
-                write_name(mut display, name)
-            }
-            if (actions & ADD_PLAYER) != 0 {
-                add.raw(uuid)
-                add.raw(entry.into_bytes())
-                add.varint(mode)
-                add.varint(ping)
-                write_name(mut add, name)
-                // No profile key.
-                add.present(false)
-            }
-        }
-        if (actions & ADD_PLAYER) != 0 {
-            send(mut ctx, ACTION_ADD, n, add)
-            return
-        }
-        if (actions & UPDATE_GAME_MODE) != 0 {
-            send(mut ctx, ACTION_GAME_MODE, n, game_mode)
-        }
-        if (actions & UPDATE_LATENCY) != 0 {
-            send(mut ctx, ACTION_LATENCY, n, latency)
-        }
-        if (actions & UPDATE_DISPLAY_NAME) != 0 {
-            send(mut ctx, ACTION_DISPLAY_NAME, n, display)
-        }
-    }
-}
-
-fn write_name(w: mut Writer, name: String?) {
-    match name {
-        some(text) => {
-            w.present(true)
-            w.string(text, MAX_JSON)
-        },
-        none => w.present(false),
-    }
-}
-
-fn send(ctx: mut Ctx<Store>, action: i32, n: usize, entries: own Writer) {
-    if n == 0usize {
-        return
-    }
-    var w = Writer.new()
-    w.varint(action)
-    w.varint(i32.wrap(n))
-    w.raw(entries.into_bytes())
-    ctx.to_client("player_info", w)
-}
-
-/// `player_remove` (vanilla `player_info_remove`), which 1.19.2 doesn't have: `player_info`
-/// with `remove_player` and the same UUIDs.
-pub struct PlayerRemove {}
-
-impl Handler<Store> for PlayerRemove {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let n = try ctx.r.count(MAX_LIST)
-        var w = Writer.new()
-        w.varint(ACTION_REMOVE)
-        w.varint(i32.wrap(n))
-        try ctx.r.copy_to(mut w, n * 16usize)
-        ctx.to_client("player_info", w)
     }
 }
 

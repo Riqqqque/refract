@@ -28,6 +28,9 @@ pub fn step() -> Step {
     t.rewrite<SpawnPlayer>(down, play, cb, "named_entity_spawn")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 10.
+    t.plain_below(down, play, cb, "entity_metadata", 10)
     t.custom<EntityStatus>(down, play, cb, "entity_status")
     t.rewrite<Equipment>(down, play, cb, "entity_equipment")
     t.custom<GameState>(down, play, cb, "game_state_change")

@@ -79,3 +79,17 @@ override s340_393 block down stone_brick_slab[type=double,waterlogged=true] -> 4
 override s340_393 block down nether_brick_slab[type=double,waterlogged=true] -> 43:14 -- the same bricks as 43:6
 override s340_393 block down mushroom_stem[down=true,east=false,north=true,south=true,up=true,west=true] -> 100:15 -- the same stem as 99:15
 override s340_393 block down mushroom_stem[down=true,east=false,north=true,south=true,up=false,west=true] -> 100:10 -- the same stem as 99:10
+
+# A dropper has its front on any of the six sides. The crafter's front is the first of its two words.
+override s764_765 block down crafter[orientation=down_east] -> dropper[facing=down] -- its front
+override s764_765 block down crafter[orientation=down_north] -> dropper[facing=down] -- its front
+override s764_765 block down crafter[orientation=down_south] -> dropper[facing=down] -- its front
+override s764_765 block down crafter[orientation=down_west] -> dropper[facing=down] -- its front
+override s764_765 block down crafter[orientation=up_east] -> dropper[facing=up] -- its front
+override s764_765 block down crafter[orientation=up_north] -> dropper[facing=up] -- its front
+override s764_765 block down crafter[orientation=up_south] -> dropper[facing=up] -- its front
+override s764_765 block down crafter[orientation=up_west] -> dropper[facing=up] -- its front
+override s764_765 block down crafter[orientation=west_up] -> dropper[facing=west] -- its front
+override s764_765 block down crafter[orientation=east_up] -> dropper[facing=east] -- its front
+override s764_765 block down crafter[orientation=north_up] -> dropper[facing=north] -- its front
+override s764_765 block down crafter[orientation=south_up] -> dropper[facing=south] -- its front
