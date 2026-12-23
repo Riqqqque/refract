@@ -503,6 +503,32 @@ fn a_client_without_displays_gets_fewer() {
 }
 
 @test
+fn a_side_between_two_whole_blocks_isnt_shown() {
+    // Only up to 1.13.2 whole blocks have coats.
+    let looks = looks_for(340)
+    var laid = Laid.new()
+    laid.dress(looks.coats, looks.how)
+    laid.serve(340)
+    laid.went((0.5, 68.0, 0.5))
+    var state = -1
+    for (first, _) in laid.coats.runs() { if state == -1 and fills(laid.coats.sides(first)) { state = first } }
+    assert(state != -1)
+    let middle = Position { x: 5, y: 68, z: 5 }
+    laid.set(middle, state)
+    assert(laid.nearest((0.5, 68.0, 0.5))[0].2 == laid.coats.sides(state))
+    let (alone, _, _) = told(laid.look())
+    assert(alone > 0usize)
+    for (x, y, z) in [(4, 68, 5), (6, 68, 5), (5, 67, 5), (5, 69, 5), (5, 68, 4), (5, 68, 6)] { laid.set(Position { x: x, y: y, z: z }, state) }
+    for (at, _, sides) in laid.nearest((0.5, 68.0, 0.5)) {
+        assert(((sides >> 3) & 63).count_ones() == (if at.x == 5 and at.y == 68 and at.z == 5 { 0 } else { 5 }))
+    }
+    // The one in the middle loses its own, and gets them back with the first that goes.
+    assert(told(laid.look()).2 == alone)
+    laid.set(Position { x: 4, y: 68, z: 5 }, 1)
+    assert(laid.due() and told(laid.look()).0 > 0usize)
+}
+
+@test
 fn what_was_shown_in_another_world_goes() {
     var laid = dressed((0.5, 64.0, 0.5))
     let (state, _) = stairs(laid)
