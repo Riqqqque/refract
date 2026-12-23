@@ -108,7 +108,8 @@ export function sampleCrowd ({ xlate, record, clients, crowd, top = 60, log = ()
 
 /**
  * Which functions the engine spends its work in for each protocol, in instructions that valgrind counts: the same on every
- * machine and every time, unlike time. `own` is what a function did itself, `with` what it did with all it called.
+ * machine and every time, unlike time. `own` is what a function did itself, `with` what it did with all it called, and
+ * `callers` who asked the dearest ones for it, with how often each did.
  */
 export function countInstructions ({ xlate, record, clients, packets = 20000, top = 30, log = () => {} }) {
   const once = fs.readFileSync(record)
@@ -122,12 +123,29 @@ export function countInstructions ({ xlate, record, clients, packets = 20000, to
       const run = spawnSync('valgrind', ['--tool=callgrind', `--callgrind-out-file=${file}`, path.resolve(xlate), '--server', '779', '--client', String(protocol), '--state', 'join', '--bound', 'clientbound'], { input, maxBuffer: 2 ** 31 - 1 })
       const total = Number(/Collected : (\d+)/.exec(String(run.stderr))?.[1])
       if (!total) throw new Error(`valgrind said: ${String(run.error ?? run.stderr).slice(-600)}`)
-      const table = inclusive => execFileSync('callgrind_annotate', ['--auto=no', '--threshold=100', `--inclusive=${inclusive}`, file], { encoding: 'utf8', maxBuffer: 2 ** 28 }).split('\n')
+      const annotate = (...options) => execFileSync('callgrind_annotate', ['--auto=no', '--threshold=100', ...options, file], { encoding: 'utf8', maxBuffer: 2 ** 30 }).split('\n')
+      const table = inclusive => annotate(`--inclusive=${inclusive}`)
         .map(l => /^\s*([\d,]+) \([\s\d.]+%\)\s+(?:\S*:)?(.+?)(?: \[.*\])?$/.exec(l)).filter(Boolean).map(([, n, name]) => [Number(n.replaceAll(',', '')), name]).filter(([, name]) => name !== 'PROGRAM TOTALS')
-      all[protocol] = { total, own: table('no').slice(0, 200), with: table('yes').slice(0, 200) }
+      const own = table('no').slice(0, 200)
+      all[protocol] = { total, own, with: table('yes').slice(0, 200), callers: callersOf(annotate('--tree=caller'), new Set(own.slice(0, 16).map(([, name]) => name))) }
       log(`${gameVersionOf(protocol)}: ${(total / 1e6).toFixed(0)} million instructions for ${Math.min(packets, frames.length)} packets`)
       for (const [n, name] of all[protocol].own.slice(0, top)) log(`    ${(100 * n / total).toFixed(1).padStart(5)} %  ${name}`)
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
   return all
+}
+
+/** Who calls each of `names`, from what callgrind_annotate writes with `--tree=caller`: the callers first, marked `<`, then the function, marked `*`. */
+export function callersOf (lines, names) {
+  const callers = {}
+  let above = []
+  for (const line of lines) {
+    const m = /^\s*([\d,]+) \([\s\d.]+%\)\s+([<*>])\s+(?:\S*:)?(.+?)(?: \(([\d,]+)x\))?(?: \[.*\])?$/.exec(line)
+    if (!m) { above = []; continue }
+    const [, cost, mark, name, times] = m
+    if (mark === '<') above.push([Number(cost.replaceAll(',', '')), Number((times ?? '0').replaceAll(',', '')), name])
+    if (mark === '*' && names.has(name)) callers[name] = above.sort((a, b) => b[0] - a[0]).slice(0, 24)
+    if (mark !== '<') above = []
+  }
+  return callers
 }
