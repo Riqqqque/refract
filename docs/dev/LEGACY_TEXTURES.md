@@ -800,7 +800,7 @@ A web server that can't hand out part of a file gives all of it to each piece, s
 - **Disk.** There are 16 packs of Refract's up to 1.20.2, and Calcite keeps a copy of each that is up. So with every version seen a pack of 10 MB takes 320 MB, one of 25 MB 800, and once more its own size for its pieces. Each is made only when its first
   player comes. A plugin may have 512 MiB up at a time, which a pack of 50 MB reaches with ten versions: players on the eleventh get the server's own alone.
 - **A plugin's pack** is joined in the same way, whenever it comes. It takes the place of the server's own up to 1.20.2, as it does without Refract, so the joined one is then made of that pack and Refract's.
-  Calcite gives out all of a pack of its own until [#1598](https://github.com/ellipog/calcite/pull/1598) is in, so without that only a plugin's pack up to 1 MB is joined.
+  Refract fetches it from this server in pieces, which Calcite gives out since [#1598](https://github.com/ellipog/calcite/pull/1598). Its public nightly of 23 December has that.
 - **A player who said no** to a pack isn't asked about Refract's again when another one comes.
 - **1.8** follows `newer_textures_1_8`: the question that crashes a game without the folder is the server's own there, and Refract's changes nothing in it.
 - The file is the owner's work. It stays in the server's folder and goes to its players only.
