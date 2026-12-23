@@ -136,6 +136,13 @@ fn toward(block: i32, eye: f64) -> i32 {
     return if eye > f64(block) + 1.0 { 1 } else if eye < f64(block) { -1 } else { 0 }
 }
 
+// How many displays the block at `at` takes, of which `sides` says what `Coats.sides` does.
+fn takes(sides: i32, at: Position, eye: Place) -> usize {
+    var out = usize.wrap(sides & 7)
+    for side in 1..7 { if (sides >> (side + 2)) & 1 == 1 and faces(side, at, eye) { out += 1usize } }
+    return out
+}
+
 // Whether a player can come to see `side` of the block at `at` before the nearest are looked for again.
 fn faces(side: i32, at: Position, eye: Place) -> bool {
     let near = AGAIN + 0.5
@@ -238,7 +245,9 @@ impl Laid {
             }
         }
         sections.sort_by(|a, b| a.0.cmp(b.0))
-        // How many models there are at each distance.
+        // Most blocks near each other are of a few states.
+        var known = Map<i32, i32>()
+        // How many displays there are at each distance.
         var counts = List<usize>()
         for _ in 0..FAR * FAR + 1 { counts.push(0) }
         var all = List<(i32, Position, i32)>()
@@ -252,8 +261,10 @@ impl Laid {
                 let at = Position { x: x + (index & 15), y: found[i].section * 16 + (index >> 8), z: z + ((index >> 4) & 15) }
                 let away = far(at, eye)
                 if away > FAR * FAR { continue }
-                counts[usize.wrap(away)] += usize.wrap(block & 7)
-                all.push((away, at, (block >> 3) & 0xFFFF))
+                let state = (block >> 3) & 0xFFFF
+                if not known.contains(state) { known.insert(state, self.coats.sides(state)) }
+                counts[usize.wrap(away)] += takes(known.get(state) ?? 0, at, eye)
+                all.push((away, at, state))
             }
         }
         var (limit, sum) = (0, 0usize)

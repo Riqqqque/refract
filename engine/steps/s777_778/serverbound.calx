@@ -164,13 +164,16 @@ fn put(w: mut Writer, place: Place) {
 }
 
 /// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client's
-/// next move says.
+/// next move says to `obstacles`. That may be a second away, so what is near them now is shown by the place in this one.
 pub struct Arrived {}
 
 impl Handler<Store> for Arrived {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.obstacles.put()
+        _ = try ctx.r.varint()
+        ctx.store.coats.went((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
         ctx.pass()
+        try lay(mut ctx)
     }
 }
 

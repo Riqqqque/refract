@@ -91,6 +91,14 @@ impl Coats {
         return i32.wrap(self.patterns[self.blocks[block].pattern][at].len())
     }
 
+    /// The sides the models over `state` are shown from, a bit for each, over 3 bits of how many are shown from its own place.
+    pub fn sides(self, state: i32) -> i32 {
+        let (block, at) = self.find(state) else return 0
+        var out = 0
+        for n in self.patterns[self.blocks[block].pattern][at] { if n & 7 == 0 { out += 1 } else { out = out | (4 << (n & 7)) } }
+        return out
+    }
+
     // Which of the blocks `state` is one of, and which state of it.
     fn find(self, state: i32) -> (usize, usize)? {
         var (low, high) = (0usize, self.blocks.len())
