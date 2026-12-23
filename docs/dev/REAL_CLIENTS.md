@@ -58,8 +58,11 @@ then `refract.calcite` was put in `plugins/` and it was started again. No settin
 the world's seed are the harness's, and the world is an ordinary one. It takes no `settings` and no `pack`.
 
 The player says yes to the pack where the game asks, looks around, walks, chats, runs `/give` as an operator, breaks a pale oak log,
-sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, hits a
+sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, opens every other kind of window, hits a
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
+
+The windows are the 22 in `WINDOWS` of `lib/real-client/tour.js`, from a furnace that is burning to a llama with a chest. A new kind of window goes there too. The game has to open each of them and still be there: from 1.21.2 on a game leaves the server
+when it gets a number its window has no place for, and up to 26.2 a brewing stand did that, unseen, because the bots took any number. There is a picture of each, but only one that didn't open is on the sheets of pictures.
 
 It waits for the thing itself wherever something shows it: the server's answer, the game's own log, which tells an operator what the console has done (`t.tell`), or the picture. The right edge of the
 hotbar is the same in every version, so a picture that has it as it is has no window, menu or loading screen over the game (`t.seesGame`, `t.seesWindow`). A fixed wait is left only before a picture for a person to look at. Use these in a new scene too.
@@ -67,8 +70,8 @@ hotbar is the same in every version, so a picture that has it as it is has no wi
 The server is asked what came of each part. The run also fails when the connection is lost, when Refract reports a packet it couldn't translate, and on any error
 in the client's log but those a client without an account always has (`ITS_OWN` in `lib/real-client/logs.js`), and what the game's sound engine says by itself as the player changes worlds.
 That is `Stop: Invalid name parameter.`, and up to 1.13.2 `Error in class 'Source'` with `Channel null in method 'stop'`: word for word, from the sound engine's own thread, within five seconds of a change of world, and only on the versions
-that have said it on Mojang's own server without Refract (`SOUND_ENGINE` in the same file has them, with the runs). There it came 10 times in 2,200 changes. Each report counts these lines on every version, and the run's table says how often they came in all visits
-together, so that one can see if it becomes more. On any other version the line is an error. When it is all that was wrong, the report says where it was seen without Refract, and the visit is played once more: the second one counts, and
+that have said it on Mojang's own server without Refract (`SOUND_ENGINE` in the same file has them, with the runs). There it came 34 times in 8,600 changes. Each report counts these lines on every version, and the run's table says how often they came in all visits
+together, so that one can see if it becomes more. On any other version the line is an error. When it is all that was wrong, the report says on how many versions it was seen without Refract, and the visit is played once more: the second one counts, and
 the first is beside it in `refract-first`.
 Up to 1.10.2 a game that draws a frame between the two packets a dropped item comes in says `Item entity <id> has no item?!`, and shows a block of stone for that frame. It does so on Mojang's own server too, for one item in 2,000
 to 30,000 that come into sight (`LATE_ITEM` in the same file has the versions and the runs). So the line is let through on those versions when it is no more than one frame of an item, which is three lines, and no more than two items of a visit. The report counts
@@ -190,6 +193,7 @@ A scene is a JSON object. Every part is optional, and they are played in this or
 | `beside` | Test plugins on the server beside Refract, by their folder in `tests/harness/plugins`: `["song"]` has `/own-song` for the player to say, which puts a disc whose song is written out in the stack in the middle of the inventory's first row. The game's commands can't make one. `["header"]` has `/own-header`, which puts plain words over and under the player list (`tests/harness/scenes/plain-words.json`). `["shown"]` has `/see <what>`, for what plugins show one player through Calcite: `holograms`, `people`, `displays`, `sidebar`, `scores`, `team`, `players`, `bars`, `blocks`, `border`, `question` and `camera`; `/see less` changes them and `/see nothing` takes them away (`shown-by-plugins.json`). The run builds them. On your own machine `bash tests/harness/plugins/build.sh song` puts it beside `refract.calcite`. |
 | `own` | With `pack` set to `own`: `{"items": ["saddle"], "blocks": ["tnt"]}` has the server's pack change these as well. They look like its pink diamond. With `"sounds": ["block.deepslate.step"]` the pack brings the newest game's recording of each as a sound of its own, `own:block.deepslate.step`. |
 | `operator` | `true` for a player who is an operator from before they join. |
+| `protected` | How many blocks around the world's spawn only operators may change, `spawn-protection` in `server.properties`. It holds as soon as the server has an operator, such as after the command `op Somebody`, and until the last is gone. |
 | `subtitles` | `true` to have the client write the sounds it plays in the corner, as its own setting does (1.9 and newer). That is how to see on a picture what a player hears. `sounds` below reads it from the game's own log. |
 | `max_fps` | How many pictures a second the game may draw, which is 30 unless you say otherwise. `260` lifts the limit, to read on the debug screen what something costs it. |
 | `commands` | Server commands, in 26.4.1's syntax and without the slash. `{player}` is the player's name. |
