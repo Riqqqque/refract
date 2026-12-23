@@ -58,6 +58,7 @@ pub fn step() -> Step {
     t.rewrite<Explode>(down, play, cb, "explosion")
     t.rewrite<LevelParticles>(down, play, cb, "world_particles")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.through<Chunk>("map_chunk")
     t.rewrite<UpdateLight>(down, play, cb, "update_light")
     t.rewrite<PlayerChat>(down, play, cb, "player_chat")
     t.rewrite<Advancements>(down, play, cb, "advancements")

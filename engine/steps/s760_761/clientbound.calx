@@ -6,15 +6,17 @@ module steps.s760_761.clientbound
 import nbt.tag.{Form, copy, skip}
 import std.nbt.{Tag}
 import session.{Codec}
-import step.{LoginHandler, Ctx, Handler}
+import step.{Ctx, Handler, LoginHandler, Through}
 import steps.s760_761.players
 import steps.s760_761.store.{BAMBOO_WOOD, BOAT, BOAT_WOOD, CAMEL, CAMEL_COAT, CAMEL_FIRST, CHEST_BOAT, CLOUD_RADIUS, EFFECT_CLOUD, FALLING_BLOCK, OAK_WOOD, Store, new_store, old_block_entity}
 import types.chunk.{sections_counted}
+import types.column.{Column}
 import types.stats
 import types.substitute.{note}
 import types.tags.{members, restore}
 import types.v119
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -349,24 +351,42 @@ impl Handler<Store> for Chunk {
         ctx.w.measured(part)
         ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
-        var kept = 0
-        var entities = Writer.new()
-        for _ in 0usize..n {
-            // Packed X and Z, Y, type, data.
-            let at = try ctx.r.bytes(3usize)
-            let kind = old_block_entity(try ctx.r.varint())
-            if let k = kind {
-                entities.raw(at)
-                entities.varint(k)
-                try nbt(mut ctx.r, mut entities)
-                kept += 1
-            } else {
-                try skip(mut ctx.r, Form.Named)
-            }
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(entities.into_bytes())
+        var written = Writer.new()
+        ctx.w.varint(try entities(n, mut ctx.r, mut written))
+        ctx.w.raw(written.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk that 1.19.2 has too, and gives how many those are.
+fn entities(n: usize, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    var kept = 0
+    for _ in 0usize..n {
+        // Packed X and Z, Y, type, data.
+        let at = try r.bytes(3usize)
+        let kind = old_block_entity(try r.varint())
+        if let k = kind {
+            w.raw(at)
+            w.varint(k)
+            try nbt(mut r, mut w)
+            kept += 1
+        } else {
+            try skip(mut r, Form.Named)
+        }
+    }
+    return kept
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if store.sections >= 0 and usize.wrap(store.sections) != column.sections.len() { return false }
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try entities(usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

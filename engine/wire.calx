@@ -511,6 +511,31 @@ impl Reader {
         return out
     }
 
+    /// Adds the next `n` VarInts to the end of `out`.
+    pub fn varints_onto(mut self, n: usize, out: mut List<i32>) ! WireError {
+        let size = self.end
+        let want = out.len() + n
+        var at = self.at
+        while out.len() < want and at + 2usize < size {
+            let a = self.data[at]
+            let b = self.data[at + 1usize]
+            if a < 128 {
+                out.push(i32(a))
+                at += 1usize
+            } else if b < 128 {
+                out.push(i32(a & 127) | (i32(b) << 7))
+                at += 2usize
+            } else if self.data[at + 2usize] < 128 {
+                out.push(i32(a & 127) | (i32(b & 127) << 7) | (i32(self.data[at + 2usize]) << 14))
+                at += 3usize
+            } else {
+                break
+            }
+        }
+        self.at = at
+        while out.len() < want { out.push(try self.varint()) }
+    }
+
     /// The next `n` 32-bit integers.
     pub fn i32s(mut self, n: usize) -> List<i32> ! WireError {
         if n > (self.end - self.at) / 4usize { fail self.short(n * 4usize) }
@@ -951,6 +976,9 @@ impl Writer {
         return self.data.len()
     }
 
+    /// The byte written at `i`.
+    pub fn at(self, i: usize) -> u8 { return self.data[i] }
+
     /// Forgets the bytes and the problem, and keeps the buffer.
     pub fn clear(mut self) {
         self.data.clear()
@@ -1093,9 +1121,13 @@ impl Writer {
     }
 
     /// Each of `values` as a VarInt, without their count.
-    pub fn varints(mut self, values: List<i32>) {
-        self.data.reserve(values.len() * 2usize)
-        for v in values {
+    pub fn varints(mut self, values: List<i32>) { self.varint_range(values, 0usize, values.len()) }
+
+    /// Those of `values` from `from` to before `to`, each as a VarInt.
+    pub fn varint_range(mut self, values: List<i32>, from: usize, to: usize) {
+        self.data.reserve((to - from) * 2usize)
+        for i in from..to {
+            let v = values[i]
             if v >= 0 and v < 16384 {
                 if v >= 128 {
                     self.data.push(u8.wrap(v) | 128)
@@ -1227,6 +1259,9 @@ impl Writer {
     pub fn raw(mut self, bytes: List<u8>) {
         self.data.extend(bytes)
     }
+
+    /// What `other` holds from `from` up to `to`.
+    pub fn part_of(mut self, other: Writer, from: usize, to: usize) { self.raw_range(other.data, from, to) }
 
     /// The bytes of `bytes` from `from` up to `to`, as they are. A range that isn't inside
     /// `bytes` is cut to what is.

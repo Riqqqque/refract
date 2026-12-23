@@ -75,6 +75,7 @@ pub fn step() -> Step {
     t.rewrite<AddTransientBlock>(down, play, cb, "add_transient_block")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.through<Chunk>("map_chunk", opens: true)
     t.custom<UnloadChunk>(down, play, cb, "unload_chunk")
     t.rewrite<ChunkBiomes>(down, play, cb, "chunk_biomes")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")

@@ -42,6 +42,7 @@ pub fn step() -> Step {
 
     // Blocks and block entities.
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.through<Chunk>("map_chunk")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<BlockChange>(down, play, cb, "block_change")
     t.rewrite<BlockAction>(down, play, cb, "block_action")

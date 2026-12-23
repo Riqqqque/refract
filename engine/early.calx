@@ -14,6 +14,7 @@ module early
 
 import hold.{Kept}
 import mappings.mobs.{NEWEST}
+import whereabouts.{Moves, moves, place}
 import wire.{Reader, WireError, Writer}
 
 /// The last protocol (1.13.2) whose game has the queue.
@@ -51,12 +52,12 @@ pub struct Early {
     moments: List<i32>
     latest: List<i32>
     moves: List<i32>
+    ways: Moves
 }
 
 // A mob that waits: where it is, its chunk, what the server has said of it, and whether it goes without its chunk.
 struct Waiting {
-    x: f64
-    z: f64
+    at: (f64, f64, f64)
     chunk: i64
     packets: List<Told>
     full: bool
@@ -91,10 +92,6 @@ enum Fate {
     Fewer(List<i32>)
 }
 
-fn place(names: List<String>, name: str) -> i32 {
-    return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
-}
-
 fn places(names: List<String>, wanted: List<str>) -> List<i32> {
     var out: List<i32> = []
     for name in wanted { out.push(place(names, name)) }
@@ -102,12 +99,6 @@ fn places(names: List<String>, wanted: List<str>) -> List<i32> {
 }
 
 fn key(x: i32, z: i32) -> i64 { return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF) }
-
-fn place_at(r: mut Reader) -> (f64, f64) ! WireError {
-    let x = try r.f64()
-    _ = try r.f64()
-    return (x, try r.f64())
-}
 
 fn along(v: f64) -> i32 { return i32.saturate((v / 16.0).floor()) }
 
@@ -130,6 +121,7 @@ pub fn early(client: i32, server: i32, packets: List<String>) -> Early? {
         moments: places(packets, MOMENTS.to_list()),
         latest: places(packets, LATEST.to_list()),
         moves: places(packets, MOVES.to_list()),
+        ways: moves(packets),
     })
 }
 
@@ -226,13 +218,11 @@ impl Early {
             let mob = try r.varint()
             try r.skip(16usize)
             _ = try r.varint()
-            let x = try r.f64()
-            _ = try r.f64()
-            let z = try r.f64()
-            let chunk = key(along(x), along(z))
+            let at = (try r.f64(), try r.f64(), try r.f64())
+            let chunk = key(along(at.0), along(at.2))
             _ = a.take(mob)
             if not a.joined or a.chunks.contains(chunk) or a.leaving == some(mob) { return Fate.Goes }
-            a.mobs.insert(mob, Waiting { x: x, z: z, chunk: chunk, packets: [], full: false })
+            a.mobs.insert(mob, Waiting { at: at, chunk: chunk, packets: [], full: false })
             return Fate.Waits(mob, mob)
         } else if id == self.removed {
             let count = try r.count(MAX_LIST)
@@ -269,45 +259,11 @@ impl Early {
         return Fate.Goes
     }
 
-    // Where a mob at `x` and `z` is after packet `id`, as the server writes them (docs/steps/notes/s777_778.md).
-    fn moved(self, id: i32, body: List<u8>, x: f64, z: f64) -> (f64, f64) ! WireError {
+    fn after(self, id: i32, body: List<u8>, at: (f64, f64, f64)) -> (f64, f64, f64) ! WireError {
+        if not self.ways.has(id) { return at }
         var r = Reader.new(body.copy())
-        var to = (x, z)
-        if id == self.moves[0] or id == self.moves[1] {
-            _ = try r.varint()
-            let steps = (try r.varint()) >> 1
-            if steps > 0 { _ = try r.bool() }
-            for _ in 0..steps.max(1) {
-                if steps > 0 { _ = try r.varint() }
-                let dx = f64(try r.i16()) / 4096.0
-                _ = try r.i16()
-                to = (to.0 + dx, to.1 + f64(try r.i16()) / 4096.0)
-            }
-        } else if id == self.place {
-            _ = try r.varint()
-            // One place, or those on the way with the time of each.
-            let path = try r.varint() == 1
-            let stops = if path { try r.count(MAX_LIST) } else { 1usize }
-            for _ in 0usize..stops {
-                to = try place_at(mut r)
-                if path { _ = try r.varint() }
-            }
-        } else if id == self.moves[3] {
-            _ = try r.varint()
-            for _ in 0usize..(try r.count(MAX_LIST)) {
-                to = try place_at(mut r)
-                // The speed, two angles and the weight.
-                try r.skip(30usize)
-            }
-        } else if id == self.moves[4] {
-            _ = try r.varint()
-            let there = try place_at(mut r)
-            // The speed and the angles, then which parts are added to what was.
-            try r.skip(32usize)
-            let added = try r.i32()
-            to = (if added & 1 != 0 { x + there.0 } else { there.0 }, if added & 4 != 0 { z + there.1 } else { there.1 })
-        }
-        return to
+        _ = try r.varint()
+        return try self.ways.after(id, mut r, at)
     }
 
     // Adds what the server says of a mob that waits, in place of what it makes needless.
@@ -319,10 +275,9 @@ impl Early {
         } else if self.latest.contains(id) {
             waiting.packets.retain(|t| t.packet.id != id)
         }
-        if let ok(to) = self.moved(id, told.packet.body, waiting.x, waiting.z) {
-            waiting.x = to.0
-            waiting.z = to.1
-            let chunk = key(along(to.0), along(to.1))
+        if let ok(to) = self.after(id, told.packet.body, waiting.at) {
+            waiting.at = to
+            let chunk = key(along(to.0), along(to.2))
             if chunk != waiting.chunk and a.chunks.contains(chunk) { a.ready.push_last(mob) }
             waiting.chunk = chunk
         }
