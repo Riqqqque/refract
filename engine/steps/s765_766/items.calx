@@ -21,6 +21,7 @@ import std.json.{Json, parse}
 import std.nbt.{Tag}
 import steps.s340_393.items.{egg_mob}
 import steps.s765_766.store.{Store, named}
+import textures.trims.{copper_tag, is_copper}
 import types.heads.{give_id}
 import types.inside.{Held}
 import types.json_text.{stored_json, stored_page}
@@ -527,7 +528,9 @@ fn component(s: Store, kind: i32, r: mut Reader, p: mut Parts, depth: i32) ! Err
             if not (try r.bool()) {
                 p.hide |= HIDE_UPGRADES
             }
-            if let m = material {
+            if is_copper(pattern?.copy() ?? String()) {
+                p.tag.insert(String("Trim"), copper_tag())
+            } else if let m = material {
                 if let pa = pattern {
                     var trim = LinkedMap<String, Tag>()
                     trim.insert(String("material"), Tag.String(m))
@@ -808,7 +811,8 @@ fn skip_set(r: mut Reader) ! Error {
 
 // A holder of a synchronized registry (`trim_material`, `trim_pattern`, `banner_pattern`): the
 // entry's ID plus one, or 0 and the entry inline (1.20.6 stream codecs). The entry's name in
-// the server's registry, or none for an inline one, which 1.20.4's NBT can't name.
+// the server's registry, or none for an inline one, which 1.20.4's NBT can't name. The pattern that shows copper armor
+// (`textures.trims`) has its own name.
 fn holder_name(s: Store, r: mut Reader, registry: str) -> String? ! Error {
     let v = try r.varint()
     if v != 0 {
@@ -827,10 +831,11 @@ fn holder_name(s: Store, r: mut Reader, registry: str) -> String? ! Error {
         _ = try nbt_of(mut r)
     } else if registry == "minecraft:trim_pattern" {
         // Asset, template item, description, decal.
-        _ = try r.string(MAX_STRING)
+        let asset = try r.string(MAX_STRING)
         _ = try r.varint()
         _ = try nbt_of(mut r)
         _ = try r.bool()
+        if is_copper(asset) { return some(asset) }
     } else {
         // Asset, translation key.
         _ = try r.string(MAX_STRING)

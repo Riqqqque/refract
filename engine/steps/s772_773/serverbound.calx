@@ -3,7 +3,7 @@
 ///
 /// Item stacks change (item and component IDs, and the forms of `entity_data`,
 /// `block_entity_data` and `profile`), the debug sample request became a subscription list, and
-/// the client's rotation is watched for `player_rotation`.
+/// the client's rotation is watched for `player_rotation`, and its place for `figures`.
 module steps.s772_773.serverbound
 
 import step.{Ctx, Handler}
@@ -79,14 +79,28 @@ impl Handler<Store> for Look {
     }
 }
 
-/// `position_look` (vanilla `move_player_pos_rot`): the same.
+/// `position` (vanilla `move_player_pos`): only watched, for the place.
+pub struct Position {}
+
+impl Handler<Store> for Position {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        try stands(mut ctx)
+        ctx.pass()
+    }
+}
+
+fn stands(ctx: mut Ctx<Store>) ! Error {
+    ctx.store.figures.x = try ctx.r.f64()
+    ctx.store.figures.y = try ctx.r.f64()
+    ctx.store.figures.z = try ctx.r.f64()
+}
+
+/// `position_look` (vanilla `move_player_pos_rot`): both.
 pub struct PositionLook {}
 
 impl Handler<Store> for PositionLook {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        _ = try ctx.r.f64()
-        _ = try ctx.r.f64()
-        _ = try ctx.r.f64()
+        try stands(mut ctx)
         ctx.store.yaw = try ctx.r.f32()
         ctx.store.pitch = try ctx.r.f32()
         ctx.pass()

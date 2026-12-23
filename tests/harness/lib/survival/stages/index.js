@@ -22,6 +22,7 @@ import shield from './shield.js'
 import missiles from './missiles.js'
 import swing from './swing.js'
 import mobNames from './mob-names.js'
+import mannequin from './mannequin.js'
 import mobLooks from './mob-looks.js'
 import floatingText from './floating-text.js'
 import riders from './riders.js'
@@ -34,6 +35,7 @@ import sneak from './sneak.js'
 import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
+import ownWorlds from './own-worlds.js'
 import guesses from './guesses.js'
 import crossing from './crossing.js'
 import scoreboard from './scoreboard.js'
@@ -45,6 +47,7 @@ import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
 import stand from './stand.js'
+import steerThrough from './steer-through.js'
 import walkThrough from './walk-through.js'
 import oneClick from './one-click.js'
 import storage from './storage.js'
@@ -60,6 +63,7 @@ import riding from './riding.js'
 import mounts from './mounts.js'
 import longRide from './long-ride.js'
 import husbandry from './husbandry.js'
+import thereAndBack from './there-and-back.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
 import smithing from './smithing.js'
@@ -87,7 +91,7 @@ export const STAGES = [
   newBlocks,
   blockLooks,
   stand,
-  walkThrough,
+  walkThrough, steerThrough,
   oneClick,
   refused,
   pickup,
@@ -112,6 +116,7 @@ export const STAGES = [
   effects,
   vitals,
   worlds,
+  ownWorlds,
   fight,
   blows,
   shield,
@@ -119,6 +124,7 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
+  mannequin,
   floatingText,
   riders,
   displays,
@@ -143,6 +149,7 @@ export const STAGES = [
   mounts,
   longRide,
   husbandry,
+  thereAndBack,
   lectern,
   workshop,
   smithing,

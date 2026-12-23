@@ -11,21 +11,24 @@ export const CLIENTS = [47, 110, 210, 316, 340, 404, 498, 578, 754, 756, 758, 75
 const SECONDS = {
   'used-once': 128, stacks: 118, storage: 82, 'long-ride': 73, shelves: 72, stand: 58, dig: 56, mounts: 48, guesses: 42, 'recipe-book': 42, 'fast-clicks': 39,
   hoard: 35, 'block-looks': 34, closing: 34, 'new-blocks': 33, holding: 31, 'steady-clicks': 30, crafting: 29, text: 27, furnaces: 27, protected: 26,
-  stonecutter: 24, brewing: 24, wearing: 24, 'other-hand': 22, pickup: 22, pockets: 19, 'newer-texts': 17, riding: 17, workshop: 16, 'rider-clicks': 15
+  stonecutter: 24, brewing: 24, wearing: 24, 'own-worlds': 40, 'other-hand': 22, pickup: 22, pockets: 19, 'newer-texts': 17, riding: 17, workshop: 16, 'rider-clicks': 15
 }
+/** They need a server with data packs, whose recipes and texts would be in the way of the others. */
+const ALONE = new Set(['own-worlds'])
 /** To start a server, join it, leave it and stop it. */
 const START = 15
 /** A server gets stages for about this long. Much less, and it would mostly start. */
 const LONG = 120
 export const secondsOf = (stage) => SECONDS[stage] ?? 10
 
-/** One server each: `{ client, stages, seconds, name }`, with the stages of a version in their order. `whole` keeps those of a version together. */
+/** One server each: `{ client, stages, seconds, name }`, with the stages of a version in their order. `whole` keeps those of a version together, but for those that need a server of their own. */
 export function servers (clients, stages, whole = false) {
   return clients.flatMap(client => {
-    const groups = []
+    const groups = stages.filter(s => ALONE.has(s)).map(s => ({ client, stages: [s], seconds: START + secondsOf(s) }))
+    let last
     for (const stage of stages) {
-      const last = groups.at(-1)
-      if (last && (whole || last.seconds + secondsOf(stage) <= LONG)) { last.stages.push(stage); last.seconds += secondsOf(stage) } else groups.push({ client, stages: [stage], seconds: START + secondsOf(stage) })
+      if (ALONE.has(stage)) continue
+      if (last && (whole || last.seconds + secondsOf(stage) <= LONG)) { last.stages.push(stage); last.seconds += secondsOf(stage) } else groups.push(last = { client, stages: [stage], seconds: START + secondsOf(stage) })
     }
     return groups.map((g, i) => ({ ...g, name: groups.length === 1 ? String(client) : `${client}-${i + 1}` }))
   })

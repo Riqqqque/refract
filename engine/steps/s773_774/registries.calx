@@ -289,7 +289,7 @@ fn cave_mood() -> Tag {
 ///   1.21.11 dimension types carry those);
 /// - `particle` from the first of `visual/ambient_particles`;
 /// - `ambient_sound`, `mood_sound` (else the cave mood), `additions_sound` from
-///   `audio/ambient_sounds`' `loop`, `mood` and `additions`;
+///   `audio/ambient_sounds`' `loop`, `mood` and the first of its `additions`;
 /// - `music` from `audio/background_music`'s `default`, as a one-entry weighted list; left out
 ///   when that is the game music (the default) or there is no `default`, and empty when the map
 ///   is (no music at all, as in the pale garden);
@@ -319,7 +319,11 @@ fn biome(name: String, tag: own Tag) -> Tag {
     var sounds = take_compound(mut attributes, "minecraft:audio/ambient_sounds")
     effects.insert(String("mood_sound"), sounds.remove("mood") ?? cave_mood())
     if let additions = sounds.remove("additions") {
-        effects.insert(String("additions_sound"), additions)
+        // One, or a list of several, of which 1.21.10 has room for the first.
+        match additions {
+            Tag.List(several) => if several.len() > 0usize { effects.insert(String("additions_sound"), several[0usize].copy()) },
+            single => effects.insert(String("additions_sound"), single),
+        }
     }
     if let ambient = sounds.remove("loop") {
         effects.insert(String("ambient_sound"), ambient)
@@ -517,4 +521,15 @@ fn a_biome_gets_its_effects_back() {
     let quiet = compound([("minecraft:audio/background_music", compound([]))])
     let pale = text(biome(String("minecraft:pale_garden"), compound([("effects", compound([])), ("attributes", quiet)])))
     assert(pale.contains("music:[]"), pale)
+}
+
+@test
+fn of_several_extra_sounds_a_biome_keeps_the_first() {
+    let one = compound([("sound", Tag.String(String("minecraft:ambient.basalt_deltas.additions"))), ("tick_chance", Tag.Double(0.01))])
+    let two = compound([("sound", Tag.String(String("minecraft:ambient.crimson_forest.additions"))), ("tick_chance", Tag.Double(0.02))])
+    for (given, kept) in [(one.copy(), true), (Tag.List([one, two]), true), (Tag.List([]), false)] {
+        let sounds = compound([("minecraft:audio/ambient_sounds", compound([("additions", given.copy())]))])
+        let s = text(biome(String("my:meadow"), compound([("effects", compound([])), ("attributes", sounds)])))
+        assert(s.contains("additions_sound:\{") == kept and s.contains("basalt_deltas") == kept and not s.contains("crimson_forest"), s)
+    }
 }

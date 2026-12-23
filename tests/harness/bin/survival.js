@@ -111,7 +111,7 @@ run(async () => {
   const jobs = Math.max(1, Number(values.jobs) || 1)
   const names = stages.map(s => s.name)
   const mine = dealt(servers(clients, names, jobs === 1 && parts === 1), parts)[part - 1]
-  if (jobs === 1 && !values.turns && parts === 1) {
+  if (jobs === 1 && !values.turns && parts === 1 && mine.length === clients.length) {
     for (const protocol of clients) summary.clients.push(await play(protocol, slotFor(task)))
   } else {
     // What one server is asked for: the same as this run, but for the version, its stages and where it writes.

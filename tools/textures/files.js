@@ -314,6 +314,17 @@ export class Files {
     return `${space}:${name}`
   }
 
+  /**
+   * The armor `name` as a trim that covers all of the armor beneath, for games that draw trims and go by the item for the rest: a picture for the
+   * leggings and one for the other pieces, and their place in the list the game has of such pictures.
+   */
+  trims (name) {
+    if (name !== 'copper') throw new Error(`engine/textures/trims.calx has no trim for ${name} armor`)
+    const pictures = { [`worn_${name}`]: 'humanoid', [`worn_leggings_${name}`]: 'humanoid_leggings' }
+    for (const [own, layer] of Object.entries(pictures)) this.put(`assets/refract/textures/trims/models/armor/${own}.png`, copy(`textures/entity/equipment/${layer}/${name}.png`))
+    this.put('assets/minecraft/atlases/armor_trims.json', text({ sources: Object.keys(pictures).map(own => ({ type: 'single', resource: `refract:trims/models/armor/${own}` })) }))
+  }
+
   /** The picture in `file`, written anew in full color where the client would misread it. */
   readable (file) {
     return this.protocol < SINCE.plainPictures && misread(this.newest.read(file)) ? tint(file, 0xFFFFFF) : copy(file)

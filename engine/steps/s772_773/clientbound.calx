@@ -13,8 +13,9 @@ module steps.s772_773.clientbound
 import nbt.tag.{Form, copy, write}
 import std.nbt.{Tag}
 import step.{Ctx, Handler}
+import steps.s772_773.figures
 import steps.s772_773.golems
-import steps.s772_773.store.{COPPER_GOLEM, FALLING_BLOCK, PLAYER, Store, metadata_index}
+import steps.s772_773.store.{COPPER_GOLEM, FALLING_BLOCK, MANNEQUIN, PLAYER, Store, metadata_index}
 import types.chunk.{sections}
 import types.item.{SetOf}
 import types.lpvec
@@ -80,14 +81,15 @@ impl Handler<Store> for CodeOfConduct {
     }
 }
 
-/// `login`: watched for the player's entity; the code of conduct, if the server sent one, follows
-/// as a system message.
+/// `login`: watched for the player's entity, and to forget the figures; the code of conduct, if the server sent one,
+/// follows as a system message.
 pub struct Login {}
 
 impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities.insert(try ctx.r.i32(), PLAYER)
         ctx.pass()
+        figures.clear(mut ctx, false)
         var chat = Writer.new()
         if let text = ctx.store.conduct {
             write(mut chat, Form.Nameless, some(Tag.String(text.copy())))
@@ -100,22 +102,47 @@ impl Handler<Store> for Login {
     }
 }
 
+/// `respawn`: watched, to forget the figures.
+pub struct Respawn {}
+
+impl Handler<Store> for Respawn {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        figures.clear(mut ctx, true)
+    }
+}
+
+/// `update_time`, which comes once a second: watched for the figures.
+pub struct Second {}
+
+impl Handler<Store> for Second {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.pass()
+        figures.second(mut ctx)
+    }
+}
+
 /// `spawn_entity`: the entity type, remembered as 1.21.10's; a falling block's state; the
 /// velocity from its new place after the position back to three shorts at the end. A copper golem
-/// is a small iron golem (`golems`).
+/// is a small iron golem (`golems`), and a mannequin a player, once its data is there (`figures`).
 pub struct SpawnEntity {}
 
 impl Handler<Store> for SpawnEntity {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        figures.go_on(mut ctx)
         var w = Writer.new()
         let id = try ctx.r.varint()
         w.varint(id)
-        try ctx.r.copy_to(mut w, 16usize)
+        let uuid = try ctx.r.bytes(16usize)
+        w.raw(uuid)
         let kind = try ctx.r.varint()
         ctx.store.entities.insert(id, kind)
         let mapped = try ctx.store.down.ids.entity(kind)
-        w.varint(if kind == COPPER_GOLEM { golems.shown_as(ctx.words.client, mapped) } else { mapped })
-        try ctx.r.copy_to(mut w, 24usize)
+        w.varint(if kind == COPPER_GOLEM { golems.shown_as(ctx.words.client, mapped) } else if kind == MANNEQUIN { figures.shown_as() } else { mapped })
+        let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        w.f64(at.0)
+        w.f64(at.1)
+        w.f64(at.2)
         var moving = Writer.new()
         try velocity(mut ctx.r, mut moving)
         // Pitch, yaw, head yaw.
@@ -123,6 +150,10 @@ impl Handler<Store> for SpawnEntity {
         let data = try ctx.r.varint()
         w.varint(if kind == FALLING_BLOCK { try ctx.store.down.ids.state(data) } else { data })
         w.raw(moving.into_bytes())
+        if kind == MANNEQUIN {
+            figures.come(mut ctx, id, uuid, at, w.into_bytes())
+            return
+        }
         ctx.to_client("spawn_entity", w)
         if kind == COPPER_GOLEM { golems.shrink(mut ctx, id) }
     }
@@ -134,7 +165,9 @@ pub struct UpdateAttributes {}
 impl Handler<Store> for UpdateAttributes {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.varint()
-        if ctx.store.entities.get(id) != some(COPPER_GOLEM) {
+        let kind = ctx.store.entities.get(id)
+        if kind == some(MANNEQUIN) { figures.go_on(mut ctx) }
+        if kind != some(COPPER_GOLEM) {
             ctx.pass()
             return
         }
@@ -174,10 +207,13 @@ pub struct RemoveEntities {}
 impl Handler<Store> for RemoveEntities {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let n = try ctx.r.count(MAX_LIST)
+        var mannequins: List<i32> = []
         for _ in 0usize..n {
-            _ = ctx.store.entities.remove(try ctx.r.varint())
+            let id = try ctx.r.varint()
+            if ctx.store.entities.remove(id) == some(MANNEQUIN) { mannequins.push(id) }
         }
         ctx.pass()
+        figures.leave(mut ctx, mannequins)
     }
 }
 
@@ -198,21 +234,26 @@ fn shoulder(r: mut Reader, w: mut Writer) ! Error {
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, the player's entries
 /// back in their old places and its shoulder parrots back to NBT, entries 1.21.8 can't take left
 /// out (the serializers 1.21.9 added, and the new entities' entries their fallback doesn't
-/// share), IDs in values mapped.
+/// share), IDs in values mapped. A mannequin's say how it looks as a player (`figures`).
 pub struct EntityMetadata {}
 
 impl Handler<Store> for EntityMetadata {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let entity = try ctx.r.varint()
-        ctx.w.varint(entity)
         let kind = ctx.store.entities.get(entity) ?? -1
+        if kind == MANNEQUIN {
+            try figures.tell(mut ctx, entity)
+            return
+        }
+        var w = Writer.new()
+        w.varint(entity)
         loop {
             let entry = try metadata.next(mut ctx.r) else break
             let index = metadata_index(kind, entry.index)
             if kind == PLAYER and entry.serializer == SER_OPTIONAL_INT_773 and (entry.index == SHOULDER_LEFT or entry.index == SHOULDER_RIGHT) {
-                ctx.w.u8(entry.index)
-                ctx.w.varint(SER_COMPOUND_772)
-                try shoulder(mut ctx.r, mut ctx.w)
+                w.u8(entry.index)
+                w.varint(SER_COMPOUND_772)
+                try shoulder(mut ctx.r, mut w)
                 continue
             }
             let serializer = try metadata.serializer(773, 772, entry.serializer)
@@ -221,11 +262,12 @@ impl Handler<Store> for EntityMetadata {
                 try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut scrap)
                 continue
             }
-            ctx.w.u8(u8.wrap(index))
-            ctx.w.varint(serializer ?? 0)
-            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut ctx.w)
+            w.u8(u8.wrap(index))
+            w.varint(serializer ?? 0)
+            try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut w)
         }
-        ctx.w.u8(metadata.END)
+        w.u8(metadata.END)
+        ctx.to_client("entity_metadata", w)
     }
 }
 
@@ -385,12 +427,11 @@ impl Handler<Store> for Chunk {
             try ctx.r.copy_to(mut ctx.w, longs * 8usize)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.room(data.left())
-        try sections(ctx.store.down.ids, mut data, mut out)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections(ctx.store.down.ids, mut ctx.r, mut ctx.w)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
 
         let n = try ctx.r.count(MAX_LIST)
         var kept = 0

@@ -89,25 +89,29 @@ impl Handler<Store> for Chunk {
         if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
         ctx.w.varint(mask)
         try skip(mut ctx.r, Form.Named)
-        var data = Reader.new(try ctx.r.byte_array(2097152usize))
+        let size = try ctx.r.length(2097152usize)
         // Each section gets its light back, two layers of 2,048 bytes.
-        var out = Writer.room(data.left() + usize.wrap(mask.count_ones()) * 4096usize)
+        let light_size = usize.wrap(mask.count_ones()) * 4096usize
+        ctx.w.reserve(ctx.r.left() + light_size)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size + light_size)
         for y in 0..16 {
             if mask & (1 << y) == 0 { continue }
-            try data.skip(2usize)
-            try section(ctx.store.down, mut data, mut out)
-            layer(mut out, light.block.remove(y), false)
-            if (ctx.store.dimension ?? 0) == 0 { layer(mut out, light.sky.remove(y), true) }
+            try ctx.r.skip(2usize)
+            try section(ctx.store.down, mut ctx.r, mut ctx.w)
+            layer(mut ctx.w, light.block.remove(y), false)
+            if (ctx.store.dimension ?? 0) == 0 { layer(mut ctx.w, light.sky.remove(y), true) }
         }
         if full {
-            var columns = try data.i32s(256usize)
+            var columns = try ctx.r.i32s(256usize)
             for biome in mut columns { biome = ctx.store.biomes.get(biome) ?? 1 }
-            out.i32s(columns)
+            ctx.w.i32s(columns)
         }
-        while data.left() > 0usize {
-            if (try data.u8()) != 0 { fail "unexpected bytes after chunk data" }
+        while ctx.r.left() > 0usize {
+            if (try ctx.r.u8()) != 0 { fail "unexpected bytes after chunk data" }
         }
-        ctx.w.byte_array(out.into_bytes())
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         try block_entities(mut ctx.r, mut ctx.w)
     }
 }

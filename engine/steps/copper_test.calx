@@ -1,0 +1,103 @@
+/// Copper armor on somebody, on a game that has none (`steps.s777_778.copper`), through the whole chain.
+module steps.copper_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Translator}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Writer, from_hex, to_hex}
+
+const SERVER: i32 = 779
+const SOMEBODY: i32 = 78
+
+/// `horse` among the entity types of 26.4 (registry report).
+const HORSE: i32 = 68
+
+/// The first protocol (1.21.9) with copper armor, and the first (1.14) with leather armor for a horse.
+const HAS_COPPER_FROM: i32 = 773
+const HAS_LEATHER_HORSE_FROM: i32 = 477
+
+/// Slots of `set_equipment` on 26.4, with the copper and the leather in them: feet, legs, chest, head, and a horse's body.
+const WORN: [(u8, i32, i32); 5] = [(2, 1098, 1094), (3, 1097, 1093), (4, 1096, 1092), (5, 1095, 1091), (6, 1431, 1436)]
+
+/// `dyed_color` with a dye like copper.
+const DYE: str = "3000ff875f"
+
+/// `enchantment_glint_override`, and `equippable` for the head with no picture and nothing else said.
+const GLINT: str = "1501"
+const PLAIN_HEAD: str = "200500000000010101000000"
+
+fn id_of(protocol: i32, packet: str) -> i32 {
+    let names = packet_names(protocol, State.Play, Bound.Clientbound)
+    return i32.wrap(names.position(|n| n == packet) ?? panic("protocol {protocol} has no {packet}"))
+}
+
+// What a client gets of `set_equipment` with one stack: `item` with these components, `n` of them.
+fn seen(t: mut Translator, slot: u8, item: i32, n: i32, components: String) -> String ! Error {
+    var w = Writer.new()
+    w.varint(SOMEBODY)
+    w.u8(slot)
+    for v in [1, item, n, 0] { w.varint(v) }
+    w.raw(from_hex(components))
+    var out = Output.new()
+    _ = t.clientbound(id_of(SERVER, "entity_equipment"), w.into_bytes(), mut out)
+    assert(out.problems.is_empty(), "{slot} {item} {components}")
+    var got = String()
+    for p in out.to_client { got.push_str("{p.id}:{to_hex(out.body(p))} ") }
+    return got
+}
+
+fn joined(client: i32) -> Translator ! Error {
+    var atlas = Atlas.new(protocols(), packet_names, step_between)
+    var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+    t.set_state(State.Play)
+    // Somebody is a horse, for the armor of one. What else a horse has on makes no difference here.
+    var w = Writer.new()
+    w.varint(SOMEBODY)
+    for _ in 0..2 { w.i64(0) }
+    w.varint(HORSE)
+    for _ in 0..3 { w.f64(0.0) }
+    // The speed, the three angles and the data.
+    for _ in 0..5 { w.u8(0) }
+    var out = Output.new()
+    _ = t.clientbound(id_of(SERVER, "spawn_entity"), w.into_bytes(), mut out)
+    assert(out.problems.is_empty())
+    return t
+}
+
+@test
+fn copper_armor_on_somebody_is_leather_dyed_like_it() ! Error {
+    for client in protocols().filter(|p| p < HAS_COPPER_FROM) {
+        var t = try joined(client)
+        for (slot, copper, leather) in WORN {
+            let horse = slot == 6
+            for (n, more) in [(0, ""), (1, GLINT)] {
+                let got = try seen(mut t, slot, copper, n, String(more))
+                let dyed = try seen(mut t, slot, leather, n + 1, "{more}{DYE}")
+                // Before 1.14 a horse stays in iron, and some of those games hear nothing of it this way.
+                let still = horse and client < HAS_LEATHER_HORSE_FROM
+                assert(if still { got == "" or got != dyed } else { got != "" and got == dyed }, "{client} {slot}: {got} for {dyed}")
+            }
+        }
+    }
+}
+
+@test
+fn copper_armor_that_says_how_it_looks_is_left_alone() ! Error {
+    for client in protocols().filter(|p| p < HAS_COPPER_FROM) {
+        var t = try joined(client)
+        assert((try seen(mut t, 5, 1095, 1, String(PLAIN_HEAD))) != (try seen(mut t, 5, 1091, 2, "{PLAIN_HEAD}{DYE}")), "{client}")
+    }
+}
+
+@test
+fn a_game_with_copper_armor_shows_its_own() ! Error {
+    // 26.4 gets the packet as it is.
+    for client in protocols().filter(|p| p >= HAS_COPPER_FROM and p < 778) {
+        var t = try joined(client)
+        for (slot, copper, leather) in WORN {
+            assert((try seen(mut t, slot, copper, 0, String())) != (try seen(mut t, slot, leather, 1, String(DYE))), "{client} {slot}")
+        }
+    }
+}

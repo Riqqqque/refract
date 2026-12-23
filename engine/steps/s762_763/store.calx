@@ -39,12 +39,15 @@ pub struct Store {
     pub dimensions: Map<String, i32>
     /// The section count of the player's dimension, or -1 before the `login`.
     pub sections: i32
+    /// The item displays the client has (`clientbound.turned`).
+    pub displays: Set<i32>
 }
 
 impl Store {
     /// Takes the player into the dimension of type `name`.
     pub fn enter(mut self, name: String) {
         self.sections = self.dimensions.get(name.copy()) ?? vanilla_sections(name)
+        self.displays.clear()
     }
 }
 
@@ -104,7 +107,7 @@ pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
     let events = by_name(GAME_EVENTS_763.split(" "), GAME_EVENTS_762.split(" "))
-    return Store { down: ids(763, 762)!, up: ids(762, 763)!, game_events: events, dimensions: Map<String, i32>(), sections: -1 }
+    return Store { down: ids(763, 762)!, up: ids(762, 763)!, game_events: events, dimensions: Map<String, i32>(), sections: -1, displays: Set<i32>() }
 }
 
 @test

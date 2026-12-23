@@ -29,16 +29,16 @@ turn and doors open, so those states are left out. How long a block takes to dig
 | 1.19 to 1.19.2 | 1227 | 2 | 16 | 0 | 29 | 83 |
 | 1.18 to 1.18.2 | 1221 | 3 | 16 | 0 | 30 | 89 |
 | 1.17 to 1.17.1 | 1220 | 3 | 16 | 0 | 30 | 90 |
-| 1.16.2 to 1.16.5 | 1155 | 39 | 39 | 1 | 55 | 146 |
-| 1.16 to 1.16.1 | 1146 | 39 | 39 | 1 | 64 | 155 |
-| 1.15 to 1.15.2 | 1094 | 38 | 39 | 2 | 64 | 207 |
-| 1.14 to 1.14.4 | 1093 | 38 | 39 | 2 | 65 | 207 |
-| 1.13.1 to 1.13.2 | 1049 | 47 | 48 | 4 | 93 | 251 |
-| 1.13 | 1045 | 46 | 48 | 4 | 93 | 256 |
-| 1.11 to 1.12.2 | 952 | 47 | 48 | 4 | 104 | 347 |
-| 1.10 to 1.10.2 | 951 | 47 | 48 | 4 | 105 | 348 |
-| 1.9 to 1.9.4 | 945 | 47 | 48 | 4 | 106 | 351 |
-| 1.8 to 1.8.9 | 911 | 46 | 57 | 6 | 134 | 394 |
+| 1.16.2 to 1.16.5 | 1155 | 39 | 39 | 1 | 55 | 145 |
+| 1.16 to 1.16.1 | 1146 | 39 | 39 | 1 | 64 | 154 |
+| 1.15 to 1.15.2 | 1094 | 38 | 39 | 2 | 64 | 206 |
+| 1.14 to 1.14.4 | 1093 | 38 | 39 | 2 | 65 | 206 |
+| 1.13.1 to 1.13.2 | 1049 | 47 | 48 | 4 | 93 | 250 |
+| 1.13 | 1045 | 46 | 48 | 4 | 93 | 255 |
+| 1.11 to 1.12.2 | 952 | 47 | 48 | 4 | 104 | 346 |
+| 1.10 to 1.10.2 | 951 | 47 | 48 | 4 | 105 | 347 |
+| 1.9 to 1.9.4 | 945 | 47 | 48 | 4 | 106 | 350 |
+| 1.8 to 1.8.9 | 911 | 46 | 57 | 6 | 134 | 393 |
 
 26.4 and 26.4.1 have all of them right. A block can have more than one mark.
 
@@ -156,7 +156,7 @@ The player has another box to aim at, so a click near its edge can meet somethin
 | 1.10 to 1.12.2, 1.17 to 1.18.2 | `sculk_shrieker` |
 | 1.10 to 1.18.2 | `mud` |
 | 1.8 to 1.17.1 | `hanging_roots` |
-| 1.8 to 1.16.5 | `end_portal`, `light`, `candle`, `*_candle` (16), `candle_cake`, `*_candle_cake` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud`, `sculk_sensor`, `calibrated_sculk_sensor`, `pointed_dripstone`, `sulfur_spike`, `cave_vines`, `cave_vines_plant`, `spore_blossom`, `azalea`, `flowering_azalea`, `big_dripleaf`, `big_dripleaf_stem`, `small_dripleaf` |
+| 1.8 to 1.16.5 | `end_portal`, `candle`, `*_candle` (16), `candle_cake`, `*_candle_cake` (16), `ice_crystal`, `amethyst_cluster`, `large_amethyst_bud`, `medium_amethyst_bud`, `small_amethyst_bud`, `sculk_sensor`, `calibrated_sculk_sensor`, `pointed_dripstone`, `sulfur_spike`, `cave_vines`, `cave_vines_plant`, `spore_blossom`, `azalea`, `flowering_azalea`, `big_dripleaf`, `big_dripleaf_stem`, `small_dripleaf` |
 | 1.8 to 1.8.9, 1.13 to 1.16.5 | `vine`, `glow_lichen` |
 | 1.9 to 1.16.5 | `powder_snow` |
 | 1.14 to 1.16.5 | `moss_carpet` |

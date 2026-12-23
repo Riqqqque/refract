@@ -481,3 +481,38 @@ fn chunks_lose_the_padding_of_a_1_20_1_server() {
     let unpadded = down(mut t, "map_chunk", hex_of(padded_chunk(2, 0, false)))
     assert(unpadded == [cb("map_chunk", padded_chunk(2, 0, true))], "{unpadded}")
 }
+
+// `spawn_entity` of entity 5, and its right rotation.
+fn spawned(kind: i32) -> Writer {
+    var w = Writer.new()
+    w.varint(5)
+    w.raw([0x11; 16])
+    w.varint(kind)
+    w.raw([0; 34])
+    return w
+}
+
+fn turn(q: [f32; 4]) -> Writer {
+    var w = Writer.new()
+    w.varint(5)
+    w.u8(13)
+    w.varint(27)
+    for n in q { w.f32(n) }
+    w.u8(0xFF)
+    return w
+}
+
+@test
+fn an_item_display_shows_its_front_as_it_does_from_1_20_on() {
+    var t = translator()
+    // Half a turn from the start, and after what the server gives it.
+    let shown = down(mut t, "spawn_entity", hex_of(spawned(55)))
+    assert(shown == [cb("spawn_entity", spawned(55)), cb("entity_metadata", turn([-0.0, 1.0, 0.0, -0.0]))], "{shown}")
+    let given = [0.1f32, 0.2f32, 0.3f32, 0.9f32]
+    let turned = down(mut t, "entity_metadata", hex_of(turn(given)))
+    assert(turned == [cb("entity_metadata", turn([-0.3, 0.9, 0.1, -0.2]))], "{turned}")
+    // What is there of it no longer isn't turned, nor is a block (8).
+    _ = down(mut t, "entity_destroy", String("0105"))
+    assert(down(mut t, "entity_metadata", hex_of(turn(given))) == [cb("entity_metadata", turn(given))])
+    assert(down(mut t, "spawn_entity", hex_of(spawned(8))) == [cb("spawn_entity", spawned(8))])
+}

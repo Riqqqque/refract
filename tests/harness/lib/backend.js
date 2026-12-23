@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { writeDataPacks } from './data-pack.js'
 import { onCleanup, startProcess, waitForLine } from './proc.js'
 import { assertFree, waitForPort } from './ports.js'
 import { cacheRoot, refRoot, repoRoot } from './paths.js'
@@ -73,6 +74,20 @@ export function settingsText ({ plugin, pluginConfig, fresh, sounds }, there = f
 }
 
 /**
+ * Which lines of `asked`, the text of a config.toml, the server whose log is `lines` has not read as they are. Refract says at the start what
+ * it read. One from before it did so gets no fault, and neither does a list of names, which can be written in many ways.
+ */
+export function unread (asked, lines) {
+  const said = lines.map(l => l.match(/\[refract\] Settings: (.*)$/)).find(Boolean)
+  if (!said) return []
+  const read = new Set(said[1].split(', '))
+  return asked.split('\n').map(l => l.trim()).filter(line => {
+    const [, key, value] = line.match(/^(\w+) = (true|false|-?\d+|".+")$/) ?? []
+    return key && !read.has(value.startsWith('"') ? `${key} is set` : `${key} = ${value}`)
+  })
+}
+
+/**
  * Starts Calcite. Options:
  * - `port` (required): where it listens, on 127.0.0.1;
  * - `calcite`: the executable (default `$REF/calcite-server/calcite/calcite[.exe]`, or
@@ -81,6 +96,7 @@ export function settingsText ({ plugin, pluginConfig, fresh, sounds }, there = f
  * - `gamemode` (default survival), `viewDistance` (default 4), `compressionThreshold`
  *   (default 256; -1 turns compression off), `properties` and `calciteProperties`: more settings;
  * - `beside`: other plugins to install, as .calcite files;
+ * - `dataPacks`: names of our own data packs to put into the world (lib/data-pack.js);
  * - `pluginConfig`: the text of plugins/refract/config.toml (docs/dev/DEBUG.md lists what the trace
  *   and debug mode print); without it the plugin writes its defaults;
  * - `sounds`: leave `newer_sounds` as it comes. Otherwise it is off unless `pluginConfig` or `fresh` says something else, because the
@@ -146,6 +162,7 @@ export async function startCalcite (opts) {
     ...opts.calciteProperties
   })
 
+  if (opts.dataPacks) writeDataPacks(path.join(dir, 'world'), opts.dataPacks)
   if (opts.plugin) installPlugin(dir, opts.plugin)
   for (const other of opts.beside ?? []) {
     fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true })
@@ -215,6 +232,8 @@ export async function startCalcite (opts) {
     await waitForLine(proc, /Done \([\d.]+s\)!/, opts.readyTimeoutMs ?? 120000, 'Calcite\'s "Done" line')
     await waitForPort(opts.port, { timeoutMs: 10000, isAlive: proc.alive })
     ready = true
+    const lost = unread(text ?? '', proc.lines)
+    if (lost.length) throw new Error(`Refract hasn't read these settings: ${lost.join(', ')}`)
   } catch (e) {
     const tail = proc.lines.slice(-20).join('\n')
     await handle.stop()
