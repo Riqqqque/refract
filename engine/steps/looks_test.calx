@@ -14,6 +14,7 @@ import settings.{Settings}
 import state.{Bound, State}
 import step.{MEMORY, NO_MEMORY}
 import steps.all.{step_between}
+import steps.s777_778.armor.{own_leather}
 import steps.s777_778.packs.{PACK, ready_message}
 import std.zlib.{crc32}
 import textures.alike.{sent_as}
@@ -1386,6 +1387,59 @@ fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
 
 /// `horse` among the entity types of 26.4 (registry report).
 const HORSE: i32 = 68
+
+// Copper and netherite armor of the player's own (`steps.s777_778.armor`) is leather armor in its color wherever the game goes by the item, with the
+// pack and without, as worn as it is, and the server has it back as it was. 03 is the component `damage`.
+fn own_armor(client: i32) ! Error {
+    let plain = below(client, Registry.Item)
+    let looks = looks_for(client)
+    for settings in [ON, OFF] {
+        // On 1.8 the pack has nothing for items.
+        if client == 47 and settings == ON { continue }
+        var rig = Rig.new(client, settings)
+        if settings == ON {
+            rig.login()
+            _ = rig.server("chunk_batch_start", Writer.new())
+            assert(rig.answer(LOADED).is_empty())
+        }
+        for item in [1095, 1096, 1097, 1098, 1115, 1116, 1117, 1118] {
+            // What the leather lasts for each hundred uses of the armor.
+            let least = if item < 1100 { 45 } else { 13 }
+            for (patch, sent) in [("0000", "0000"), ("01000364", "0100030164")] {
+                let (stack, back) = try there_and_back(mut rig, item, patch, BESIDE)
+                let hex = to_hex(stack)
+                assert(back == untouched(item, sent, BESIDE), "{client}, {settings}: {item} with {patch} came back as {back}")
+                let at = looks.items.position(|i| i.id == item)
+                let told = if let i = at { looks.items[i].goes_as } else { none }
+                let (leather, dye, name) = own_leather(item, client) else {
+                    // The tool that makes the packs goes by the same rule.
+                    assert(told == none and not hex.contains("ff875f") and not hex.contains("5e4e57"), "{client}: {item} is {hex}")
+                    continue
+                }
+                assert(client == 47 or told == some(leather), "{client}: {item} has a look on {told ?? 0}")
+                assert(hex.contains(to_hex(dye.into_bytes())) and hex.contains(hex_text(name)), "{client}, {settings}: {item} is {hex}")
+                assert(client < 751 or hex.contains("{hex_text("HideFlags")}00000040"), "{client}: {item} says that it is dyed: {hex}")
+                let shown = try item_in(stack, client)
+                let kind = plain[usize.wrap(leather)]
+                assert(if client < 393 { shown / 16 == kind / 16 or shown - kind < 80 } else { shown == kind }, "{client}, {settings}: {item} is item {shown}")
+                if settings == OFF and patch != "0000" {
+                    let worn = if client < 393 { shown - kind } else if hex.contains("{hex_text("Damage")}000000{to_hex([u8.wrap(least)])}") { least } else { 0 }
+                    assert(worn == least, "{client}: {item} is worn by {worn}: {hex}")
+                }
+            }
+        }
+    }
+}
+
+@test
+fn copper_and_netherite_armor_of_the_player_is_dyed_leather_up_to_1_13() ! Error {
+    for client in protocols().filter(|p| p < 477) { try own_armor(client) }
+}
+
+@test
+fn copper_and_netherite_armor_of_the_player_is_dyed_leather_from_1_14() ! Error {
+    for client in protocols().filter(|p| p >= 477 and p < 766) { try own_armor(client) }
+}
 
 // What a client gets when a horse is given `item`, or nothing for 0, with these settings.
 fn on_a_horse(client: i32, settings: str, item: i32) -> String ! Error {

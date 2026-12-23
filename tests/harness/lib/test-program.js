@@ -32,7 +32,7 @@ export function rootOf (modules) {
     const parts = long ? tests.map((t, j) => [call(t, j)]) : [tests.map(call)]
     // `calx test` picks by a piece of the name, so each file's begins with what no other name has in it.
     const pick = `f${i}_of_`
-    names.set(file, { pick, all: parts.map((_, j) => `${pick}${module.replaceAll('.', '_')}_${j}`), tests: tests.map(t => t.name), long })
+    names.set(file, { pick, all: long ? tests.map(t => pick + t.name) : [pick + module.replaceAll('.', '_')], tests: tests.map(t => t.name), long })
     parts.forEach((lines, j) => calls.push('', '@test', `fn ${names.get(file).all[j]}() ! Error {`, ...lines, '}'))
   }
   return { text: [`module ${ROOT}`, '', ...imports, ...calls, ''].join('\n'), names }
@@ -89,10 +89,25 @@ const [ALONE, STUCK] = [20, 3]
 const list = (names) => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '')
 
 /**
- * Runs the tests of `names` as one program, and what fails there once more by itself, which counts: `{ passed, all, failed }`, the last
- * with the files. A test has passed only when `calx test` said so by its name, so one that never ran is missing and its file is red.
- * `together(picks)` and `alone(file, tests)` run `calx test` and answer `{ said, ended }`, where `ended` is false when it had to be
- * stopped because it said nothing more. `say` takes the lines for whoever reads the log.
+ * Those of `names` whose file is one of `files`, or all of them when there are none, with the tests that have one of `pieces` in their
+ * name. Where a whole file is one process, all its tests run when one of them is meant.
+ */
+export function chosen (names, files, pieces) {
+  const some = new Map()
+  for (const [file, its] of names) {
+    const meant = its.tests.map(name => !pieces.length || pieces.some(piece => name.includes(piece)))
+    if ((files.length && !files.includes(file)) || !meant.includes(true)) continue
+    const all = its.long && meant.includes(false)
+    some.set(file, all ? { ...its, picks: its.all.filter((_, i) => meant[i]), all: its.all.filter((_, i) => meant[i]), tests: its.tests.filter((_, i) => meant[i]) } : its)
+  }
+  return some
+}
+
+/**
+ * Runs the tests of `names` as one program: `{ passed, all, failed }`, the last with the files. A test has passed only when `calx test`
+ * said so by its name, so one that never ran is missing and its file is red. `together(picks)` runs `calx test` and answers
+ * `{ said, ended }`, where `ended` is false when it had to be stopped because it said nothing more. With `alone(file, tests)`, which
+ * answers the same, what fails runs once more by itself, and that counts. `say` takes the lines for whoever reads the log.
  */
 export async function runAll (names, { together, alone, say, jobs = 4 }) {
   const left = new Map([...names].map(([file, { tests }]) => [file, new Set(tests)]))
@@ -103,9 +118,12 @@ export async function runAll (names, { together, alone, say, jobs = 4 }) {
   // One that never ends holds up what the others have to say. So it is left out, and the rest runs again, compiled as it is.
   const stuck = []
   for (let now = names; now.size;) {
-    const { said, ended } = await together([...now.values()].map(({ pick }) => pick))
+    const { said, ended } = await together([...now.values()].flatMap(({ pick, picks }) => picks ?? [pick]))
     for (const [file, failed] of cameOf(said, now)) if (!failed) left.get(file).clear(); else if (failed.length) left.set(file, new Set(failed))
-    if (missing().length === names.size) say(`Nothing has passed. It said:\n${said.trim().split('\n').slice(0, 40).join('\n')}`)
+    // What failed and why, or all of it when it doesn't even compile.
+    const why = said.split('\n').filter((line, i, lines) => line.startsWith('FAIL') || (line.startsWith('    ') && lines.slice(0, i).findLast(l => !l.startsWith('    '))?.startsWith('FAIL')))
+    if (why.length) say(why.join('\n'))
+    else if (missing().length === names.size) say(`Nothing has passed. It said:\n${said.trim().split('\n').slice(0, 40).join('\n')}`)
     if (ended) break
     const heard = new Set(said.split('\n').flatMap(line => /^(?:ok {4}|FAIL {2})(\w+)/.exec(line)?.[1] ?? []))
     // They are told in this order, so it is the first of which nothing is known.
@@ -114,6 +132,7 @@ export async function runAll (names, { together, alone, say, jobs = 4 }) {
     say(`${one} doesn't end. The others go on without it.`)
     now = new Map([...now].filter(([file]) => file !== one && left.get(file).size))
   }
+  if (!alone) return { passed: all - count(), all, failed: missing() }
   say(`${all - count()} of ${all} tests passed as one program`)
 
   const failed = []

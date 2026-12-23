@@ -785,7 +785,7 @@ impl Handler<Store> for SetEquipment {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
             note(mut ctx)
-            try ctx.store.down.on_somebody(mut ctx.r, mut ctx.w, ctx.words.client)
+            try ctx.store.down.on_somebody(mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
             }

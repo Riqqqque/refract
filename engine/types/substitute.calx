@@ -212,11 +212,22 @@ pub fn remove_name(fields: mut LinkedMap<String, Tag>) {
     }
 }
 
+// The same for what goes as another item by itself and not by the mappings: copper and netherite armor as leather
+// (`steps.s777_778.armor`), in the numbers of 26.4.
+const LEATHER_WEAR: [(i32, i32, i32); 8] = [
+    (1095, 121, 55), (1096, 176, 80), (1097, 165, 75), (1098, 143, 65), (1115, 407, 55), (1116, 592, 80), (1117, 555, 75), (1118, 481, 65),
+]
+
 /// How many uses item `id` of protocol `hi` lasts and how many what it is shown as does, if these
 /// differ. Before 1.13 the ID is `id * 16`.
 pub fn wear(hi: i32, id: i32) -> (i32, i32)? {
     for (step, item, real, shown) in WEAR {
         if step == hi and item == id { return some((real, shown)) }
+    }
+    if hi == 778 {
+        for (item, real, shown) in LEATHER_WEAR {
+            if item == id { return some((real, shown)) }
+        }
     }
     return none
 }

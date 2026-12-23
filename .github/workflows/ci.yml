@@ -134,7 +134,7 @@ jobs:
       - name: The engine's tests as one program
         if: needs.reach.outputs.together != '[]'
         env: { FILES: "${{ join(fromJSON(needs.reach.outputs.together), ' ') }}" }
-        run: node tests/harness/bin/engine-tests.js $FILES
+        run: node tests/harness/bin/engine-tests.js --confirm $FILES
       - name: calx test
         if: ${{ !cancelled() && needs.reach.outputs.tests != '[]' }}
         env: { ONLY: "${{ join(fromJSON(needs.reach.outputs.tests), ' ') }}" }
