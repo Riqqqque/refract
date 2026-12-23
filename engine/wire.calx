@@ -200,6 +200,8 @@ fn is_same_in_java(text: List<u8>) -> bool {
 pub struct Reader {
     data: List<u8>
     at: usize
+    // Where the bytes end, or the part of them that is being read (`narrow`).
+    end: usize
     spare: i64
 }
 
@@ -211,12 +213,12 @@ pub const NO_LIMIT: i64 = i64.MAX
 
 impl Reader {
     pub fn new(data: own List<u8>) -> Reader {
-        return Reader { data: data, at: 0usize, spare: NO_LIMIT }
+        return Reader { end: data.len(), data: data, at: 0usize, spare: NO_LIMIT }
     }
 
     /// `new`, for a packet that may cost `work` more units.
     pub fn within(data: own List<u8>, work: i64) -> Reader {
-        return Reader { data: data, at: 0usize, spare: work }
+        return Reader { end: data.len(), data: data, at: 0usize, spare: work }
     }
 
     /// Counts `units` of work, each about a nanosecond of one step's time. Fails when the packet
@@ -245,9 +247,25 @@ impl Reader {
         self.spare = part.spare
     }
 
+    /// Has the next `n` bytes be all that is left, to read a part of the packet where it is: a copy of
+    /// a chunk at each of twenty steps takes longer than what the steps do to it. Gives what `widen`
+    /// needs to go on with the bytes after them.
+    pub fn narrow(mut self, n: usize) -> usize ! WireError {
+        if n > self.end - self.at { fail self.short(n) }
+        let before = self.end
+        self.end = self.at + n
+        return before
+    }
+
+    /// Goes on with what comes after the part `narrow` began, whether or not all of it was read.
+    pub fn widen(mut self, before: usize) {
+        self.at = self.end
+        self.end = before
+    }
+
     /// How many bytes are still unread.
     pub fn left(self) -> usize {
-        return self.data.len() - self.at
+        return self.end - self.at
     }
 
     /// Where the next read starts, counted from the first byte.
@@ -258,7 +276,7 @@ impl Reader {
     /// Moves to `to`, a position this reader has been at. A position past the end moves to the
     /// end.
     pub fn seek(mut self, to: usize) {
-        self.at = if to > self.data.len() { self.data.len() } else { to }
+        self.at = if to > self.end { self.end } else { to }
     }
 
     /// The bytes, read or not, so that their buffer can be used again.
@@ -267,17 +285,17 @@ impl Reader {
     }
 
     fn need(self, n: usize) ! WireError {
-        if n > self.data.len() - self.at {
+        if n > self.end - self.at {
             fail self.short(n)
         }
     }
 
     fn short(self, n: usize) -> WireError {
-        return bad("not enough bytes: {n} wanted, {self.data.len() - self.at} left")
+        return bad("not enough bytes: {n} wanted, {self.end - self.at} left")
     }
 
     pub fn u8(mut self) -> u8 ! WireError {
-        if self.at >= self.data.len() {
+        if self.at >= self.end {
             fail self.short(1usize)
         }
         let b = self.data[self.at]
@@ -311,28 +329,28 @@ impl Reader {
     }
 
     pub fn u32(mut self) -> u32 ! WireError {
-        if self.data.len() - self.at < 4usize { fail self.short(4usize) }
+        if self.end - self.at < 4usize { fail self.short(4usize) }
         let p = self.at
         self.at += 4usize
         return u32_be(self.data, p)
     }
 
     pub fn i32(mut self) -> i32 ! WireError {
-        if self.data.len() - self.at < 4usize { fail self.short(4usize) }
+        if self.end - self.at < 4usize { fail self.short(4usize) }
         let p = self.at
         self.at += 4usize
         return i32.wrap(u32_be(self.data, p))
     }
 
     pub fn u64(mut self) -> u64 ! WireError {
-        if self.data.len() - self.at < 8usize { fail self.short(8usize) }
+        if self.end - self.at < 8usize { fail self.short(8usize) }
         let p = self.at
         self.at += 8usize
         return u64_be(self.data, p)
     }
 
     pub fn i64(mut self) -> i64 ! WireError {
-        if self.data.len() - self.at < 8usize { fail self.short(8usize) }
+        if self.end - self.at < 8usize { fail self.short(8usize) }
         let p = self.at
         self.at += 8usize
         return i64_be(self.data, p)
@@ -350,7 +368,7 @@ impl Reader {
     pub fn varint(mut self) -> i32 ! WireError {
         // Most tag members are one- or two-byte IDs. Fall through without
         // advancing for longer encodings and for truncated inputs.
-        if self.data.len() - self.at >= 2usize {
+        if self.end - self.at >= 2usize {
             let a = self.data[self.at]
             if a < 128 {
                 self.at += 1usize
@@ -427,10 +445,10 @@ impl Reader {
     pub fn copy_string(mut self, w: mut Writer, max: i32) ! WireError {
         let start = self.at
         // An identifier's length is nearly always one byte, copied along with the text.
-        if start < self.data.len() and self.data[start] < 128 {
+        if start < self.end and self.data[start] < 128 {
             let n = i32(self.data[start])
             let end = start + 1usize + usize.wrap(n)
-            if n <= max and end <= self.data.len() and is_ascii(self.data, start + 1usize, end) {
+            if n <= max and end <= self.end and is_ascii(self.data, start + 1usize, end) {
                 w.data.extend(self.data[start..end])
                 self.at = end
                 return
@@ -452,7 +470,7 @@ impl Reader {
 
     /// Copies `n` VarInts to `w`, each in its shortest form.
     pub fn copy_varints(mut self, w: mut Writer, n: usize) ! WireError {
-        let size = self.data.len()
+        let size = self.end
         var at = self.at
         var taken = 0usize
         // One or two bytes in their shortest form are copied as they are, all at once.
@@ -471,7 +489,7 @@ impl Reader {
 
     /// The next `n` VarInts.
     pub fn varints(mut self, n: usize) -> List<i32> ! WireError {
-        let size = self.data.len()
+        let size = self.end
         var out = List<i32>()
         out.reserve(if n < size - self.at { n } else { size - self.at })
         var at = self.at
@@ -495,7 +513,7 @@ impl Reader {
 
     /// The next `n` 32-bit integers.
     pub fn i32s(mut self, n: usize) -> List<i32> ! WireError {
-        if n > (self.data.len() - self.at) / 4usize { fail self.short(n * 4usize) }
+        if n > (self.end - self.at) / 4usize { fail self.short(n * 4usize) }
         var out = List<i32>()
         out.reserve(n)
         let from = self.at
@@ -513,7 +531,7 @@ impl Reader {
         w.data.reserve(n * 2usize)
         var at = self.at
         var taken = 0usize
-        while taken < n and at + 1usize < self.data.len() {
+        while taken < n and at + 1usize < self.end {
             var id = usize(self.data[at])
             var next = at + 1usize
             if id >= 128 {
@@ -543,7 +561,7 @@ impl Reader {
     /// which `varint` and the map handle or refuse.
     pub fn map_states(mut self, w: mut Writer, n: usize, map: List<i32>) -> usize {
         w.data.reserve(n * 3usize)
-        let size = self.data.len()
+        let size = self.end
         var at = self.at
         var taken = 0usize
         while taken < n and at + 2usize < size {
@@ -594,7 +612,7 @@ impl Reader {
         var at = self.at
         var taken = 0usize
         var kept = 0
-        while taken < n and at + 1usize < self.data.len() {
+        while taken < n and at + 1usize < self.end {
             var id = usize(self.data[at])
             var next = at + 1usize
             if id >= 128 {
@@ -736,7 +754,7 @@ impl Reader {
 
     /// The next `n` bytes.
     pub fn bytes(mut self, n: usize) -> List<u8> ! WireError {
-        if n > self.data.len() - self.at {
+        if n > self.end - self.at {
             fail bad("Not enough bytes in buffer, expected {n}, but got {self.left()}")
         }
         if n >= LARGE {
@@ -752,14 +770,14 @@ impl Reader {
 
     /// Passes over the next `n` bytes.
     pub fn skip(mut self, n: usize) ! WireError {
-        if n > self.data.len() - self.at { fail self.short(n) }
+        if n > self.end - self.at { fail self.short(n) }
         self.at += n
     }
 
     /// Passes over `n` VarInts without reading their values. A VarInt that is too long goes unnoticed, so
     /// this is for bytes that were read or written as VarInts before.
     pub fn skip_varints(mut self, n: usize) ! WireError {
-        let end = self.data.len()
+        let end = self.end
         var at = self.at
         var left = n
         while left > 0usize {
@@ -780,7 +798,7 @@ impl Reader {
     /// before one it can't pass, which the ordinary reads then handle or refuse. As with
     /// `skip_varints`, this is for bytes that were read or written before.
     pub fn skip_named_lists(mut self, n: usize, lengths: u64) -> usize {
-        let size = self.data.len()
+        let size = self.end
         var passed = 0usize
         while passed < n and self.at < size {
             let len = self.data[self.at]
@@ -849,7 +867,7 @@ impl Reader {
         if c > max {
             fail bad("{n} elements exceeded max size of: {max}")
         }
-        if c > self.data.len() - self.at {
+        if c > self.end - self.at {
             fail bad("{n} elements, but only {self.left()} bytes left")
         }
         return c
@@ -857,15 +875,15 @@ impl Reader {
 
     /// Copies the next `n` bytes to the end of `w` as they are.
     pub fn copy_to(mut self, w: mut Writer, n: usize) ! WireError {
-        if n > self.data.len() - self.at { fail self.short(n) }
+        if n > self.end - self.at { fail self.short(n) }
         w.data.extend(self.data[self.at..self.at + n])
         self.at += n
     }
 
     /// Copies everything that is left to the end of `w` as it is.
     pub fn copy_rest_to(mut self, w: mut Writer) {
-        w.data.extend(self.data[self.at..])
-        self.at = self.data.len()
+        w.data.extend(self.data[self.at..self.end])
+        self.at = self.end
     }
 
     /// Copies the bytes from position `from` up to where the reader is now to the end of `w`.
@@ -883,6 +901,13 @@ impl Reader {
 pub struct Writer {
     data: List<u8>
     first_problem: String?
+}
+
+/// A part of what is written that gets its length in front (`Writer.measure`).
+pub struct Measure {
+    // Where the length is, and where the part begins.
+    at: usize
+    start: usize
 }
 
 /// A list of bytes from this size on is large: it is made with the room it needs and not kept once it is empty.
@@ -932,9 +957,12 @@ impl Writer {
         self.first_problem = none
     }
 
-    /// Makes room for `extra` more bytes.
+    /// Makes room for `extra` more bytes, as `room` does.
     pub fn reserve(mut self, extra: usize) {
-        self.data.reserve(extra)
+        if self.data.capacity() - self.data.len() >= extra { return }
+        var more = roomy(self.data.len() + extra)
+        more.extend(self.data)
+        self.data = more
     }
 
     /// The first value that was refused, if any was.
@@ -943,6 +971,28 @@ impl Writer {
             return some(p.copy())
         }
         return none
+    }
+
+    /// Begins a part that has its length in front, a VarInt, and is written right here: `n` is what the
+    /// length probably takes as many bytes as. Give what comes back to `measured` after the part.
+    pub fn measure(mut self, n: usize) -> Measure {
+        let at = self.data.len()
+        self.varint(i32.wrap(n))
+        return Measure { at: at, start: self.data.len() }
+    }
+
+    /// Ends the part `measure` began: puts its length in front of it.
+    pub fn measured(mut self, part: Measure) {
+        var length = Writer.new()
+        length.varint(i32.wrap(self.data.len() - part.start))
+        if length.len() != part.start - part.at {
+            let body = self.data[part.start..]
+            self.data.truncate(part.at)
+            self.data.extend(length.data)
+            self.data.extend(body)
+            return
+        }
+        for (i, b) in length.data.enumerate() { self.data[part.at + i] = b }
     }
 
     /// The bytes written.
@@ -1249,6 +1299,45 @@ pub fn to_hex(bytes: List<u8>) -> String {
 
 fn written(w: own Writer) -> String {
     return to_hex(w.into_bytes())
+}
+
+@test
+fn a_part_is_read_where_it_is() ! Error {
+    var r = Reader.new(from_hex("01 02 03 04 05 06".replace(" ", "")))
+    assert((try r.u8()) == 1)
+    let after = try r.narrow(3usize)
+    assert(r.left() == 3usize and (try r.u8()) == 2)
+    let start = r.mark()
+    assert((try r.u16()) == 0x0304 and r.left() == 0usize)
+    // The bytes behind the part are not there while it is read, however they are asked for.
+    let err(_) = r.u8() else panic("read past the part")
+    let err(_) = r.narrow(1usize) else panic("a part of what is behind the part")
+    r.seek(100usize)
+    assert(r.left() == 0usize and r.rest().is_empty())
+    r.seek(start)
+    // What was not read of it is passed over.
+    r.widen(after)
+    assert(r.left() == 2usize and (try r.u16()) == 0x0506)
+    assert(r.into_bytes().len() == 6usize)
+}
+
+@test
+fn a_length_is_written_after_what_it_measures() ! Error {
+    // As long as was thought, a little off, and off by so much that the length takes more or fewer bytes.
+    for (thought, n) in [(5usize, 5usize), (5usize, 90usize), (5usize, 200usize), (300usize, 100usize), (300usize, 20000usize), (0usize, 0usize), (40000usize, 0usize)] {
+        var w = Writer.new()
+        w.u8(9)
+        let part = w.measure(thought)
+        for i in 0usize..n { w.u8(u8.wrap(i)) }
+        w.measured(part)
+        w.u8(8)
+        var want = Writer.new()
+        want.u8(9)
+        want.varint(i32.wrap(n))
+        for i in 0usize..n { want.u8(u8.wrap(i)) }
+        want.u8(8)
+        assert(written(w) == written(want))
+    }
 }
 
 @test
