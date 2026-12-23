@@ -1,6 +1,8 @@
 // Digging under spawn protection. The server refuses without sending the block, neither when the dig
 // starts nor when it ends, so a client that took the block away has nothing to go by. The area
 // is there only while the server has an op, and the bot is none (run.js sets its size).
+//
+// Then a door. A game up to 1.18.2 places both halves by itself and is told only of the lower one, so the bot does the same first.
 import { HOME, at, spot } from '../context.js'
 
 const RADIUS = 16
@@ -10,6 +12,8 @@ const OP = 'RefractOp'
 // Calcite loses a message to a region when the tick is short of time, and the step asks again every
 // second, so on a busy machine a block can take a few seconds to come back.
 const PATIENCE = 6000
+/** The first protocol (1.19) that takes back what the server didn't do to a block. */
+const TAKES_BACK_FROM = 759
 
 /** Runs `fn` while the area is there. */
 export async function inArea ({ server }, fn) {
@@ -65,6 +69,24 @@ export default {
       await client.select(0)
       await dig('fast', [[at(0, 0, -2), 'dirt'], [at(2, 0, -2), 'dirt'], [at(2, 0, 2), 'dirt'], [at(0, 0, 2), 'dirt']], false, wait)
       await dig('fast, outside the area', [[at(3, 0, -2), 'dirt'], [at(3, 0, -1), 'dirt'], [at(3, 0, 1), 'dirt'], [at(3, 0, 2), 'dirt']], true, wait)
+      if (ctx.protocol < TAKES_BACK_FROM) {
+        const { blocksByName } = client.bot.registry
+        const door = blocksByName.oak_door ?? blocksByName.wooden_door
+        const lower = at(2, 0, 1)
+        const upper = at(2, 1, 1)
+        await ctx.put(lower, 'air')
+        await ctx.give(36, 'cherry_door', 2)
+        await client.select(0)
+        await ctx.idle(200)
+        const start = Date.now()
+        for (const pos of [lower, upper]) client.bot._updateBlockState(client.toClient(pos), ctx.protocol >= 393 ? door.defaultState : door.id << 4)
+        const guessed = !client.block(upper)?.air
+        await client.place(at(2, -1, 1), 1)
+        const gone = await ctx.until(() => client.block(lower)?.air && client.block(upper)?.air, PATIENCE)
+        rows.push({ what: 'a door', block: 'cherry_door', before: 'air', shown: client.block(upper)?.name, again: 0, ms: Date.now() - start })
+        if (!guessed) ctx.problem('a door: the bot never had the upper half')
+        else if (!gone) ctx.problem(`a door: the server refused it, but the client shows ${client.block(lower)?.name} and ${client.block(upper)?.name} above it`, ctx.packets(/block_place|block_change|acknowledge/, start, 12))
+      }
       await ctx.compare()
     })
     return { rows, summary: rows.map(r => `${r.what}: ${r.block} ${r.shown}${r.again ? ` (sent ${r.again} times)` : ''}`).join(', ') }

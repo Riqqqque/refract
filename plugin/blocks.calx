@@ -14,6 +14,8 @@
 ///
 /// Where a player looked as they used a bucket (`Output.looks`) is asked too, once the server is through with it. The client is then
 /// told the blocks on that line and the first free slot, as the server would tell it.
+///
+/// Where the upper half of a door can be (`Output.halves`) goes the way of the first ones.
 import calcite.{BlockPos, Connection, GAME_MODE_ADVENTURE, GAME_MODE_CREATIVE, GAME_MODE_SURVIVAL, Location, MESSAGE_TARGET_PLAYER, NetCtx, PROTOCOL_STATE_PLAY, Player, RegionCtx, World}
 import refract.dig_speed.{CHANNEL}
 import refract.gen.packets.{packet_names}
@@ -27,13 +29,14 @@ import std.nbt.{Tag, decode_any}
 import translate.{NEW}
 
 // The channels of these messages: blocks, places to look around, blocks the player has started to dig, questions what
-// they look at, and where they looked with a bucket. All name the player first, and those but `BLOCKS` and `DIGS` the client's
-// protocol after that.
+// they look at, where they looked with a bucket, and upper halves. All name the player first, and those but `BLOCKS`, `DIGS` and `HALVES`
+// the client's protocol after that.
 pub const BLOCKS: u64 = 1
 pub const AROUND: u64 = 2
 pub const DIGS: u64 = 3
 pub const SIGHT: u64 = 9
 pub const LOOKS: u64 = 10
+pub const HALVES: u64 = 11
 
 /// How far from the player's eyes a block may be, in blocks. The server lets a player dig as far as
 /// the `block_interaction_range`, 4.5 in survival, and 1 more. A plugin reads blocks as they are, also those
@@ -62,10 +65,10 @@ const FLYING: u32 = 2
 const MAX_STACK: usize = 65536
 
 /// Sends the positions to the player's region: blocks to tell the client of, places to tell it of
-/// what is `around`, blocks the player `digs`, and questions what they look at (`sights`). A host that refuses leaves the client as it was,
+/// what is `around`, blocks the player `digs`, questions what they look at (`sights`) and where upper `halves` can be. A host that refuses leaves the client as it was,
 /// which is no reason to fail the frame.
-pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Position>, around: own List<Position>, digs: own List<Position>, sights: own List<i32>, looks: own List<Look>) {
-    if blocks.is_empty() and around.is_empty() and digs.is_empty() and sights.is_empty() and looks.is_empty() {
+pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Position>, around: own List<Position>, digs: own List<Position>, sights: own List<i32>, looks: own List<Look>, halves: own List<Position>) {
+    if blocks.is_empty() and around.is_empty() and digs.is_empty() and sights.is_empty() and looks.is_empty() and halves.is_empty() {
         return
     }
     let ok(player) = net.connection_player(current) else return
@@ -91,7 +94,7 @@ pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Pos
             return
         }
     }
-    for (channel, positions) in [(BLOCKS, blocks), (AROUND, around), (DIGS, digs)] {
+    for (channel, positions) in [(BLOCKS, blocks), (AROUND, around), (DIGS, digs), (HALVES, halves)] {
         if positions.is_empty() {
             continue
         }
@@ -112,7 +115,7 @@ pub fn ask(net: NetCtx, current: Connection, protocol: i32, blocks: own List<Pos
 /// A message on `channel` that arrived in a region. The player may have left or moved since, so
 /// what can't be answered is left out: an error here would count as a fault of the plugin.
 pub fn answer(region: RegionCtx, channel: u64) {
-    if channel != BLOCKS and channel != AROUND and channel != DIGS and channel != SIGHT and channel != LOOKS {
+    if channel != BLOCKS and channel != AROUND and channel != DIGS and channel != SIGHT and channel != LOOKS and channel != HALVES {
         return
     }
     let ok(input) = region.invocation_input() else return
@@ -159,6 +162,7 @@ pub fn answer(region: RegionCtx, channel: u64) {
             if channel == AROUND and not (turns(protocol, i32.wrap(state)) and open(region, World { raw: place.world }, p)) {
                 continue
             }
+            if channel == HALVES and not open(region, World { raw: place.world }, p) { continue }
             var w = Writer.new()
             if digs {
                 w.string(String(CHANNEL), 32767)
