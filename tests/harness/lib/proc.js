@@ -18,25 +18,27 @@ export function onCleanup (fn) {
   return () => cleanups.delete(fn)
 }
 
-function killTree (child) {
-  if (child.exitCode !== null || child.signalCode !== null) return
+/** Ends processes with all they have started. On Windows each call takes a good part of a second on a busy machine, so give it all at once. */
+export function killTrees (children) {
+  const there = [...children].filter(child => child.exitCode === null && child.signalCode === null && child.pid !== undefined)
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    if (there.length) spawnSync('taskkill', [...there.flatMap(child => ['/pid', String(child.pid)]), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
   } else {
-    try { process.kill(-child.pid, 'SIGKILL') } catch { try { child.kill('SIGKILL') } catch {} }
+    for (const child of there) try { process.kill(-child.pid, 'SIGKILL') } catch { try { child.kill('SIGKILL') } catch {} }
   }
 }
+const killTree = (child) => killTrees([child])
 
 function hook () {
   if (hooked) return
   hooked = true
-  process.on('exit', () => { for (const c of live) killTree(c) })
+  process.on('exit', () => killTrees(live))
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(sig, async () => {
       process.stderr.write(`[harness] ${sig}: cleaning up\n`)
       const all = Promise.allSettled([...cleanups].map(f => f()))
       await Promise.race([all, new Promise(resolve => setTimeout(resolve, 20000))])
-      for (const c of live) killTree(c)
+      killTrees(live)
       process.exit(130)
     })
   }

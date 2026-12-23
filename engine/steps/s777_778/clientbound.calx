@@ -99,6 +99,8 @@ impl Handler<Store> for Login {
         let (dimension, mode) = try spawn_info(mut ctx.r, mut ctx.w)
         ctx.store.enter(dimension)
         plays(mut ctx, mode)
+        // The steps forget what entities there were.
+        ctx.forget_alike()
         // Online mode, enforces secure chat.
         try ctx.r.copy_to(mut ctx.w, 2usize)
         send_alike(mut ctx.store.down.maps.ids.maps.value.states, sent_as(ctx.words.client))
@@ -114,6 +116,8 @@ impl Handler<Store> for Respawn {
         let (dimension, mode) = try spawn_info(mut ctx.r, mut ctx.w)
         ctx.store.enter(dimension)
         plays(mut ctx, mode)
+        // The steps forget what entities there were.
+        ctx.forget_alike()
         try ctx.r.copy_to(mut ctx.w, 1usize)
     }
 }
@@ -804,7 +808,7 @@ impl Handler<Store> for SetEquipment {
             let slot = try ctx.r.u8()
             ctx.w.u8(slot)
             note(mut ctx)
-            try ctx.store.down.on_somebody(mut ctx.r, mut ctx.w, ctx.words.client)
+            try ctx.store.down.on_somebody(mut ctx.r, mut ctx.w)
             if (slot & 0x80) == 0 {
                 break
             }

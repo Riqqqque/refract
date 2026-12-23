@@ -1,5 +1,6 @@
 // What a player does with the keys, told as that version's own client tells it, and what the server
 // makes of it. For stages about the player's own state.
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { takePacks } from './packs.js'
@@ -10,7 +11,8 @@ export function send (client, name, fields) {
   else client.send(name, fields)
 }
 
-const action = (client, actionId) => send(client, 'entity_action', { entityId: client.selfId(), actionId, jumpBoost: 0 })
+/** `entity_action`, by the name of the action. */
+export const action = (client, actionId) => send(client, 'entity_action', { entityId: client.selfId(), actionId, jumpBoost: 0 })
 
 /**
  * Presses and lets go of the sneak and sprint keys on foot. Up to 1.21.1 a client tells of both in
@@ -66,6 +68,47 @@ export async function ride (ctx, keys, done, ms = 2000) {
     if (!old && keys.shift) new Keys(client).input({})
     if (wire) wire.write = write
   }
+}
+
+/**
+ * Takes the player through `points`, one each tick, as a client that flies, glides or falls tells of it.
+ * Nothing else moves the player meanwhile. The points are the server's.
+ */
+export async function through (ctx, points, onGround = false) {
+  const { client } = ctx
+  const { bot } = client
+  let next = null
+  if (bot) bot.physicsEnabled = false
+  else {
+    client.tick = () => {
+      if (next) {
+        client.at = { ...client.at, ...next }
+        client.send('position_look', { ...client.at, flags: { onGround, hasHorizontalCollision: false } })
+        next = null
+      }
+      client.send('tick_end')
+    }
+  }
+  try {
+    for (const p of points) {
+      client.alive()
+      if (bot) {
+        bot.entity.position.set(p.x, p.y + client.lift, p.z)
+        bot.entity.velocity.set(0, 0, 0)
+        bot.entity.onGround = onGround
+      } else next = p
+      await ctx.idle(50)
+    }
+    await ctx.idle(100)
+  } finally {
+    if (bot) bot.physicsEnabled = true
+    else delete client.tick
+  }
+}
+
+/** The points of a straight line from `from`, `step` a tick for `n` ticks. */
+export function line (from, step, n) {
+  return Array.from({ length: n }, (_, i) => ({ x: from.x + step.x * (i + 1), y: from.y + step.y * (i + 1), z: from.z + step.z * (i + 1) }))
 }
 
 const FLAGS = ['is_sneaking', 'is_sprinting', 'is_swimming', 'is_fall_flying', 'is_flying', 'is_on_ground', 'is_on_fire']
@@ -158,6 +201,10 @@ export class Mirror {
     this.effects = new Map()
     this.data = new Map()
     this.respawns = 0
+    /** How often the server put the player somewhere. */
+    this.placed = 0
+    const id = createHash('md5').update(`OfflinePlayer:${client.username}`).digest('hex')
+    this.uuid = id.slice(0, 12) + '3' + id.slice(13, 16) + ((parseInt(id[16], 16) & 3) | 8).toString(16) + id.slice(17)
     this.stop = listen(client, (name, p) => this.read(name, p))
   }
 
@@ -179,7 +226,15 @@ export class Mirror {
       case 'login': this.world = client.protocol >= 766 ? p.worldState.name : client.protocol >= 735 ? p.worldName : WORLDS[p.dimension]; return
       case 'window_items': if (p.windowId === 0) this.hasItems = true; return
       case 'abilities': this.abilities = { flags: p.flags & 15, fly: p.flyingSpeed, walk: p.walkingSpeed }; return
-      case 'game_state_change': if (p.reason === 'win_game' || p.reason === 4) this.won = true; return
+      case 'position': this.placed++; return
+      case 'game_state_change':
+        if (p.reason === 'win_game' || p.reason === 4) this.won = true
+        if (p.reason === 'change_game_mode' || p.reason === 3) this.mode = p.gameMode
+        return
+      case 'player_info':
+        // The mode in the player list is the one that makes the player's own client a spectator.
+        for (const e of p.data) if (e.gamemode !== undefined && String(e.uuid ?? e.UUID).replaceAll('-', '') === this.uuid) this.listed = e.gamemode
+        return
       case 'held_item_slot': this.slot = p.slot ?? p.slotId; return
       case 'respawn': {
         this.world = client.protocol >= 766 ? p.worldState.name : client.protocol >= 735 ? p.worldName : WORLDS[p.dimension]
@@ -194,6 +249,8 @@ export class Mirror {
     if (p?.entityId !== client.selfId()) return
     // The name is `key` or `name`, by version.
     if (name === 'entity_update_attributes' || name === 'update_attributes') for (const a of p.properties) this.attributes.set(bare(String(a.key ?? a.name)), total(a))
+    if (name === 'bed') this.inBed = true
+    if (name === 'animation' && p.animation === 2) this.inBed = false
     if (name === 'entity_effect') this.effects.set(p.effectId, p.amplifier)
     if (name === 'remove_entity_effect') this.effects.delete(p.effectId)
     if (name === 'entity_metadata') for (const m of p.metadata) this.data.set(m.key, m.value)

@@ -43,6 +43,12 @@ test('a block is set up whole, facing the player', () => {
   assert.deepEqual(setup('oak_sign', '', 'west'), { low: 'oak_sign[rotation=12]' })
 })
 
+test('a block faces the player in every case, wherever its turn puts it', () => {
+  // A shelf takes a book at its front only. Clicked at the front in one run and at the side in the next, it looks like a fault of ours.
+  assert.deepEqual(blocks().filter(b => /facing=/.test(b.state)), [])
+  for (const side of ['north', 'east', 'south', 'west']) assert.match(turned(setup('chiseled_bookshelf', '[slot_0_occupied=true]', side).low, side), /facing=west/)
+})
+
 test('what a click makes is told as if the player looked east', () => {
   const same = { north: 'lever[face=wall,facing=south]', west: 'lever[face=wall,facing=east]', south: 'lever[face=wall,facing=north]', east: 'lever[face=wall,facing=west]' }
   for (const [side, state] of Object.entries(same)) assert.equal(turned(state, side), same.east, side)

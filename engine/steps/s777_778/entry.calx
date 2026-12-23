@@ -60,6 +60,8 @@ pub fn step() -> Step {
     t.custom<SetPassengers>(down, play, cb, "set_passengers")
     t.custom<VehiclePut>(down, play, cb, "vehicle_move")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A zombie's freezing (19) is the first that moves.
+    t.plain_below(down, play, cb, "entity_metadata", 16)
     t.custom<AddEntityMotion>(down, play, cb, "add_entity_motion")
     t.quick<StepBy>(down, play, cb, "rel_entity_move")
     t.quick<StepBy>(down, play, cb, "entity_move_look")

@@ -54,6 +54,9 @@ pub fn step() -> Step {
     t.quick<StepBy>(down, play, cb, "entity_move_look")
     t.custom<SyncEntityPosition>(down, play, cb, "sync_entity_position")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    // What a ghast has of its own starts at 16.
+    t.plain_below(down, play, cb, "entity_metadata", 16)
     t.rewrite<UpdateAttributes>(down, play, cb, "entity_update_attributes")
 
     // Clientbound play: registry IDs.

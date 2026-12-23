@@ -28,7 +28,8 @@ Calx is a new language. You have not seen it before, so do not guess its syntax.
   protocol codec is written in Calx.
 - **`node tests/harness/bin/check.js` after every change and before every push.** It runs what your change can have
   broken, the nearest first, and nothing that has passed on the same contents before, here or in another worktree
-  ([how](TESTING.md#while-you-work)). When it would take long, `--seconds 40` begins the nearest and leaves the rest to `ci`. For one file by hand: `calx check <file>`, `calx test <file>` for its `@test` functions, and `calx fmt <folder>`.
+  ([how](TESTING.md#while-you-work)). When it would take long, `--seconds 40` begins the nearest and leaves the rest to `ci`. For one file by hand: `calx check <file>`, `calx fmt <folder>`, and for its `@test` functions
+  `node tests/harness/bin/engine-tests.js <file> [a piece of a test's name]`, which answers in some seconds after an edit ([how](TESTING.md#one-test-again-and-again)).
 - **`node tests/harness/bin/bots.js --clients eras` for a round of bots**, on any versions and stages, here or on GitHub, with a short answer ([how](TESTING.md#a-round-of-bots)). Write no loop of your own over versions: it plays them all at once.
 - **`node tests/harness/bin/wait.js` in the background to wait for GitHub.** It ends at the first red job and says why ([how](TESTING.md#waiting-for-github)).
 - Read [CALX.md](CALX.md) first: the field guide to Calx for this project, with the compiler's errors,

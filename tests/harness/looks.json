@@ -1,68 +1,68 @@
 {
  "1.8.9": {
   "chat and a command": {
-   "hotbar 1": "2d3220 5a5e50 494f3c a2a2a2 a1a1a1 868686 404435 3b3f2c 7c7f70"
+   "hotbar 1": "2d3120 5a5d50 494e3c a2a2a2 a1a1a1 868686 404335 3b3e2b 7b7f6f"
   },
   "breaking pale_oak_log": {
    "front": "1c160c 211b12 1f180e 1d160d 1a140b 1b150c 1a140c 17120a 18120b",
-   "top": "4c3d28 4d3e29 4b3c28 56452e 57462e 56452e 56452e 57462e 56452e",
-   "hotbar 1": "252b16 6d7066 32341d 2a2e16 4b452b 484b38 353216 2f3116 2d3216"
+   "top": "4c3d28 4d3e28 4b3c28 56452e 58472f 56452e 56452e 58472f 56452e",
+   "hotbar 1": "252a15 6d7066 31341d 2a2e15 4b452b 474b37 353216 2e3115 2d3216"
   },
   "breaking sulfur": {
    "front": "674914 684c18 674a14 5f4412 5e4312 5f4412 563d10 563d10 573e11",
    "top": "b68222 b88424 b78322 b68222 b78223 b68222 b58122 b58122 b68222",
-   "hotbar 1": "262b17 52554a 3d3e26 2a2e16 3d3717 5f6156 353216 2f3116 2e3318"
+   "hotbar 1": "262b17 52554a 3d3d26 2a2e16 3d3716 5f6155 353216 2f3115 2e3317"
   },
   "breaking leaf_litter": {
-   "floor": "595d3b 754c18 57431b 596342 74582a 615027 615f39 576545 51593a"
+   "floor": "595d3b 754c19 57441c 596342 74582a 615026 615f39 576545 51593a"
   },
   "three blocks placed": {
-   "planks, front": "6c6344 6c6243 6e6545 675e40 686042 675e40 5a5239 595138 595138",
-   "planks, top": "b0a774 b8ab76 b7aa75 b9ac77 bfad77 bcaa74 b8ab75 c0b079 c1b17a",
-   "bricks, front": "533932 492f28 533b35 462921 4f3730 462921 45312b 47302a 47332e",
-   "bricks, top": "865e51 885e51 886053 8f6357 936659 906053 906559 906559 8c5c4f",
+   "planks, front": "858480 84827f 83817d 797875 787673 7a7976 6f6e6b 6d6b68 6f6e6b",
+   "planks, top": "cfd0c7 dadad1 d8d7ce dbdad2 e8e6e1 e9e6e0 deded6 e6e3dd e8e6e0",
+   "bricks, front": "5c2f10 5b2e10 5c2f10 532a0e 562f14 562c10 4f280f 4e280e 4c270d",
+   "bricks, top": "9d531f 9c521f 9b521f a3521c a5531d a0511c a1511c a3521d a4531d",
    "leaf litter": "735222 57502b 515636 6f4b1a 6b4f21 586646 515d3e 535d3d 576242"
   },
   "chest": {
-   "planks": "9e9781 bdaf80 97917e 81785b 7a704d 7b7768 848073 6e674f a5a39d",
+   "planks": "acaaa7 dcd9d4 a4a4a1 959491 92908c 858583 8f8e8d 7f7d7a a9a9a8",
    "sword": "8b8b8b 8c8c8c 999999 717171 9d9d9d 898989 625d53 727272 8b8b8b",
    "wildflowers": "8b8b8a 9d9360 958c6c a29759 cdba26 a69d75 8f8a7a a3944e b5b4b0"
   },
   "crafting": {
-   "upper planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
-   "lower planks": "9e9781 bdaf80 97917e 81785b 7a704d 605a46 848073 6e674f 77746c",
+   "upper planks": "acaaa7 dcd9d4 a4a4a1 959491 92908c 6e6d6a 8f8e8d 7f7d7a 7e7d7c",
+   "lower planks": "acaaa7 dcd9d4 a4a4a1 959491 92908c 6e6d6a 8f8e8d 7f7d7a 7e7d7c",
    "sticks": "8b8b8b 8a8a89 767065 8a8a89 706755 969593 767065 858482 afafaf"
   },
   "a cow and a copper golem": {
    "hotbar 1": "292f19 3c402b 7e7f7a 35392a 818279 33381e 393621 353826 2e3317"
   },
   "played on": {
-   "front": "6e6444 6d6344 706646 675e40 665d40 665d40 585138 595138 595138",
-   "top": "a09a6b a19b6c a59e6e bead77 c0af78 c2b179 c0ae77 c1b17a c3b57c"
+   "front": "868582 85837f 84837f 7b7976 7a7875 7b7a77 706e6b 6f6d6a 706f6c",
+   "top": "bec2b6 bec2b7 bcbeb3 e8e5df e9e7e1 eae7e0 ebe8e2 e7e4dd eae7e1"
   }
  },
  "1.9": {
   "chat and a command": {
-   "hotbar 1": "352f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e24 55391e 7b7b6d"
+   "hotbar 1": "352e19 623d23 503920 ca6c4d c86848 b47762 5b3d23 55371d 7b7a6c"
   },
   "breaking pale_oak_log": {
    "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
-   "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "top": "57462e 58462e 58472f 56452e 5b482f 55442d 56452e 58472f 56452e",
+   "hotbar 1": "262b16 754a33 333017 2a2e16 4c391b 4a371c 333015 2f3316 2d3215"
   },
   "breaking sulfur": {
    "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
    "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "hotbar 1": "272b17 5a3a25 3e351b 2a2f16 3d3716 623d26 333015 303316 2e3116"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6b6a67 696865 696865 4f4e4c 4f4e4c 4f4e4d 3c3b39 3b3a39 3b3b39",
+   "planks, top": "e8e6e1 e8e6e0 e8e5df e6e3de e5e2db eae7e1 e8e6df e8e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -79,32 +79,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b9a874 b7a773 b8a672 bbab75 baab75 b8a973 b9a873 bfb079 bfb07a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4d4b 4f4e4c 3c3b39 3b3a37 3c3b39",
+   "top": "e6e4de e7e5df e7e4de e6e3dd e4e0d9 e8e5df eae8e2 e8e6e0 e7e5de"
   }
  },
  "1.9.1": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e25 55391e 7b7b6d"
+   "hotbar 1": "352e19 623d23 503920 ca6c4d c86848 b47762 5b3d23 55381d 7b7b6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
-   "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "front": "1d160d 1e1910 1f180e 1d170d 1a150d 1c160c 19130b 16110a 19130b",
+   "top": "58462e 5a482f 59472f 56452e 5b482f 55442d 56452e 59472f 56452e",
+   "hotbar 1": "262b17 754a33 333018 2a2e16 4c3a1b 4a371d 333015 303316 2d3216"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
-   "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "front": "544d2e 524b2f 534c2d 3f3a22 423f24 3e3a21 2e2a18 2e2a19 2e2a19",
+   "top": "baad64 b7a863 baab65 baab65 b7a863 b5a563 bcaf64 bbaf63 bbad65",
+   "hotbar 1": "272b17 5a3a25 3e351b 2a2f16 3d3716 623d26 333015 303316 2e3116"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6b6a67 696865 696865 4f4e4c 4f4e4c 4f4e4d 3c3b39 3b3a39 3b3b39",
+   "planks, top": "e9e7e2 e9e7e1 e8e6df e7e4df e6e2dc eae7e1 e9e6e0 e9e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -121,33 +121,33 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b8a873 b7a773 b7a571 bbab75 baaa75 b7a973 b9a872 bfb079 bfb07a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4d4b 4f4e4c 3c3b39 3b3a38 3c3b39",
+   "top": "e6e4de e7e5df e7e5de e7e3dd e4e0d9 e8e5df eae8e2 e9e6e0 e7e5de"
   }
  },
  "1.9.2": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e25 55391e 7b7b6d"
+   "hotbar 1": "332d18 613c22 50381f ca6c4d c86848 b47762 5a3b23 54371c 7a7a6b"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
+   "front": "1d160d 1e1910 1f180e 1d170d 1b160e 1c160d 19140b 17120a 19130b",
    "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "hotbar 1": "252915 744933 322f17 292d15 4b391b 49361c 322f15 2e3115 2c3014"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
-   "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "front": "544d2e 524b2f 534c2d 3f3a22 434026 3e3a21 2e2a18 2e2a19 2e2a19",
+   "top": "baad64 b7a863 baab65 baac65 b7a864 b5a663 bcaf64 bbaf63 bbad65",
+   "hotbar 1": "262a16 5a3924 3e341a 292d15 3d3616 623c26 322f15 2f3215 2d3015"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
-   "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
+   "planks, front": "6a6966 696865 696865 4f4e4b 4f4e4c 4f4e4d 3c3b39 3b3a39 3b3b39",
+   "planks, top": "e7e5e0 e7e5e0 e7e5de e5e2dc e4e1db e9e6e0 e7e4de e8e5df e6e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a3531d a5541d a0521c a3521d a4531d a2521c a1511c a3521c a4531d",
+   "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 536045"
   },
   "chest": {
    "planks": "a9a6a5 d6cecd a3a09f 918c8c 8f8988 838080 8c8989 7b7676 a8a7a7",
@@ -163,32 +163,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "bcac76 bbaa75 bba974 bead77 bcad77 baab75 bbaa74 c1b17a c1b27b"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4d4b 4f4e4c 3c3b39 3b3a37 3b3b39",
+   "top": "e5e3dd e6e4de e6e3dd e5e2dc e3dfd8 e7e4de e9e7e1 e8e5df e7e4dd"
   }
  },
  "1.9.4": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e25 55391e 7b7b6d"
+   "hotbar 1": "352e1a 623d23 503920 ca6c4d c86848 b47762 5b3d24 55381d 7b7b6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
-   "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "front": "1d160d 1e1910 1f180e 1d170d 1a150d 1c160c 19130b 17120a 19130b",
+   "top": "57462e 58462e 58472f 56452e 5b482f 55442d 57462e 5a482f 57462e",
+   "hotbar 1": "262b17 754a33 333018 2a2e16 4c3a1b 4a371d 333015 303316 2d3216"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
+   "front": "554e2e 544d30 544d2e 3f3b22 434025 3f3b21 2e2b19 2e2a19 2e2a19",
    "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "hotbar 1": "272b17 5a3a25 3e351b 2a2f16 3d3716 623d26 333016 303316 2e3116"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6b6a67 696865 696865 4f4e4c 4f4e4c 4f4e4d 3c3b39 3b3a39 3b3b39",
+   "planks, top": "e9e7e2 e9e7e1 e8e6df e7e4df e6e2dc eae7e1 e9e7e0 e9e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -205,32 +205,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b9a974 b7a773 b8a672 bbab76 baab76 b8a974 baa973 bfb079 bfb07a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4d4a 4f4e4c 3c3b38 3b3a37 3b3b39",
+   "top": "e7e5df e8e6e0 e8e6df e7e4de e5e1da e9e6e0 eae8e2 e9e6e0 e8e5de"
   }
  },
  "1.10.2": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e25 55391e 7b7b6d"
+   "hotbar 1": "342e19 623d23 50381f ca6c4d c86848 b47762 5a3c23 54371d 7a7a6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
+   "front": "1d160d 1e1910 1f180e 1d170d 1a150d 1c160d 19140b 17120a 19130b",
    "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "hotbar 1": "252a16 744933 322f17 292e16 4c391b 49371c 323015 2f3216 2c3115"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
+   "front": "554e2e 534d30 544d2e 3f3b22 444026 3f3b21 2e2b19 2e2a19 2e2a19",
    "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "hotbar 1": "272b16 5a3a24 3e351a 2a2e16 3d3616 623c26 323015 2f3316 2d3115"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6a6966 686764 686764 4e4d4b 4e4d4b 4e4e4c 3b3a38 3a3938 3b3a39",
+   "planks, top": "e8e6e1 e8e6e0 e8e5df e6e3de e5e1db e9e7e1 e8e6df e8e5df e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -247,32 +247,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b9a874 b7a873 b8a672 bbab76 baab76 b8a974 baa973 bfb079 c0b07a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4e4b 504e4c 3c3b38 3b3a38 3c3b39",
+   "top": "e6e4de e7e5df e7e4de e7e4dd e4e0d9 e8e5df eae8e1 e9e6e0 e7e5de"
   }
  },
  "1.11": {
   "chat and a command": {
-   "hotbar 1": "352f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e24 55391e 7b7b6d"
+   "hotbar 1": "342e19 623d23 503920 ca6c4d c86848 b47762 5a3c23 55371d 7b7a6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
+   "front": "1d160d 1e1910 1f180e 1d170d 1b160e 1c160d 19140b 17120a 19130b",
    "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "hotbar 1": "252b16 754933 333017 292e16 4c391b 49371c 323015 2f3216 2d3115"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
-   "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "front": "554e2e 534c30 544d2e 3f3b22 444026 3f3a21 2e2b19 2e2a19 2e2a19",
+   "top": "baac64 b6a763 baac65 baac65 b9aa64 b6a664 bbad64 baae62 b9ab64",
+   "hotbar 1": "272b16 5a3a25 3e351b 2a2e16 3d3716 623d26 323015 2f3316 2e3115"
   },
   "breaking leaf_litter": {
-   "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
+   "floor": "52664a 506a4e 51664a 4f6449 545d46 4d664b 5d5b3d 55664b 4b644a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6a6966 686764 686764 4e4d4b 4e4d4b 4e4e4c 3b3a38 3a3938 3b3a39",
+   "planks, top": "e8e6e1 e8e6e0 e8e5df e6e3de e5e2db eae7e1 e8e6df e8e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -289,32 +289,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "baa974 b8a874 b9a772 bcac76 bbac76 b9aa74 baa973 c0b079 c0b17a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4e4b 504e4c 3c3b38 3b3a38 3c3b39",
+   "top": "e6e4de e7e5df e7e5de e7e4de e4e1da e8e5df eae8e2 e9e6e0 e7e5de"
   }
  },
  "1.11.2": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e25 55391e 7b7b6d"
+   "hotbar 1": "342e19 623d23 503920 ca6c4d c86848 b47762 5a3d23 55371d 7b7a6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
+   "front": "1d160d 1e1910 1f180e 1d170d 1c160e 1c160d 19140b 17120a 19130b",
    "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "hotbar 1": "262b16 754a33 333017 2a2f16 4c391b 4a371c 333015 2f3316 2d3215"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
-   "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "front": "544d2e 524b2f 534c2d 3f3a22 434025 3e3a21 2e2a18 2e2a19 2e2a19",
+   "top": "baad64 b7a863 baab65 baab65 b7a863 b5a563 bcaf64 bbaf63 bbad65",
+   "hotbar 1": "272b17 5a3a25 3e351b 2a2e16 3d3716 623d26 333015 303316 2e3116"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6a6966 686764 686764 4e4d4b 4e4d4b 4e4e4c 3b3a38 3a3938 3b3a39",
+   "planks, top": "e8e6e1 e9e6e1 e8e6df e6e3de e5e2dc eae7e1 e8e6df e9e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -331,32 +331,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "baa974 b8a874 b9a772 bcac76 bbac76 b9aa74 baa973 c0b079 c0b17a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4e4b 504e4c 3c3b38 3b3a38 3c3b39",
+   "top": "e8e6e0 e9e7e1 e9e7e0 e8e5df e5e2db e9e6e0 ebe9e2 e9e7e1 e8e5df"
   }
  },
  "1.12": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e24 55391e 7b7b6d"
+   "hotbar 1": "342e19 623d23 503920 ca6c4d c86848 b47762 5a3d23 55371d 7b7a6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
+   "front": "1d160d 1e1910 1f180e 1d170d 1b150d 1c160d 19140b 17120a 19130b",
    "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "hotbar 1": "262b16 754a33 333017 2a2e16 4c391b 4a371c 323015 2f3316 2d3215"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
-   "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "front": "554e2e 534d30 544d2e 3f3b22 433f25 3f3a21 2e2b19 2e2a19 2e2a19",
+   "top": "baac64 b6a763 baac65 baac65 b9aa64 b6a664 bbad64 baae62 b9ab64",
+   "hotbar 1": "272b17 5a3a25 3e351b 2a2f16 3d3716 623d26 333015 303316 2e3116"
   },
   "breaking leaf_litter": {
-   "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
+   "floor": "4d664b 516b4f 4c654b 4f6449 545d46 4d664b 5d583d 55644a 4b644a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6a6966 686764 686764 4e4d4b 4e4d4b 4e4e4c 3b3a38 3a3938 3b3a39",
+   "planks, top": "e9e7e2 e9e7e1 e8e6df e7e4df e6e2dc eae7e1 e9e7e0 e9e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -373,32 +373,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b9a874 b7a873 b8a672 bbab76 bbab76 b8a974 baa973 c0b079 c0b07a"
+   "front": "6d6a67 6a6864 696764 504e4b 4f4e4b 504e4c 3c3b38 3b3a38 3c3b39",
+   "top": "e8e5df e9e6e0 e8e6df e8e5df e5e2db e9e6e0 ebe9e2 e9e7e0 e8e5de"
   }
  },
  "1.12.1": {
   "chat and a command": {
-   "hotbar 1": "352f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e24 55391e 7b7b6d"
+   "hotbar 1": "352e19 623d23 503920 ca6c4d c86848 b47762 5b3d24 55381d 7b7b6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
-   "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "front": "1d160d 1e1910 1f180e 1d170d 1b150d 1c160c 19130b 17120a 19130b",
+   "top": "57462e 58462e 58472f 56452e 5b482f 55442d 57462e 5a482f 57462e",
+   "hotbar 1": "262b17 754a33 333018 2a2e16 4c3a1b 4a371d 333015 303316 2d3216"
   },
   "breaking sulfur": {
-   "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
-   "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "front": "554e2e 534c30 544d2e 3f3b22 434026 3f3a21 2e2b19 2e2a19 2e2a19",
+   "top": "baac64 b6a763 baac65 baac65 b9aa64 b6a664 bbad64 baae62 b9ab64",
+   "hotbar 1": "272b17 5a3a25 3e351b 2a2e16 3d3716 623d26 333015 303316 2e3116"
   },
   "breaking leaf_litter": {
    "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6a6966 686764 686764 4e4d4b 4e4d4b 4e4e4c 3b3a38 3a3938 3b3a39",
+   "planks, top": "e9e7e2 e9e7e1 e8e6df e7e4df e6e2dc eae7e1 e9e7e0 e9e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -415,32 +415,32 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b9a874 b7a873 b8a672 bbab76 bbab76 b8a974 baa973 c0b079 c0b07a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4e4b 504e4c 3c3b38 3b3a38 3c3b39",
+   "top": "e8e6e0 e9e7e1 e9e7e0 e8e5df e5e2db e9e6e0 ebe9e3 eae7e1 e8e6df"
   }
  },
  "1.12.2": {
   "chat and a command": {
-   "hotbar 1": "362f1a 633e23 513a20 ca6c4d c86848 b47762 5b3e24 55391e 7b7b6d"
+   "hotbar 1": "352f1a 633e23 513a20 ca6c4d c86848 b47762 5b3d24 55391d 7b7b6c"
   },
   "breaking pale_oak_log": {
-   "front": "1d160d 1e1910 1f180e 1d170d 19130b 1c160d 19140b 17120a 19130b",
-   "top": "56452e 55442d 57462e 56452e 5b482f 55442d 56452e 58472f 56452e",
-   "hotbar 1": "272c17 754a33 343118 2b2f17 4c3a1c 4b381d 333116 303417 2e3316"
+   "front": "1d160d 1e1910 1f180e 1d170d 1b150d 1c160d 19130b 17120a 19130b",
+   "top": "57462e 58462e 58472f 56452e 5b482f 55442d 56452e 58472f 56452e",
+   "hotbar 1": "262c17 754a33 333118 2a2f17 4c3a1c 4a381d 333116 303417 2e3316"
   },
   "breaking sulfur": {
    "front": "554e2e 544d30 544d2e 3f3b22 413e22 3f3b21 2e2b19 2e2a19 2e2a19",
    "top": "baac64 b6a663 bbad64 baac64 baab65 b6a664 bbad65 baae62 b9ab64",
-   "hotbar 1": "282c17 5b3a25 3f361b 2b2f17 3d3717 623d26 333116 303417 2e3216"
+   "hotbar 1": "272c17 5a3a25 3e361b 2a2f17 3d3717 623d26 333116 303417 2e3216"
   },
   "breaking leaf_litter": {
-   "floor": "4e684c 4f694e 4c654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
+   "floor": "52674a 546749 4d654a 4f6349 535c44 4c654b 5a573d 546549 4c654a"
   },
   "three blocks placed": {
-   "planks, front": "695f41 695f41 6b6244 6a6243 675f41 696042 574f37 585037 585038",
-   "planks, top": "bfad77 c0ae78 c0ae77 c0b079 bfaf78 beae78 bfae77 c1b17a c1b27b",
-   "bricks, front": "533c36 48312b 533d37 45261e 50362f 45261e 47342f 49342e 483530",
-   "bricks, top": "8e6053 906357 916154 906357 926254 8c6155 8f5e51 8c5f52 905f52",
+   "planks, front": "6a6966 686764 686764 4e4d4b 4e4d4b 4e4e4c 3b3a38 3a3938 3b3a39",
+   "planks, top": "e9e7e2 e9e7e1 e8e6df e7e4df e6e2dc eae7e1 e9e7e0 e9e6e0 e7e4de",
+   "bricks, front": "5a2e10 5a2e10 5a2e10 522a0e 552e13 552c10 50290f 4f280e 4d270e",
+   "bricks, top": "a4531d a6541d a1521c a3521d a4531d a2521c a1511c a3521c a4531d",
    "leaf litter": "475f46 4a6248 4c654a 4a563e 505d43 51664a 495e45 59563c 546045"
   },
   "chest": {
@@ -457,8 +457,8 @@
    "hotbar 1": "272d18 424127 865f4e 45321c 83533c 37391c 423118 392e17 32391b"
   },
   "played on": {
-   "front": "685e40 685e41 695f42 6a6243 686042 696042 5a5239 5b5339 5a5239",
-   "top": "b8a773 b6a773 b7a571 bbaa75 baaa75 b8a973 b9a872 bfb079 bfb07a"
+   "front": "6c6a67 6a6864 696764 504e4b 4f4e4b 504e4c 3c3b38 3b3a38 3c3b39",
+   "top": "e8e6e0 e9e7e1 e9e7e0 e8e5df e5e2db e9e6e0 ece9e3 eae8e1 e9e6df"
   }
  },
  "1.13": {

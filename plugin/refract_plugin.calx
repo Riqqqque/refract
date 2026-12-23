@@ -14,7 +14,7 @@ import refract.steps.s777_778.packs.{ready_message}
 import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
-import refract.wire.{Reader}
+import refract.wire.{MAX_STRING, Reader, Uuid}
 import refract.textures.gathering
 import std.nbt.{Tag}
 import textures
@@ -130,8 +130,11 @@ fn claim(net: NetCtx) ! AbiError {
         legacy = false
         try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP)
     }
-    // Hand off the protocol to the first frame. Clear the buffer once consumed.
-    try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }])
+    // Hand off the protocol to the first frame, and after it what the process before a restart kept
+    // for this one. Clear the buffer once consumed.
+    var first: List<u8> = [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }]
+    if let ok(kept) = net.connection_state_read(CURRENT) { first.extend(kept) }
+    try net.connection_state_write(CURRENT, first)
 }
 
 // Claims the connection with `flags` besides the one heap for each. False if the host doesn't know
@@ -154,11 +157,15 @@ struct Session {
     // Read from config.toml on the connection's first frame, and handed to the translator.
     settings: Settings? = none
     player: String = "?"
+    // Whom Calcite let in, for a client that reads its own entry in the list of players.
+    me: Uuid? = none
     debug: Debug = Debug {}
     // Every problem the translator reported.
     problems: u64 = 0
     // Whether Calcite was told how this client clicks.
     told: bool = false
+    // The packs the client had before a restart (`Translator.keep_packs`).
+    kept: List<u8> = []
 }
 
 fn create() -> dyn ConnectionFrames { return Session { output: Output.new() } }
@@ -177,15 +184,23 @@ impl ConnectionFrames for Session {
     }
 }
 
+// Who plays on this connection, or none if the host can't tell.
+fn playing(net: NetCtx) -> Uuid? {
+    let ok(player) = net.connection_player(CURRENT) else return none
+    let ok(who) = net.player_uuid(player) else return none
+    return some(Uuid { most: i64.wrap(who.most), least: i64.wrap(who.least) })
+}
+
 fn invalid() -> AbiError { return AbiError { code: STATUS_BAD_ARGUMENT } }
 
 impl Session {
     fn dispatch(mut self, net: NetCtx, state: u32, direction: u32, packet: u32) ! AbiError {
         if self.protocol == 0 {
             let kept = try net.connection_state_read(CURRENT)
-            if kept.len() != 3 { fail invalid() }
+            if kept.len() < 3 { fail invalid() }
             self.legacy = kept[2] == 1
             self.protocol = (i32(kept[0]) << 8) | i32(kept[1])
+            self.kept = kept[3..]
             try net.connection_state_write(CURRENT, [])
             if state != PROTOCOL_STATE_STATUS {
                 self.settings = some(Settings.read(match net.config_read() { ok(text) => text, err(_) => String() }))
@@ -219,14 +234,20 @@ impl Session {
             textures.find(net, CURRENT, self.protocol, mut settings)
             sounds.find(net, CURRENT, self.protocol, mut settings)
             settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
-            // One who was here before a restart said no name to this process.
-            if state == PROTOCOL_STATE_PLAY { self.debug = Debug.of(settings, self.player) }
+            if state == PROTOCOL_STATE_PLAY {
+                // One who was here before a restart said no name to this process, and no login told who they are.
+                self.debug = Debug.of(settings, self.player)
+                self.me = playing(net)
+            }
+            settings.me = self.me
             t.configure(settings)
             if self.debug.on { t.diagnose() }
             if state == PROTOCOL_STATE_PLAY {
                 // No login came before this: the player was here before the server restarted, and is
                 // still in the game. Calcite asks the client back to configuration next.
                 t.set_state(State.Play)
+                t.keep_packs(self.kept)
+                self.kept.clear()
             } else {
                 t.set_state(State.Configuration)
                 for (node, protocol) in t.chain().enumerate() {
@@ -248,6 +269,8 @@ impl Session {
                 self.problems += n
                 self.reported = true
             }
+            // Calcite hands this to the process after a restart (`claim`).
+            if let packs = t.packs_kept() { try net.connection_state_write(CURRENT, packs) }
         }
     }
 
@@ -281,7 +304,7 @@ impl Session {
         }
     }
 
-    fn login(self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
+    fn login(mut self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
         if direction == DIRECTION_SERVERBOUND {
             if packet == 0 and self.protocol < CONFIGURATION_FROM {
                 let ok(converted) = hello(self.protocol, try net.packet_read()) else fail invalid()
@@ -308,13 +331,27 @@ impl Session {
             let ok(threshold) = r.varint() else fail invalid()
             try net.connection_set_compression(CURRENT, threshold)
         } else if packet == 2 {
-            let ok(converted) = success(self.protocol, try net.packet_read()) else fail invalid()
+            let body = try net.packet_read()
+            var r = Reader.new(body.copy())
+            let ok(id) = r.uuid() else fail invalid()
+            self.me = some(id)
+            let ok(converted) = success(self.protocol, body) else fail invalid()
             try net.frame_replace(2, converted)
             if self.protocol < CONFIGURATION_FROM {
                 try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])
             }
+        } else if packet == 4 and asks_velocity(try net.packet_read()) {
+            if let settings = mut self.settings { settings.proxied = true }
         }
     }
+}
+
+// Whether a login's question is the one only a Velocity answers: who the player is. Calcite asks it with `velocity-forwarding=true`.
+fn asks_velocity(body: own List<u8>) -> bool {
+    var r = Reader.new(body)
+    if let err(_) = r.varint() { return false }
+    let ok(channel) = r.string(MAX_STRING) else return false
+    return channel == "velocity:player_info"
 }
 
 // An older client is shown another block in the place of one it doesn't know, such as a bookshelf for a shelf.

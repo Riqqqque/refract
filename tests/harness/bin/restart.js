@@ -10,6 +10,8 @@ import { cli, run, writeJson } from '../lib/cli.js'
 import { translationFaults } from '../lib/e2e.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
+import { JOINED, oneOfBoth, ownPack, packFor, serveOwn } from '../lib/real-client/packs.js'
+import { MineflayerDriver } from '../lib/survival/driver-mineflayer.js'
 import { ServerView } from '../lib/survival/server.js'
 import { READY_WITHIN, takePacks, until } from '../lib/textures.js'
 import { startVelocity } from '../lib/velocity.js'
@@ -21,6 +23,8 @@ const FIRST_BEHIND_VELOCITY = 393
 const OWN = 779
 // Up to 1.20.1 a game keeps its tab list as it joins again.
 const KEEPS_LIST = 763
+// 1.20.2 lets go of its resource packs when it goes back to configuration.
+const FORGETS_PACKS = 764
 const TOOK_OVER = /Took over (\d+|no) players?/
 // Until then the old process still has its part in it.
 const LET_GO = /so this one lets go/
@@ -29,10 +33,12 @@ const USAGE = `usage: node bin/restart.js (--task <name> | --slot <n>) [options]
 
 Players of every version join one Calcite with Refract, each with something in their hand and a pig beside them. Then \`restart\` is
 typed, and typed again. Each time every one of them must be on still, with what they held, see the world, the pig, their neighbour
-and the whole tab list, walk, be heard and see a block change. Calcite restarts in place on Linux and macOS only.
+and the whole tab list, walk, be heard and see a block change. Nobody may be offered a resource pack that their game has, and 1.20.2
+must be, as it lets go of its packs on the way. Calcite restarts in place on Linux and macOS only.
 
   --clients <a,b,...>  client versions, default every one
   --times <n>          how often the server restarts, default 2. With 0 it runs on Windows too, to try the check itself
+  --own-pack           the server has a resource pack of its own. Up to 1.20.2 Refract makes one of that and its own first
   --velocity           put a Velocity in offline mode in front, with the versions from 1.13 on. It needs Java 25
   --at-once <n>        how many join at the same time, default 6
   --plugin <path>      default build/plugin/refract.calcite
@@ -46,6 +52,7 @@ run(async () => {
     slot: { type: 'string' },
     clients: { type: 'string' },
     times: { type: 'string', default: '2' },
+    'own-pack': { type: 'boolean', default: false },
     velocity: { type: 'boolean', default: false },
     'at-once': { type: 'string', default: '6' },
     plugin: { type: 'string', default: path.join(repoRoot(), 'build', 'plugin', 'refract.calcite') },
@@ -62,6 +69,9 @@ run(async () => {
   const clients = [...new Set([...(values.clients?.split(',').map(s => toProtocol(s.trim())) ?? PROTOCOLS.filter(p => !values.velocity || p >= FIRST_BEHIND_VELOCITY)), OWN])]
   const secret = values.velocity ? randomBytes(16).toString('hex') : null
   const report = { ok: false, logDir, problems: [], took: [], runs: [] }
+  // Whose files it changes doesn't matter to a bot, so all get the same.
+  const theirs = values['own-pack'] && ownPack('1.16.5', { items: ['copper_nugget'] })
+  const files = theirs && await serveOwn(portsFor(taskFrom(values)).spare[0], theirs)
   const server = await startCalcite({
     port: ports[0],
     forwardingSecret: secret,
@@ -69,13 +79,20 @@ run(async () => {
     plugin: values.plugin,
     gamemode: 'survival',
     copyLogTo: path.join(logDir, 'server.log'),
-    properties: { 'max-players': 100 },
+    properties: { 'max-players': 100, ...files?.properties },
     calciteProperties: secret ? { 'plugin-resource-pack-url': `http://127.0.0.1:${ports[0]}/` } : {}
   })
-  const proxy = secret && await startVelocity({ port, backendPort: ports[0], secret, copyLogTo: path.join(logDir, 'velocity.log') }).catch(async e => { await server.stop(); throw e })
+  const proxy = secret && await startVelocity({ port, backendPort: ports[0], secret, copyLogTo: path.join(logDir, 'velocity.log') }).catch(async e => { await server.stop(); await files?.stop(); throw e })
   const lines = () => server.proc.lines
   const count = line => lines().filter(l => line.test(l)).length
   const names = clients.map(p => `R${p}`)
+  // Whose game gets the server's own pack and Refract's in one. On 1.8 that takes a setting.
+  const both = protocol => { const pack = files && protocol > 47 && packFor(gameVersionOf(protocol)); return pack && oneOfBoth(pack) ? pack : null }
+  // Does something for each of `all`, a few at a time.
+  const each = async (all, what) => {
+    const waiting = [...all]
+    await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { while (waiting.length) await what(waiting.shift()) }))
+  }
 
   const player = (protocol, i) => {
     const username = `R${protocol}`
@@ -83,6 +100,7 @@ run(async () => {
     // What the game's own tab list has, by what it is sent.
     const listed = new Map()
     let logins = 0
+    let offers = 0
     const packet = (name, p) => {
       if (name === 'login') { logins++; r.back.push(Date.now()) }
       if (name === 'start_configuration' && protocol > KEEPS_LIST) listed.clear()
@@ -146,8 +164,13 @@ run(async () => {
       r,
       bot,
       logins: () => logins,
+      offers: () => offers,
       async joins () {
-        const pack = takePacks(client, taken => taken.catch(e => r.problems.push(`fetching the pack: ${e.message}`)))
+        const pack = takePacks(client, taken => {
+          offers++
+          taken.then(({ url }) => { if (both(protocol) && url === files.properties['resource-pack']) r.problems.push("offered the server's own pack without the newer textures") },
+            e => r.problems.push(`fetching the pack: ${e.message}`))
+        })
         const joining = client.connect(60000)
         pack()
         bot.listen()
@@ -171,17 +194,25 @@ run(async () => {
   const players = clients.map(player)
   try {
     if (!await until(() => count(/Newer textures are ready/), READY_WITHIN)) throw new Error('the plugin made no packs')
-    const waiting = [...players]
-    await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => {
-      while (waiting.length) { const p = waiting.shift(); try { await p.joins() } catch (e) { p.r.problems.push(`joining: ${e.message}`) } }
-    }))
+    // The first visitor with a game has the pack of both made for those after them.
+    const first = [...new Map(clients.filter(both).map(p => [both(p).protocols[0], p])).values()].map(protocol =>
+      new MineflayerDriver({ port, protocol, username: `First${protocol}`, trace: path.join(logDir, `First${protocol}.txt`), report: { parseErrors: [], handlerErrors: [] }, log }))
+    await each(first, async bot => {
+      const pack = takePacks(bot, taken => taken.catch(() => {}))
+      const joining = bot.connect(20000)
+      pack()
+      try { await joining } catch (e) { report.problems.push(`the first visitor on ${gameVersionOf(bot.protocol)}: ${e.message}`) }
+    })
+    if (!await until(() => count(JOINED) >= first.length, 30000)) report.problems.push(`the server's own pack and Refract's were made one for only ${count(JOINED)} of ${first.length} games`)
+    for (const bot of first) await bot.quit()
+    await each(players, async p => { try { await p.joins() } catch (e) { p.r.problems.push(`joining: ${e.message}`) } })
     const everyone = (when, round) => Promise.all(players.map(p => p.plays(when, round)))
     await everyone('at first', 0)
     log(`${players.length} players are on, ${players.filter(p => p.r.problems.length).length} with something wrong already`)
     for (let round = 1; round <= Number(values.times); round++) {
       const when = `after restart ${round}`
       const [took, gone] = [count(TOOK_OVER), count(LET_GO)]
-      const before = players.map(p => p.logins())
+      const [before, had] = [players.map(p => p.logins()), players.map(p => p.offers())]
       const began = Date.now()
       server.command('restart')
       if (!await until(() => count(TOOK_OVER) > took || !server.proc.alive(), 60000)) throw new Error(`${when}: no new process took over`)
@@ -193,6 +224,11 @@ run(async () => {
       report.took.push({ round, over, back: { first: Math.min(...back), last: Math.max(...back) }, players: TOOK_OVER.exec(lines().filter(l => TOOK_OVER.test(l)).at(-1))[1] })
       log(`${when}: a new process after ${over} ms, everyone in the game again after ${Math.max(...back)} ms`)
       await everyone(when, round)
+      players.forEach((p, i) => {
+        const more = p.offers() - had[i]
+        if (more && p.r.protocol !== FORGETS_PACKS) p.r.problems.push(`${when}: offered ${more} resource pack(s) that their game has`)
+        if (!more && had[i] && p.r.protocol === FORGETS_PACKS) p.r.problems.push(`${when}: not offered the resource pack that their game let go of`)
+      })
       if (!await until(() => count(LET_GO) > gone, 60000)) report.problems.push(`${when}: the old process did not let go`)
       const on = await new ServerView(server, names[0]).ask('list')
       if (!on.some(l => l.includes(`There are ${players.length} of`))) report.problems.push(`${when}: the server says ${on.join(' / ')}`)
@@ -207,6 +243,7 @@ run(async () => {
     for (const p of players) await p.bot.client.quit().catch(() => {})
     await proxy?.stop()
     await server.stop()
+    await files?.stop()
   }
   for (const { r } of players) {
     for (const e of r.parseErrors) r.problems.push(`parse error: ${JSON.stringify(e).slice(0, 300)}`)

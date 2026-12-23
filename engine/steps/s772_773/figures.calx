@@ -3,10 +3,8 @@
 ///
 /// An older game only puts up a player it has an entry for in its list of players, and takes the skin from there. So the
 /// entry comes first, made of the profile in the mannequin's data. That is why the mannequin waits for its data, which a
-/// server sends right behind it. From 1.19.3 on an entry can stay out of the list the player sees. Before that it is in
-/// it, and goes once the player has had the figure in view for a moment: a game takes the skin from the entry when it first draws
-/// a player and keeps it (`AbstractClientPlayer.getPlayerInfo`, 1.8.9 to 1.19.2 jars). Who comes near a figure they
-/// had behind a wall gets the entry for a moment once more.
+/// server sends right behind it. The entry is one that stays out of the list the player sees, which a game before 1.19.3
+/// doesn't have: `s760_761.players` lets it have the entry only while it needs it.
 ///
 /// A player's name is that of its entry and always shows. A mannequin has none, or shows its custom name. So the entry's name is
 /// colour codes alone, which draw nothing, and the figure is in a team of its own that has the custom name as its prefix,
@@ -18,7 +16,6 @@
 module steps.s772_773.figures
 
 import nbt.tag.{Form, write}
-import std.math
 import std.nbt.{Tag}
 import step.{Ctx}
 import steps.s772_773.store.{Coming, Figure, MANNEQUIN, Store, metadata_index}
@@ -27,9 +24,6 @@ import wire.{MAX_STRING, Reader, Writer}
 
 /// 1.21.8's type for a player (registry report).
 const PLAYER_772: i32 = 149
-
-/// The first client (1.19.3) that knows of players who aren't in the list.
-const UNLISTED: i32 = 761
 
 /// The first client (1.14) that has poses. One before it has a bit in an entity's flags for some.
 const POSES: i32 = 477
@@ -57,15 +51,6 @@ const UPDATE: u8 = 2
 const ALWAYS: i32 = 0
 const NEVER: i32 = 1
 const NO_COLOUR: i32 = 21
-
-/// How far away a figure can be to count as seen, and where the player stands in front of it.
-const FAR: f64 = 48.0
-const NEAR: f64 = 8.0
-/// The cosine of 40 degrees: a figure is in view to that much on either side of where the player looks.
-const VIEW: f64 = 0.766
-/// How many seconds a figure has to be in view, and how many its entry stays when it isn't.
-const SEEN: i32 = 2
-const UNSEEN: i32 = 10
 
 const MAX_LIST: usize = 1048576
 
@@ -96,9 +81,8 @@ fn label(id: i32) -> String {
 fn team(id: i32) -> String { return "rf.{id}" }
 
 /// Mannequin `id` has come. Its data is next.
-pub fn come(ctx: mut Ctx<Store>, id: i32, uuid: own List<u8>, at: (f64, f64, f64), spawn: own List<u8>) {
-    let (x, y, z) = at
-    ctx.store.figures.waiting = some(Coming { id: id, uuid: uuid, x: x, y: y, z: z, spawn: spawn })
+pub fn come(ctx: mut Ctx<Store>, id: i32, uuid: own List<u8>, spawn: own List<u8>) {
+    ctx.store.figures.waiting = some(Coming { id: id, uuid: uuid, spawn: spawn })
 }
 
 /// 1.21.8's type for a mannequin.
@@ -170,51 +154,8 @@ fn forget(ctx: mut Ctx<Store>, ids: List<i32>, teams: bool) {
             w.u8(REMOVE)
             ctx.to_client("teams", w)
         }
-        if figure.listed { unlist(mut ctx, figure.uuid) }
+        unlist(mut ctx, figure.uuid)
     }
-}
-
-/// A second has passed. A client that has the figures in its list of players loses those it has seen.
-pub fn second(ctx: mut Ctx<Store>) {
-    go_on(mut ctx)
-    if ctx.words.client >= UNLISTED or ctx.store.figures.known.is_empty() { return }
-    var new: List<List<u8>> = []
-    var gone: List<List<u8>> = []
-    let (x, y, z) = (ctx.store.figures.x, ctx.store.figures.y, ctx.store.figures.z)
-    let (yaw, pitch) = (f64(ctx.store.yaw), f64(ctx.store.pitch))
-    for figure in mut ctx.store.figures.known.values() {
-        let away = distance(figure.x - x, figure.y - y, figure.z - z)
-        let seen = in_view(figure.x - x, figure.z - z, away, yaw, pitch)
-        if figure.listed {
-            figure.age += 1
-            if seen { figure.seen += 1 }
-            if figure.seen >= SEEN {
-                figure.met = true
-                figure.met_near = figure.met_near or away <= NEAR
-            } else if seen or figure.age < UNSEEN {
-                continue
-            }
-            figure.listed = false
-            gone.push(figure.uuid.copy())
-        } else if seen and (not figure.met or (not figure.met_near and away <= NEAR)) {
-            figure.listed = true
-            figure.age = 0
-            figure.seen = 0
-            new.push(figure.entry.copy())
-        }
-    }
-    for entry in new { list(mut ctx, entry) }
-    for uuid in gone { unlist(mut ctx, uuid) }
-}
-
-fn distance(x: f64, y: f64, z: f64) -> f64 { return (x * x + y * y + z * z).sqrt() }
-
-// Whether what is `x` and `z` from the player, `away` in all, is on the screen of one who looks along `yaw` and `pitch`.
-fn in_view(x: f64, z: f64, away: f64, yaw: f64, pitch: f64) -> bool {
-    if away > FAR or pitch > 50.0 or pitch < -50.0 { return false }
-    let flat = (x * x + z * z).sqrt()
-    let turn = yaw * math.PI / 180.0
-    return z * math.cos(turn) - x * math.sin(turn) > flat * VIEW
 }
 
 fn appear(ctx: mut Ctx<Store>, it: own Coming, said: Said) {
@@ -228,16 +169,14 @@ fn appear(ctx: mut Ctx<Store>, it: own Coming, said: Said) {
     entry.varint(0)
     entry.bool(false)
     entry.varint(0)
-    let bytes = entry.into_bytes()
-    list(mut ctx, bytes)
+    list(mut ctx, entry.into_bytes())
     let name: List<u8> = if let its = said.name { its.copy() } else { [] }
     let shows = said.shows ?? false
     tell_team(mut ctx, it.id, CREATE, name, shows)
     var w = Writer.new()
     w.raw(it.spawn)
     ctx.to_client("spawn_entity", w)
-    let kept: List<u8> = if ctx.words.client < UNLISTED { bytes } else { [] }
-    ctx.store.figures.known.insert(it.id, Figure { uuid: it.uuid, entry: kept, name: name, shows: shows, x: it.x, y: it.y, z: it.z })
+    ctx.store.figures.known.insert(it.id, Figure { uuid: it.uuid, name: name, shows: shows })
 }
 
 fn rename(ctx: mut Ctx<Store>, id: i32, said: Said) {
@@ -371,13 +310,4 @@ fn properties(profile: own List<u8>) -> List<u8> ! Error {
 fn every_figure_has_a_name_of_its_own_that_draws_nothing() {
     assert(label(0x3E8) == "§0§0§0§0§0§3§e§8" and label(0x3E8).utf16_len() == 16usize)
     assert(label(1) != label(16) and team(2147483647).len() <= 16usize)
-}
-
-@test
-fn a_figure_is_in_view_in_front_of_the_player() {
-    // Yaw 0 looks along z, and 90 against x.
-    assert(in_view(0.0, 10.0, 10.0, 0.0, 0.0) and not in_view(0.0, -10.0, 10.0, 0.0, 0.0))
-    assert(in_view(-10.0, 0.0, 10.0, 90.0, 0.0) and in_view(-10.0, 0.0, 10.0, -270.0, 0.0) and not in_view(10.0, 0.0, 10.0, 90.0, 0.0))
-    assert(in_view(5.0, 10.0, 11.2, 0.0, 0.0) and not in_view(10.0, 10.0, 14.2, 0.0, 0.0))
-    assert(not in_view(0.0, 50.0, 50.0, 0.0, 0.0) and not in_view(0.0, 10.0, 10.0, 0.0, 80.0))
 }

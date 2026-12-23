@@ -1,5 +1,5 @@
-# Has the code of every game from 1.8 on read every value a server can send, as Refract passes it on: "What the games
-# themselves read" in docs/dev/TESTING.md. It runs every night (nightly.yml) and before a release (release-file.yml), and by hand
+# Has the code of every game from 1.8 on read every value a server can send, as Refract passes it on, and 26.4.1's what each
+# of them can send a server: "What the games themselves read" in docs/dev/TESTING.md. It runs every night (nightly.yml) and before a release (release-file.yml), and by hand
 # for a branch. It is too long for `ci`.
 #
 # The games come from Mojang into a folder that is deleted again before the job ends: nothing of them may go in a cache or an
@@ -78,4 +78,13 @@ jobs:
         env:
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
-        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --shown workflow/build/plugin/shown.calcite --packs mine,newer --jobs 4 --part ${{ matrix.part }}/3
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --games "$RUNNER_TEMP/games" --shown workflow/build/plugin/shown.calcite --packs mine,newer --jobs 4 --part ${{ matrix.part }}/3
+      - name: Have the server's own code read what each game can send
+        if: ${{ !cancelled() }}
+        env:
+          REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
+          REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
+        run: node workflow/tests/harness/bin/every-value.js "$RUNNER_TEMP/xlate" --up --games "$RUNNER_TEMP/games" --packs mine,newer --jobs 4 --part ${{ matrix.part }}/3
+      - name: Delete the games
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/games"

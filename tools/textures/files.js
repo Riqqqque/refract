@@ -34,6 +34,9 @@ export const bare = name => name.replace(/^minecraft:/, '')
 export const SINCE = {
   // Light from the front on a model with sides, in a slot. 1.15.2 to 1.16.5 light the wrong sides then.
   front: 755,
+  // All of the world's height, and so the clouds where they should be. The games before see the world 64 blocks too high
+  // (docs/steps/notes/s754_755.md), and draw their clouds at a height of their own, which is right above the sea.
+  sky: 755,
   // A texture of a model as {"sprite": ..., "force_translucent": ...}, not just its name.
   sprites: 775,
   // "shade_direction_override" in place of "shade": false.
@@ -335,6 +338,11 @@ export class Files {
   /** The picture in `file`, written anew in full color where the client would misread it. */
   readable (file) {
     return this.protocol < SINCE.plainPictures && misread(this.newest.read(file)) ? tint(file, 0xFFFFFF) : copy(file)
+  }
+
+  /** No clouds: a picture of Minecraft's own with nothing in it in the place of theirs. */
+  clearSky () {
+    this.files.set('assets/minecraft/textures/environment/clouds.png', this.readable('textures/block/redstone_dust_overlay.png'))
   }
 
   /** A picture that code draws with, such as a chest's. */

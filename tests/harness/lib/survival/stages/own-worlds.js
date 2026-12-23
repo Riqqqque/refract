@@ -1,10 +1,12 @@
 // Through the worlds of a server's own data pack and back. Each has a kind, a height and a biome no game knows. The player is let
 // in at all, although another pack there names something no older game has in every place where it can. An enchantment of the
-// pack is on the item, for a game that gets them from the server, or a line on it.
+// pack is on the item, for a game that gets them from the server, or a line on it. What a creative player moves of the pack's own
+// things comes back to the server as it was.
 import { WORLDS } from '../../data-pack.js'
 import { HOME } from '../context.js'
 import { clientStack, glints, spoken } from '../items.js'
 import { Mirror, agree } from '../player.js'
+import { moveInCreative } from './creative.js'
 
 const OVER = 'minecraft:overworld'
 /** What a client up to 1.15.2 is told each is, as it has only the game's own three: by the sky light and the roof (s578_735), and a world with the End's sky has no light from it (s772_773). */
@@ -13,10 +15,21 @@ const TAKEN_FOR = { 'my:cellar': 'minecraft:the_nether', 'my:island': 'minecraft
 // Items with an enchantment of the pack, and the line of it on one from before 1.21.
 const ENCHANTED = [['iron_sword[enchantments={"my:lumber":2}]', 'Lumberjack II'], ['stick[enchantments={"my:quiet":1}]', 'Quiet']]
 
+// Items with something of the pack's own that an older game can't have, or has to get written out.
+const OWN = [
+  ['goat_horn[instrument="my:bell"]', 1],
+  ['white_banner[banner_patterns=[{pattern:"my:wheat",color:"red"},{pattern:"minecraft:cross",color:"blue"}]]', 3],
+  ['iron_chestplate[trim={pattern:"my:leaf",material:"my:jade"}]', 1],
+  ['iron_leggings[trim={pattern:"minecraft:coast",material:"my:jade"}]', 1],
+  ['stone[jukebox_playable="my:harvest"]', 4],
+  ['painting[painting/variant="my:sunset"]', 2],
+  ['iron_sword[enchantments={"my:lumber":2,sharpness:1}]', 1]
+]
+
 export default {
   name: 'own-worlds',
   dataPacks: ['mine', 'newer'],
-  timeoutMs: 120000,
+  timeoutMs: 150000,
   async run (ctx) {
     const { server, client, username: me, protocol } = ctx
     const mine = new Mirror(client)
@@ -74,6 +87,8 @@ export default {
       if (got !== want) ctx.problem(`${item}: the lines on it are ${JSON.stringify(got)}, not ${JSON.stringify(want)}`)
       if (protocol < 767 && !glints(protocol, raw)) ctx.problem(`${item}: it has no glint`)
     }
+    await server.order(`clear ${me}`)
+    await moveInCreative(ctx, OWN)
     await server.order(`clear ${me}`)
 
     try {

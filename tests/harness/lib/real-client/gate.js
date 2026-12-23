@@ -65,6 +65,8 @@ export async function startGate ({ port, to, latencyMs = 0, open = async () => {
   return {
     port: gate.address().port,
     packs,
+    /** Hangs up on everybody. One who still waits at the door is not let in afterwards, however late their leaving shows. */
+    hangUp: () => { for (const s of sockets) s.destroy() },
     stop: () => new Promise((resolve) => { for (const s of sockets) s.destroy(); gate.close(resolve) })
   }
 }

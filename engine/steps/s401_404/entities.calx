@@ -1,7 +1,8 @@
 /// The metadata lists in 1.13 carry stacks, particles and block states.
 module steps.s401_404.entities
 
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s401_404.items.{slot}
 import steps.s401_404.store.{Store, slots_only}
 import steps.s498_573.forms.{value}
@@ -93,6 +94,13 @@ impl Handler<Store> for Metadata {
         let cart = ctx.store.carts.contains(id)
         let arrow = ctx.store.arrows.contains(id)
         try entries(mut ctx, cart, arrow)
+    }
+}
+
+// What an arrow has moves from its owner on.
+impl Quick<Store> for Metadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if store.arrows.contains(try r.varint()) { Seen.Full } else { Seen.Same }
     }
 }
 

@@ -16,11 +16,11 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { asked, noting, remember, sameAnswers } from '../lib/again.js'
 import { repoRoot } from '../lib/paths.js'
-import { startProcess } from '../lib/proc.js'
+import { killTrees, startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
 import { ASKS_ALL, changedFiles, graph, mergeBase, needs, oneOfEach, QUICK, reach, readSources } from '../lib/reach.js'
 import { bash, calcite, calx, calxRelease, forAllTests, hasPassed, linkingLess, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
-import { cameOf, testProgram } from '../lib/test-program.js'
+import { cameOf, faultHeard, ofSource, testProgram, whatFailed } from '../lib/test-program.js'
 import { toProtocol } from '../lib/versions.js'
 
 const { values } = parseArgs({
@@ -45,8 +45,8 @@ const { values } = parseArgs({
 const SHORT = 80
 // They take many times as long as the others, so they begin at once.
 const SLOW = ['calx test engine/steps/stand_in_test.calx', 'calx test engine/steps/looks_test.calx', 'calx test engine/steps/dig_speed_test.calx', 'calx test engine/steps/player_action_test.calx']
-// With more tests of the engine than this it is worth writing one program for them.
-const MANY = 6
+// So many of the engine's tests run before the others, as what is wrong is mostly there.
+const NEAREST = 3
 /** A program with more sources than this holds the whole engine: they have some 340, and the next largest 88. */
 const WHOLE = 200
 const SAFE_ONLY = ['engine/refract.calx', 'plugin/refract_plugin.calx']
@@ -146,14 +146,16 @@ async function room () {
   going++
   begun.push(Date.now())
 }
-/** Runs one program. It ends when this one does, however that comes. */
-async function run ({ command, args, xlate: needsXlate, env: own = env }, { instead, its = instead ? env : own } = {}) {
+/** Runs one program. It ends when this one does, however that comes, or as soon as `enough` says so of a line. */
+async function run ({ command, args, xlate: needsXlate, env: own = env }, { instead, its = instead ? env : own, enough = () => false } = {}) {
   const given = [...(instead ?? args)]
   // The sweeps take the translator first and what they are to do with it after that.
   if (needsXlate) given.splice(1, 0, xlate)
   await room()
+  if (stopped()) { going--; return { ok: false, text: '' } }
   const started = Date.now()
-  const one = startProcess(command, given, { cwd: root, env: its })
+  let ending = false
+  const one = startProcess(command, given, { cwd: root, env: its, onLine: (line) => { if (!ending && enough(line)) { ending = true; one.kill() } } })
   running.add(one)
   const { code } = await one.exited
   running.delete(one)
@@ -178,6 +180,13 @@ const failed = []
 const count = { ran: 0, before: 0, same: 0, tests: 0, undone: 0, late: 0 }
 const late = () => values.seconds !== undefined && Date.now() - began > Number(values.seconds) * 1000
 const stopped = () => failed.length > 0 && !values['keep-going']
+/** Tells of a fault, and ends all the rest with it, whoever still waits for something too. */
+function fault (one) {
+  failed.push(one)
+  if (!stopped() || halt.ready()) return
+  halt.open(true)
+  killTrees([...running].map(other => other.child))
+}
 /** Something others wait for: `after` waits until it is over and gives how it went, and `ready` says whether it is. */
 function gate () {
   const one = { over: false, ready: () => one.over }
@@ -185,25 +194,32 @@ function gate () {
   one.after = () => went
   return one
 }
+const halt = gate()
 /** Runs `list`, `jobs` at a time, and first what waits for nothing. The first fault ends everything. */
 async function runAll (list, jobs) {
   const waiting = [...list]
   await Promise.all(Array.from({ length: Math.min(jobs, waiting.length) }, async () => {
-    while (waiting.length && !stopped() && !late()) {
-      const at = waiting.findIndex(w => w.waits?.ready() ?? true)
-      if (at < 0) { await Promise.race(waiting.map(w => w.waits.after())); continue }
+    while (waiting.length && !stopped()) {
+      // A test that failed in the one program is still told of when the time is up, and those it hasn't answered for yet are waited for.
+      const at = waiting.findIndex(w => (w.waits?.ready() ?? true) && (!late() || w.failedThere))
+      if (at < 0) {
+        const gates = waiting.filter(w => w.waits && !w.waits.ready() && (!late() || w.test)).map(w => w.waits.after())
+        if (!gates.length) break
+        await Promise.race([...gates, halt.after()])
+        continue
+      }
       const one = waiting.splice(at, 1)[0]
-      if (one.passed) continue
+      if (one.over) continue
       if (one.does) { await one.does(); continue }
-      if (one.waits && !await one.waits.after()) { count.undone++; continue }
-      if (one.waits && late()) { count.late++; continue }
+      if (one.waits && !await one.waits.after()) { count.undone++; one.ended?.(); continue }
+      if (one.waits && late() && !one.failedThere) { count.late++; continue }
       const result = stopped() ? null : await (one.again ? sweep(one) : run(one))
       one.ended?.()
       // One that was ended because of another's fault says nothing.
       if (!result || (!result.ok && stopped())) { count.undone++; continue }
       if (result.ok) {
         if (result.same) count.same++; else count.ran++
-        if (one.failedThere) console.log(`${one.name} failed in one program with the others and passes by itself, as in ci`)
+        if (one.failedThere) console.log(`${one.name} couldn't start in one program with the others, and passes by itself`)
         const passed = tally(result.text)
         count.tests += passed ?? 0
         if (one.key && unchanged(root, one.files)) hasPassed(one.key, { name: one.name, tests: passed, seconds: result.seconds })
@@ -211,34 +227,50 @@ async function runAll (list, jobs) {
       }
       const text = one.instead ? (await run(one, { instead: one.instead })).text : result.text
       if (stopped()) continue
-      failed.push({ ...one, text })
-      if (stopped()) for (const other of running) other.kill()
+      fault({ ...one, text })
     }
   }))
-  const undone = waiting.filter(one => !one.passed).length
+  const undone = waiting.filter(one => !one.over).length
   if (stopped()) count.undone += undone; else count.late += undone
 }
 
-/** Runs the tests of `list` as one program. What passes there is done, and the rest is run file by file, as `ci` does, which says why. */
+/**
+ * Runs the tests of `list` as one program. What passes there is done, and what fails is a fault. What couldn't start or never ran is run
+ * file by file afterwards. Whether there was such a program.
+ */
 async function runTogether (list) {
-  const oneByOne = (why) => { if (!stopped()) console.log(`The tests of the engine don't run as one program, so they run one by one:\n${why.trim().split('\n').slice(0, 12).join('\n')}`) }
+  const oneByOne = (why) => {
+    if (!stopped()) console.log(`The tests of the engine don't run as one program, so they run one by one:\n${why.trim().split('\n').slice(0, 12).join('\n')}`)
+    return false
+  }
+  const into = path.join(root, 'build', 'check', 'tests')
   let made
-  try { made = testProgram(root, path.join(root, 'build', 'check', 'tests')) } catch (e) { return oneByOne(e.message) }
+  try { made = testProgram(root, into) } catch (e) { return oneByOne(e.message) }
   const { program, names } = made
   const mine = new Map(list.map(one => [one.test, names.get(one.test)]))
-  const { text, seconds } = await run({ command: exe, args: ['test', '--no-line', program, ...[...mine.values()].map(n => n.pick)], env: forAllTests(env) })
+  const { text: said, seconds } = await run({ command: exe, args: ['test', '--no-line', program, ...[...mine.values()].map(n => n.pick)], env: forAllTests(env) }, { enough: values['keep-going'] ? undefined : faultHeard() })
+  // Ended because of another's fault, it says nothing.
+  if (stopped()) return false
+  const text = ofSource(said, into)
   const came = cameOf(text, mine)
-  if ([...came.values()].every(failed => failed)) return oneByOne(text)
+  if (!/^(ok {4}|FAIL {2})/m.test(text)) return oneByOne(text)
   for (const one of list) {
-    const [failed, { tests }] = [came.get(one.test), mine.get(one.test)]
+    const [failed, { tests, all }] = [came.get(one.test), mine.get(one.test)]
+    const why = failed && whatFailed(text, all)
+    if (why) {
+      one.over = true
+      fault({ name: one.name, text: `${why}\nFor the calls that led there: calx test ${[one.test, ...failed.slice(0, 1)].join(' ')}` })
+      continue
+    }
     if (failed) Object.assign(one, { args: ['test', one.test, ...failed], env, instead: undefined, failedThere: true })
     // What was edited meanwhile runs by itself.
     if (failed || !unchanged(root, one.files)) continue
-    one.passed = true
+    one.over = true
     count.ran++
     count.tests += tests.length
     hasPassed(one.key, { name: one.name, tests: tests.length, seconds: seconds / list.length })
   }
+  return true
 }
 
 /** Takes away what has passed on these contents before. */
@@ -272,25 +304,36 @@ if (!fs.existsSync(path.join(root, 'tests', 'harness', 'node_modules')) && (answ
 
 if (toSweep.some(s => s.others)) env.REFRACT_CALCITE = await calcite({ log: console.log })
 const jobs = Number(values.jobs) || Math.max(2, os.availableParallelism())
-const [built, compiled] = [gate(), gate()]
-const builds = () => run(build).then(({ ok, text }) => { if (!ok && !stopped()) failed.push({ ...build, text }); built.open(ok) })
-// The nearest few by themselves, as what is wrong is mostly there. All others in one program, but for `--all`, which does as `ci` does.
-const near = toTest.slice(0, 3)
-const engine = values.all ? [] : toTest.slice(3).filter(t => t.test)
-const together = engine.length > MANY ? gate() : null
-if (together) for (const one of engine) one.waits = together
-const slow = together ? [] : toTest.filter(t => SLOW.includes(t.name))
+// The turn on a machine with a queue. What is nearest to the change doesn't stand in line.
+const [built, compiled, inLine] = [gate(), gate(), gate()]
+const builds = () => run(build).then(({ ok, text }) => { if (!ok && !stopped()) fault({ ...build, text }); built.open(ok) })
+// The engine's come out of one program, the nearest few first. `--all` has one for each file, as `main` does.
+const engine = values.all ? [] : toTest.filter(t => t.test)
+const parts = [engine.slice(0, NEAREST), engine.slice(NEAREST)].filter(part => part.length)
+const gates = parts.map(gate)
+for (const [i, part] of parts.entries()) for (const one of part) one.waits = gates[i]
+async function testing () {
+  let one = true
+  for (const [i, part] of parts.entries()) {
+    if (i) await Promise.race([inLine.after(), halt.after()])
+    // Once begun they all run, so with little time only the nearest do for certain.
+    one = one && !stopped() && !(i && late()) && await runTogether(part)
+    gates[i].open(true)
+  }
+}
+const slow = values.all ? toTest.filter(t => SLOW.includes(t.name)) : []
 // Thirty tests hold the whole engine, and no other more than a quarter of it. Half of what is compiled for one is the same for all of
 // them, and when they start at once each makes it for itself. So one goes first.
 const whole = [...slow, ...toTest].filter(t => !t.waits && t.command === exe && [...t.files].filter(f => f.endsWith('.calx')).length > WHOLE)
 if (whole.length) whole[0].ended = () => compiled.open(true)
 for (const one of whole) if (one !== whole[0]) one.waits = compiled
-const sweeping = toSweep.map(one => one.xlate ? { ...one, waits: built } : one)
-const rest = toTest.slice(near.length)
+for (const one of toTest.slice(NEAREST)) one.waits ??= inLine
+const sweeping = toSweep.map(one => ({ ...one, waits: one.xlate ? built : inLine }))
 const list = [
-  ...toForm, ...near, ...slow, ...together ? [{ does: () => runTogether(engine).finally(() => together.open(true)) }] : [], ...toSweep.some(s => s.xlate) ? [{ does: builds }] : [],
+  // First, or the time could be up before it has begun, and nobody would open its gates.
+  ...engine.length ? [{ does: testing }] : [], ...toForm, ...slow, ...toSweep.some(s => s.xlate) ? [{ does: builds, waits: inLine }] : [],
   // With little time, some of both.
-  ...values.seconds ? Array.from({ length: Math.max(rest.length, sweeping.length) }, (_, i) => [rest[i], sweeping[i]]).flat().filter(Boolean) : [...rest, ...sweeping]
+  ...values.seconds ? Array.from({ length: Math.max(toTest.length, sweeping.length) }, (_, i) => [toTest[i], sweeping[i]]).flat().filter(Boolean) : [...toTest, ...sweeping]
 ]
 const todo = [...new Set(list)]
 // Whoever waits through a pipe sees nothing else before the end.
@@ -299,16 +342,20 @@ const told = setInterval(() => {
   console.log(`${done} of ${todo.length} after ${Math.round((Date.now() - began) / 1000)} s${running.size ? `, ${running.size} at a time` : ''}`)
 }, 30000)
 // Whoever has little time doesn't stand in line either.
-const turn = !values.seconds && todo.filter(one => !(together && engine.includes(one)) && !(one.again && asked(one.again, root).length)).length > SHORT ? await takeTurn(undefined, { log: console.log }) : null
+const long = !values.seconds && todo.filter(one => !engine.includes(one) && !(one.again && asked(one.again, root).length)).length > SHORT
+const leaving = new AbortController()
+const turn = long ? takeTurn(undefined, { log: console.log, signal: leaving.signal }).catch(e => { if (!leaving.signal.aborted) fault({ name: 'a turn on this machine', text: e.message }) }) : Promise.resolve()
+turn.then(has => inLine.open(!long || !!has))
 await runAll(todo, jobs)
 clearInterval(told)
-turn?.giveBack()
+if (!inLine.ready()) leaving.abort()
+;(await turn)?.giveBack()
 tidy()
 
 // Of a program with many tests, those that passed say nothing here.
 const telling = (text) => text.trim().split('\n').filter(line => !/^(ok {4}|✔ |ℹ )/.test(line)).slice(-50).join('\n')
 for (const { name, text } of failed) console.log(`FAILED ${name}\n${telling(text)}\n`)
-const parts = [`${count.ran} checks`, count.tests && `${count.tests} tests`, count.before && `${count.before} had passed on the same contents`, count.same && `${count.same} sweeps got the answers they had passed with`, count.undone && `${count.undone} not run after the fault`, count.late && `${count.late} not begun in ${values.seconds} s, which ci runs`]
+const ends = [`${count.ran} checks`, count.tests && `${count.tests} tests`, count.before && `${count.before} had passed on the same contents`, count.same && `${count.same} sweeps got the answers they had passed with`, count.undone && `${count.undone} not run after the fault`, count.late && `${count.late} not begun in ${values.seconds} s, which ci runs`]
 const others = every.length - reached.length
-console.log(`${failed.length ? 'FAILED' : 'ok'} after ${Math.round((Date.now() - began) / 1000)} s: ${parts.filter(Boolean).join(', ')}${others && answer.sweeps.length ? `. The sweeps of ${others} more versions are left to ${answer.sweepSome.length ? 'main, after the merge' : 'ci'} (--every-version runs them here)` : ''}`)
+console.log(`${failed.length ? 'FAILED' : 'ok'} after ${Math.round((Date.now() - began) / 1000)} s: ${ends.filter(Boolean).join(', ')}${others && answer.sweeps.length ? `. The sweeps of ${others} more versions are left to ${answer.sweepSome.length ? 'main, after the merge' : 'ci'} (--every-version runs them here)` : ''}`)
 process.exitCode = failed.length ? 1 : 0
