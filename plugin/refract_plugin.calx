@@ -14,7 +14,7 @@ import refract.steps.s777_778.packs.{ready_message}
 import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
-import refract.wire.{Reader, Uuid}
+import refract.wire.{MAX_STRING, Reader, Uuid}
 import refract.textures.gathering
 import std.nbt.{Tag}
 import textures
@@ -340,8 +340,18 @@ impl Session {
             if self.protocol < CONFIGURATION_FROM {
                 try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])
             }
+        } else if packet == 4 and asks_velocity(try net.packet_read()) {
+            if let settings = mut self.settings { settings.proxied = true }
         }
     }
+}
+
+// Whether a login's question is the one only a Velocity answers: who the player is. Calcite asks it with `velocity-forwarding=true`.
+fn asks_velocity(body: own List<u8>) -> bool {
+    var r = Reader.new(body)
+    if let err(_) = r.varint() { return false }
+    let ok(channel) = r.string(MAX_STRING) else return false
+    return channel == "velocity:player_info"
 }
 
 // An older client is shown another block in the place of one it doesn't know, such as a bookshelf for a shelf.

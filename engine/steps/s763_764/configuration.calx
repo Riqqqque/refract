@@ -164,10 +164,17 @@ impl Handler<Store> for Disconnect {
 /// same body, because a 1.20.2 server waits for the answer before it finishes configuring
 /// (`ServerConfigurationPacketListenerImpl.handleResourcePackResponse`, 1.20.2 jar). The
 /// client's play `resource_pack_receive` reaches the server in whatever state it is in.
+///
+/// Behind a Velocity it is kept for after `login`, or the client would never see it. The server has its answer by
+/// then (`steps/s777_778/packs.calx`).
 pub struct ResourcePack {}
 
 impl Handler<Store> for ResourcePack {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        if ctx.waits_for_login() and not ctx.store.again {
+            hold(mut ctx.store, Kept.Pack, ctx.r.rest())
+            return
+        }
         var body = Writer.new()
         ctx.r.copy_rest_to(mut body)
         ctx.to_client("resource_pack_send", body)
@@ -308,6 +315,7 @@ impl Handler<Store> for Login {
                 Kept.Payload => ctx.to_client("custom_payload", body),
                 Kept.Features => ctx.to_client("feature_flags", body),
                 Kept.Tags => ctx.to_client("tags", body),
+                Kept.Pack => ctx.to_client("resource_pack_send", body),
             }
         }
         ctx.store.held = []

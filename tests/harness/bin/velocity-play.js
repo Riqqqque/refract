@@ -11,6 +11,7 @@ import { FLAT_LAYERS, startCalcite } from '../lib/backend.js'
 import { translationFaults } from '../lib/e2e.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
+import { ownPack, serveOwn } from '../lib/real-client/packs.js'
 import { startSessionServer } from '../lib/session-server.js'
 import { MineflayerDriver } from '../lib/survival/driver-mineflayer.js'
 import { ServerView } from '../lib/survival/server.js'
@@ -23,6 +24,8 @@ const FIRST = 393
 const PLAYER_ADDRESS = '127.0.0.2'
 // The newest version whose bot can log in online.
 const ONLINE = MINEFLAYER
+// One whose game has no configuration, so that Velocity hands on no question before the world.
+const REFUSES = 754
 // The newest one that signs in a way 26.4.1 can't check.
 const UNSIGNED = 760
 const SHARD = 1039 // amethyst_shard in 26.4, the engine's own number for its look
@@ -36,6 +39,7 @@ back. The bots for 26.2 and newer can't do an online login, so they come through
   --clients <a,b,...>  client versions, default every one from 1.13 on
   --at-once <n>        how many play at the same time, default 6
   --no-pack-url        leave plugin-resource-pack-url out: no pack may be offered, and the log has to say what to set
+  --own-pack           both servers have a resource pack of their own, which every player must say yes to
   --signed             the servers keep online-mode=true and enforce-secure-profile=true, as one does that ran without a proxy before.
                        1.19.3 to 26.1 sign what they say. Older ones are told why nobody hears them. Default for --clients: up to 26.1
   --plugin <path>      default build/plugin/refract.calcite
@@ -52,6 +56,7 @@ run(async () => {
     clients: { type: 'string' },
     'at-once': { type: 'string', default: '6' },
     'no-pack-url': { type: 'boolean', default: false },
+    'own-pack': { type: 'boolean', default: false },
     signed: { type: 'boolean', default: false },
     plugin: { type: 'string', default: path.join(repoRoot(), 'build', 'plugin', 'refract.calcite') },
     calcite: { type: 'string' },
@@ -59,7 +64,7 @@ run(async () => {
     out: { type: 'string' }
   })
   const log = m => process.stderr.write(`[velocity-play] ${m}\n`)
-  const [first, second, online, offline, player, playerOffline, sessions] = portsFor(taskFrom(values)).all
+  const [first, second, online, offline, player, playerOffline, sessions, files] = portsFor(taskFrom(values)).all
   const logDir = values['log-dir']
   fs.mkdirSync(logDir, { recursive: true })
   const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
@@ -80,6 +85,8 @@ run(async () => {
   try {
     const service = await startSessionServer({ port: sessions, refuse: ['Nobody'], profile, keys })
     running.push({ stop: () => service.close() })
+    // Whose files it changes doesn't matter to a bot, so all get the same.
+    const theirs = values['own-pack'] && await keep(serveOwn(files, ownPack('1.16.5', { items: ['copper_nugget'] })))
     const calcite = (port, name, ground) => keep(startCalcite({
       port,
       calcite: values.calcite,
@@ -89,7 +96,7 @@ run(async () => {
       copyLogTo: path.join(logDir, `${name}.log`),
       args: signed ? service.args : [],
       // The ground tells the bot which server it is on.
-      properties: { ...(signed ? { 'online-mode': true, 'enforce-secure-profile': true } : {}), 'max-players': 100, 'generator-settings': FLAT_LAYERS.replace(/minecraft:grass_block/, `minecraft:${ground}`) },
+      properties: { ...(signed ? { 'online-mode': true, 'enforce-secure-profile': true } : {}), 'max-players': 100, ...(theirs ? { ...theirs.properties, 'require-resource-pack': true } : {}), 'generator-settings': FLAT_LAYERS.replace(/minecraft:grass_block/, `minecraft:${ground}`) },
       calciteProperties: values['no-pack-url'] ? {} : { 'plugin-resource-pack-url': `http://127.0.0.1:${port}/` }
     }))
     const servers = { first, second }
@@ -128,6 +135,8 @@ run(async () => {
         return itemCount ? client.itemNames.get(itemId) + (model ? ` ${model}` : '') : null
       }
       const right = seen => {
+        // The first of a version to come gets the server's pack alone.
+        if (theirs && seen && !seen.includes(' ')) return true
         if (!pack) return seen && !seen.includes(' ')
         if (byWear(protocol)) return STACK.test(seen)
         return seen?.endsWith(protocol < 768 ? ` ${14000000 + SHARD}` : ' minecraft:amethyst_shard') || (seen === 'amethyst_shard' && protocol >= 755)
@@ -183,6 +192,7 @@ run(async () => {
           const from = r.packs.length
           await until(() => r.packs.length > from || !pack, 1500)
           const mine = r.packs.filter(p => p.url.startsWith(`http://127.0.0.1:${port}/`))
+          if (theirs) return r.packs.length ? r.packs.find(p => p.status !== 200) ?? null : 'nobody offered them the pack of the server'
           if (!pack) return r.packs.length ? `offered ${r.packs[0].url}` : null
           if (mine.length !== 1) return `${mine.length} offers of a pack from ${name}, ${r.packs.length} in all`
           return mine[0].status === 200 && mine[0].sha1 === pack.sha1 ? null : `the download gave ${JSON.stringify(mine[0])}`
@@ -210,6 +220,17 @@ run(async () => {
     const waiting = [...clients]
     const next = async () => { while (waiting.length) await visit(waiting.shift()) }
     await Promise.all(Array.from({ length: Number(values['at-once']) }, next))
+
+    // Somebody who says no to a pack they must have.
+    if (theirs) {
+      const report_ = { parseErrors: [], handlerErrors: [] }
+      const refuses = new MineflayerDriver({ port: player, protocol: REFUSES, username: 'Refuses', trace: path.join(logDir, 'refuses.txt'), report: report_, log })
+      const joining = refuses.connect(20000).catch(() => {})
+      refuses.wire?.on('resource_pack_send', () => refuses.wire.write('resource_pack_receive', { result: 1 }))
+      await joining
+      if (!await until(() => said(one, /Disconnecting Refuses due to resource pack .* rejection/), 5000)) report.problems.push('a player who said no to the pack was not sent away')
+      await refuses.quit()
+    }
 
     // Somebody whose session the service doesn't know.
     const stranger = new MineflayerDriver({ port: player, protocol: 767, username: 'Nobody', trace: path.join(logDir, 'nobody.txt'), report: { parseErrors: [], handlerErrors: [] }, log })

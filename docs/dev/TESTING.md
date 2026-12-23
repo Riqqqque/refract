@@ -552,6 +552,7 @@ connection without a word.
 node bin/velocity-play.js --task <name>                  # every version from 1.13 on, about 90 seconds
 node bin/velocity-play.js --task <name> --signed         # signed chat, on servers that kept online-mode=true
 node bin/velocity-play.js --task <name> --no-pack-url    # without plugin-resource-pack-url
+node bin/velocity-play.js --task <name> --own-pack       # both servers have a resource pack that everybody must take
 ```
 
 A login service of ours stands in for Mojang's, and Velocity asks it (`-Dmojang.sessionserver`). Each player logs in, takes Refract's pack from the server's own address, gets an item whose look is in
@@ -560,7 +561,7 @@ and the address Velocity forwards, and the player the account's skin. A player t
 can't log in online, so they come through a second Velocity in offline mode.
 
 *Verified end to end* on 23 December 2026 with Velocity 4.4.1 and Calcite 1fe34cec: all 41 versions from 1.13 to 26.4.1. With `--signed` the 37 from 1.13 to 26.1.2: 1.19.3 and newer sign and are heard on both servers,
-older ones are told why nobody hears them.
+older ones are told why nobody hears them. With `--own-pack` all 41, and one on 1.16.5 who says no to the pack is sent away.
 
 Mojang's own client goes between two such servers too ([REAL_CLIENTS](REAL_CLIENTS.md#between-two-servers-behind-velocity)). *Verified end to end* on 23 December 2026 on 20 versions from 1.13.2 to 26.4.1
 (runs 51199897553, 51202304243 and 51204687047): newer blocks and items had their own look on both servers, before and after each change, and nobody was asked about the pack twice. 1.20.2 loads it again at every

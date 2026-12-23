@@ -39,7 +39,7 @@ import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import textures.joined.{Joined, mark_of}
 import textures.sounds.{Served}
-import version.{step_name}
+import version.{CONFIGURATION_FROM, step_name}
 import wire.{Position, Reader, Uuid, Writer, to_hex}
 import words.component.{Words}
 
@@ -330,6 +330,15 @@ impl<S> Ctx<S> {
             return s.value.me
         }
         return none
+    }
+
+    /// Whether the client gets nothing before the server's first `login` but the connection's own packets. A Velocity
+    /// in front throws away all else for a client without a configuration, up to 1.20.1.
+    pub fn waits_for_login(self) -> bool {
+        if let s = self.settings {
+            return s.value.proxied and self.words.client < CONFIGURATION_FROM
+        }
+        return false
     }
 
     /// Whether the host may have a pack for this client in a while (`await_pack`).

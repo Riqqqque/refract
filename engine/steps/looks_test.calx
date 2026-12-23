@@ -752,12 +752,13 @@ const JOINED: str = "http://packs.example/joined.zip"
 const JOINED_SHA1: str = "00112233445566778899aabbccddeeff00112233"
 
 // A client that holds one pack and is offered the server's own before it is in the world, with a joined one there
-// or not.
-fn offered(client: i32, text: str, joined: bool, kept: List<u8> = [], sha1: str = "") -> Rig {
+// or not, and with a Velocity in front or not.
+fn offered(client: i32, text: str, joined: bool, kept: List<u8> = [], sha1: str = "", proxied: bool = false) -> Rig {
     var rig = Rig.new(client, text)
     var settings = Settings.read(String(text))
     settings.pack_url = String(URL)
     if joined { settings.joined = [Joined { mark: mark_of("http://theirs/a.zip"), url: String(JOINED), sha1: String(JOINED_SHA1) }] }
+    settings.proxied = proxied
     rig.t.configure(settings)
     rig.t.keep_packs(kept)
     rig.t.set_state(State.Configuration)
@@ -886,6 +887,38 @@ fn the_servers_own_pack_stays_as_it_is_without_a_joined_one() ! Error {
             assert(not rig.t.holding(), "{client}")
         }
     }
+}
+
+// A Velocity throws away what a client up to 1.20.1 is sent before `login`, and the server waits for an answer until then.
+// That the client is asked after it is in `s763_764.entry_test`.
+@test
+fn behind_a_velocity_the_server_hears_at_once_that_they_have_its_pack() ! Error {
+    let received = i32.wrap(packet_names(SERVER, State.Configuration, Bound.Serverbound)[..].position(|n| n == "resource_pack_receive")!)
+    for client in [393, 498, 754, 758, 763] {
+        for joined in [true, false] {
+            var rig = offered(client, EITHER, joined, proxied: true)
+            assert(rig.out.to_client.is_empty(), "{client}: {rig.names()}")
+            assert(rig.out.to_server.map(|p| p.id) == [received, received], "{client}")
+            var told = Reader.new(rig.out.body(rig.out.to_server[1]))
+            assert((try told.uuid()) == Uuid { most: 1, least: 2 } and (try told.varint()) == LOADED)
+            rig.t.set_state(State.Play)
+            rig.login()
+            // The server knows already that they have it, and hears only if they don't.
+            assert(says_of_it(mut rig, ACCEPTED) == 0usize and says_of_it(mut rig, LOADED) == 0usize, "{client}")
+            assert(rig.t.holding() == joined, "{client}")
+            // A pack that comes later is asked about as ever.
+            let later = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }))
+            assert(later.contains("resource_pack_send"), "{client}: {later}")
+            assert(says_of_it(mut rig, LOADED) == 1usize, "{client}")
+
+            var no = offered(client, EITHER, joined, proxied: true)
+            no.t.set_state(State.Play)
+            no.login()
+            assert(says_of_it(mut no, DECLINED) == 1usize and not no.t.holding(), "{client}")
+        }
+    }
+    // The newer ones are asked before `login`, as Velocity knows of it.
+    assert(try asked_for(offered(764, EITHER, true, proxied: true)) == (String(JOINED), true))
 }
 
 // A client that says no, and one that hears of another pack before it is in the world.
