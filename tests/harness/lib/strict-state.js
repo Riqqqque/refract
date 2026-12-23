@@ -17,9 +17,9 @@ const CONFIGURES = 764
 const TWO_HANDS = 107
 /** The first whose windows have a list of numbers. Before it a number nothing stands for did nothing. */
 const LISTS = 477
-/** How many numbers a window shows, such as how far a furnace is. A brewing stand has two more since 26.3. */
-const NUMBERS = { furnace: 4, blast_furnace: 4, smoker: 4, brewing_stand: 2, enchantment: 10, beacon: 3, anvil: 1, stonecutter: 1, loom: 1, lectern: 1, crafter_3x3: 10, smithing: 1 }
-const BREWS_AT_ITS_OWN_PACE = 777
+/** How many numbers a window shows, such as how far a furnace is, counted in the games of 1.14 to 26.4.1. Two have more since the version in `MORE`. */
+const NUMBERS = { furnace: 4, blast_furnace: 4, smoker: 4, brewing_stand: 2, enchantment: 10, beacon: 3, anvil: 1, stonecutter: 1, loom: 1, lectern: 1, crafter_3x3: 10, jukebox: 1 }
+const MORE = { brewing_stand: { since: 777, numbers: 4 }, smithing: { since: 768, numbers: 1 } }
 const TEAM_MODES = ['add', 'remove', 'change', 'join', 'leave']
 
 /** The names minecraft-data gives the kinds of an entity's values, in their order, or null where it leaves them numbers. */
@@ -175,7 +175,8 @@ export class Known {
 
   on_craft_progress_bar (p) {
     const w = this.at(p.windowId)
-    const most = w?.kind === 'brewing_stand' && this.protocol >= BREWS_AT_ITS_OWN_PACE ? 4 : NUMBERS[w?.kind] ?? 0
+    const more = MORE[w?.kind]
+    const most = more && this.protocol >= more.since ? more.numbers : NUMBERS[w?.kind] ?? 0
     return w && this.protocol >= LISTS && !(p.property >= 0 && p.property < most) ? [`number ${p.property} of a window with ${most} (${w.kind})`] : []
   }
 }

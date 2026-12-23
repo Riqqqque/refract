@@ -26,6 +26,14 @@ test('a brewing stand has two numbers up to 26.2 and four since', () => {
   }
 })
 
+test('a smithing table has a number since 1.21.2, and a jukebox since it has a window', () => {
+  for (const [protocol, kind, most] of [[766, 'smithing', 0], [767, 'smithing', 0], [768, 'smithing', 1], [778, 'jukebox', 1]]) {
+    const k = known(protocol)
+    fine(k, 'open_window', { windowId: 3, inventoryType: menuNames(protocol).indexOf(kind) })
+    for (const i of [0, 1]) (i < most ? fine : wrong)(k, 'craft_progress_bar', { windowId: 3, property: i, value: 1 }, /number \d of a window with/)
+  }
+})
+
 test('a window takes no more stacks than it has places', () => {
   const k = known(766)
   fine(k, 'open_window', { windowId: 3, inventoryType: 2 })
