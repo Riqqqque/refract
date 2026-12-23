@@ -32,7 +32,10 @@ pub const TOOLTIP_DISPLAY: i32 = 18
 pub const EQUIPPABLE: i32 = 32
 /// `trim` in 26.4's own numbering, as only the step from there asks for it. In 26.1's this is another one that nobody asks for.
 pub const TRIM_778: i32 = 59
-const LOOKED_AT: [i32; 9] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY, EQUIPPABLE, TRIM_778]
+/// What the lines of an enchantment the client lacks go into, and its glint (`steps.s777_778.unseen`).
+pub const LORE: i32 = 11
+pub const GLINT: i32 = 21
+const LOOKED_AT: [i32; 11] = [MAX_DAMAGE, DAMAGE, UNBREAKABLE, ITEM_MODEL, ATTRIBUTE_MODIFIERS, CUSTOM_MODEL_DATA, TOOLTIP_DISPLAY, EQUIPPABLE, TRIM_778, LORE, GLINT]
 
 /// A component patch as it is written, with what a stand-in's mark and name need to know of it.
 pub struct Patch {
@@ -57,6 +60,10 @@ pub struct Patch {
     enchanted: bool = false
     /// It is a bundle with something in it. The codec sets this.
     pub filled: bool = false
+    /// The enchantments the client lacks: the component they are in, the number and the level. And whether it has one that
+    /// the client knows. The codec sets both.
+    pub unseen: List<(i32, i32, i32)> = []
+    pub shines: bool = false
     // The stack has a name of its own, or takes the item's away.
     has_name: bool
 }

@@ -37,7 +37,8 @@ fn is_new(registry: String) -> bool {
 /// taken out of dimension types and biomes, the two registries whose entries carry attributes. What the
 /// client doesn't know leaves the entries here, whatever its version (`types.entries`).
 /// Each dimension type's `min_y` is kept, to place the fire in chunk data. The texts in the others (names of
-/// enchantments, songs and trims, whole dialogs) are written for the client.
+/// enchantments, songs and trims, whole dialogs) are written for the client. The enchantments it lacks become lines on the items
+/// that have them (`unseen`).
 pub struct RegistryData {}
 
 impl Handler<Store> for RegistryData {
@@ -58,6 +59,8 @@ impl Handler<Store> for RegistryData {
         if dimensions {
             ctx.store.min_ys.clear()
         }
+        let enchantments = registry == "minecraft:enchantment"
+        if enchantments { ctx.store.down.unseen.clear() }
         var out = Writer.new()
         out.string(registry, MAX_STRING)
         out.varint(i32.wrap(n))
@@ -67,6 +70,7 @@ impl Handler<Store> for RegistryData {
             let has = try ctx.r.present()
             out.present(has)
             if not has {
+                if enchantments { ctx.store.down.unseen.learn(key, none, client) }
                 if dimensions {
                     // Data the client has in its known packs: not this step's to know.
                     ctx.store.min_ys.push(UNKNOWN_Y)
@@ -77,6 +81,7 @@ impl Handler<Store> for RegistryData {
             if dimensions {
                 ctx.store.min_ys.push(min_y(tag))
             }
+            if enchantments { ctx.store.down.unseen.learn(key, tag, client) }
             if attributes {
                 strip_attribute(mut tag)
             }
