@@ -1,0 +1,121 @@
+/// The enchantments an older game lacks, as lines on the item, and back without them.
+module steps.s777_778.unseen_test
+
+import nbt.tag.{Form, read, write}
+import std.nbt.{Tag}
+import steps.s777_778.items.{Items}
+import steps.s777_778.maps.{Maps}
+import steps.s777_778.unseen.{ENCHANTMENTS, STORED_ENCHANTMENTS, compound, said}
+import types.patch.{GLINT, LORE, TOOLTIP_DISPLAY}
+import wire.{Reader, Writer}
+
+// Mending, Density, a data pack's Lumberjack and its Silence, which has one level.
+fn server_for(client: i32) -> Items {
+    var items = Items.new(Maps.between(778, 777)!)
+    items.maps.ids.client = client
+    items.unseen.learn(String("minecraft:mending"), some(compound([("description", compound([("translate", said("enchantment.minecraft.mending"))])), ("max_level", Tag.Int(1))])), client)
+    items.unseen.learn(String("minecraft:density"), some(compound([("description", compound([("translate", said("enchantment.minecraft.density"))])), ("max_level", Tag.Int(5))])), client)
+    items.unseen.learn(String("my:lumber"), some(compound([("description", compound([("text", said("Lumberjack")), ("color", said("gold"))])), ("max_level", Tag.Int(3))])), client)
+    items.unseen.learn(String("my:silence"), some(compound([("description", said("Silence")), ("max_level", Tag.Int(1))])), client)
+    return items
+}
+
+// One stone sword with `components`, each a number and its body.
+fn sword(components: List<(i32, Writer)>) -> List<u8> {
+    var w = Writer.new()
+    for n in [1, 888, i32.wrap(components.len()), 0] { w.varint(n) }
+    for (c, body) in components {
+        w.varint(c)
+        w.append(body)
+    }
+    return w.into_bytes()
+}
+
+fn enchanted(with: List<(i32, i32)>) -> Writer {
+    var w = Writer.new()
+    w.varint(i32.wrap(with.len()))
+    for (id, level) in with {
+        w.varint(id)
+        w.varint(level)
+    }
+    return w
+}
+
+fn lore(lines: List<Tag>) -> Writer {
+    var w = Writer.new()
+    w.varint(i32.wrap(lines.len()))
+    for line in lines { write(mut w, Form.Nameless, some(line.copy())) }
+    return w
+}
+
+// The words of each line on the stack `items` makes of `body`, whether the stack has a glint of its own, and the stack.
+fn shown(items: Items, body: List<u8>) -> (List<String>, bool, List<u8>) ! Error {
+    var r = Reader.new(body.copy())
+    var w = Writer.new()
+    try items.slot(mut r, mut w)
+    let out = w.into_bytes()
+    var back = Reader.new(out.copy())
+    let (stack, _) = (try Items.new(Maps.between(777, 778)!).split(mut back))!
+    var lines: List<String> = []
+    var glint = false
+    for (c, one) in stack.added {
+        if c == GLINT { glint = true }
+        if c != LORE { continue }
+        var at = Reader.new(one.copy())
+        for _ in 0..(try at.varint()) { lines.push(plain((try read(mut at, Form.Nameless)) ?? Tag.End)) }
+    }
+    return (lines, glint, out)
+}
+
+fn plain(text: Tag) -> String {
+    if let words = text.as_str() { return words }
+    var out = (text.get(String("text")) ?? text.get(String("translate")) ?? Tag.End).as_str() ?? String()
+    if let Tag.List(more) = text.get(String("extra")) { for one in more { out.push_str(plain(one)) } }
+    return out
+}
+
+@test
+fn an_enchantment_the_game_lacks_is_a_line_on_the_item() ! Error {
+    let stack = sword([(ENCHANTMENTS, enchanted([(0, 1), (1, 3), (2, 12), (3, 1)])), (LORE, lore([said("Mine")]))])
+    let (new, bright, _) = try shown(server_for(774), stack)
+    assert(new == ["Mine"] and not bright, "{new}")
+    // 1.20.6 has the game's own but none of a data pack.
+    let (old, dull, _) = try shown(server_for(766), stack)
+    assert(old == ["Lumberjack 12", "Silence", "Mine"] and not dull, "{old}")
+    // 1.8 has neither of the game's two either, and the item shines all the same.
+    let (oldest, shines, _) = try shown(server_for(47), stack)
+    assert(oldest == ["enchantment.minecraft.mending", "enchantment.minecraft.density enchantment.level.3", "Lumberjack 12", "Silence", "Mine"] and shines, "{oldest}")
+}
+
+@test
+fn a_stack_comes_back_without_the_lines() ! Error {
+    let up = Items.new(Maps.between(777, 778)!)
+    for own_lines in [lore([]), lore([said("Mine")])] {
+        for glints in [true, false] {
+            var parts = [(ENCHANTMENTS, enchanted(if glints { [(2, 2)] } else { [(0, 1), (2, 2)] }))].to_list()
+            if own_lines.len() > 1usize { parts.push((LORE, own_lines.copy())) }
+            let stack = sword(parts)
+            let (_, _, sent) = try shown(server_for(766), stack)
+            assert(sent != stack)
+            var r = Reader.new(sent)
+            var w = Writer.new()
+            try up.slot(mut r, mut w)
+            assert(w.into_bytes() == stack)
+        }
+    }
+}
+
+@test
+fn what_the_server_hides_stays_hidden() ! Error {
+    let items = server_for(47)
+    let cases: List<(bool, List<i32>, usize)> = [(true, [], 0), (false, [ENCHANTMENTS], 0), (false, [LORE], 0), (false, [STORED_ENCHANTMENTS], 1)]
+    for (hide, kinds, want) in cases {
+        var display = Writer.new()
+        display.bool(true)
+        display.bool(hide)
+        display.varint(i32.wrap(kinds.len()))
+        for kind in kinds { display.varint(kind) }
+        let (lines, glint, _) = try shown(items, sword([(ENCHANTMENTS, enchanted([(1, 1)])), (TOOLTIP_DISPLAY, display)]))
+        assert(lines.len() == want and glint, "{hide} {kinds}: {lines}")
+    }
+}

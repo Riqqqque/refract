@@ -1,0 +1,259 @@
+/// Packets a step sends over and over that differ only in a few places, such as the displays that lie over a town's newer blocks
+/// (`step.Ctx.to_client_alike`).
+///
+/// All steps do the same with each packet of such a kind, and 16 of them read and write each on its way to 1.19.4. So one goes down the
+/// chain with marks in those places. What comes out at the client's end is kept, with where the marks have got to, and from then on
+/// the places are filled in there. If a mark doesn't come out as it went in, every packet of that kind goes through the steps as usual.
+module alike
+
+import wire.{Writer}
+
+/// A place whose bytes are the packet's own. At most 255 bytes come before it, and none of these changes how long the packet is, but for `ids`.
+pub type Place = (u8, u8)
+
+/// The five bytes of a VarInt with a negative number.
+pub fn number(at: usize) -> Place { return (1, u8.wrap(at)) }
+
+/// The eight bytes of half a UUID.
+pub fn half(at: usize) -> Place { return (2, u8.wrap(at)) }
+
+/// Three doubles.
+pub fn doubles(at: usize) -> Place { return (3, u8.wrap(at)) }
+
+/// Three floats.
+pub fn floats(at: usize) -> Place { return (4, u8.wrap(at)) }
+
+/// Up to the end of the packet: how many VarInts there are, and they.
+pub fn ids(at: usize) -> Place { return (5, u8.wrap(at)) }
+
+/// No place.
+pub const NONE: Place = (0, 0)
+
+/// How many a packet has at most.
+const MOST: usize = 3
+
+/// The bytes that say where they are, in front of the body.
+pub const HEAD: usize = 2 * MOST
+
+/// How many kinds are known at most. A town has some dozens, and a pack a thousand.
+const KINDS: usize = 256
+
+/// What the queue has: where the places are, and the body.
+pub fn put(body: Writer, places: [Place; 3], bytes: mut List<u8>) {
+    for (kind, at) in places {
+        bytes.push(kind)
+        bytes.push(at)
+    }
+    body.append_to(mut bytes)
+}
+
+// The mark for a place: nothing a packet would have there otherwise. Those that are numbers are ones a game could send.
+fn mark(kind: u8) -> List<u8> {
+    var w = Writer.new()
+    match kind {
+        1 => w.varint(-1656218717),
+        2 => w.i64(0x6A91D3C75B2E48F7),
+        3 => { for v in [20418.31726, 97.52819, -31207.64093] { w.f64(v) } },
+        4 => { for v in [0.71828175f32, 0.3183099f32, -0.5772157f32] { w.f32(v) } },
+        _ => {
+            w.varint(1)
+            w.varint(-1428096367)
+        },
+    }
+    return w.into_bytes()
+}
+
+// How long the place at `at` is, or none if what is there can't be it.
+fn length(kind: u8, at: usize, bytes: List<u8>) -> usize? {
+    let end = match kind {
+        1 => {
+            // Four bytes that go on and one that doesn't.
+            if at + 5 > bytes.len() or bytes[at + 4] & 0x80 != 0 { return none }
+            for i in at..at + 4 { if bytes[i] & 0x80 == 0 { return none } }
+            at + 5
+        },
+        2 => at + 8,
+        3 => at + 24,
+        4 => at + 12,
+        _ => bytes.len(),
+    }
+    return if end > bytes.len() or end < at { none } else { some(end - at) }
+}
+
+/// A packet of the client's own, and where the places are in it.
+struct Shape {
+    id: i32
+    body: List<u8>
+    /// Where each begins and ends, and its number, in that order.
+    holes: List<(usize, usize, usize)>
+}
+
+/// What the steps make of the kinds of packets they have seen, for one client.
+pub struct Alike {
+    /// Nothing for a kind that has to go through the steps.
+    known: Map<i64, List<Shape>>
+}
+
+impl Alike {
+    pub fn new() -> Alike { return Alike { known: Map<i64, List<Shape>>() } }
+
+    /// Whether `learn` has been told of `kind`.
+    pub fn knows(self, kind: i64) -> bool { return self.known.contains(kind) }
+
+    pub fn forget(mut self) { self.known.clear() }
+
+    /// `made` is what the client gets of `marked(entry)`, as IDs and bodies, or none if something else came of it as well.
+    pub fn learn(mut self, kind: i64, entry: List<u8>, made: own List<(i32, List<u8>)>?) {
+        if self.known.len() >= KINDS { self.known.clear() }
+        self.known.insert(kind, shapes_of(entry, made ?? []))
+    }
+
+    /// Writes what the client gets of `entry` behind `bytes`, and gives the ID and the end of each packet. None if it has to go through the steps.
+    pub fn fill(self, kind: i64, entry: List<u8>, bytes: mut List<u8>) -> List<(i32, usize)>? {
+        let shapes = self.known.find(kind) else return none
+        if shapes.is_empty() { return none }
+        var values: [(usize, usize); 3] = [(0, 0), (0, 0), (0, 0)]
+        for i in 0..MOST {
+            let (what, at) = (entry[2 * i], HEAD + usize(entry[2 * i + 1]))
+            if what == 0 { continue }
+            let long = length(what, at, entry) else return none
+            values[i] = (at, at + long)
+        }
+        var out = List<(i32, usize)>()
+        for s in shapes {
+            var from = 0usize
+            for (start, end, place) in s.holes {
+                bytes.extend(s.body[from..start])
+                bytes.extend(entry[values[place].0..values[place].1])
+                from = end
+            }
+            bytes.extend(s.body[from..])
+            out.push((s.id, bytes.len()))
+        }
+        return some(out)
+    }
+}
+
+/// The body of `entry` with marks in its places, for `Alike.learn`.
+pub fn marked(entry: List<u8>) -> List<u8> {
+    var body = entry[HEAD..]
+    for i in 0..MOST {
+        let (what, at) = (entry[2 * i], usize(entry[2 * i + 1]))
+        if what == 0 { continue }
+        let long = length(what, HEAD + at, entry) else continue
+        let sign = mark(what)
+        if what == 5 {
+            body = body[..at]
+            body.extend(sign)
+        } else {
+            for j in 0..long { body[at + j] = sign[j] }
+        }
+    }
+    return body
+}
+
+// Where the marks are in `made`. Nothing if one is gone or there twice in a packet.
+fn shapes_of(entry: List<u8>, made: List<(i32, List<u8>)>) -> List<Shape> {
+    var out = List<Shape>()
+    var seen: [bool; 3] = [false, false, false]
+    for i in 0..MOST { seen[i] = entry[2 * i] == 0 }
+    for (id, body) in made {
+        var holes = List<(usize, usize, usize)>()
+        for i in 0..MOST {
+            if entry[2 * i] == 0 { continue }
+            let sign = mark(entry[2 * i])
+            var from = 0usize
+            var times = 0
+            while from + sign.len() <= body.len() {
+                if body[from] == sign[0] and body[from..from + sign.len()] == sign {
+                    holes.push((from, from + sign.len(), i))
+                    times += 1
+                    from += sign.len()
+                } else {
+                    from += 1
+                }
+            }
+            if times > 1 { return [] }
+            if times == 1 { seen[i] = true }
+        }
+        holes.sort_by(|a, b| a.0.cmp(b.0))
+        out.push(Shape { id: id, body: body.copy(), holes: holes })
+    }
+    if seen != [true, true, true] { return [] }
+    return out
+}
+
+fn example(num: i32, x: f64) -> List<u8> {
+    var w = Writer.new()
+    w.u8(7)
+    w.varint(num)
+    for v in [x, 64.0, -x] { w.f64(v) }
+    w.u8(9)
+    var out = List<u8>()
+    put(w, [number(1usize), doubles(6usize), NONE], mut out)
+    return out
+}
+
+// What a client gets that wants the place first and the ID as well behind it, and another packet with the ID.
+fn as_client(body: List<u8>) -> List<(i32, List<u8>)> {
+    var first: List<u8> = body[6..30]
+    first.push(1)
+    first.extend(body[1..6])
+    var second: List<u8> = [3]
+    second.extend(body[1..6])
+    return [(20, first), (21, second)]
+}
+
+fn filled(a: Alike, kind: i64, one: List<u8>) -> List<(i32, List<u8>)> {
+    var bytes: List<u8> = [255]
+    var out = List<(i32, List<u8>)>()
+    var from = 1usize
+    for (id, end) in a.fill(kind, one, mut bytes) ?? List<(i32, usize)>() {
+        out.push((id, bytes[from..end]))
+        from = end
+    }
+    return out
+}
+
+@test
+fn a_packet_is_filled_in_as_the_steps_would_make_it() {
+    var a = Alike.new()
+    let one = example(-805306368, 12.5)
+    assert(not a.knows(4) and filled(a, 4, one).is_empty())
+    a.learn(4, one, some(as_client(marked(one))))
+    for (num, x) in [(-805306368, 12.5), (-536870913, -3000.25), (-1, 0.0)] {
+        let next = example(num, x)
+        assert(filled(a, 4, next) == as_client(next[HEAD..]))
+    }
+    // A number that isn't as long goes through the steps.
+    assert(filled(a, 4, example(5, 1.0)).is_empty())
+    a.forget()
+    assert(not a.knows(4))
+}
+
+@test
+fn a_kind_the_steps_change_goes_through_them() {
+    let one = example(-805306368, 12.5)
+    // The place is gone, is there twice, or something else came of it.
+    var twice = marked(one)
+    twice.extend(marked(one))
+    let gone: List<u8> = [1, 2]
+    for made in [some(gone), some(twice), none] {
+        var a = Alike.new()
+        a.learn(4, one, if let body = made { some([(20, body.copy())]) } else { none })
+        assert(a.knows(4) and filled(a, 4, one).is_empty())
+    }
+}
+
+@test
+fn a_list_of_ids_may_be_as_long_as_it_likes() {
+    var w = Writer.new()
+    for v in [3, -805306368, -805306367, -805306366] { w.varint(v) }
+    var one = List<u8>()
+    put(w, [ids(0usize), NONE, NONE], mut one)
+    let asked = marked(one)
+    assert(asked.len() == 6 and asked[0] == 1)
+    var a = Alike.new()
+    a.learn(2, one, some([(70, asked)]))
+    assert(filled(a, 2, one) == [(70, one[HEAD..])])
+}

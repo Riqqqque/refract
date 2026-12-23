@@ -1,0 +1,66 @@
+/// Armor on somebody that is newer than the client's game: copper armor before 1.21.9, netherite armor before 1.16 and on a horse before
+/// 1.21.11, and a turtle shell before 1.13.
+///
+/// What armor looks like on a player, a mob or a stand goes with the item, and the stand-ins are iron and diamond armor. Refract's pack
+/// shows some of it as what it is (`ItemLooks.dressed`). Wherever it can't, `set_equipment` has leather armor instead, dyed in the armor's
+/// color: all of them have nearly the same shape, and only a strap, a belt and the soles stay brown. The game takes nothing but the picture
+/// from that packet, so the stack needs no mark. A trim or a glint of its own stays on it.
+///
+/// Only others are in `set_equipment`. What the player has on is in their inventory, where it stays the stand-in under its own name.
+module steps.s777_778.armor
+
+import wire.{Writer}
+
+/// The first protocol (1.14) with leather armor for a horse.
+const HAS_LEATHER_HORSE_FROM: i32 = 477
+
+// Leather armor among the items of 26.4 (registry report).
+const CAP: i32 = 1091
+const TUNIC: i32 = 1092
+const PANTS: i32 = 1093
+const BOOTS: i32 = 1094
+const HORSE: i32 = 1436
+
+// What the gray of leather is multiplied by to come out as the armor: the mean of its picture in 26.4.1 over that of `leather_layer_1.png`,
+// as bright as a dye can be. The leather of 1.8.9 and of 1.19.4 give the same for copper.
+const COPPER: i32 = 0xff875f
+const NETHERITE: i32 = 0x5e4e57
+const TURTLE: i32 = 0x47b656
+
+/// The first and the last of the armor for a horse among the items of 26.4 (registry report).
+const HORSE_ARMOR: (i32, i32) = (1431, 1436)
+
+/// `dyed_color` among the components of 26.4 (registry report).
+pub const DYED_COLOR: i32 = 48
+
+// Among the items of 26.4 (registry report): the armor, the leather for it and its dye, and the first protocol that has the armor.
+const PIECES: [(i32, i32, i32, i32); 11] = [
+    (1024, CAP, TURTLE, 393),
+    (1095, CAP, COPPER, 773),
+    (1096, TUNIC, COPPER, 773),
+    (1097, PANTS, COPPER, 773),
+    (1098, BOOTS, COPPER, 773),
+    (1115, CAP, NETHERITE, 735),
+    (1116, TUNIC, NETHERITE, 735),
+    (1117, PANTS, NETHERITE, 735),
+    (1118, BOOTS, NETHERITE, 735),
+    (1431, HORSE, COPPER, 773),
+    (1435, HORSE, NETHERITE, 774),
+]
+
+/// Whether `item` on somebody has to be its usual stand-in for a client of protocol `client`, whatever the pack has for it. Before 1.14 the
+/// armor of a horse is a number, which only goes with the game's own armor for one (`steps.s404_477.items`).
+pub fn stays_usual(item: i32, client: i32) -> bool {
+    return client < HAS_LEATHER_HORSE_FROM and item >= HORSE_ARMOR.0 and item <= HORSE_ARMOR.1
+}
+
+/// The leather that a client of protocol `client` is shown for `item` on somebody, with the body of its `dyed_color`, if `item` is armor it
+/// doesn't know.
+pub fn leather_for(item: i32, client: i32) -> (i32, Writer)? {
+    let at = PIECES.position(|p| p.0 == item) else return none
+    let (_, leather, dye, since) = PIECES[at]
+    if client >= since or (leather == HORSE and client < HAS_LEATHER_HORSE_FROM) { return none }
+    var w = Writer.new()
+    w.i32(dye)
+    return some((leather, w))
+}

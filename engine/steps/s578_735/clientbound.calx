@@ -351,9 +351,11 @@ impl Handler<Store> for Chunk {
             ctx.w.i32s(cells)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.room(data.left())
-        let fires = try sections_burning(ctx.store.down, mut data, mut out, FIRE_FIRST, FIRE_LAST)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        let fires = try sections_burning(ctx.store.down, mut ctx.r, mut ctx.w, FIRE_FIRST, FIRE_LAST)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         var sent = List<i32>()
         for y in 0..16 {
             if (mask >> y) & 1 == 1 {
@@ -373,9 +375,6 @@ impl Handler<Store> for Chunk {
         } else {
             ctx.store.fires.load_sections(x, z, sent, burning)
         }
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
         // The block entities' data. Only a chunk with a head in it is read.
         let rest = ctx.r.rest()
         if find(rest, "SkullOwner".to_bytes()) == none {

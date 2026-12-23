@@ -124,11 +124,28 @@ pub fn has_enchantments(fields: LinkedMap<String, Tag>) -> bool {
         let Tag.List(all) = held else continue
         for one in all {
             if let Tag.Compound(enchantment) = one {
-                if enchantment.contains(String("id")) { return true }
+                if not enchantment.contains(String("id")) { continue }
+                // Level 0 is `still_shining`'s word for a glint alone.
+                if let Tag.Short(0) = enchantment.find(String("lvl")) { continue }
+                return true
             }
         }
     }
     return false
+}
+
+/// `after`, the enchantments kept of `before`, for a game up to 1.12.2. An item that had some keeps one with a number no game has, or
+/// it loses its glint: the game draws that for a list with anything in it, and passes over a number it doesn't know. Level 0 means the
+/// item has a glint and no enchantment.
+pub fn still_shining(before: List<Tag>, after: own List<Tag>) -> List<Tag> {
+    var out = after
+    if before.is_empty() or not out.is_empty() { return out }
+    let level = if before[0].get(String("id")) != none { 1i16 } else { 0i16 }
+    var one = LinkedMap<String, Tag>()
+    one.insert(String("id"), Tag.Short(-1))
+    one.insert(String("lvl"), Tag.Short(level))
+    out.push(Tag.Compound(one))
+    return out
 }
 
 /// `name` as 1.13 to 1.20.4 keep a display name, without the italics of a renamed item. An empty one stays

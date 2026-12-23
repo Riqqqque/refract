@@ -18,6 +18,7 @@ the one the run was made from: it says which block is where.
   --out <dir>          gets worst.png, the least alike in pairs, the older game's on the left, and
                        scores.tsv, a line for every block. Those in water come last: on most states
                        of an older game there is none
+  --pages <kind>       only the pages of a scene with these "pages", such as coats
   --most <n>           how many pairs worst.png has, default 60`
 
 const TILE = 96
@@ -41,6 +42,7 @@ run(async () => {
     newest: { type: 'string', default: '26.4.1' },
     runs: { type: 'string' },
     out: { type: 'string' },
+    pages: { type: 'string', default: '' },
     most: { type: 'string', default: '60' }
   })
   need(values, ['version', 'runs', 'out'], USAGE)
@@ -52,7 +54,7 @@ run(async () => {
     return new Map(fs.readdirSync(path.join(runs, dir)).map(f => [f.replace(/^\d+-|\.png$/g, ''), path.join(runs, dir, f)]))
   }
   const [older, wanted] = [shotsOf(version), shotsOf(newest)]
-  const all = pictures(version).flatMap(({ name, states }) => {
+  const all = pictures(version).filter(p => p.name.startsWith(values.pages)).flatMap(({ name, states }) => {
     const file = `${version} ${name}`.replace(/[^a-z0-9]+/gi, '-').toLowerCase()
     const [a, b] = [older, wanted].map(shots => {
       if (!shots.has(file)) throw new Error(`no picture ${file}`)

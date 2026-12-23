@@ -19,7 +19,8 @@ import { repoRoot } from '../lib/paths.js'
 import { startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
 import { ASKS_ALL, changedFiles, graph, mergeBase, needs, oneOfEach, QUICK, reach, readSources } from '../lib/reach.js'
-import { bash, calcite, calx, calxRelease, hasPassed, linkingLess, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
+import { bash, calcite, calx, calxRelease, forAllTests, hasPassed, linkingLess, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
+import { cameOf, testProgram } from '../lib/test-program.js'
 import { toProtocol } from '../lib/versions.js'
 
 const { values } = parseArgs({
@@ -44,6 +45,8 @@ const { values } = parseArgs({
 const SHORT = 80
 // They take many times as long as the others, so they begin at once.
 const SLOW = ['calx test engine/steps/stand_in_test.calx', 'calx test engine/steps/looks_test.calx', 'calx test engine/steps/dig_speed_test.calx', 'calx test engine/steps/player_action_test.calx']
+// With more tests of the engine than this it is worth writing one program for them.
+const MANY = 6
 /** A program with more sources than this holds the whole engine: they have some 340, and the next largest 88. */
 const WHOLE = 200
 const SAFE_ONLY = ['engine/refract.calx', 'plugin/refract_plugin.calx']
@@ -97,7 +100,7 @@ for (const file of nearest(checked)) add(form, `calx check ${file}`, { command: 
 for (const file of SAFE_ONLY) if (answer.plugin) add(form, `calx check --safe-only ${file}`, { command: exe, args: ['check', '--safe-only', file] }, file)
 // Without the marks of its lines a program's C is the same in every worktree, so one compiles it for all of them. The file and line of
 // a failed assertion are there without them too. A test that fails is run once more with them, for the whole trace.
-for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { command: exe, args: ['test', '--no-line', file], env: linkingLess(env), instead: ['test', file] }, file)
+for (const file of nearest(answer.tests)) add(tests, `calx test ${file}`, { command: exe, args: ['test', '--no-line', file], env: linkingLess(env), instead: ['test', file], ...file.startsWith('engine/') && { test: file } }, file)
 for (const file of nearest(answer.node)) add(tests, `node --test ${file}`, node('--test', file), file)
 if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/compatibility.js', '--check'), 'tests/harness/bin/compatibility.js')
 
@@ -105,7 +108,9 @@ if (answer.docs) add(tests, 'compatibility.js --check', node('tests/harness/bin/
 const every = answer.sweepVersions.map(toProtocol).filter(p => p !== 779)
 const reached = every.length <= QUICK || values.all || values['every-version'] ? every : oneOfEach(every)
 const xlate = path.join(root, 'build', 'check', process.platform === 'win32' ? 'xlate.exe' : 'xlate')
-const build = { name: 'xlate', command: exe, args: ['build', '--no-line', '--release', '--fuel', 'tools/xlate/xlate.calx', '-o', xlate] }
+// Without optimizing the program as a whole when it links. That took 57 seconds of processors after a change in `wire.calx` and 11 after one
+// in a step, and this takes 3 and 2. The answers and the loop turns are the same, and the sweeps take a tenth longer.
+const build = { name: 'xlate', command: exe, args: ['build', '--no-line', '--release', '--fuel', 'tools/xlate/xlate.calx', '-o', xlate], env: { ...env, CALX_LTO: '0' } }
 const program = (name) => `tests/harness/bin/${name}.js`
 const bare = answer.sweeps.filter(s => s !== 'refract_datagen')
 for (const name of bare.filter(s => PAGES.includes(s))) add(sweeps, `${name}.js --check`, { ...node(program(name), '--check'), xlate: true }, program(name))
@@ -185,7 +190,10 @@ async function runAll (list, jobs) {
   const waiting = [...list]
   await Promise.all(Array.from({ length: Math.min(jobs, waiting.length) }, async () => {
     while (waiting.length && !stopped() && !late()) {
-      const one = waiting.splice(Math.max(waiting.findIndex(w => w.waits?.ready() ?? true), 0), 1)[0]
+      const at = waiting.findIndex(w => w.waits?.ready() ?? true)
+      if (at < 0) { await Promise.race(waiting.map(w => w.waits.after())); continue }
+      const one = waiting.splice(at, 1)[0]
+      if (one.passed) continue
       if (one.does) { await one.does(); continue }
       if (one.waits && !await one.waits.after()) { count.undone++; continue }
       if (one.waits && late()) { count.late++; continue }
@@ -195,6 +203,7 @@ async function runAll (list, jobs) {
       if (!result || (!result.ok && stopped())) { count.undone++; continue }
       if (result.ok) {
         if (result.same) count.same++; else count.ran++
+        if (one.failedThere) console.log(`${one.name} failed in one program with the others and passes by itself, as in ci`)
         const passed = tally(result.text)
         count.tests += passed ?? 0
         if (one.key && unchanged(root, one.files)) hasPassed(one.key, { name: one.name, tests: passed, seconds: result.seconds })
@@ -206,7 +215,30 @@ async function runAll (list, jobs) {
       if (stopped()) for (const other of running) other.kill()
     }
   }))
-  if (stopped()) count.undone += waiting.length; else count.late += waiting.length
+  const undone = waiting.filter(one => !one.passed).length
+  if (stopped()) count.undone += undone; else count.late += undone
+}
+
+/** Runs the tests of `list` as one program. What passes there is done, and the rest is run file by file, as `ci` does, which says why. */
+async function runTogether (list) {
+  const oneByOne = (why) => { if (!stopped()) console.log(`The tests of the engine don't run as one program, so they run one by one:\n${why.trim().split('\n').slice(0, 12).join('\n')}`) }
+  let made
+  try { made = testProgram(root, path.join(root, 'build', 'check', 'tests')) } catch (e) { return oneByOne(e.message) }
+  const { program, names } = made
+  const mine = new Map(list.map(one => [one.test, names.get(one.test)]))
+  const { text, seconds } = await run({ command: exe, args: ['test', '--no-line', program, ...[...mine.values()].map(n => n.pick)], env: forAllTests(env) })
+  const came = cameOf(text, mine)
+  if ([...came.values()].every(failed => failed)) return oneByOne(text)
+  for (const one of list) {
+    const [failed, { tests }] = [came.get(one.test), mine.get(one.test)]
+    if (failed) Object.assign(one, { args: ['test', one.test, ...failed], env, instead: undefined, failedThere: true })
+    // What was edited meanwhile runs by itself.
+    if (failed || !unchanged(root, one.files)) continue
+    one.passed = true
+    count.ran++
+    count.tests += tests.length
+    hasPassed(one.key, { name: one.name, tests: tests.length, seconds: seconds / list.length })
+  }
 }
 
 /** Takes away what has passed on these contents before. */
@@ -242,16 +274,21 @@ if (toSweep.some(s => s.others)) env.REFRACT_CALCITE = await calcite({ log: cons
 const jobs = Number(values.jobs) || Math.max(2, os.availableParallelism())
 const [built, compiled] = [gate(), gate()]
 const builds = () => run(build).then(({ ok, text }) => { if (!ok && !stopped()) failed.push({ ...build, text }); built.open(ok) })
+// The nearest few by themselves, as what is wrong is mostly there. All others in one program, but for `--all`, which does as `ci` does.
+const near = toTest.slice(0, 3)
+const engine = values.all ? [] : toTest.slice(3).filter(t => t.test)
+const together = engine.length > MANY ? gate() : null
+if (together) for (const one of engine) one.waits = together
+const slow = together ? [] : toTest.filter(t => SLOW.includes(t.name))
 // Thirty tests hold the whole engine, and no other more than a quarter of it. Half of what is compiled for one is the same for all of
 // them, and when they start at once each makes it for itself. So one goes first.
-const slow = toTest.filter(t => SLOW.includes(t.name))
-const whole = [...slow, ...toTest].filter(t => t.command === exe && [...t.files].filter(f => f.endsWith('.calx')).length > WHOLE)
+const whole = [...slow, ...toTest].filter(t => !t.waits && t.command === exe && [...t.files].filter(f => f.endsWith('.calx')).length > WHOLE)
 if (whole.length) whole[0].ended = () => compiled.open(true)
 for (const one of whole) if (one !== whole[0]) one.waits = compiled
 const sweeping = toSweep.map(one => one.xlate ? { ...one, waits: built } : one)
-const rest = toTest.slice(6)
+const rest = toTest.slice(near.length)
 const list = [
-  ...toForm, ...toTest.slice(0, 6), ...slow, ...toSweep.some(s => s.xlate) ? [{ does: builds }] : [],
+  ...toForm, ...near, ...slow, ...together ? [{ does: () => runTogether(engine).finally(() => together.open(true)) }] : [], ...toSweep.some(s => s.xlate) ? [{ does: builds }] : [],
   // With little time, some of both.
   ...values.seconds ? Array.from({ length: Math.max(rest.length, sweeping.length) }, (_, i) => [rest[i], sweeping[i]]).flat().filter(Boolean) : [...rest, ...sweeping]
 ]
@@ -262,7 +299,7 @@ const told = setInterval(() => {
   console.log(`${done} of ${todo.length} after ${Math.round((Date.now() - began) / 1000)} s${running.size ? `, ${running.size} at a time` : ''}`)
 }, 30000)
 // Whoever has little time doesn't stand in line either.
-const turn = !values.seconds && todo.filter(one => !one.again || !asked(one.again, root).length).length > SHORT ? await takeTurn(undefined, { log: console.log }) : null
+const turn = !values.seconds && todo.filter(one => !(together && engine.includes(one)) && !(one.again && asked(one.again, root).length)).length > SHORT ? await takeTurn(undefined, { log: console.log }) : null
 await runAll(todo, jobs)
 clearInterval(told)
 turn?.giveBack()

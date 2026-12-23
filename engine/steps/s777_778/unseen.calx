@@ -1,0 +1,195 @@
+/// The enchantments of an item that an older game doesn't have, as lines above the item's own.
+///
+/// 1.8 has no Mending, 1.20.4 no Density, and up to 1.20.6 no game has the ones a data pack adds. A game says nothing of an enchantment
+/// it doesn't know: the book was blank and the sword plain, though the server gave them all they do. The line is the one the newest
+/// game shows (`Enchantment.getFullname`, 26.4.1 jar), gray and not slanted like other lore, and an item with no enchantment the client
+/// knows gets its glint from `enchantment_glint_override`.
+///
+/// A note in the item's own data, `Refract|unseen`, says how many lines there are and whether the glint is ours. A stack that a
+/// creative player hands back loses them by it.
+module steps.s777_778.unseen
+
+import nbt.tag.{Form, copy, write}
+import std.nbt.{Tag}
+import steps.s777_778.maps.{Maps}
+import types.patch.{CUSTOM_DATA, GLINT, LORE, Patch, TOOLTIP_DISPLAY}
+import wire.{Reader, Writer}
+import words.lookup.{Known, find}
+
+/// The components with enchantments, in 26.4's numbering.
+pub const ENCHANTMENTS: i32 = 13
+pub const STORED_ENCHANTMENTS: i32 = 46
+
+/// The first protocol that gets its enchantments from the server, a data pack's among them.
+const FROM_SERVER: i32 = 767
+/// More lines than this no game reads (`ItemLore.MAX_LINES`).
+const MAX_LINES: usize = 256
+/// The levels a game has a word for. It shows a higher one as the key of a word nobody wrote.
+const WRITTEN: i32 = 10
+
+const NOTE: str = "Refract|unseen"
+/// Added to the number of lines if the glint is ours.
+const SHINES: i32 = 1024
+
+/// An enchantment the client lacks.
+pub struct Enchantment {
+    name: Tag
+    curse: bool
+    /// It has one level, which isn't said.
+    single: bool
+}
+
+/// The server's enchantments by number: none for one the client has.
+pub struct Unseen {
+    all: List<Enchantment?> = []
+}
+
+fn has(name: String, client: i32) -> bool {
+    if not name.starts_with("minecraft:") { return client >= FROM_SERVER }
+    return match find("enchantment.{name.replace(":", ".")}", client) {
+        Known.Same | Known.As { .. } => true,
+        Known.Lost | Known.Foreign => false,
+    }
+}
+
+pub fn compound(entries: own List<(str, Tag)>) -> Tag {
+    var out = LinkedMap<String, Tag>()
+    for (key, value) in entries { out.insert(String(key), value.copy()) }
+    return Tag.Compound(out)
+}
+
+pub fn said(text: str) -> Tag { return Tag.String(String(text)) }
+
+impl Unseen {
+    /// Forgets the enchantments: the server names them anew.
+    pub fn clear(mut self) { self.all = [] }
+
+    /// The next enchantment of the server is `name`, with what the server says of it.
+    pub fn learn(mut self, name: String, data: Tag?, client: i32) {
+        if has(name, client) {
+            self.all.push(none)
+            return
+        }
+        let description = if let entry = data { entry.get(String("description")) } else { none }
+        let levels = if let entry = data { entry.get(String("max_level")) } else { none }
+        self.all.push(some(Enchantment {
+            name: description ?? compound([("translate", Tag.String("enchantment.{name.replace(":", ".")}"))]),
+            curse: name == "minecraft:binding_curse" or name == "minecraft:vanishing_curse",
+            single: (levels ?? Tag.End).as_int() == some(1i64),
+        }))
+    }
+
+    fn line(self, id: i32, level: i32) -> Tag? {
+        if id < 0 or usize.wrap(id) >= self.all.len() { return none }
+        let it = self.all[usize.wrap(id)] else return none
+        var parts: List<Tag> = [it.name.copy()]
+        if level != 1 or not it.single {
+            parts.push(said(" "))
+            parts.push(if level >= 1 and level <= WRITTEN { compound([("translate", Tag.String("enchantment.level.{level}"))]) } else { Tag.String("{level}") })
+        }
+        // Each part is a compound: an older list has one kind of value only.
+        let extra = parts.map(|p| if let Tag.String(_) = p { compound([("text", p.copy())]) } else { p.copy() })
+        return some(compound([("text", said("")), ("color", said(if it.curse { "red" } else { "gray" })), ("italic", Tag.Byte(0)), ("extra", Tag.List(extra))]))
+    }
+
+    /// Notes in `patch` the enchantments of component `c` with the body `one`, as the server sends it.
+    pub fn read(self, c: i32, one: Writer, patch: mut Patch) ! Error {
+        if self.all.is_empty() { return }
+        var bytes = List<u8>()
+        one.append_to(mut bytes)
+        var r = Reader.new(bytes)
+        for _ in 0..(try r.varint()) {
+            let id = try r.varint()
+            let level = try r.varint()
+            let known = id < 0 or usize.wrap(id) >= self.all.len() or self.all[usize.wrap(id)] == none
+            if known { patch.shines = patch.shines or c == ENCHANTMENTS } else { patch.unseen.push((c, id, level)) }
+        }
+    }
+
+    /// Gives the stack its lines, unless it is one nobody reads them of (`lines` is false), and the glint.
+    pub fn show(self, patch: mut Patch, maps: Maps, lines: bool) ! Error {
+        if patch.unseen.is_empty() { return }
+        var note = 0
+        if not patch.shines and not patch.says(GLINT) and patch.unseen.any(|e| e.0 == ENCHANTMENTS) {
+            var one = Writer.new()
+            one.bool(true)
+            _ = patch.give(GLINT, GLINT, one)
+            note = SHINES
+        }
+        if not lines { return }
+        let hidden = try hides(patch, maps)
+        var body = Writer.new()
+        var n = 0usize
+        var before = 0usize
+        // The item's own lines come after ours.
+        var own_lines = Writer.new()
+        if let lore = patch.body_of(LORE) {
+            var r = Reader.new(lore)
+            before = try r.count(MAX_LINES)
+            r.copy_rest_to(mut own_lines)
+        }
+        if not hidden.contains(LORE) {
+            // What is in a book comes first, as in the newest game.
+            for from in [STORED_ENCHANTMENTS, ENCHANTMENTS] {
+                if hidden.contains(from) { continue }
+                for (c, id, level) in patch.unseen {
+                    if c != from or before + n >= MAX_LINES { continue }
+                    let line = self.line(id, level) else continue
+                    var one = Writer.new()
+                    write(mut one, Form.Nameless, some(line))
+                    var r = Reader.new(one.into_bytes())
+                    try maps.text(mut r, mut body)
+                    n += 1usize
+                }
+            }
+        }
+        if n > 0usize {
+            try patch.take_out(LORE, LORE)
+            var all = Writer.new()
+            all.varint(i32.wrap(before + n))
+            all.append(body)
+            all.append(own_lines)
+            _ = patch.give(LORE, LORE, all)
+        }
+        if note + i32.wrap(n) > 0 { try patch.note(NOTE, note + i32.wrap(n), CUSTOM_DATA) }
+    }
+}
+
+// The components of the stack that the game says nothing of, in 26.4's numbering.
+fn hides(patch: Patch, maps: Maps) -> List<i32> ! Error {
+    let body = patch.body_of(TOOLTIP_DISPLAY) else return []
+    var r = Reader.new(body)
+    if try r.bool() { return [ENCHANTMENTS, STORED_ENCHANTMENTS] }
+    var out = List<i32>()
+    for _ in 0usize..(try r.count(MAX_LINES)) {
+        let kind = try r.varint()
+        for c in [ENCHANTMENTS, STORED_ENCHANTMENTS, LORE] {
+            if (try maps.component(c)) == some(kind) { out.push(c) }
+        }
+    }
+    return out
+}
+
+/// Takes the lines and the glint off a stack that comes back, if it has the note.
+pub fn unshow(patch: mut Patch) ! Error {
+    let note = (try patch.noted(NOTE, CUSTOM_DATA)) else return
+    if note >= SHINES {
+        var one = Writer.new()
+        one.bool(true)
+        patch.take_back(GLINT, one)
+    }
+    let lines = note % SHINES
+    let body = patch.body_of(LORE) else return
+    var r = Reader.new(body)
+    let all = i32.wrap(try r.count(MAX_LINES))
+    // A player can have changed them, and what is left is the player's.
+    if lines <= 0 or all < lines { return }
+    var gone = Writer.new()
+    for _ in 0..lines { try copy(mut r, mut gone, Form.Nameless, Form.Nameless) }
+    try patch.take_out(LORE, LORE)
+    if all == lines { return }
+    var rest = Writer.new()
+    rest.varint(all - lines)
+    r.copy_rest_to(mut rest)
+    _ = patch.give(LORE, LORE, rest)
+}

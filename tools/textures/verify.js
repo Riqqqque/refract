@@ -27,7 +27,7 @@ export function faults (pack, client, protocol) {
     const bytes = pack.readPath(path)
     if (path.endsWith('.png')) {
       const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
-      if (width !== height && !path.includes('/entity/') && !has(`${path}.mcmeta`)) out.push(`${path} is ${width} by ${height}, and doesn't move`)
+      if (width !== height && !path.includes('/entity/') && !path.includes('/trims/') && !has(`${path}.mcmeta`)) out.push(`${path} is ${width} by ${height}, and doesn't move`)
       // Before 1.13 Java's own reader opens it: gray without a palette comes out too bright, and what tRNS clears black.
       const gray = bytes[25] === 0 || bytes[25] === 4
       if (protocol < 393 && (gray || (bytes[25] === 2 && bytes.includes('tRNS')))) out.push(`${path} is kept in a way the game misreads`)
@@ -67,6 +67,12 @@ export function faults (pack, client, protocol) {
         if (protocol < ANY_ANGLE && (!axis || angle % 22.5 !== 0 || Math.abs(angle) > 45)) out.push(`${path}: an element is turned by ${angle}`)
         for (const f of Object.values(e.faces)) if (!f.texture) out.push(`${path}: a face has no texture`)
       }
+    } else if (path.includes('/atlases/')) {
+      if (!client.files.has(path)) out.push(`${path} is a list this game doesn't have`)
+      for (const { type, resource } of json.sources) {
+        if (type === 'single') need(path, resource, 'textures', '.png')
+        else out.push(`${path} has a source of the kind ${type}`)
+      }
     } else if (path.includes('/items/')) {
       walk(json, (key, value) => { if (key === 'model' || key === 'base') model(path, value) })
       if (protocol < SINCE.shelf && JSON.stringify(json).includes('"on_shelf"')) out.push(`${path} says how it lies on a shelf`)
@@ -80,8 +86,8 @@ export function faults (pack, client, protocol) {
 // A picture painted in one color stands for the gray one.
 const plain = drawn => drawn && drawn.replace(new RegExp(`${PAINTED}\\b`, 'g'), '$1')
 
-// The files of a pack on top of the client's, as resolve of files.js asks for them.
-class Layers {
+/** The files of a pack on top of the client's, as resolve of files.js asks for them. */
+export class Layers {
   constructor (pack, client) { Object.assign(this, { pack, client }) }
 
   find (file) {

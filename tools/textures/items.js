@@ -13,6 +13,9 @@ import { wornModel } from './worn.js'
 export const NAMED = 768
 export const DEFINED = 769
 
+/** The first protocol whose game draws trims on armor: 1.20. */
+const TRIMS = 763
+
 /** An item's `custom_model_data` is this plus its ID. */
 export const NUMBERS = 14000000
 
@@ -57,12 +60,17 @@ function inColor (files, name, model, value) {
 
 /**
  * How item `name` looks when worn, for a stack that says so itself: `[slot, equipment asset]`, or nothing. The asset gets
- * its place in the pack.
+ * its place in the pack. From 1.20 to 1.21.1 copper armor is iron armor with a trim (engine/textures/trims.calx), and a horse's has none.
  */
 function worn (files, name) {
   const [, asset, part] = /^(\w+?)_(boots|leggings|chestplate|helmet|horse_armor)$/.exec(name) ?? []
-  if (!part || files.protocol < NAMED) return
+  if (!part || files.protocol < TRIMS) return
   const [slot, layer] = PARTS[part]
+  if (files.protocol < NAMED) {
+    if (part === 'horse_armor') return
+    files.trims(asset)
+    return [slot, `minecraft:${asset}`]
+  }
   const id = files.equipment(asset, layer)
   return id && [slot, id]
 }
@@ -88,9 +96,9 @@ function shown (select) {
  * Gives the items `missing` ([{ name, id, base }]) their look, puts what that takes in `files`, and
  * returns what the engine must know: [{ id, name, as, worn }], the items with a look, the item of 26.4 one
  * goes as where that isn't its usual stand-in, and what `worn` says. `named` gives the client's name for an
- * item of 26.4.
+ * item of 26.4. `more` has further numbers for some of the client's items: name to [[number, model]].
  */
-export function dressItems (files, missing, named) {
+export function dressItems (files, missing, named, more = new Map()) {
   const { newest, client, protocol } = files
   const out = []
   const numbers = new Map()
@@ -116,6 +124,7 @@ export function dressItems (files, missing, named) {
     if (!numbers.has(shownAs)) numbers.set(shownAs, [])
     numbers.get(shownAs).push([NUMBERS + id, model])
   }
+  for (const [base, list] of more) numbers.set(base, [...numbers.get(base) ?? [], ...list])
   for (const [base, list] of numbers) {
     files.files.set(`assets/minecraft/models/item/${base}.json`, withNumbers(files, base, list.sort((a, b) => a[0] - b[0])))
   }

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 import os from 'node:os'
-import { installPlugin, settingsText } from '../lib/backend.js'
+import { installPlugin, settingsText, unread } from '../lib/backend.js'
 import { encodeVarInt, readVarInt, splitFrames, scanFrames, frame, framePacket } from '../lib/framing.js'
 import { loadVersion, toProtocol, gameVersionOf, clientLibrary, PROTOCOLS } from '../lib/versions.js'
 import { packetTable, serializePacket, withoutPings } from '../lib/protocol.js'
@@ -32,6 +32,16 @@ test('a server keeps the settings it is given, and its newer sounds are off unle
   assert.equal(settingsText({}), null)
   assert.equal(settingsText({ plugin }, true), null)
   assert.equal(settingsText({ plugin, pluginConfig: 'debug = true\n' }, true), 'newer_sounds = false\ndebug = true\n')
+})
+
+test('a server that has read other settings than it was given is found out', () => {
+  const asked = 'debug = true\ntrace_lines_per_tick = 200\nnewer_textures = false\nnewer_textures_source = "http://127.0.0.1:1"\ntrace_players = ["A"]\n'
+  const log = said => ['[00:37:08] [Plugin Host/INFO]: Loaded plugin refract', `[00:37:08] [Plugin Host/INFO]: [refract] Settings: ${said}`]
+  assert.deepEqual(unread(asked, log('debug = true, trace_players = ["A"], trace_lines_per_tick = 200, newer_textures = false, newer_textures_source is set')), [])
+  // As it was from #436 to #456.
+  assert.deepEqual(unread(asked, log('debug = false, trace_lines_per_tick = 40, newer_textures = true, newer_sounds = false')), asked.split('\n').slice(0, 4))
+  // A Refract from before it said so.
+  assert.deepEqual(unread(asked, log('').slice(0, 1)), [])
 })
 
 test('what Refract asks behind a slot is passed over in a sweep, and nothing else', () => {

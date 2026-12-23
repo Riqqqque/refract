@@ -26,6 +26,7 @@
 ///                                    file itself where in the originals, packed length, length and method,
 ///                                    with a length of 0 for one without holes; and how many models more
 ///                                    go into it, each as where in the originals and so on
+///               6 a turned model:    how, turn, thousandths of a sixteenth to grow, and the sides that go (`turned.calx`)
 /// 3 index:    u32 for each entry: where it is in section 4
 /// 4 entries:  1 byte zip method, plus 1 if the bytes are in section 5 and not in the source, where,
 ///             packed length, length, u32 CRC, text path
@@ -40,6 +41,7 @@ import gen.looks.{RECIPE}
 import std.hash.{sha256}
 import textures.cutout.{Cloth, cut_out}
 import textures.picture.{tinted}
+import textures.turned.{turn_model}
 import textures.zip.{File, central, end, local, unpack}
 import wire.{MAX_STRING, Reader}
 
@@ -111,6 +113,7 @@ pub const UNIT: usize = 64
 const BYTES: usize = 2048
 const EDIT: usize = 20
 const PICTURE: usize = 270
+const TURNED: usize = 60
 // Room for everything there is.
 const ALL: usize = 1 << 30
 
@@ -422,7 +425,7 @@ fn changes(r: mut Reader, from: usize, until: usize, room: usize, originals: Lis
             return (out, some(i), left)
         }
         let kind = try r.u8()
-        left = left.saturating_sub(if kind == 4 { EDIT } else { PICTURE })
+        left = left.saturating_sub(match kind { 4 => EDIT, 6 => TURNED, _ => PICTURE })
         let plain = try original(mut r, originals)
         match changed(kind, mut r, plain, originals) {
             ok(bytes) => out.push(bytes),
@@ -457,6 +460,10 @@ fn changed(kind: u8, r: mut Reader, plain: List<u8>, originals: List<u8>) -> Lis
         var models: List<List<u8>> = [plain.copy()]
         for _ in 0usize..(try r.count(MOST)) { models.push(try original(mut r, originals)) }
         return try cut_out(models, how, cloths)
+    }
+    if kind == 6 {
+        let (how, turn, grow) = (u32.wrap(try r.varint()), try number(mut r), try r.varint())
+        return try turn_model(plain, how, turn, f64(grow) / 1000.0, u32.wrap(try r.varint()))
     }
     if kind != 4 {
         fail "nothing is done by {kind}"

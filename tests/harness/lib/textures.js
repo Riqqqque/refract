@@ -707,14 +707,17 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
         if (!/Join again/.test(bot.ended ?? '')) report.problems.push(`a player on an older version was not told to join again: ${bot.ended}`)
       }
     }
-    told(stays)
+    // A Calcite with plugin API 1.20 hands them on too, and restart.js looks at how they go on there.
+    const kept = process.platform !== 'win32' && stays.every(bot => !bot.ended)
+    if (kept) log('  the players on older versions are still on too')
+    else told(stays)
     log(`  the one on the server's version ${own.ended ?? 'is still on'}`)
     if (process.platform !== 'win32') {
       if (own.ended) report.problems.push(`the player on the server's own version was disconnected: ${own.ended}`)
-      const listed = () => count(/There are 1 of a max of .*Own/)
+      const listed = () => backend.proc.lines.filter(l => l.includes(`There are ${kept ? 3 : 1} of a max of `) && l.includes('Own')).length
       const before = listed()
       backend.command('list')
-      if (!await until(() => listed() > before, 10000)) report.problems.push("the new process does not list the player on the server's own version alone")
+      if (!await until(() => listed() > before, 10000)) report.problems.push("the new process does not list who stayed, and nobody else")
     }
     for (const bot of stays) await bot.quit()
     await own.quit()

@@ -72,6 +72,11 @@ fn name_of(key: String) -> String? {
         if family == "attribute" and parts[1] == "name" {
             return some(title(id))
         }
+        if family == "enchantment" and parts[1] == "level" {
+            for (i, numeral) in "I II III IV V VI VII VIII IX X".split(" ").enumerate() {
+                if id == "{i + 1usize}" { return some(numeral.copy()) }
+            }
+        }
         if NAMED.split(" ").contains(family) {
             return some(thing(id))
         }
@@ -265,7 +270,7 @@ fn the_texts_players_meet_most_are_written() {
 
 @test
 fn a_name_comes_from_the_id() {
-    let cases = [("block.minecraft.copper_block", "Block of Copper"), ("block.minecraft.exposed_cut_copper_stairs", "Exposed Cut Copper Stairs"), ("block.minecraft.red_candle_cake", "Cake with Red Candle"), ("block.minecraft.banner.gradient.light_blue", "Light Blue Gradient"), ("item.minecraft.music_disc_pigstep", "Music Disc"), ("item.minecraft.warped_fungus_on_a_stick", "Warped Fungus on a Stick"), ("item.minecraft.axolotl_bucket", "Bucket of Axolotl"), ("item.minecraft.powder_snow_bucket", "Powder Snow Bucket"), ("item.minecraft.mangrove_chest_boat", "Mangrove Boat with Chest"), ("item.minecraft.eye_armor_trim_smithing_template", "Eye Armor Trim"), ("item.minecraft.shield.black", "Black Shield"), ("item.minecraft.splash_potion.effect.slow_falling", "Splash Potion of Slow Falling"), ("item.minecraft.tipped_arrow.effect.luck", "Arrow of Luck"), ("item.minecraft.lingering_potion.effect.water", "Lingering Water Bottle"), ("item.minecraft.splash_potion.effect.awkward", "Awkward Splash Potion"), ("entity.minecraft.warden", "Warden"), ("entity.minecraft.chest_minecart", "Minecart with Chest"), ("entity.minecraft.villager.farmer", "Farmer"), ("biome.minecraft.old_growth_pine_taiga", "Old Growth Pine Taiga"), ("advancements.story.mine_stone.title", "Mine Stone"), ("gamerule.minecraft.advance_time", "Advance time"), ("trim_pattern.minecraft.rib", "Rib Armor Trim"), ("attribute.name.max_health", "Max Health")]
+    let cases = [("block.minecraft.copper_block", "Block of Copper"), ("block.minecraft.exposed_cut_copper_stairs", "Exposed Cut Copper Stairs"), ("block.minecraft.red_candle_cake", "Cake with Red Candle"), ("block.minecraft.banner.gradient.light_blue", "Light Blue Gradient"), ("item.minecraft.music_disc_pigstep", "Music Disc"), ("item.minecraft.warped_fungus_on_a_stick", "Warped Fungus on a Stick"), ("item.minecraft.axolotl_bucket", "Bucket of Axolotl"), ("item.minecraft.powder_snow_bucket", "Powder Snow Bucket"), ("item.minecraft.mangrove_chest_boat", "Mangrove Boat with Chest"), ("item.minecraft.eye_armor_trim_smithing_template", "Eye Armor Trim"), ("item.minecraft.shield.black", "Black Shield"), ("item.minecraft.splash_potion.effect.slow_falling", "Splash Potion of Slow Falling"), ("item.minecraft.tipped_arrow.effect.luck", "Arrow of Luck"), ("item.minecraft.lingering_potion.effect.water", "Lingering Water Bottle"), ("item.minecraft.splash_potion.effect.awkward", "Awkward Splash Potion"), ("entity.minecraft.warden", "Warden"), ("entity.minecraft.chest_minecart", "Minecart with Chest"), ("entity.minecraft.villager.farmer", "Farmer"), ("biome.minecraft.old_growth_pine_taiga", "Old Growth Pine Taiga"), ("advancements.story.mine_stone.title", "Mine Stone"), ("gamerule.minecraft.advance_time", "Advance time"), ("trim_pattern.minecraft.rib", "Rib Armor Trim"), ("attribute.name.max_health", "Max Health"), ("enchantment.level.3", "III"), ("enchantment.level.10", "X")]
     for (key, name) in cases {
         let got = english(String(key), 0usize)
         assert(got.text == name and got.written, "{key}: {got.text}")

@@ -13,6 +13,8 @@ node tools/blocks/digging.mjs build/xlate <folder>  # engine/gen/digging.*, or w
 node tools/blocks/shapes.mjs <folder>             # shapes.bin, from which docs/BLOCKS.md is counted
 node tools/blocks/obstacles.mjs                   # engine/gen/obstacles.calx, from shapes.bin
 node tools/blocks/picks.mjs                       # engine/gen/picks.calx, from shapes.bin and the names of 26.4
+node tools/blocks/breaks.mjs <folder>             # engine/gen/breaks.calx, or with --check whether it is up to date
+node tools/blocks/colors.mjs                      # how far the color of each stand-in is off, and which would be closer
 ```
 
 The folder has to lie outside the repository. The first two need Java 25 and fetch from Mojang. The table takes ten seconds.
@@ -36,6 +38,12 @@ Mojang's. With it [BLOCKS](../../docs/BLOCKS.md) and the [table of all versions]
 `node tests/harness/bin/compatibility.js`. Its count was compared with the one through the real chain for 30 versions on 22 December 2026: the same blocks
 on each, but for the six infested stones, which the engine sends as plain stone to the versions that need it. Make it again for a new version of the game, or a new fact.
 
+## The colors
+
+`colors.mjs` compares each block's textures with those of the block it is shown as, on twelve versions, and with a pattern (`'_wool_stairs$'`) says which others would be
+closer. It writes nothing. Use it for the blocks of a new version of the game, before you choose their stand-ins. A number says nothing of the
+pattern: warped planks are as green as dark prismarine, and have boards.
+
 ## The digging speed
 
 `digging.mjs` writes how hard every block state of every version is and which tools dig it, for `engine/dig_speed.calx`. The
@@ -44,6 +52,9 @@ table. Run it again for a new version of the game. The table still counts "too e
 itself, without the help.
 
 ## What a middle click gives
+
+`breaks.mjs` writes what each block sounds like when it breaks and how many pieces fly, for `engine/world_events.calx`: only for blocks an older game lacks, and
+for sounds it gets with Refract's pack. The sets of sounds are plain data in 26.4's client. Make it again after a change of `tools/textures/sounds.txt`.
 
 `picks.mjs` writes which item each block of 26.4 gives when it is picked, and whether it fills its place for who aims at it, for `engine/picks.calx`, and which items aim for themselves, for `engine/pours.calx`. Nearly every block gives the
 item of its own name. The others were read in the game's code (`getCloneItemStack` in 26.4.1), and the file names them. Look there for blocks of a new version whose item has another name.

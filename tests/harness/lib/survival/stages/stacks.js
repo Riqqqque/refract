@@ -17,6 +17,8 @@ export const STACKS = [
   ['tipped arrows', 'tipped_arrow[potion_contents={potion:"minecraft:poison"}]', 20],
   ['a written book', 'written_book[written_book_content={title:"Diary",author:"Someone",pages:["The first page","The second page"]}]', 8],
   ['an enchanted book', 'enchanted_book[stored_enchantments={mending:1,looting:3}]', 1],
+  ['a book of the newest enchantments', 'enchanted_book[stored_enchantments={lunge:2,wind_burst:1,channeling:1},lore=["Rare"]]', 1],
+  ['boots with a curse', 'golden_boots[enchantments={soul_speed:2,binding_curse:1}]', 1],
   ['a trimmed chestplate', 'iron_chestplate[trim={pattern:"minecraft:coast",material:"minecraft:gold"},enchantments={protection:4}]', 1],
   ['rockets with stars', 'firework_rocket[fireworks={flight_duration:2b,explosions:[{shape:"star",colors:[I;16711680],has_trail:true}]}]', 12],
   ['a loaded crossbow', 'crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}],enchantments={multishot:1}]', 1],

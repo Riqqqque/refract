@@ -23,6 +23,10 @@ import wire.{MAX_STRING, Uuid, Writer}
 /// 1.20.1 client never limited the server's rate, so the step asks for the largest.
 const CHUNKS_PER_TICK: f32 = 64.0
 
+/// The two dimensions `new_world` sends a player to, each also the name of its dimension type.
+const OVERWORLD: str = "minecraft:overworld"
+const NETHER: str = "minecraft:the_nether"
+
 /// Login `success`, for a host that feeds the login through the engine (the proxy doesn't):
 /// the client goes on to play, and the step acknowledges the login for it so the server
 /// configures.
@@ -182,11 +186,12 @@ impl Handler<Store> for FinishConfiguration {
 
 /// Play `start_configuration`: the server wants to configure again. The step acknowledges it
 /// for the client and folds the configuration in as at the start; the client gets a new
-/// `login` when the server sends one.
+/// `login`, and a new world after it, when the server sends one (`new_world`).
 pub struct StartConfiguration {}
 
 impl Handler<Store> for StartConfiguration {
     fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.store.again = true
         ctx.to_server("configuration_acknowledged", Writer.new())
     }
 }
@@ -200,6 +205,44 @@ impl Handler<Store> for ChunkBatchFinished {
         answer.f32(CHUNKS_PER_TICK)
         ctx.to_server("chunk_batch_received", answer)
     }
+}
+
+// Where a player is, as `login` says it and 1.20.1's `respawn` takes it.
+struct Spawn {
+    dimension_type: String
+    dimension: String
+    seed: i64
+    game_mode: u8
+    previous: u8
+    debug: bool
+    flat: bool
+    // The last death location and the portal cooldown, the same bytes in both.
+    rest: List<u8>
+}
+
+fn respawn(at: Spawn, dimension_type: String, dimension: String) -> Writer {
+    var out = Writer.new()
+    out.string(dimension_type, MAX_STRING)
+    out.string(dimension, MAX_STRING)
+    out.i64(at.seed)
+    out.u8(at.game_mode)
+    out.u8(at.previous)
+    out.bool(at.debug)
+    out.bool(at.flat)
+    // Nothing of the player before is kept.
+    out.u8(0)
+    out.raw(at.rest.copy())
+    return out
+}
+
+// What a client up to 1.20.1 needs after a `login` that isn't its first. It makes a new world for
+// one and keeps the player it had, who then stands in a world that is gone
+// (`ClientPacketListener.handleLogin`, 1.20.1 jar). A `respawn` makes a new player, but a new world only
+// for another dimension (`handleRespawn`), so the client is sent to one and back.
+fn new_world(ctx: mut Ctx<Store>, at: Spawn) {
+    let away = if at.dimension == NETHER { OVERWORLD } else { NETHER }
+    ctx.to_client("respawn", respawn(at, String(away), String(away)))
+    ctx.to_client("respawn", respawn(at, at.dimension_type, at.dimension))
 }
 
 /// Play `login`: 1.20.1's order, the registries of `registry_data` in it (with the empty root
@@ -248,9 +291,17 @@ impl Handler<Store> for Login {
         out.varint(simulation)
         out.bool(reduced_debug)
         out.bool(respawn_screen)
-        // Debug, flat, last death location, portal cooldown.
-        ctx.r.copy_rest_to(mut out)
+        let debug = try ctx.r.bool()
+        let flat = try ctx.r.bool()
+        let rest = ctx.r.rest()
+        out.bool(debug)
+        out.bool(flat)
+        out.raw(rest.copy())
         ctx.to_client("login", out)
+        if ctx.store.again {
+            ctx.store.again = false
+            new_world(mut ctx, Spawn { dimension_type: dimension_type, dimension: dimension, seed: seed, game_mode: game_mode, previous: previous, debug: debug, flat: flat, rest: rest })
+        }
         for i in 0usize..ctx.store.held.len() {
             let body = Writer.on(ctx.store.held[i].body.copy())
             match ctx.store.held[i].kind {

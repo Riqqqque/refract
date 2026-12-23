@@ -53,7 +53,9 @@ test('main leaves out what was green and is the same, and looks at every version
   const some = (jobs) => jobs.sweeps.some(m => / 1\.8\.9 /.test(m.commands))
   assert.deepEqual([some(there), some(here)], [true, false])
   assert.deepEqual(here.sweeps.flatMap(m => m.names.split(', ')).sort(), there.sweeps.flatMap(m => m.names.split(', ')).sort())
-  assert.deepEqual([here.items, here.tests, here.node], [printed().items, there.tests, there.node])
+  assert.deepEqual([here.items, here.tests, here.node], [printed().items, [...there.together, ...there.tests], there.node])
+  // Each file is a program of its own there, as at night.
+  assert.deepEqual([here.together, here.test, printed().together], [[], printed().test, []])
   assert.match(inWords(plan(understood(nothing)), nothing, since).join('\n'), new RegExp(`changed since ${since}, .* The nightly runs everything`))
   // What can't be read runs everything here too.
   const { stderr, ...whole } = printed('reach.js failed', '--since', since)
@@ -71,14 +73,18 @@ test('a change in one step runs what uses the step', () => {
   const reached = understood(reach(['engine/steps/s107_108/entry.calx'], sources))
   const some = plan(reached)
   assert.deepEqual(some.fmt, ['engine/steps/s107_108/entry.calx'])
-  assert.ok(some.tests.length > 8 && some.tests.length < 100)
-  assert.deepEqual(some.test.map(m => m.part), ['1/2', '2/2', '1/3', '2/3', '3/3'])
+  assert.ok(some.together.length > 8 && some.together.length < 100)
+  // Every file is in one of the two lists, and one machine of each system takes both.
+  assert.deepEqual([...some.together, ...some.tests].sort(), [...reached.tests].sort())
+  assert.ok(some.together.every(f => f.startsWith('engine/')) && !some.tests.some(f => f.startsWith('engine/')))
+  assert.deepEqual(some.test.map(m => [m.os, m.part]), [['ubuntu-latest', '1/1'], ['windows-latest', '1/1']])
   assert.deepEqual(some.sweeps.flatMap(m => m.names.split(', ')).sort(), [...reached.sweeps].sort())
   assert.match(inWords(some, reached).join('\n'), /\*\*Not reached, so not run:\*\* .*the sweep refract_datagen/)
 })
 
 test('a few files of tests need one machine of each system', () => {
   const few = plan({ ...nothing, calx: ['engine/a.calx'], tests: ['engine/a.calx'] })
+  assert.deepEqual([few.together, few.tests], [[], ['engine/a.calx']])
   assert.deepEqual(few.test, [{ os: 'ubuntu-latest', part: '1/1', builds: '1/2' }, { os: 'windows-latest', part: '1/1', builds: '1/3' }])
 })
 
@@ -130,4 +136,16 @@ test('ci passes on every output and uses it', () => {
     assert.ok(workflow.includes(`needs.reach.outputs.${name}`), `no job uses ${name}`)
   }
   for (const job of jobs) assert.match(workflow, new RegExp(`\\n  ${job}:\\n    name: .*\\n    needs: reach\\n    if: needs\\.reach\\.outputs\\.${job} != '\\[\\]'\\n`))
+})
+
+test('what the night shares out between machines is played whole', () => {
+  const text = name => readFileSync(join(root, `.github/workflows/${name}.yml`), 'utf8')
+  const given = [...text('nightly').matchAll(/([a-z0-9-]+\.js)[^;\n]* --part (\d+)\/(\d+)/g)].map(([, program, part, parts]) => [program, Number(part), Number(parts)])
+  assert.ok(given.length)
+  for (const [program, , parts] of given) assert.deepEqual(given.filter(g => g[0] === program), Array.from({ length: parts }, (_, i) => [program, i + 1, parts]))
+
+  const reads = text('reads')
+  const parts = JSON.parse(/^ +part: (\[.*\])$/m.exec(reads)[1])
+  assert.deepEqual([...reads.matchAll(/matrix\.part \}\}\/(\d+)/g)].map(m => Number(m[1])), [parts.length, parts.length])
+  assert.deepEqual(parts, parts.map((_, i) => i + 1))
 })
