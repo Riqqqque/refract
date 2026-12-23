@@ -157,12 +157,13 @@ export default {
       const floor = stateText(slab.first + slab.states.findIndex((models, i) => models.length && !/waterlogged=true/.test(stateText(slab.first + i))))
       await server.order(`fill ${spot(at(-24, 3, -24))} ${spot(at(23, 3, 23))} minecraft:${floor}`)
       const enough = () => now().length > limit * 0.9
-      await ctx.until(enough, 6000)
+      // They come a few with each packet, and in an empty world there are few of those.
+      await ctx.until(enough, 15000)
       await ctx.idle(1000)
       const count = now().length
       if (!enough() || count > limit) ctx.problem(`beneath 2304 of ${name(slab.first)} the client has ${count} displays, and there should be nearly ${limit}`)
       await server.order(`fill ${spot(at(-24, 3, -24))} ${spot(at(23, 3, 23))} minecraft:air`)
-      if (!await ctx.until(() => now().length < 100, 6000)) ctx.problem(`the floor is gone, and ${now().length} displays are left`)
+      if (!await ctx.until(() => now().length < 100, 15000)) ctx.problem(`the floor is gone, and ${now().length} displays are left`)
       return { kinds: kinds.map(k => name(k.id)), summary: `${kinds.map(k => `${name(k.id)} ${k.models.length}`).join(', ')}; ${count} displays beneath a floor of ${name(slab.first)}` }
     } finally {
       heard.stop()

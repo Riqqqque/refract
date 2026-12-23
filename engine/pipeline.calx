@@ -70,7 +70,7 @@ import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
-import later.{Late, Later, VISIT, WORK}
+import later.{Late, Later, Pull, VISIT, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
 import picks.{PICKED, Picker, Picks, Told, picks}
@@ -261,6 +261,8 @@ struct Routes {
     spyglass: Spyglass?
     // What the client shows after a click, or none if it says so itself (`steady`).
     steady: Steady?
+    // How a client is asked for one more packet.
+    pull: Pull
     // What a click says of a stack's data, or none if the client makes no checksums (`checksums`).
     checksums: Checksums?
     // The packets that carry a sound by its name.
@@ -727,7 +729,8 @@ impl Atlas {
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let pull = Pull.new(client, nodes[0].value.names[play], nodes[0].value.names[back])
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, pull: pull, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1167,6 +1170,10 @@ impl Translator {
         if not self.later.is_empty() {
             return none
         }
+        // Nor does the server get an answer it hasn't asked for.
+        if way == Bound.Serverbound and self.later.is_asked() and self.routes.value.pull.may_answer(id) {
+            return none
+        }
         // So can it be about a mob that waits, or take one that is ready along.
         if way == Bound.Clientbound and self.arrivals.waits() {
             return none
@@ -1197,7 +1204,8 @@ impl Translator {
         self.stats.translated += 1
         self.hops_left = MAX_HOPS
         self.work_left = CLIENT_WORK
-        let heard = if way == Bound.Serverbound { self.hear(id, body) } else { Heard.Other }
+        let pulled = way == Bound.Serverbound and self.client_state(way) == State.Play and self.later.hears(self.routes.value.pull, id, body)
+        let heard = if pulled { Heard.Ours } else if way == Bound.Serverbound { self.hear(id, body) } else { Heard.Other }
         if way == Bound.Serverbound and self.session.state(0usize, way) == State.Handshake {
             self.handshake(id, body, mut out)
         } else if way == Bound.Clientbound and self.keeps(id) {
@@ -1221,6 +1229,9 @@ impl Translator {
         self.let_in(mut out)
         self.carry_on(mut out)
         self.keep_steady(way, heard, mut out)
+        if self.client_state(Bound.Clientbound) == State.Play {
+            if let (question, asked) = self.later.asks(self.routes.value.pull) { out.push(Bound.Clientbound, question, asked) }
+        }
         self.note_checksums(out)
     }
 
