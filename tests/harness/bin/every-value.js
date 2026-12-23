@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { defaultCalcite } from '../lib/backend.js'
-import { cli } from '../lib/cli.js'
+import { cli, shareOf } from '../lib/cli.js'
 import { givenTwice } from '../lib/entity-ids.js'
 import { everyValue } from '../lib/every-value.js'
 import { readVarInt } from '../lib/framing.js'
@@ -48,10 +48,7 @@ const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
 
-const [part, parts] = values.part.split('/').map(Number)
-if (!(part >= 1 && part <= parts)) { console.error(USAGE); process.exit(2) }
-const protocols = (wanted.length ? wanted.map(toProtocol) : Object.keys(VERSIONS).map(Number).filter(p => values.own || p < NEWEST).reverse())
-  .filter((_, i) => i % parts === part - 1)
+const protocols = shareOf(wanted.length ? wanted.map(toProtocol) : Object.keys(VERSIONS).map(Number).filter(p => values.own || p < NEWEST).reverse(), values.part)
 for (const p of protocols) if (!VERSIONS[p]) throw new Error(`there are no names for the code of protocol ${p}`)
 const only = values.packet ? new RegExp(values.packet) : null
 const hex = c => c.payload.toString('hex')

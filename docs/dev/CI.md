@@ -101,11 +101,11 @@ One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command
 | Windows library, refract.calcite | Both libraries at the same time, starting from what `ci` compiled on `main`. The second job packs the file once the first is done (`wait-for-artifact.sh`) | 2 |
 | Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
-| Reads | The code of the 51 games before 26.4.1 reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 2 |
+| Reads | The code of the 51 games before 26.4.1 reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 3 |
 | Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 26, with two visits on each |
 | Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat and where it doesn't, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
-After the build that is 39 of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+After the build that is all of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.
 
 **The last whole round** is run 51062524840 of 22 December, on `e861a999` with #336 and #339, before #348 made the packs in smaller steps. It took 9 minutes and 40 seconds. All 104 sessions went through every stage,

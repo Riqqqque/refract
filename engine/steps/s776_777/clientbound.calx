@@ -4,7 +4,8 @@
 module steps.s776_777.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s776_777.cushions
 import steps.s776_777.store.{CUSHION, FALLING_BLOCK, MAP_DECORATIONS_776, PLAYER, SLEEP_IN_STRAW_BED, Store, Teleport}
 import types.chunk.{sections}
@@ -354,6 +355,19 @@ fn send_moves(ctx: mut Ctx<Store>, rotated: bool) ! Error {
     }
 }
 
+// A move of at most one step, by something no cushion is there for, is one move for 26.2 too.
+fn one_move(store: Store, r: mut Reader, w: mut Writer, rotated: bool) -> Seen ! Error {
+    let entity = try r.varint()
+    let properties = try r.varint()
+    let steps = properties >> 1
+    if steps > 1 or steps < 0 or store.cushions.contains(entity) { return Seen.Full }
+    if steps == 1 { _ = try r.varint() }
+    w.varint(entity)
+    try r.copy_to(mut w, if rotated { 8usize } else { 6usize })
+    w.bool((properties & 1) != 0)
+    return Seen.Written
+}
+
 /// `rel_entity_move` (vanilla `move_entity_pos`): one 26.2 move per step, in order, each with
 /// the entity's on-ground flag. The timing between steps is lost: the client takes them in one
 /// go.
@@ -365,6 +379,12 @@ impl Handler<Store> for MoveEntityPos {
     }
 }
 
+impl Quick<Store> for MoveEntityPos {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return try one_move(store, mut r, mut w, false)
+    }
+}
+
 /// `entity_move_look` (vanilla `move_entity_pos_rot`): the same, the rotation going with the
 /// last step.
 pub struct MoveEntityPosRot {}
@@ -372,6 +392,12 @@ pub struct MoveEntityPosRot {}
 impl Handler<Store> for MoveEntityPosRot {
     fn run(ctx: mut Ctx<Store>) ! Error {
         try send_moves(mut ctx, true)
+    }
+}
+
+impl Quick<Store> for MoveEntityPosRot {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return try one_move(store, mut r, mut w, true)
     }
 }
 

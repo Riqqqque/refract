@@ -6,7 +6,8 @@ module steps.s761_762.clientbound
 import nbt.tag.{Form, copy, write}
 import std.bytes.{base64}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s761_762.displays.{board, camera, displayed, metadata, remove, spawn, step_by, teleport}
 import steps.s761_762.names.{DROWN, FIRE, FREEZE, SWEET_BERRY_BUSH, THORNS}
 import steps.s761_762.store.{BOAT_WOOD, FALLING_BLOCK, KIND_BOAT, KIND_HORSE, KIND_SNIFFER, Store, kind_of, old_menu, old_wood}
@@ -16,7 +17,7 @@ import types.stats
 import types.substitute.{note}
 import types.v120
 import types.window.{NOWHERE}
-import wire.{MAX_STRING, Writer}
+import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 
@@ -356,6 +357,14 @@ impl Handler<Store> for RemoveEntities {
 /// `rel_entity_move` (vanilla `move_entity_pos`), `entity_move_look` (`move_entity_pos_rot`),
 /// `entity_look` (`move_entity_rot`) and `entity_teleport` (`teleport_entity`): the same in both, but
 /// a display is one or more stands, and they aren't where it is.
+pub struct Moved {}
+
+impl Quick<Store> for Moved {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if store.displays.has(try r.varint()) { Seen.Full } else { Seen.Same }
+    }
+}
+
 pub struct RelEntityMove {}
 
 impl Handler<Store> for RelEntityMove {

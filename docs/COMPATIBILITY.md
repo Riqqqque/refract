@@ -15,7 +15,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 |---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---:|---|
 | 26.4.1 | 779 | ✅ | ✅ 26.4.1 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
 | 26.4 | 778 | ✅ | ✅ 26.4 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
-| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 99 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3); with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play (1.9 to 26.3); with Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome (1.20.5 to 26.3); with the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them (1.19.4 to 26.3); particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there (1.16.2 to 26.3) |
+| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 99 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3); with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play (1.9 to 26.3); with Refract 0.2.0 many newer stairs, slabs, walls and doors have another color than they should, and without the texture pack many whole blocks too; with Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome (1.20.5 to 26.3); with the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them (1.19.4 to 26.3); particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there (1.16.2 to 26.3) |
 | 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
 | 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
@@ -25,7 +25,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
 | 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟩 97 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In survival, a middle click on a newer block doesn't take it in hand; with Refract 0.2.0 a middle click on a newer block in creative gives another one |
-| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟩 96 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; with Refract 0.2.0 a horse's copper armor looks like iron armor (1.14 to 1.21.1); a horse's copper armor looks like leather armor dyed like copper (1.14 to 1.21.1); with Refract 0.2.0 worn copper armor looks like iron armor (1.20 to 1.21.1); copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself (1.20 to 1.21.1); with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
+| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟩 96 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; with Refract 0.2.0 a horse's copper armor looks like iron armor, and its netherite armor like diamond armor (1.14 to 1.21.1); a horse's copper or netherite armor looks like leather armor in the color of it (1.14 to 1.21.1); with Refract 0.2.0 worn copper armor looks like iron armor (1.20 to 1.21.1); copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself (1.20 to 1.21.1); with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
 | 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟩 96 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory; with Refract 0.2.0 the enchantments of the server's data pack aren't on the item |
 | 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟩 96 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should; with Refract 0.2.0 nobody can join a server whose data pack has a world where mobs need light chosen by weight (1.19 to 1.20.4); who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4); with Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used |
 | 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟩 96 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | With Refract 0.2.0 a wind charge bursts with the bang and the cloud of TNT, and a ghast's fireball has a cloud that is too large; a crafter opens as a dispenser that doesn't show what it would make |
@@ -43,7 +43,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | With Refract 0.2.0 worn netherite armor looks like diamond armor; netherite armor on others looks like dark leather armor, and on the player themself like diamond armor |
 | 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | With Refract 0.2.0 TNT, creepers and all other explosions make no sound |
@@ -51,7 +51,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | With Refract 0.2.0 lava that hardens doesn't hiss; with Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world; a horse's copper armor looks like iron armor; lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | With Refract 0.2.0 lava that hardens doesn't hiss; with Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world; a horse's copper armor looks like iron armor, and its netherite armor like diamond armor; lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
 | 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
 | 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
 | 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; with Refract 0.2.0 a dispenser's smoke goes the wrong way; the game doesn't show a trident being aimed |
@@ -95,6 +95,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection | 1.21.5 to 26.3 | measured |
 | On a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it | 1.17 to 26.3 | measured |
 | With Refract 0.2.0 the pack has no newer sounds, and the closest old ones play | 1.9 to 26.3 | measured |
+| With Refract 0.2.0 many newer stairs, slabs, walls and doors have another color than they should, and without the texture pack many whole blocks too | 1.8 to 26.3 | measured |
 | With Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome | 1.20.5 to 26.3 | measured |
 | With the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them | 1.19.4 to 26.3 | measured |
 | Particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there | 1.16.2 to 26.3 | measured |
@@ -111,8 +112,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | In survival, a middle click on a newer block doesn't take it in hand | 1.8 to 1.21.3 | read in code |
 | With Refract 0.2.0 a middle click on a newer block in creative gives another one | 1.8 to 1.21.3 | measured |
 | Lines a plugin adds to the player list can be in another order | 1.8 to 1.21.1 | measured |
-| With Refract 0.2.0 a horse's copper armor looks like iron armor | 1.14 to 1.21.1 | measured |
-| A horse's copper armor looks like leather armor dyed like copper | 1.14 to 1.21.1 | measured |
+| With Refract 0.2.0 a horse's copper armor looks like iron armor, and its netherite armor like diamond armor | 1.14 to 1.21.1 | measured |
+| A horse's copper or netherite armor looks like leather armor in the color of it | 1.14 to 1.21.1 | measured |
 | With Refract 0.2.0 worn copper armor looks like iron armor | 1.20 to 1.21.1 | read in code |
 | Copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself | 1.20 to 1.21.1 | measured |
 | With Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out | 1.21 to 1.21.1 | measured |
@@ -148,10 +149,12 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 bone meal gives no green sparks | 1.8 to 1.16.5 | read in code |
+| With Refract 0.2.0 worn netherite armor looks like diamond armor | 1.8 to 1.15.2 | measured |
+| Netherite armor on others looks like dark leather armor, and on the player themself like diamond armor | 1.8 to 1.15.2 | measured |
 | With Refract 0.2.0 TNT, creepers and all other explosions make no sound | 1.8 to 1.14.4 | measured |
 | With Refract 0.2.0 lava that hardens doesn't hiss | 1.8 to 1.13.2 | read in code |
 | With Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world | 1.8 to 1.13.2 | measured |
-| A horse's copper armor looks like iron armor | 1.8 to 1.13.2 | read in code |
+| A horse's copper armor looks like iron armor, and its netherite armor like diamond armor | 1.8 to 1.13.2 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
 | With the pack, a stack shows a wrong count for a moment when more is put on it | 1.9 to 1.13.2 | measured |

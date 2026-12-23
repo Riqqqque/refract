@@ -75,6 +75,16 @@ test('blocks before 1.13 have the box of their own metadata, and 1.8 its own lad
   assert.deepEqual(boxes('1.12.2', 340, 1, 0), [[0, 0, 0, 1, 1, 1]])
 })
 
+test('a bot digs a double slab, a gate and a mushroom before 1.13 as long as the game does', () => {
+  const hardness = (version, protocol, id, metadata = 0) => {
+    const registry = registryFor(version)
+    prepareRegistry(registry, protocol)
+    return blockFor(registry).fromStateId(id * 16 + metadata, 0).hardness
+  }
+  assert.deepEqual([43, 183, 99, 111, 1].map(id => hardness('1.12.2', 340, id)), [2, 2, 0.2, 0, 1.5])
+  assert.deepEqual([43, 183, 99, 111, 1].map(id => hardness('1.8.9', 47, id)), [2, 2, 0.2, 0, 1.5])
+})
+
 test('legacy sign and entity names match the client registry', () => {
   for (const protocol of [47, 107, 108, 109, 110, 210, 315, 316, 335, 338, 340, 393, 401, 404, 477, 485]) {
     const data = minecraftData(clientLibrary(protocol).version)

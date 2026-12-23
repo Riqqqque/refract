@@ -1,0 +1,12 @@
+{
+  "blocks": [
+    "white_wool_stairs", "light_gray_wool_stairs", "gray_wool_stairs", "orange_wool_stairs", "red_wool_stairs", "pink_wool_stairs", "blue_wool_stairs",
+    "cyan_wool_stairs", "light_blue_wool_slab", "black_wool_slab", "yellow_concrete_stairs", "brown_concrete_slab", "pale_oak_stairs", "warped_stairs",
+    "blackstone_stairs", "polished_blackstone_brick_slab", "deepslate_tile_stairs", "deepslate_brick_slab", "polished_deepslate_stairs", "resin_brick_stairs", "polished_cinnabar_stairs",
+    "weathered_cut_copper_stairs", "oxidized_cut_copper_stairs", "exposed_copper_trapdoor", "oxidized_copper_trapdoor", "verdant_froglight", "crafter[orientation=south_up]", "oxidized_copper",
+    "purpur_block", "cyan_wool_slab", "netherite_block", "copper_block", "exposed_copper", "weathered_copper", "raw_copper_block",
+    "raw_iron_block", "warped_planks", "pale_oak_planks", "cherry_log", "stripped_oak_log", "stripped_acacia_log", "dried_kelp_block",
+    "tube_coral_block", "bubble_coral_block", "fire_coral_block", "horn_coral_block", "cyan_concrete_powder", "purple_concrete_powder", "lime_glazed_terracotta",
+    "blackstone", "deepslate_tiles", "resin_block", "resin_bricks", "warped_wart_block", "chiseled_cinnabar", "stripped_pale_oak_log"
+  ]
+}

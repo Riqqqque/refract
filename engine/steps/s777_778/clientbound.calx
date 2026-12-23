@@ -3,7 +3,8 @@
 /// their sources; where a layout comes from somewhere else, the handler says so.
 module steps.s777_778.clientbound
 
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s777_778.bundles.{next_kind}
 import steps.s777_778.chunk.{biome_sections, sections}
 import steps.s777_778.coats.{lay}
@@ -243,34 +244,21 @@ impl Handler<Store> for AddEntityMotion {
     }
 }
 
-// The movement `properties` VarInt (`on_ground | steps << 1`; jar `ClientboundMoveEntityPacket`
-// reads it with `readVarInt`, where minecraft-data has a one-byte bitfield), then 26.4's
-// `start_immediately` when there are steps, which 26.3 doesn't have (jar `VecDelta.read`).
-fn movement(r: mut Reader, w: mut Writer) ! Error {
-    w.varint(try r.varint())
-    let properties = try r.varint()
-    w.varint(properties)
-    if (properties >> 1) > 0 {
+/// `rel_entity_move` (vanilla `move_entity_pos`) and `entity_move_look` (`move_entity_pos_rot`): the movement `properties`
+/// VarInt (`on_ground | steps << 1`; jar `ClientboundMoveEntityPacket` reads it with `readVarInt`, where minecraft-data has a
+/// one-byte bitfield), then 26.4's `start_immediately` when there are steps, which 26.3 doesn't have (jar `VecDelta.read`).
+pub struct StepBy {}
+
+impl Quick<Store> for StepBy {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        let properties = try r.varint()
+        if (properties >> 1) <= 0 { return Seen.Same }
+        w.varint(id)
+        w.varint(properties)
         _ = try r.bool()
-    }
-    r.copy_rest_to(mut w)
-}
-
-/// `rel_entity_move` (vanilla `move_entity_pos`): `start_immediately` dropped.
-pub struct MoveEntityPos {}
-
-impl Handler<Store> for MoveEntityPos {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        try movement(mut ctx.r, mut ctx.w)
-    }
-}
-
-/// `entity_move_look` (vanilla `move_entity_pos_rot`): the same.
-pub struct MoveEntityPosRot {}
-
-impl Handler<Store> for MoveEntityPosRot {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        try movement(mut ctx.r, mut ctx.w)
+        r.copy_rest_to(mut w)
+        return Seen.Written
     }
 }
 
