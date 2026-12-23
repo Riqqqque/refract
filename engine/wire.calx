@@ -15,7 +15,7 @@
 /// whether the server wants it to stop, some fifteen instructions, and a chunk is 5,000 numbers of eight bytes at each step.
 module wire
 
-import mappings.data.{BYTES}
+import mappings.data.{WORDS}
 import mappings.lookup.{IdMap}
 import std.bytes.{i64_be, put_i64_be, put_u32_be, put_u64_be, u32_be, u64_be, u64_le}
 import std.text.mutf8
@@ -569,7 +569,7 @@ impl Reader {
                 next += 1usize
             }
             if id >= known { break }
-            let to = if map.numbers == 0usize { map.list[id] } else { ((i32.wrap(id) & map.adds) + (i32(BYTES[map.numbers + id * 2usize]) | i32(BYTES[map.numbers + id * 2usize + 1usize]) << 8)) & 0xFFFF }
+            let to = if map.numbers == 0usize { map.list[id] } else { ((i32.wrap(id) & map.adds) + i32(WORDS[map.numbers + id])) & 0xFFFF }
             if to < 0 or to >= 16384 { break }
             if to >= 128 {
                 w.data.push(u8.wrap(to) | 128)
@@ -608,7 +608,7 @@ impl Reader {
                 }
             }
             if id >= known { break }
-            let to = if map.numbers == 0usize { map.list[id] } else { ((i32.wrap(id) & map.adds) + (i32(BYTES[map.numbers + id * 2usize]) | i32(BYTES[map.numbers + id * 2usize + 1usize]) << 8)) & 0xFFFF }
+            let to = if map.numbers == 0usize { map.list[id] } else { ((i32.wrap(id) & map.adds) + i32(WORDS[map.numbers + id])) & 0xFFFF }
             if to < 0 or to >= 2097152 { break }
             if to < 128 {
                 w.data.push(u8.wrap(to))
@@ -652,10 +652,10 @@ impl Reader {
                 next += 1usize
             }
             if id >= known.0 { break }
-            let old = if down.numbers == 0usize { down.list[id] } else { ((i32.wrap(id) & down.adds) + (i32(BYTES[down.numbers + id * 2usize]) | i32(BYTES[down.numbers + id * 2usize + 1usize]) << 8)) & 0xFFFF }
+            let old = if down.numbers == 0usize { down.list[id] } else { ((i32.wrap(id) & down.adds) + i32(WORDS[down.numbers + id])) & 0xFFFF }
             if old < 0 or old >= 16384 or usize.wrap(old) >= known.1 { break }
             let there = usize.wrap(old)
-            let back = if up.numbers == 0usize { up.list[there] } else { ((i32.wrap(there) & up.adds) + (i32(BYTES[up.numbers + there * 2usize]) | i32(BYTES[up.numbers + there * 2usize + 1usize]) << 8)) & 0xFFFF }
+            let back = if up.numbers == 0usize { up.list[there] } else { ((i32.wrap(there) & up.adds) + i32(WORDS[up.numbers + there])) & 0xFFFF }
             if back == i32.wrap(id) {
                 if old >= 128 {
                     w.data.push(u8.wrap(old) | 128)

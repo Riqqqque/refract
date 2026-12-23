@@ -13,7 +13,7 @@
 /// docs/dev/MAPPINGS.md describes the API, the format and how the tables are made.
 module mappings.lookup
 
-import mappings.data.{BYTES, DIRECTORY, PROTOCOLS, Protocols, REGISTRIES, TABLES}
+import mappings.data.{DIRECTORY, PROTOCOLS, Protocols, REGISTRIES, TABLES, WORDS}
 
 /// The registries that have tables, in the order the data numbers them.
 pub enum Registry {
@@ -85,20 +85,20 @@ pub struct IdMap {
     // Where in the data the table is, or 0 if it is `list`, and how many IDs the source side has.
     at: usize = 0
     count: usize = 0
-    /// Where in the data the numbers of its IDs begin, two bytes each, or 0 if it is `list`. Such a number is what is added to the ID
+    /// Where in the data the numbers of its IDs begin, one word each, or 0 if it is `list`. Such a number is what is added to the ID
     /// if `adds` is -1, and where it goes if that is 0. Nothing is over 65535.
     pub numbers: usize = 0
     pub adds: i32 = 0
 }
 
-// How long a table's head and one of its runs are in the data (docs/dev/MAPPINGS.md, "The data format").
-const HEAD: usize = 7
-const RUN: usize = 6
+// How many words a table's head and one of its runs are in the data (docs/dev/MAPPINGS.md, "The data format").
+const HEAD: usize = 4
+const RUN: usize = 3
 
-fn u16_at(at: usize) -> usize { return usize(BYTES[at]) | usize(BYTES[at + 1usize]) << 8usize }
+fn word(at: usize) -> usize { return usize(WORDS[at]) }
 
 // Where the run at `run` goes: twice what it adds to an ID, or twice the one ID that all of it goes to, plus 1.
-fn goes_at(run: usize) -> i32 { return i32.wrap(u16_at(run + 2usize) | u16_at(run + 4usize) << 16usize) }
+fn goes_at(run: usize) -> i32 { return i32.wrap(u32(WORDS[run + 1usize]) | u32(WORDS[run + 2usize]) << 16) }
 
 fn goes_to(goes: i32, id: i32) -> i32 { return if goes & 1 == 0 { id + (goes >> 1) } else { goes >> 1 } }
 
@@ -130,15 +130,14 @@ impl IdMap {
 
     // The table at `at` in the data.
     fn open(at: usize) -> IdMap {
-        return IdMap { list: [], dst_len: u16_at(at + 2usize), at: at, count: u16_at(at), numbers: at + HEAD + u16_at(at + 4usize) * RUN, adds: if BYTES[at + 6usize] == 0 { -1 } else { 0 } }
+        return IdMap { list: [], dst_len: usize(WORDS[at + 1usize]), at: at, count: usize(WORDS[at]), numbers: at + HEAD + usize(WORDS[at + 2usize]) * RUN, adds: if WORDS[at + 3usize] == 0 { -1 } else { 0 } }
     }
 
     /// Where `id` goes, or none if the source side has no such ID: a peer sent a bad ID.
     pub fn get(self, id: i32) -> i32? {
         if self.at == 0usize { return if id < 0 or usize.wrap(id) >= self.list.len() { none } else { some(self.list[usize.wrap(id)]) } }
         if id < 0 or usize.wrap(id) >= self.count { return none }
-        let at = self.numbers + usize.wrap(id) * 2usize
-        return some(((id & self.adds) + (i32(BYTES[at]) | i32(BYTES[at + 1usize]) << 8)) & 0xFFFF)
+        return some(((id & self.adds) + i32(WORDS[self.numbers + usize.wrap(id)])) & 0xFFFF)
     }
 
     /// Puts in place of each of `ids` where it goes. False if the source side lacks one, and then those before it are changed.
@@ -150,8 +149,7 @@ impl IdMap {
             if self.at == 0usize {
                 ids[i] = self.list[usize.wrap(id)]
             } else {
-                let at = self.numbers + usize.wrap(id) * 2usize
-                ids[i] = ((id & self.adds) + (i32(BYTES[at]) | i32(BYTES[at + 1usize]) << 8)) & 0xFFFF
+                ids[i] = ((id & self.adds) + i32(WORDS[self.numbers + usize.wrap(id)])) & 0xFFFF
             }
         }
         return true
@@ -159,10 +157,10 @@ impl IdMap {
 
     // The run of one of the data's tables that an ID it has is in.
     fn run_of(self, id: usize) -> usize {
-        var (low, high) = (0usize, u16_at(self.at + 4usize) - 1usize)
+        var (low, high) = (0usize, word(self.at + 2usize) - 1usize)
         while low < high {
             let middle = (low + high + 1usize) / 2usize
-            if u16_at(self.at + HEAD + middle * RUN) <= id { low = middle } else { high = middle - 1usize }
+            if word(self.at + HEAD + middle * RUN) <= id { low = middle } else { high = middle - 1usize }
         }
         return low
     }
@@ -176,9 +174,9 @@ impl IdMap {
     // The runs of one of the data's tables.
     fn runs(self) -> List<Run> {
         var out = List<Run>()
-        for run in 0usize..u16_at(self.at + 4usize) {
+        for run in 0usize..word(self.at + 2usize) {
             let at = self.at + HEAD + run * RUN
-            out.push(Run { begins: i32.wrap(u16_at(at)), goes: goes_at(at) })
+            out.push(Run { begins: i32.wrap(word(at)), goes: goes_at(at) })
         }
         return out
     }
@@ -186,7 +184,7 @@ impl IdMap {
     // The runs of another table and then of this one of the data's. `len` is how many IDs that one has. A run that moves is cut
     // where the runs here begin.
     fn after(self, runs: List<Run>, len: usize) -> List<Run> {
-        let (body, count) = (self.at + HEAD, u16_at(self.at + 4usize))
+        let (body, count) = (self.at + HEAD, word(self.at + 2usize))
         var out = List<Run>()
         for (i, run) in runs.enumerate() {
             if run.goes & 1 == 1 {
@@ -201,7 +199,7 @@ impl IdMap {
                 let goes = goes_at(body + there * RUN)
                 add(mut out, at, if goes & 1 == 1 { goes } else { run.goes + goes })
                 there += 1usize
-                at = if there < count { i32.wrap(u16_at(body + there * RUN)) - by } else { end }
+                at = if there < count { i32.wrap(word(body + there * RUN)) - by } else { end }
             }
         }
         return out
@@ -235,7 +233,7 @@ pub struct Mappings {
 }
 
 /// The format version this reader understands; `tools/datagen/mapfmt.calx` writes it.
-pub const FORMAT: u8 = 2
+pub const FORMAT: u16 = 2
 
 pub fn load() -> Mappings { return Mappings { protocols: PROTOCOLS } }
 
@@ -246,9 +244,9 @@ fn slot(lo: usize, reg: usize, down: bool) -> usize {
 /// The tables lie one after another, with nothing between them, and each is whole.
 @test
 fn the_data_is_whole() {
-    assert(BYTES[0] == 82 and BYTES[1] == 70 and BYTES[2] == 77 and BYTES[3] == 80 and BYTES[4] == FORMAT, "mappings.bin is not format {FORMAT}: run tools/datagen")
+    assert(WORDS[0] == 0x4652 and WORDS[1] == 0x504D and WORDS[2] == FORMAT, "mappings.bin is not format {FORMAT}: run tools/datagen")
     assert(DIRECTORY.len() == (PROTOCOLS.len() - 1usize) * REGISTRIES.len() * 2usize)
-    var end = 5usize
+    var end = 3usize
     var seen = Set<usize>()
     for offset in DIRECTORY {
         // Two that are the same are there once.
@@ -256,15 +254,15 @@ fn the_data_is_whole() {
         assert(usize(offset) == end)
         seen.insert(end)
         let table = IdMap.open(end)
-        let (runs, body) = (u16_at(end + 4usize), end + HEAD)
-        assert(table.count > 0usize and runs > 0usize and u16_at(body) == 0usize)
-        for run in 1usize..runs { assert(u16_at(body + run * RUN) > u16_at(body + (run - 1usize) * RUN)) }
-        assert(u16_at(body + (runs - 1usize) * RUN) < table.count)
+        let (runs, body) = (word(end + 2usize), end + HEAD)
+        assert(table.count > 0usize and runs > 0usize and word(body) == 0usize)
+        for run in 1usize..runs { assert(word(body + run * RUN) > word(body + (run - 1usize) * RUN)) }
+        assert(word(body + (runs - 1usize) * RUN) < table.count)
         // The runs and the IDs say the same.
         for (id, to) in table.to_list().enumerate() { assert(to >= 0 and usize.wrap(to) < table.dst_len and table.get(i32.wrap(id)) == some(to)) }
-        end = table.numbers + table.count * 2usize
+        end = table.numbers + table.count
     }
-    assert(seen.len() == TABLES and end == BYTES.len())
+    assert(seen.len() == TABLES and end == WORDS.len())
 }
 
 impl Mappings {

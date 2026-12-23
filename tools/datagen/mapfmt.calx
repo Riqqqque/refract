@@ -2,22 +2,22 @@
 /// describes it; `engine/mappings/lookup.calx` reads it.
 ///
 /// ```text
-/// "RFMP" u8 version
+/// "RFMP" u16 version
 /// the tables, one after another
 ///     u16 src_len, u16 dst_len, u16 n           how many IDs each side has, and how many runs the table
-///     u8 kind                                   what the last part has: 0 differences, 1 IDs
+///     u16 kind                                  what the last part has: 0 differences, 1 IDs
 ///     n × (u16 begins, i32 goes)                the runs
 ///     src_len × u16                             where each ID goes: what to add to it (past 65535 it begins at 0 again), or the ID
 /// ```
 ///
-/// Numbers are little endian. The engine doesn't unpack a table: it looks an ID up where the table is, for every player. So the last part
-/// has every ID, in the kind that repeats itself more and packs better. The runs say the same for the whole table at once, for
+/// Numbers are little endian, and all are whole 16-bit words, which is how the engine has the file. It doesn't unpack a table:
+/// it looks an ID up where the table is, for every player. So the last part has every ID, in the kind that repeats itself more and packs better. The runs say the same for the whole table at once, for
 /// `compose`. A run is the source IDs from `begins` to where the next one begins. If `goes` is even it maps each of
 /// them, `s`, to `s + goes / 2`, and if it is odd all of them to `(goes - 1) / 2`. `data.calx` says where each table begins. Two that
 /// are the same are in the file once.
 import regdata.{REGISTRIES}
 
-pub const VERSION: u8 = 2
+pub const VERSION: usize = 2
 
 /// One encoded table's place in the file.
 pub struct Entry {
@@ -65,7 +65,7 @@ pub fn encode_table(table: List<i32>, dst_len: usize, out: mut List<u8>) {
     put_u16(mut out, table.len())
     put_u16(mut out, dst_len)
     put_u16(mut out, runs.len())
-    out.push(if whole { 1u8 } else { 0u8 })
+    put_u16(mut out, if whole { 1usize } else { 0usize })
     for (begins, goes) in runs {
         put_u16(mut out, begins)
         for k in 0..4 { out.push(u8.wrap(u32.wrap(goes) >> u32.wrap(k * 8))) }
@@ -76,7 +76,7 @@ pub fn encode_table(table: List<i32>, dst_len: usize, out: mut List<u8>) {
     }
 }
 
-/// The file, how many different tables it has, and where each begins in it, by `slot`. Zero means a missing table.
+/// The file, how many different tables it has, and at which word each begins, by `slot`. Zero means a missing table.
 pub struct Encoded {
     pub bytes: List<u8>
     pub offsets: List<usize>
@@ -85,7 +85,8 @@ pub struct Encoded {
 }
 
 pub fn encode(protocols: List<i32>, entries: List<Entry>) -> Encoded {
-    var out: List<u8> = [82u8, 70u8, 77u8, 80u8, VERSION]
+    var out: List<u8> = [82u8, 70u8, 77u8, 80u8]
+    put_u16(mut out, VERSION)
     var written = Map<List<u8>, usize>()
     var offsets: List<usize> = [0usize; (protocols.len() - 1usize) * REGISTRIES.len() * 2usize]
     for e in entries {
@@ -97,7 +98,7 @@ pub fn encode(protocols: List<i32>, entries: List<Entry>) -> Encoded {
             offsets[slot] = same
             continue
         }
-        offsets[slot] = out.len()
+        offsets[slot] = out.len() / 2usize
         out.extend(table)
         written.insert(table, offsets[slot])
     }
@@ -106,19 +107,19 @@ pub fn encode(protocols: List<i32>, entries: List<Entry>) -> Encoded {
 
 /// `engine/mappings/data.calx`, which embeds the file.
 pub fn data_source(data: Encoded, header: str) -> String {
-    let size = data.bytes.len()
+    let size = data.bytes.len() / 2usize
     var s = String(header)
     s.push_str("/// The mapping tables, `mappings.bin`, built into the binary. See docs/dev/MAPPINGS.md for\n")
     s.push_str("/// the format; `lookup.calx` reads it.\n")
     s.push_str("module mappings.data\n\n")
-    s.push_str("pub const BYTES: [u8; {size}] = embed(\"mappings.bin\")\n")
+    s.push_str("pub const WORDS: [u16; {size}] = embed(\"mappings.bin\")\n")
     s.push_str("\n/// The registries the data was written with, in the engine's `Registry` order.\n")
     s.push_str("pub const REGISTRIES: [str; {REGISTRIES.len()}] = [\"{REGISTRIES.to_list().join("\", \"")}\"]\n")
     s.push_str("\n/// The protocols the data knows, ascending.\n")
     s.push_str("pub const PROTOCOLS: Protocols = {data.protocols}\n")
     s.push_str("pub type Protocols = [i32; {data.protocols.len()}]\n")
     s.push_str("\n/// How many different ones there are.\npub const TABLES: usize = {data.tables}\n")
-    s.push_str("\n/// Where each table begins, by protocol pair, registry, then direction. Zero means there is none.\n")
+    s.push_str("\n/// The word each table begins at, by protocol pair, registry, then direction. Zero means there is none.\n")
     s.push_str("pub const DIRECTORY: [u32; {data.offsets.len()}] = [\n")
     for (i, offset) in data.offsets.enumerate() {
         if i % 10usize == 0usize {
@@ -135,8 +136,8 @@ fn u16_at(b: List<u8>, at: usize) -> usize { return usize(b[at]) | usize(b[at + 
 
 /// Reads one table back run by run, for the tests.
 pub fn decode_table(b: List<u8>, from: usize) -> List<i32> {
-    let (len, runs, whole) = (u16_at(b, from), u16_at(b, from + 4usize), b[from + 6usize] == 1)
-    let body = from + 7usize
+    let (len, runs, whole) = (u16_at(b, from), u16_at(b, from + 4usize), u16_at(b, from + 6usize) == 1usize)
+    let body = from + 8usize
     let ids = body + runs * 6usize
     var out: List<i32> = []
     for run in 0usize..runs {
@@ -168,5 +169,5 @@ fn a_table_comes_back_as_it_was() {
         encode_table(t, 800usize, mut b)
     }
     for (i, t) in tables.enumerate() { assert(decode_table(b, at[i]) == t) }
-    assert(b.len() - at[3] == 7usize + 2usize * 6usize + 1000usize * 2usize)
+    assert(b.len() - at[3] == 8usize + 2usize * 6usize + 1000usize * 2usize)
 }

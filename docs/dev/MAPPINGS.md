@@ -9,7 +9,7 @@ and direction that turns one side's IDs into the other's. The tables are generat
 |---|---|
 | `engine/mappings/lookup.calx` | The lookup API. |
 | `engine/mappings/lookup_test.calx` | Its tests, with hand-checked spot checks. |
-| `engine/mappings/mappings.bin` | GENERATED. Every table, run-length encoded. |
+| `engine/mappings/mappings.bin` | GENERATED. Every table, as the engine reads it. |
 | `engine/mappings/data.calx` | GENERATED. Embeds `mappings.bin` and indexes its directory. |
 | `engine/mappings/names.calx` | GENERATED. The items each step only has a stand-in for, with their English names. |
 | `engine/mappings/sounds.calx` | GENERATED. What each step calls a sound on its older side, by name, and what a client can only play by name. |
@@ -24,31 +24,31 @@ and direction that turns one side's IDs into the other's. The tables are generat
 ```calx
 import mappings.lookup.{IdMap, Mappings, Registry, load}
 
-let maps = load()                                       // reads the header
+let maps = load()
 let blocks = maps.table(763, 764, Registry.BlockState)  // up: 1.20.1 to 1.20.2
 let items = maps.table(764, 763, Registry.Item)         // down: 1.20.2 to 1.20.1
 ```
 
-- `load() -> Mappings` reads the header of the embedded data. It does no I/O.
-  The generator records each directory entry's byte offset by adjacent pair, registry and
-  direction. Zero marks a missing table. A lookup decodes just the selected record and its runs.
-  The binary format is unchanged. The index test walks every record and checks both boundaries.
+- `load() -> Mappings` costs nothing. The data is built into the binary, and nothing of it is ever unpacked.
+  The generator records where each table begins, by adjacent pair, registry and direction. Zero marks a missing table.
 - `m.table(from, to, reg) -> IdMap?`: the table between two adjacent protocols, in either order
   (`from < to` is up, `from > to` is down). None if they are not adjacent, or a side has no data
-  for that registry (the step's report says which). Each call decodes the table, so a step asks
-  once, when its chain is built, and keeps the `IdMap`.
-- `t.get(id) -> i32?`: where `id` goes. A bounds check and an array index. None only for an ID the
+  for that registry (the step's report says which). It only says where in the data the table is, so it takes no time and no memory. A
+  step asks once, when its chain is built, and keeps the `IdMap`.
+- `t.get(id) -> i32?`: where `id` goes. A bounds check and one read. None only for an ID the
   source side doesn't have, which means the peer sent garbage; drop or replace the value, never
   panic.
-- `t.map` is the plain `List<i32>`, for loops that have already checked their IDs. `t.dst_len`
+- `t.each(ids)` does it for a whole list in place. `t.to_list()` gives the whole table as a list. `t.dst_len`
   is the size of the destination registry (a palette's bits per entry come from it); `t.len()`
   that of the source.
+- `t.set(id, to)` changes a table for one step. From the first time on the table is a list of the player's own, with 4 bytes for each ID.
+  `IdMap.of(list, dst_len)` is a table a step makes itself.
 - `m.compose(chain, reg) -> IdMap?`: one table for a whole chain, ascending or descending, equal
   to looking each ID up in each step's table in turn. For chunk sections, built once per client
   and server pair. `m.chain(from, to)` gives the protocols in between, both ends included.
 - `m.trace(chain, reg, id) -> i32?`: what `compose` gives for one ID, without unfolding a table. For something that comes
-  now and then, such as the block a player digs. All block states through a long chain take 3 million loop turns, one takes up to 29,000.
-- `a.then(b)` composes two maps by hand; `identity(n)` is the map that changes nothing.
+  now and then, such as the block a player digs.
+- `identity(n)` is the map that changes nothing.
 
 ```calx
 let chain = maps.chain(775, 340) ?? []                  // 26.1 server, 1.12.2 client
@@ -384,31 +384,31 @@ enchantment too many. The sounds aren't compared but taken from here.
 
 ## The data format
 
-`mappings.bin`, written by `tools/datagen/mapfmt.calx`, read by `lookup.calx`. Varints are
-unsigned LEB128, as in the protocol.
+`mappings.bin`, written by `tools/datagen/mapfmt.calx`, read by `lookup.calx`. Numbers are little endian, and all are
+whole 16-bit words, because the engine has the file as an array of them (`WORDS`).
 
 ```text
-"RFMP" u8 version (1)
-varint n, n × (varint len, UTF-8 bytes)      registry names, in `Registry` order
-varint n, n × varint                          protocols, ascending
-varint n, n × table entry                     the directory
-    varint lo        index of the step's lower protocol; the step is lo to lo + 1
-    u8 registry, u8 direction (0 up, lo to hi; 1 down, hi to lo)
-    varint src_len, varint dst_len
-    varint offset, varint length              of the table's runs, from the body's start
-body                                          the tables' runs, one after another
+"RFMP" u16 version (2)
+the tables, one after another
+    u16 src_len, u16 dst_len, u16 n           how many IDs each side has, and how many runs the table
+    u16 kind                                  what the last part has: 0 differences, 1 IDs
+    n × (u16 begins, i32 goes)                the runs
+    src_len × u16                             where each ID goes: what to add to it (past 65535 it begins at 0 again), or the ID
 ```
 
-A table is runs. A run starts with a varint `len << 1 | kind`. Kind 0 is followed by a zigzag
-varint `delta` and maps each of its `len` source IDs `s` to `s + delta`; kind 1 is followed by a
-varint `value` and maps all `len` of them to it. Adjacent versions mostly shift whole ranges by a
-constant, so a 24,000-state table is often a few dozen runs.
+`data.calx` has the registries, the protocols and the word each table begins at.
 
-Measured on Windows, release build, the 61 KB file holds 798 tables of 2.5 million IDs in all
-(about 10 MB as plain `i32`s). It adds about 70 KB to a program that uses it, and nothing to one
-that doesn't (the linker drops an unreferenced embed). A cold release build of a small program
-that uses it took 0.4 s. Decoding every table took 1.7 ms. Composing 26.1 down to 1.8.9 for block
-states is a pass over 29,873 IDs per step.
+Every player has a chain of up to 51 steps of their own, built while they join, with some ten tables a step. When each was unpacked, a 1.8.9 player
+had 7.7 MB of them, and making them was the longest part of the join. So `get` reads the data where it is. That is one read,
+because the last part has a number for every ID. Its kind is the one that repeats itself more: adjacent versions mostly
+shift whole ranges by a constant, so the difference is the same for thousands of IDs in a row.
+
+A run is the source IDs from `begins` to where the next one begins. If `goes` is even it maps each of them, `s`, to `s + goes / 2`, and if it
+is odd all of them to `(goes - 1) / 2`. The runs say the same as the last part, for a whole table at once: `compose` goes through a chain
+run by run. A 24,000-state table is often a few dozen of them.
+
+The 924 tables have 2.9 million IDs. Tables that are the same are in the file once, so it has 4.1 MB. All players share it, and the
+system reads only the parts somebody needs. Packed, as in Git and in the plugin's file, it is 0.2 MB.
 
 ## Regenerating
 

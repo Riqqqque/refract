@@ -3,7 +3,7 @@
 ///
 /// A codec that copies an item stack, a particle or a chunk from protocol `from` to protocol `to`
 /// takes an `Ids` and looks every registry ID it meets up in it. The maps come from
-/// `engine/mappings` (docs/dev/MAPPINGS.md) and are decoded once, when `Ids.between` is called.
+/// `engine/mappings` (docs/dev/MAPPINGS.md) and are never unpacked.
 module types.ids
 
 import mappings.lookup.{IdMap, Registry, load}
