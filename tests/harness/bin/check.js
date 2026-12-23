@@ -20,7 +20,7 @@ import { startProcess } from '../lib/proc.js'
 import { takeTurn } from '../lib/queue.js'
 import { ASKS_ALL, changedFiles, graph, mergeBase, needs, oneOfEach, QUICK, reach, readSources } from '../lib/reach.js'
 import { bash, calcite, calx, calxRelease, forAllTests, hasPassed, linkingLess, passedBefore, sumOf, tidy, unchanged } from '../lib/shared.js'
-import { passedIn, testProgram } from '../lib/test-program.js'
+import { cameOf, testProgram } from '../lib/test-program.js'
 import { toProtocol } from '../lib/versions.js'
 
 const { values } = parseArgs({
@@ -227,15 +227,18 @@ async function runTogether (list) {
   const { program, names } = made
   const mine = new Map(list.map(one => [one.test, names.get(one.test)]))
   const { text, seconds } = await run({ command: exe, args: ['test', '--no-line', program, ...[...mine.values()].map(n => n.pick)], env: forAllTests(env) })
-  const passed = new Set(passedIn(text, mine))
-  if (!passed.size) return oneByOne(text)
-  for (const one of list.filter(one => passed.has(one.test) && unchanged(root, one.files))) {
+  const came = cameOf(text, mine)
+  if ([...came.values()].every(failed => failed)) return oneByOne(text)
+  for (const one of list) {
+    const [failed, { tests }] = [came.get(one.test), mine.get(one.test)]
+    if (failed) Object.assign(one, { args: ['test', one.test, ...failed], env, instead: undefined, failedThere: true })
+    // What was edited meanwhile runs by itself.
+    if (failed || !unchanged(root, one.files)) continue
     one.passed = true
     count.ran++
-    count.tests += mine.get(one.test).tests
-    hasPassed(one.key, { name: one.name, tests: mine.get(one.test).tests, seconds: seconds / list.length })
+    count.tests += tests.length
+    hasPassed(one.key, { name: one.name, tests: tests.length, seconds: seconds / list.length })
   }
-  for (const one of list) one.failedThere = !passed.has(one.test)
 }
 
 /** Takes away what has passed on these contents before. */

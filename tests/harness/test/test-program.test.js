@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { repoRoot } from '../lib/paths.js'
-import { opened, passedIn, testProgram } from '../lib/test-program.js'
+import { cameOf, opened, testProgram } from '../lib/test-program.js'
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tests-'))
 
@@ -57,11 +57,12 @@ fn f1_of_wire_0() ! Error {
     assert.equal(fs.statSync(program).mtimeMs, when)
     assert.equal(fs.existsSync(path.join(into, 'engine/plain.calx')), false)
 
-    const said = (...lines) => passedIn(lines.join('\n'), names)
-    assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'ok    f0_of_steps_looks_test_1', 'FAIL  f1_of_wire_0: exit code 1'), ['engine/steps/looks_test.calx'])
-    // A file has passed when all of it has.
-    assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'ok    f1_of_wire_0'), ['engine/wire.calx'])
-    assert.deepEqual(said("engine/wire.calx:3: error: something's wrong"), [])
+    const said = (...lines) => Object.fromEntries(cameOf(lines.join('\n'), names))
+    const [looks, wire] = ['engine/steps/looks_test.calx', 'engine/wire.calx']
+    assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'ok    f0_of_steps_looks_test_1', 'ok    f1_of_wire_0'), { [looks]: null, [wire]: null })
+    // Of a long one it is known which test failed. Of another the whole file is run again.
+    assert.deepEqual(said('ok    f0_of_steps_looks_test_0', 'FAIL  f0_of_steps_looks_test_1: exit code 1', 'FAIL  f1_of_wire_0: exit code 1'), { [looks]: ['hides'], [wire]: [] })
+    assert.deepEqual(said("engine/wire.calx:3: error: something's wrong"), { [looks]: ['shows', 'hides'], [wire]: [] })
   } finally { for (const dir of [root, into]) fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

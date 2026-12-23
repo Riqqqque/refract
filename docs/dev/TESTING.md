@@ -86,7 +86,7 @@ more than the 64 programs Calx keeps by itself. A test that fails is run once mo
 
 **The engine's tests are one program there** (`lib/test-program.js`). `calx test` takes one file, and builds the whole engine around it. A change in `wire.calx` reaches 270 such files, and started the compiler as many times. So when more than six are left after the
 nearest three, a copy of the engine is written to `build/check/tests` in which a test is a function other modules may call, with one more module that calls them all. That is compiled once, with `-O1`, as five files took most of the time and take a third of it that
-way. What Calx checks of a program's memory stays in. The tests of a file run one after another in one process, but for those five. **A file that fails there is run once more by itself**, as `ci` runs it, and that counts: it gives the lines and the trace, and if it passes the
+way. What Calx checks of a program's memory stays in. The tests of a file run one after another in one process, but for those five. **What fails there is run once more by itself**, as `ci` runs it, and that counts: it gives the lines and the trace, and if it passes the
 check says so and goes on. `ci`, `main` and `--all` run every file by itself. When the copy doesn't compile, all of them run one by one, as before.
 
 **A sweep whose answers are the same doesn't run again** (`lib/calls.js`, `lib/again.js`). A sweep reads files and what `tools/xlate` puts out, and nothing else, and most of its time goes into reading that. So when one passes, what it asked the
@@ -106,6 +106,7 @@ it through the queue.
 
 **How long it takes** (22 December, on a machine with 16 threads that others used too): a fault in the step you work on is found after 1 to 3 seconds. Everything a change in `s107_108` reaches, 67 checks with all sweeps, takes 31 seconds after an edit that
 changes no answer, and 1 second when nothing has changed. One wrong sound number there, which no test looks at, was found by `sounds.js` after 35 seconds.
+Everything a harmless change in `wire.calx` reaches, 1,493 tests and all sweeps, took 40 seconds on 23 December, and one wrong item number that only `stand_in_test.calx` notices was found after 38. The first round after Calx or most of the engine has changed takes minutes longer, as all is compiled anew.
 
 ## A round of bots
 

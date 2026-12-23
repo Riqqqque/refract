@@ -28,10 +28,11 @@ export function rootOf (modules) {
   for (const [i, { file, module, tests }] of [...modules].sort((a, b) => rank(a) - rank(b)).entries()) {
     imports.push(`import ${module}.{${tests.map((t, j) => `${t.name} as t${i}_${j}`).join(', ')}}`)
     const call = (t, j) => `    ${t.fails ? 'try ' : ''}t${i}_${j}()`
-    const parts = rank({ file }) < LONG.length ? tests.map((t, j) => [call(t, j)]) : [tests.map(call)]
+    const long = rank({ file }) < LONG.length
+    const parts = long ? tests.map((t, j) => [call(t, j)]) : [tests.map(call)]
     // `calx test` picks by a piece of the name, so each file's begins with what no other name has in it.
     const pick = `f${i}_of_`
-    names.set(file, { pick, all: parts.map((_, j) => `${pick}${module.replaceAll('.', '_')}_${j}`), tests: tests.length })
+    names.set(file, { pick, all: parts.map((_, j) => `${pick}${module.replaceAll('.', '_')}_${j}`), tests: tests.map(t => t.name), long })
     parts.forEach((lines, j) => calls.push('', '@test', `fn ${names.get(file).all[j]}() ! Error {`, ...lines, '}'))
   }
   return { text: [`module ${ROOT}`, '', ...imports, ...calls, ''].join('\n'), names }
@@ -71,8 +72,14 @@ export function testProgram (root, into) {
   return { program: path.join(to, `${ROOT}.calx`), names }
 }
 
-/** Of `names`, the files whose tests all passed, by what `calx test` said. */
-export function passedIn (said, names) {
+/**
+ * What came of each file of `names`, by what `calx test` said: null when all its tests passed, and otherwise the tests to run again by
+ * themselves, which are none in particular when they ran in one process.
+ */
+export function cameOf (said, names) {
   const ok = new Set(said.split('\n').flatMap(line => /^ok {4}(\w+)\s*$/.exec(line)?.[1] ?? []))
-  return [...names].filter(([, { all }]) => all.every(name => ok.has(name))).map(([file]) => file)
+  return new Map([...names].map(([file, { all, tests, long }]) => {
+    const failed = all.flatMap((name, i) => ok.has(name) ? [] : [tests[i]])
+    return [file, failed.length ? long ? failed : [] : null]
+  }))
 }
