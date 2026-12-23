@@ -17,6 +17,10 @@ import { GUI_SCALE, sleep } from './client.js'
 export const READY = /Newer textures are ready/
 /** What it logs when it has made one pack out of the server's own, or a plugin's, and its own, for a game that holds only one. */
 export const JOINED = /resource pack(?: of a plugin)? and the newer textures in one/
+/** What it logs when it has made a copy of such a pack that 1.20.3 to 1.21.8 can read. */
+export const COPIED = /get a copy of the .*resource pack/
+/** What a game from 1.20.3 on logs when it can't read what a pack says of itself. It drops all of the server's then, and still says that it stands in the world. */
+export const DROPPED = /Invalid pack metadata in .*ignoring all/
 
 /** The server's own pack on its way to the game, in Refract's trace. */
 export const OWN_SENT = /S>C \w+ add_resource_pack/
@@ -66,13 +70,19 @@ export const besideOwn = (pack) => pack.protocols[0] >= SEVERAL_PACKS
  */
 export const oneOfBoth = (pack) => !besideOwn(pack)
 
+/**
+ * Whether the game with `pack` can't read the one Calcite makes of its plugins' files, which says its format as 1.21.9 and later do. The first
+ * player with such a game loses Refract's with it, and the next get a copy that says it the old way.
+ */
+export const needsCopy = (pack) => besideOwn(pack) && pack.protocols[0] <= 772
+
 /** Whether Refract looks into the server's own pack for what the two have in common. */
 export const looksIntoOwn = (pack) => besideOwn(pack) && (pack.protocols[0] < 768 || pack.states > 0)
 
 /**
  * What `version` ought to do in such a run: how many questions come before the player is in the
  * world and how many after, how many packs the game then loads without a question, how many of
- * the packs on the game's port it fetches, and with `own` how often it asks for the server's. 1.8 is offered none unless the settings say so: `untouched` for a server whose
+ * the packs on the game's port it fetches, with `own` how often it asks for the server's, and with `copy` whether that is a copy. 1.8 is offered none unless the settings say so: `untouched` for a server whose
  * settings are as they came.
  */
 export function expected (version, answer, { untouched = false } = {}) {
@@ -80,7 +90,7 @@ export function expected (version, answer, { untouched = false } = {}) {
   const one = pack ? 1 : 0
   if (answer === 'late' || BY_CHAT.includes(answer)) return { early: 0, late: 0, unasked: 0, fetched: 0 }
   // Calcite sends a plugin's in the world, and Refract's goes right before it. A game that holds only one gets one of both.
-  if (answer === 'plugin') return { early: 0, late: 1, unasked: 0, fetched: pack && besideOwn(pack) ? 2 : 1, own: pack && oneOfBoth(pack) ? 0 : 1 }
+  if (answer === 'plugin') return { early: 0, late: 1, unasked: 0, fetched: pack && besideOwn(pack) ? 2 : 1, own: pack && oneOfBoth(pack) ? 0 : 1, copy: Boolean(pack && needsCopy(pack)) }
   if (answer !== 'own') return { early: 0, late: one, unasked: 0, fetched: answer === 'no' ? 0 : one }
   // Every version is asked about the server's own before it is in the world. That yes counts for the server,
   // so where Refract offers its pack as well the game asks no more. Where Refract's lies beneath, both come

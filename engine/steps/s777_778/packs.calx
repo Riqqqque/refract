@@ -29,6 +29,9 @@
 ///   the plugin looks which files each of them has (`textures.theirs`): what stands on one of those keeps its
 ///   usual stand-in.
 ///
+/// 1.20.3 to 1.21.8 lose all packs if they can't read what one says of its format, so in the place of such a one they get a copy they can read, from
+/// `textures.joined` too.
+///
 /// A pack nobody can read may change anything. After one of those Refract takes its look back.
 ///
 /// From `login` until the client has answered, the engine keeps back what the server sends
@@ -50,7 +53,7 @@ import step.{Ctx, Handler, MEMORY}
 import steps.s777_778.invite
 import steps.s777_778.looks.{ItemLooks, Other, Phase}
 import steps.s777_778.store.{Store}
-import textures.joined.{mark_of}
+import textures.joined.{Joined, mark_of}
 import textures.looks.{looks_for, pack_for}
 import textures.theirs.{CHANNEL, Hidden, hear}
 import types.text.{NEW_FORM_FROM}
@@ -326,20 +329,29 @@ impl Handler<Store> for OtherPack {
         let id = try ctx.r.uuid()
         let url = try ctx.r.string(MAX_STRING)
         let client = ctx.words.client
+        var copy: Joined? = none
         if client >= SEVERAL_PACKS {
             beside(mut ctx, id, url)
+            copy = ctx.joined_pack(url)
         } else if try instead(mut ctx, id, url) {
             return
         }
-        if client < NEW_FORM_FROM {
+        if client < NEW_FORM_FROM and copy == none {
             ctx.pass()
             return
         }
-        // With the prompt written for the client.
+        let theirs = Joined { mark: String(), url: url, sha1: try ctx.r.string(MAX_STRING) }
+        let sent = copy ?? theirs
         var w = Writer.new()
         w.uuid(id)
-        w.string(url, MAX_STRING)
-        try ResourcePackPush.copy_rest(mut ctx.r, mut w, mut ctx.words)
+        w.string(sent.url, MAX_STRING)
+        w.string(sent.sha1, MAX_STRING)
+        if client < NEW_FORM_FROM {
+            w.raw(ctx.r.rest())
+        } else {
+            // With the prompt written for the client.
+            try ResourcePackPush.copy_rest(mut ctx.r, mut w, mut ctx.words)
+        }
         ctx.to_client("add_resource_pack", w)
     }
 }

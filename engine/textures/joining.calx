@@ -14,6 +14,9 @@
 /// 4. Behind that go the files of Refract's that the server's own doesn't have, the server's list, the lines of those files, and the end. Then the new
 ///    pack is put up.
 ///
+/// The games from 1.20.3 to 1.21.8 hold several packs and need none that is made of two. But they can't read one whose description is written for newer
+/// games alone, and then drop Refract's with it. So that description is read behind step 2, and if they can't read it they get a copy with one they can.
+///
 /// An owner's pack can have 15 MB and tens of thousands of files, and no step has more of it than one piece. The pieces stay in the folder, so that
 /// the next version's pack is made without fetching them again.
 ///
@@ -24,6 +27,7 @@ module textures.joining
 import std.bytes.{hex}
 import std.hash.{sha1}
 import std.zip.{Writer as Zipping}
+import steps.s777_778.packs.{SEVERAL_PACKS}
 import textures.joined.{Listing, Own, mark_of, own_of, whole_of, whose}
 import textures.looks.{pack_for, packs}
 import textures.theirs.{PIECE as LINES_PIECE}
@@ -97,6 +101,7 @@ const LINES: u32 = 8
 const LAST: u32 = 9
 const DOWN: u32 = 10
 const SERVED: u32 = 11
+const ABOUT: u32 = 15
 // Nothing waits for these.
 const LISTED: u32 = 12
 const WRITTEN: u32 = 13
@@ -117,19 +122,30 @@ enum Stage {
     Making
     Served
     Failed
+    /// The games it is for can read the server's as it is.
+    Needless
 }
 
 struct Job {
     url: String
-    /// The first protocol of Refract's pack, which stands for all that share it.
+    /// The first protocol of Refract's pack, which stands for all that share it. 1.20.3's stands for all that get a copy (`is_copy`).
     protocol: i32
     theirs: Own
     /// The SHA-1 of the pack of both, once there is one or if there was one last time.
     sha1: String
     stage: Stage = Stage.Waiting
+    /// Why it is too large, or nothing.
+    over: String = String()
+    /// Whether it is known that players need this copy.
+    needed: bool = false
 }
 
 impl Job {
+    // Whether it is the server's own with another description, and nothing of Refract's.
+    fn is_copy(self) -> bool {
+        return self.protocol >= SEVERAL_PACKS
+    }
+
     fn ours(self) -> String {
         return if let pack = pack_for(self.protocol) { pack.sha1.copy() } else { String() }
     }
@@ -198,7 +214,9 @@ impl Now {
             for n in [job.theirs.size, job.theirs.start, job.theirs.len, job.theirs.count] { w.u64(u64(n)) }
             w.bool(job.theirs.parts)
             w.string(job.sha1, MAX_STRING)
-            w.u8(match job.stage { Stage.Waiting => 0, Stage.Making => 1, Stage.Served => 2, Stage.Failed => 3 })
+            w.u8(match job.stage { Stage.Waiting => 0, Stage.Making => 1, Stage.Served => 2, Stage.Failed => 3, Stage.Needless => 4 })
+            w.string(job.over, MAX_STRING)
+            w.bool(job.needed)
         }
         for n in [u64(self.waits), u64(self.size), self.looks, self.moved, self.row, self.lost, self.last, self.before] { w.u64(n) }
         w.string(self.why, MAX_STRING)
@@ -216,7 +234,9 @@ impl Now {
             let (url, protocol) = (try r.string(MAX_STRING), try r.varint())
             let theirs = Own { list: try r.string(MAX_STRING), size: usize.wrap(try r.u64()), start: usize.wrap(try r.u64()), len: usize.wrap(try r.u64()), count: usize.wrap(try r.u64()), parts: try r.bool() }
             var job = Job { url: url, protocol: protocol, theirs: theirs, sha1: try r.string(MAX_STRING) }
-            job.stage = match try r.u8() { 0 => Stage.Waiting, 1 => Stage.Making, 2 => Stage.Served, _ => Stage.Failed }
+            job.stage = match try r.u8() { 0 => Stage.Waiting, 1 => Stage.Making, 2 => Stage.Served, 3 => Stage.Failed, _ => Stage.Needless }
+            job.over = try r.string(MAX_STRING)
+            job.needed = try r.bool()
             now.jobs.push(job)
         }
         now.waits = u32.wrap(try r.u64())
@@ -248,7 +268,7 @@ fn number_of(step: u32, job: usize, piece: usize) -> u32 {
 /// was in `KNOWN` as the server started, and `most` how large the other pack may be.
 pub fn want<H: Host>(h: mut H, url: String, protocol: i32, theirs: Own, last_time: String, most: usize) {
     let pack = pack_for(protocol) else return
-    let first = pack.protocols[0]
+    let first = pack.protocols[0].min(SEVERAL_PACKS)
     var now = recalled(h)
     let mark = mark_of(url)
     let alike = now.jobs.filter(|j| mark_of(j.url) == mark and j.theirs.list == theirs.list)
@@ -266,11 +286,14 @@ pub fn want<H: Host>(h: mut H, url: String, protocol: i32, theirs: Own, last_tim
     var job = Job { url: url.copy(), protocol: first, theirs: theirs.copy(), sha1: sha1_of(last_time, first, theirs.list) }
     let limit = if theirs.parts { most } else { most.min(AT_ONCE) }
     if theirs.size > limit {
-        job.stage = Stage.Failed
-        // Once for all versions.
-        if alike.is_empty() {
-            let why = if theirs.size > most { "the {most / 1000000} MB of newer_textures_joined_mb" } else { "the 1 MB there may be where its web server can't hand out parts of a file" }
-            h.say("Players on 1.20.2 and older get {whose(url)} without the newer textures: it is larger than {why}")
+        job.over = "it is larger than {if theirs.size > most { "the {most / 1000000} MB of newer_textures_joined_mb" } else { "the 1 MB there may be where its web server can't hand out parts of a file" }}"
+        // Whether a copy is needed isn't known yet, unless that is too much to ask.
+        if not job.is_copy() {
+            job.stage = Stage.Failed
+            // Once for all versions.
+            if not alike.any(|j| not j.is_copy()) { h.say("Players on 1.20.2 and older get {whose(url)} without the newer textures: {job.over}") }
+        } else if not theirs.parts {
+            job.stage = Stage.Needless
         }
     }
     now.jobs.push(job)
@@ -306,9 +329,11 @@ fn go<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, piece: usize) ! Str
     let number = number_of(step, at, piece)
     let (from, to) = job.piece(piece)
     let (first, last) = job.lines(piece)
+    let (about_from, about_to) = if step == ABOUT { now.listing.about_in(job.theirs) } else { (0usize, 0usize) }
     try h.ask(match step {
         LIST | LINES => Ask.Read(job.list_file(piece)),
         LIST_FETCHED => Ask.Fetch(job.url.copy(), job.theirs.start + first, job.theirs.start + last),
+        ABOUT => Ask.Fetch(job.url.copy(), about_from, about_to),
         FILES => Ask.Read(job.piece_file(piece)),
         FILES_FETCHED => Ask.Fetch(job.url.copy(), from, to),
         NAMES | OURS => Ask.Read("textures/{job.ours()}.zip"),
@@ -373,7 +398,7 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, piece: usize, an
             if not answer.ok {
                 fail answer.error.copy()
             }
-            now.listing = try Listing.of(answer.data)
+            now.listing = if job.is_copy() { Listing {} } else { try Listing.of(answer.data) }
             try go(mut h, mut now, LIST, at, 0)
         },
         LIST => {
@@ -389,6 +414,20 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, piece: usize, an
             let lines = (try part(mut now, job, answer, job.theirs.start + from, job.theirs.start + to)) else return
             try h.ask(Ask.Write(job.list_file(piece), lines.copy()), number_of(WRITTEN, at, 0))
             try listed(mut h, mut now, at, piece, lines, LIST_FETCHED)
+        },
+        ABOUT => {
+            let (from, to) = now.listing.about_in(job.theirs)
+            let about = (try part(mut now, job, answer, from, to)) else return
+            if now.listing.is_readable(about) {
+                now.jobs[at].stage = Stage.Needless
+                next(mut h, mut now)
+                return
+            }
+            now.jobs[at].needed = true
+            if not job.over.is_empty() {
+                fail job.over.copy()
+            }
+            try go(mut h, mut now, FILES, at, 0)
         },
         FILES => {
             let (from, to) = job.piece(piece)
@@ -478,7 +517,7 @@ fn listed<H: Host>(h: mut H, now: mut Now, at: usize, piece: usize, lines: List<
         for i in 0usize..piece + 1 { try h.ask(Ask.Delete(job.list_file(i)), number_of(GONE, at, 0)) }
         fail why
     }
-    try go(mut h, mut now, FILES, at, 0)
+    try go(mut h, mut now, if job.is_copy() { ABOUT } else { FILES }, at, 0)
 }
 
 // Puts a piece of the server's own in the new pack, and goes on to the next, which is where this one was.
@@ -496,7 +535,12 @@ fn add<H: Host>(h: mut H, now: mut Now, at: usize, piece: usize, bytes: List<u8>
 fn served<H: Host>(h: mut H, now: mut Now, at: usize, answer: Answer) ! String {
     now.jobs[at].stage = Stage.Served
     now.jobs[at].sha1 = answer.sha1.copy()
-    h.say("Players on {describe(now.jobs[at].protocol)} get {whose(now.jobs[at].url)} and the newer textures in one, {answer.size / 1000} KB")
+    let (what, size) = (whose(now.jobs[at].url), "{answer.size / 1000} KB")
+    if now.jobs[at].is_copy() {
+        h.say("Players on 1.20.3 to 1.21.8 get a copy of {what}, {size}, because their games can't read what it says of its format")
+    } else {
+        h.say("Players on {describe(now.jobs[at].protocol)} get {what} and the newer textures in one, {size}")
+    }
     try h.ask(Ask.Write(String(KNOWN), known_now(now).to_bytes()), number_of(GONE, at, 0))
     try h.ask(Ask.Delete(String(BEHIND)), number_of(GONE, at, 0))
     next(mut h, mut now)
@@ -504,7 +548,7 @@ fn served<H: Host>(h: mut H, now: mut Now, at: usize, answer: Answer) ! String {
 
 // What `KNOWN` says of the packs there are.
 fn known_now(now: Now) -> String {
-    let good = now.jobs.filter(|j| j.stage != Stage.Failed and not j.sha1.is_empty())
+    let good = now.jobs.filter(|j| j.stage != Stage.Failed and j.stage != Stage.Needless and not j.sha1.is_empty())
     var urls = List<String>()
     for job in good {
         if not urls.contains(job.url) { urls.push(job.url.copy()) }
@@ -537,7 +581,12 @@ pub fn known_before(text: String) -> List<(String, List<i32>)> {
 fn failed<H: Host>(h: mut H, now: mut Now, at: usize, why: String) {
     now.jobs[at].stage = Stage.Failed
     now.jobs[at].sha1 = String()
-    h.warn("Players on {describe(now.jobs[at].protocol)} get {whose(now.jobs[at].url)} without the newer textures: {why}")
+    let what = whose(now.jobs[at].url)
+    if now.jobs[at].needed {
+        h.warn("Players on 1.20.3 to 1.21.8 see neither {what} nor the newer textures. Their games can't read what it says of its format, and there is no copy they can read: {why}")
+    } else if not now.jobs[at].is_copy() {
+        h.warn("Players on {describe(now.jobs[at].protocol)} get {what} without the newer textures: {why}")
+    }
     for file in [now.jobs[at].joined_file(), String(BEHIND)] {
         if let err(_) = h.ask(Ask.Delete(file.copy()), number_of(GONE, at, 0)) { return }
     }
@@ -553,7 +602,7 @@ pub fn look<H: Host>(h: mut H) {
     now.looks += 1
     let (step, at, piece) = ((now.waits >> 20) & 0xF, usize((now.waits >> 14) & 0x3F), usize(now.waits & 0x3FFF))
     let patience = match step {
-        OLD | LIST_FETCHED | FILES_FETCHED | SERVED => PATIENCE_OUTSIDE,
+        OLD | LIST_FETCHED | FILES_FETCHED | SERVED | ABOUT => PATIENCE_OUTSIDE,
         _ => PATIENCE,
     }
     if now.looks - now.moved >= patience and (now.lost < 2 or now.looks - now.before >= MINUTE) {
@@ -759,6 +808,13 @@ impl Pretend {
         let ours = self.files.find("textures/{pack.sha1}.zip")?.copy() else return false
         return bytes == whole_of(self.theirs, ours)!
     }
+
+    // The same for the copy that players on 1.20.3 to 1.21.8 can read, which has nothing else of Refract's.
+    fn has_copy(self) -> bool {
+        let path = self.serves.find("{SEVERAL_PACKS}.{mark_of(URL)}") else return false
+        let bytes = self.files.find(path) else return false
+        return bytes == whole_of(self.theirs, zip_of([("pack.mcmeta", String("ours"))], 6))!
+    }
 }
 
 fn zip_of(files: List<(str, String)>, level: u32) -> List<u8> {
@@ -767,8 +823,11 @@ fn zip_of(files: List<(str, String)>, level: u32) -> List<u8> {
     return w.finish()
 }
 
+const OLD_ABOUT: str = "\{\"pack\":\{\"pack_format\":3,\"description\":\"own\"\}\}"
+const NEW_ABOUT: str = "\{\"pack\":\{\"description\":\"own\",\"min_format\":[104,0],\"max_format\":[104,0]\}\}"
+
 // An owner's pack of three pieces and its list, with the file that describes it on the border of two, and `more` small files.
-fn pretend(more: usize) -> Pretend {
+fn pretend(more: usize, about: str = OLD_ABOUT) -> Pretend {
     var noise = 1u32
     var big = List<u8>()
     for _ in 0usize..PIECE {
@@ -778,7 +837,7 @@ fn pretend(more: usize) -> Pretend {
     let text = String.from_utf8(big)!
     // A file has 30 bytes and its name before it, so the second one ends 50 bytes before the border.
     var w = Zipping.new()
-    for (path, file) in [("a.txt", text[..PIECE - 35]), ("b.txt", text[..PIECE - 85]), ("pack.mcmeta", "\{\"pack\":\{\"pack_format\":3,\"description\":\"own\"\}\}"), ("assets/minecraft/models/item/stick.json", String("own")), ("c.txt", text[..9000])] {
+    for (path, file) in [("a.txt", text[..PIECE - 35]), ("b.txt", text[..PIECE - 85]), ("pack.mcmeta", String(about)), ("assets/minecraft/models/item/stick.json", String("own")), ("c.txt", text[..9000])] {
         w.add(String(path), file.to_bytes(), level: 0)
     }
     for i in 0usize..more { w.add("assets/shop/models/item/weapon_{i}.json", "own".to_bytes(), level: 0) }
@@ -941,11 +1000,76 @@ fn only_a_pack_that_isnt_too_large_is_taken() {
     assert(h.log.len() == 1usize and h.log[0].contains("parts of a file"), "{h.log}")
 }
 
+// The one Calcite makes of its plugins' files says so.
+@test
+fn a_pack_for_newer_games_alone_is_copied_for_those_that_cant_read_it() {
+    let fresh = pretend(9, NEW_ABOUT)
+    var h = fresh.copy()
+    for protocol in [767, 765, 772] { h.comes(protocol, 10000000) }
+    let ticks = h.runs()
+    assert(h.has_copy() and h.serves.len() == 1usize and h.log.len() == 1usize and h.log[0].contains("get a copy of the server's own resource pack"), "{h.log}")
+    assert(h.largest <= PIECE and ticks < 40)
+    // One of both for an older game is made of the same pieces, and both are there after the next start.
+    let fetches = h.fetches
+    h.comes(754, 10000000)
+    _ = h.runs()
+    assert(h.has(754) and h.has_copy() and h.fetches == fetches)
+    h.kept = []
+    h.serves = Map<String, String>()
+    let known = known_before(String.from_utf8(h.files[String(KNOWN)].copy())!)
+    assert(known.len() == 1usize and known[0].1 == [SEVERAL_PACKS, 751])
+    for protocol in known[0].1 { h.comes(protocol, 10000000) }
+    _ = h.runs()
+    assert(h.has(754) and h.has_copy() and h.fetches == fetches)
+
+    // Whatever call is lost.
+    h = fresh.copy()
+    h.comes(765, 10000000)
+    _ = h.runs()
+    for lost in 0usize..h.calls {
+        var other = fresh.copy()
+        other.drops = [lost]
+        other.comes(765, 10000000)
+        _ = other.runs()
+        assert(other.has_copy() and other.log.len() == 1usize, "without call {lost}: {other.log}")
+    }
+
+    // One that is too large says so once it is known that a copy is needed.
+    h = fresh.copy()
+    h.comes(765, 500000)
+    _ = h.runs()
+    assert(h.serves.is_empty() and h.log.len() == 1usize and h.log[0].contains("no copy they can read: it is larger than the 0 MB"), "{h.log}")
+}
+
+@test
+fn a_pack_those_games_can_read_goes_out_as_it_is() {
+    for (more, most, parts) in [(9usize, 10000000usize, true), (4000, 500000, true), (9, 10000000, false), (9, 500000, false)] {
+        var h = pretend(more)
+        h.parts = parts
+        h.comes(765, most)
+        _ = h.runs()
+        assert(h.serves.is_empty() and h.log.is_empty() and not h.looks, "{h.log}")
+        // An older game gets one of both all the same.
+        h.comes(754, 10000000)
+        _ = h.runs()
+        assert(h.has(754) and h.log.len() == 1usize)
+    }
+    // Nothing is said of one that nobody can look into.
+    for with in [0, 404] {
+        var h = pretend(9, NEW_ABOUT)
+        h.with = with
+        h.refuses = 100
+        h.comes(765, 10000000)
+        _ = h.runs()
+        assert(h.serves.is_empty() and h.log.is_empty(), "{h.log}")
+    }
+}
+
 @test
 fn what_is_remembered_reads_back() ! WireError {
-    let job = Job { url: String(URL), protocol: 340, theirs: Own { list: String("00ff"), size: 9, start: 5, len: 3, count: 2, parts: true }, sha1: String("12"), stage: Stage.Served }
+    let job = Job { url: String(URL), protocol: 340, theirs: Own { list: String("00ff"), size: 9, start: 5, len: 3, count: 2, parts: true }, sha1: String("12"), stage: Stage.Served, over: String("over"), needed: true }
     let back = try Now.read(Now { jobs: [job], waits: number_of(SERVED, 63, 16383), about: [1, 2], size: 5, looks: 6, moved: 7, row: 8, lost: 9, last: 10, before: 11, why: "why", old: [String("0a"), String("0b")] }.write())
-    assert(back.jobs.len() == 1usize and back.jobs[0].url == URL and back.jobs[0].theirs.start == 5 and back.jobs[0].theirs.count == 2 and back.jobs[0].theirs.parts and back.jobs[0].stage == Stage.Served)
+    assert(back.jobs.len() == 1usize and back.jobs[0].url == URL and back.jobs[0].theirs.start == 5 and back.jobs[0].theirs.count == 2 and back.jobs[0].theirs.parts and back.jobs[0].stage == Stage.Served and back.jobs[0].over == "over" and back.jobs[0].needed)
     assert(back.waits == number_of(SERVED, 63, 16383) and back.about == [1, 2] and back.size == 5 and back.before == 11 and back.why == "why" and back.old == ["0a", "0b"])
     assert(back.waits & 0xFF000000 == STEP and (back.waits >> 20) & 0xF == SERVED and (back.waits >> 14) & 0x3F == 63)
 }

@@ -11,13 +11,13 @@
 ///    them stay in the folder for the next version. An owner's pack can have tens of thousands of files.
 /// 3. Refract's pack is searched for what stands on those, as much of it in a step as there is room for.
 ///
-/// What was found goes to every connection that asked, and is kept while the server runs. For a game that holds only one pack
-/// `textures.joining` goes on from there.
+/// What was found goes to every connection that asked, and is kept while the server runs. For a game that holds only one pack, or may not
+/// be able to read this one, `textures.joining` goes on from there.
 module textures.looking
 
 import std.zip.{Writer as Zipping}
 import steps.s777_778.packs.{SEVERAL_PACKS}
-import textures.joined.{Own, at_home, mark, mark_of, own_of, sum_on, whose}
+import textures.joined.{ONE_FORMAT, Own, at_home, mark, mark_of, own_of, sum_on, whose}
 import textures.looks.{Looks, MODEL_BASE, looks_for, pack_for}
 import textures.theirs.{Hidden, PIECE, Search, TAIL, left_message, list_in, ours_in, shared}
 import version.{describe}
@@ -60,7 +60,7 @@ pub interface Host {
     fn names(self, first: i32, count: i32, step: i32) -> List<String>
     /// The names of the items in `looks.worn`.
     fn bases(self, looks: Looks) -> List<String>
-    /// The pack at `url` was looked into for clients of `protocol`, whose game holds only one.
+    /// The pack at `url` was looked into for clients of `protocol`, whose game holds only one or wants a pack to say its format the old way.
     fn join(mut self, url: String, protocol: i32, theirs: Own)
 }
 
@@ -489,7 +489,7 @@ fn done<H: Host>(h: mut H, now: mut Now, at: usize, looks: Looks) {
     h.remember(answer_of(at), found)
     now.jobs[at].stage = Stage.Done
     tell(mut h, mut now, at, found)
-    if protocol < SEVERAL_PACKS { h.join(now.place(), protocol, Own { list: mark(now.sum), size: now.size, start: now.start, len: now.len, count: now.count, parts: now.parts }) }
+    if protocol <= ONE_FORMAT { h.join(now.place(), protocol, Own { list: mark(now.sum), size: now.size, start: now.start, len: now.len, count: now.count, parts: now.parts }) }
     next(mut h, mut now)
 }
 
@@ -705,7 +705,7 @@ fn pretend(files: usize) -> Pretend {
         ours.push(("assets/minecraft/models/block/deep_{i}.json", String("\{\"parent\":\"block/cube_all\"\}")))
     }
     var out = Pretend { theirs: zip_of(theirs) }
-    for protocol in [340, 754, 765, 767] { out.files.insert("textures/{pack_for(protocol)!.sha1}.zip", zip_of(ours)) }
+    for protocol in [340, 754, 765, 767, 772, 773] { out.files.insert("textures/{pack_for(protocol)!.sha1}.zip", zip_of(ours)) }
     return out
 }
 
@@ -817,7 +817,7 @@ fn a_published_pack_is_fetched_from_this_machine_first() {
     _ = h.runs()
     assert(h.told[..3] == [(1u64, right_of(765, there)), (2, right_of(765, here)), (3, right_of(767, here))][..] and h.from == [here.copy()], "{h.from}")
     // The pack of both is made from here too, and the next start looks here.
-    assert(h.joined.len() == 1usize and h.log.len() == 2usize and h.log[0].starts_with("Beside the resource pack of a plugin, players on"), "{h.log}")
+    assert(h.joined.len() == 3usize and h.log.len() == 2usize and h.log[0].starts_with("Beside the resource pack of a plugin, players on"), "{h.log}")
 
     // Something else answers on this machine, or nothing does: a proxy's port, or one that is another outside.
     for other in [0, 404, 200] {
@@ -889,6 +889,11 @@ fn where_a_game_holds_one_pack_the_two_are_joined() {
             assert(theirs.size == whole.size and theirs.start == whole.start and theirs.len == whole.len)
         }
     }
+    // A game that holds several may not be able to read it, up to 1.21.8.
+    var several = pretend(20)
+    for protocol in [765, ONE_FORMAT, ONE_FORMAT + 1] { several.comes(protocol, 1, 0) }
+    _ = several.runs()
+    assert(several.told.len() == 3usize and several.joined.map(|j| j.0) == [765, ONE_FORMAT], "{several.log}")
     var h = pretend(20)
     // One that has something before it isn't a plain zip.
     h.theirs = "junk".to_bytes()

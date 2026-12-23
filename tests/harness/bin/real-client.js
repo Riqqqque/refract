@@ -17,7 +17,7 @@ import { startGate } from '../lib/real-client/gate.js'
 import { asDrawn, compareLooks, looksOf, recordedLooks } from '../lib/real-client/looks.js'
 import { errors, inWords, newTroubles, rawKeys, troubles, withoutSoundEngine, withoutUnread } from '../lib/real-client/logs.js'
 import { install } from '../lib/real-client/mojang.js'
-import { ANSWERS, BY_CHAT, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownFiles, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
+import { ANSWERS, BY_CHAT, COPIED, DROPPED, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, THINKS_MS, answerPack, expected, itemsOf, ownFiles, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { onlineChat, startAccount, takesAccount } from '../lib/real-client/account.js'
 import { fromMiddle, loading, makePlayer } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
@@ -102,10 +102,10 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     server = await startServer({ port, dir, logFile: serverLog, properties: own?.properties, source: mojang?.source })
     if (early) server.waitFor(joined, 600000).then(comes, () => {})
     else if (pack) await server.waitFor(READY, 60000)
-    if (want?.own === 0) {
-      // The pack of both is made for the first player with such a game, who doesn't have it yet.
+    if (want?.own === 0 || want?.copy) {
+      // The pack of both, or the copy, is made for the first player with such a game, who doesn't have it yet.
       const { bot } = await visit({ port, protocol: toProtocol(version), name: 'First' })
-      await server.waitFor(JOINED, 60000).catch(() => { throw new Error('no pack of both was made') })
+      await server.waitFor(want.copy ? COPIED : JOINED, 60000).catch(() => { throw new Error(want.copy ? 'no copy of the other pack was made' : 'no pack of both was made') })
       await bot.quit()
     }
     stage('the display')
@@ -216,6 +216,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       if (gate.packs.length !== want.fetched) wrong.push(`the client fetched ${gate.packs.length} of Refract's packs, not ${want.fetched}`)
       const at = (line) => server.lines.findIndex(l => line.test(l))
       if (early && at(READY) >= 0 && at(READY) < at(joined)) wrong.push('the packs were ready before the client joined')
+      if (client.lines.some(l => DROPPED.test(l))) wrong.push('the client dropped all packs, as it could not read one')
       if (own && own.asked() !== want.own) wrong.push(`the client asked ${own.asked()} times for the server's own pack, not ${want.own}`)
       report.checks.push({ name: `pack: ${pack.answer}`, ok: !wrong.length, error: wrong.join('; ') || null, notes: { questions, loadedMs } })
     }

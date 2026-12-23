@@ -906,6 +906,35 @@ fn refracts_pack_lies_beneath_those_of_plugins_too() ! Error {
     }
 }
 
+// 1.20.3 to 1.21.8 drop all packs if they can't read what one says of its format. In the place of such a one they get a copy they can read.
+@test
+fn a_client_gets_a_copy_of_a_pack_it_cant_read() ! Error {
+    let id = Uuid { most: 3, least: 4 }
+    for client in [765, 766, 767, 768, 769, 770, 771, 772] {
+        for there in [false, true] {
+            var rig = Rig.new(client, ON)
+            var settings = Settings.read(String(ON))
+            settings.pack_url = String(URL)
+            if there { settings.joined = [Joined { mark: mark_of(PLUGINS), url: String(JOINED), sha1: String(JOINED_SHA1) }] }
+            rig.t.configure(settings)
+            rig.t.set_state(State.Play)
+            rig.login()
+            _ = rig.server("add_resource_pack", theirs(id, PLUGINS))
+            // Refract's lies beneath all the same, and it is the plugin's that is looked into.
+            assert(packs_sent(rig) == [PACK, id] and rig.out.packs == [String(PLUGINS)], "{client}")
+            var r = Reader.new(rig.out.body(rig.out.to_client[1]))
+            _ = try r.uuid()
+            let (at, sum) = (try r.string(MAX_STRING), try r.string(40))
+            assert(at == (if there { JOINED } else { PLUGINS }) and sum == (if there { JOINED_SHA1 } else { "" }), "{client}: {at}")
+            // Required, and without a word of why.
+            assert(r.rest() == [1, 0])
+            assert(rig.answer(LOADED).is_empty() and answers_about(mut rig, id, LOADED) == 1usize)
+            _ = rig.server("custom_payload", left_of(some(Hidden {}), PLUGINS))
+            assert(not rig.t.holding() and try has_look(mut rig, looks_for(client).items[0]))
+        }
+    }
+}
+
 // Who said no isn't asked once more because the server's own is gone.
 @test
 fn a_client_that_said_no_isnt_asked_again() ! Error {

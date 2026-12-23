@@ -1,5 +1,5 @@
 /// Lets this server make one resource pack out of its own, or that of another plugin, and Refract's for each version up to 1.20.2 that a player comes
-/// with (`refract.textures.joining`), since those games hold only one of a server's. Here is what that needs of the server: files, the web, and
+/// with (`refract.textures.joining`), since those games hold only one of a server's, and a copy that 1.20.3 to 1.21.8 can read. Here is what that needs of the server: files, the web, and
 /// a word that lasts from one call to the next. `theirs` says when.
 module joined
 
@@ -7,8 +7,8 @@ import calcite.{AbiError, AsyncOp, CAP_NET_HTTP, Connection, GlobalCtx, LOG_LEVE
 import calcite.kit.{FileOp, IoResult, PackSource, Request, TaskOn, cancel_task, file, http, input, packs, publish_pack, recall as recall_number, remember as remember_number, result, schedule, u64_le}
 import kept.{keep_as, kept_as}
 import refract.settings.{Settings}
-import refract.steps.s777_778.packs.{setting_for}
-import refract.textures.joined.{Joined, Own}
+import refract.steps.s777_778.packs.{SEVERAL_PACKS, setting_for}
+import refract.textures.joined.{Joined, ONE_FORMAT, Own}
 import refract.textures.joining
 import refract.textures.joining.{Answer, Ask, FOLDER, Host, KNOWN, STEP, known_before}
 import refract.textures.looks.{pack_for}
@@ -160,11 +160,12 @@ pub fn whole_size(headers: List<(String, String)>) -> usize {
 pub fn for_client(net: NetCtx, connection: Connection, protocol: i32, settings: Settings) -> List<Joined> {
     var out = List<Joined>()
     let pack = pack_for(protocol) else return out
-    if settings.number("newer_textures_joined_mb") == 0 or not settings.flag(setting_for(protocol)) {
+    if protocol > ONE_FORMAT or settings.number("newer_textures_joined_mb") == 0 or not settings.flag(setting_for(protocol)) {
         return out
     }
     let ok(all) = packs(RegionCtx { token: net.token }) else return out
-    let start = "{pack.protocols[0]}."
+    // One copy is for all games that need one.
+    let start = "{pack.protocols[0].min(SEVERAL_PACKS)}."
     for p in all {
         if p.name.starts_with(start) {
             if let ok(url) = net.resource_pack_url(connection, p.name) {

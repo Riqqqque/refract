@@ -7,6 +7,10 @@
 ///
 /// Only a plain zip is joined. With any other the player gets the server's pack alone.
 ///
+/// 1.20.3 to 1.21.8 hold several packs, and lose all of them if they can't read what one says of itself. A pack for 1.21.9 and later alone may
+/// say its format in a way they don't know, as the one does that Calcite makes of its plugins' files. For them the server's gets the description of
+/// one of Refract's and nothing else.
+///
 /// An owner's pack can have 15 MB, and a plugin never has more than a piece of it at hand (`textures.joining`). So what goes behind the
 /// server's files is made from its list alone (`Listing`), a piece at a time as well, and from the one file that describes the pack.
 module textures.joined
@@ -18,6 +22,9 @@ import std.zip.{Writer as Zipping, Zip}
 import textures.theirs.{PIECE, le, line_at, list_in, short}
 import textures.zip.{end as end_of, unpack}
 import wire.{Reader, WireError, Writer}
+
+/// The last protocol whose game wants one number for the format of a pack, `pack_format`: 1.21.8.
+pub const ONE_FORMAT: i32 = 772
 
 /// A joined pack the host serves.
 pub struct Joined {
@@ -209,6 +216,11 @@ impl Listing {
     pub fn about_in(self, theirs: Own) -> (usize, usize) {
         let from = le(self.about, 42, 4)
         return (from, theirs.start.min(from + ABOUT_MOST.min(LOCAL_LEN + self.about.len() + le(self.about, 20, 4) + EXTRA)))
+    }
+
+    /// Whether a game up to 1.21.8 can read the description `about`, which is what `about_in` says.
+    pub fn is_readable(self, about: List<u8>) -> bool {
+        return readable(self.about, about)
     }
 
     /// What goes behind the server's own files: the files of Refract's pack `ours` that it doesn't have. And what goes behind the server's

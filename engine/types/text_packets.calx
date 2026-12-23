@@ -309,15 +309,14 @@ pub struct ResourcePackPush {}
 impl Texts for ResourcePackPush {
     fn copy(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
         try r.copy_to(mut w, 16usize)
-        w.string(try r.string(MAX_STRING), MAX_STRING)
+        for _ in 0..2 { w.string(try r.string(MAX_STRING), MAX_STRING) }
         try ResourcePackPush.copy_rest(mut r, mut w, mut words)
     }
 }
 
 impl ResourcePackPush {
-    /// What follows the pack's UUID and address: its hash, whether it is required, and the prompt.
+    /// What follows the pack's UUID, address and hash: whether it is required, and the prompt.
     pub fn copy_rest(r: mut Reader, w: mut Writer, words: mut Words) ! Error {
-        w.string(try r.string(MAX_STRING), MAX_STRING)
         try r.copy_to(mut w, 1usize)
         try copy_optional_down(mut r, mut w, mut words)
     }

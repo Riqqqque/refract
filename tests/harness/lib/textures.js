@@ -14,7 +14,7 @@ import { repoRoot } from './paths.js'
 import { withFiles } from './plugin-pack.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
-import { JOINED, besideOwn, looksIntoOwn, ownFiles, ownPack, packFor, serveOwn } from './real-client/packs.js'
+import { COPIED, JOINED, besideOwn, looksIntoOwn, needsCopy, ownFiles, ownPack, packFor, serveOwn } from './real-client/packs.js'
 import { faultLines, overBudget } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -22,6 +22,7 @@ import { ServerView } from './survival/server.js'
 import { packsIn, slowMojang } from './texture-fetch.js'
 import { gameVersionOf } from './versions.js'
 import { itemId } from '../../../tools/textures/data.js'
+import { Jar } from '../../../tools/textures/jar.js'
 import { below } from '../../../tools/textures/mappings.js'
 import { shownOn, stateText } from '../../../tools/textures/shown.js'
 
@@ -983,7 +984,8 @@ export async function runTextures ({ protocol, task, plugin, packPlugin, calcite
     return { items: [item], blocks: [block], plain: { items: new Set(items), blocks: changed(block) } }
   }
 
-  // A plugin's files, which Calcite makes a pack of. A game that holds several packs gets it on top of Refract's. One that holds only one gets it
+  // A plugin's files, which Calcite makes a pack of. A game that holds several packs gets it on top of Refract's, up to 1.21.8 as a copy it can
+  // read, which the second player is the first to get. One that holds only one gets it
   // alone at first, and one of both from the second player on. Returns how many players that takes.
   async function withPlugin () {
     const { items, blocks, plain } = inCommon()
@@ -998,9 +1000,37 @@ export async function runTextures ({ protocol, task, plugin, packPlugin, calcite
     try {
       if (besideOwn(pack)) {
         const theirs = url => !url.includes(pack.sha1)
-        const visits = await withServer('plugin', options, async go => [await go('yes', '', theirs), await go('slow', '', theirs), await go('no', '', theirs)])
-        for (const [i, visited] of visits.entries()) check(visited, 1, i < 2)
-        return visits.length
+        const copied = needsCopy(pack)
+        // Whether the pack a visitor got from the plugin says its format in the way this game reads.
+        const reads = async ({ report }) => {
+          const bytes = Buffer.from(await (await fetch(report.at)).arrayBuffer())
+          const { pack } = JSON.parse(new Jar('the plugin\'s pack', report.at, bytes).readPath('pack.mcmeta'))
+          if (!Number.isInteger(pack.pack_format)) report.problems.push('this game can\'t read the plugin\'s pack')
+        }
+        const visits = await withServer('plugin', options, async (go, backend) => {
+          const all = []
+          if (copied) {
+            all.push(await go('yes', 1, theirs))
+            if (!await until(() => backend.proc.lines.some(l => COPIED.test(l)), 30000)) all[0].report.problems.push('no copy of the plugin\'s pack was made')
+          }
+          for (const answer of ['yes', 'slow', 'no']) {
+            all.push(await go(answer, '', theirs))
+            if (copied) await reads(all.at(-1))
+          }
+          return all
+        })
+        for (const visited of visits) check(visited, 1, visited.answer !== 'no')
+        if (!copied) return visits.length
+        // It is there for the first player after a restart.
+        await removeDir(path.join(dir, 'world'))
+        const [again] = await withServer('plugin-again', { ...options, plugin: undefined, beside: undefined }, async go => {
+          await sleep(3000)
+          const one = await go('yes', '', theirs)
+          await reads(one)
+          return [one]
+        })
+        check(again, 1, true)
+        return visits.length + 1
       }
       const visits = await withServer('plugin', options, async (go, backend) => {
         const first = await go(null, 1, () => true)
