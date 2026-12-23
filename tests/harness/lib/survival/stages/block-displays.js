@@ -1,6 +1,6 @@
 // The newer blocks that keep their stand-in and have displays over it (docs/dev/LEGACY_TEXTURES.md, "Displays over a stand-in"). Nothing can
 // touch a display, so all there is to see is whether it is there: over that block, all of it, and no longer than the block is.
-import { shownOn, stateText } from '../../../../../tools/textures/shown.js'
+import { MOST_USES, shownOn, stateText } from '../../../../../tools/textures/shown.js'
 import { below } from '../../../../../tools/textures/mappings.js'
 import { at, spot } from '../context.js'
 import { listen } from '../entities.js'
@@ -21,9 +21,16 @@ const name = id => stateText(id).replace(/\[.*$/, '')
 const PACKETS = /^(spawn_entity(_living)?|entity_destroy|entity_metadata|entity_equipment|rel_entity_move)$/
 const numbered = value => Number(/\b141\d{5}\b/.exec(JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? String(v) : v))?.[0])
 
+/** The same for one of the items `wears`, by the IDs the client has for them, whose wear says which model it has. */
+function worn ({ item }, wears) {
+  const at = wears.indexOf(item?.itemId ?? item?.blockId)
+  const wear = item?.itemDamage || item?.nbtData?.value?.Damage?.value
+  return at < 0 || !item.nbtData?.value?.Unbreakable?.value ? undefined : FIRST + at * MOST_USES + wear - 1
+}
+
 /** The displays the client has of ours, by their ID: { number, at }, with the middle of what each draws. `sides` has the side each model is shown from,
- *  and the client's world lies `lift` above the server's. */
-function shown (packets, protocol, sides, lift) {
+ *  the client's world lies `lift` above the server's, and `wears` is for `worn`. */
+function shown (packets, protocol, sides, lift, wears) {
   const [moved, item] = protocol >= 764 ? [11, 23] : [10, 22]
   const all = new Map()
   const place = ({ x, y, z }) => ({ x, y: y - lift, z })
@@ -33,7 +40,7 @@ function shown (packets, protocol, sides, lift) {
     const one = all.get(data.entityId)
     if (!one) continue
     if (name === 'rel_entity_move') Object.assign(one, { x: one.x + data.dX / 4096, y: one.y + data.dY / 4096, z: one.z + data.dZ / 4096 })
-    if (name === 'entity_equipment') one.number = numbered(data)
+    if (name === 'entity_equipment') one.number = wears.length ? worn(data, wears) : numbered(data)
     if (name !== 'entity_metadata' || protocol < DISPLAYS) continue
     for (const { key, value } of data.metadata) {
       if (key === moved) one.by = [value.x, value.y, value.z]
@@ -52,16 +59,18 @@ export default {
   timeoutMs: 90000,
   async run (ctx) {
     const { server, client, protocol } = ctx
-    const { coats, looks, real } = shownOn(protocol)
+    const { coats, looks, real, wears } = shownOn(protocol)
     if (!ctx.options.packs || !coats.length) return 'skipped'
     const own = below(protocol)
+    // Before 1.13 the tables have an item's number and its damage as one.
+    const goesAs = wears.map(id => below(protocol, 'item')[id]).map(id => protocol < 393 ? id >> 4 : id)
     // A stand-in that lends itself to another block is shown as a state just like it.
     const under = new Map([...looks, ...real])
     const sides = new Map(coats.flatMap(c => c.states.flat().map(m => [c.model + (m >> 3), m & 7])))
     const heard = listen(client)
     const start = Date.now()
     const lift = client.lift ?? 0
-    const now = () => shown(heard.since(start, PACKETS), protocol, sides, lift)
+    const now = () => shown(heard.since(start, PACKETS), protocol, sides, lift, goesAs)
     // One of each kind, in the state with the most models: all stairs of a kind have the same.
     const kinds = [...Map.groupBy(coats, c => c.pattern).values()].map(([one]) => {
       const dry = one.states.map((models, i) => ({ id: one.first + i, models })).filter(s => !/waterlogged=true/.test(stateText(s.id)))
@@ -125,7 +134,7 @@ export default {
       await ctx.idle(1500)
       const since = Date.now()
       await server.order(`execute in minecraft:overworld run tp ${ctx.username} 8.5 -60 8.5 0 0`)
-      const anew = () => shown(heard.since(since, PACKETS), protocol, sides, lift)
+      const anew = () => shown(heard.since(since, PACKETS), protocol, sides, lift, goesAs)
       if (!await ctx.until(() => placed.every(b => anew().some(d => Math.abs(d.at[0] - b.pos.x - 0.5) < NEAR && Math.abs(d.at[2] - b.pos.z - 0.5) < NEAR)), 8000)) ctx.problem('back from the Nether the client wasn\'t shown all of them again')
 
       // Who watches as a spectator sees stands that are invisible, so there are none.

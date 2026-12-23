@@ -1579,9 +1579,10 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
     for pack in packs() {
         for client in pack.protocols {
             let looks = looks_for(client)
-            // Displays are there from 1.19.4 on. From 1.14 on an armor stand wears an item with a model of its own.
-            assert(client >= 477 or looks.coats.is_empty())
+            // Displays are there from 1.19.4 on. From 1.9 on an armor stand wears an item with a model of its own.
+            assert(client >= 107 or looks.coats.is_empty())
             if looks.coats.is_empty() { continue }
+            let items = below(client, Registry.Item)
             seen += 1
             let plain = below(client, Registry.BlockState)
             var rig = Rig.new(client, ON)
@@ -1609,11 +1610,20 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                 assert((try r.varint()) == plain[usize.wrap(under)], "{client}: {found} isn't its stand-in")
                 let spawned = got.filter(|p| p.0.starts_with("spawn_entity")).len()
                 assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
-                let (_, models) = looks.coats.of(found)!
+                let (item, models) = looks.coats.of(found)!
                 var marks = 0usize
                 for model in models {
                     var mark = Writer.new()
-                    if client < 766 {
+                    if client < 393 {
+                        // One of the item with this wear.
+                        mark.i16(i16.wrap(items[usize.wrap(looks.coats.items[item])] >> 4))
+                        mark.u8(1)
+                        mark.i16(i16.wrap(model.number))
+                    } else if client < 477 {
+                        // TAG_Int Damage.
+                        mark.raw(String("Damage").to_bytes())
+                        mark.i32(model.number)
+                    } else if client < 766 {
                         // TAG_Int CustomModelData.
                         mark.raw(String("CustomModelData").to_bytes())
                         mark.i32(model.number)
