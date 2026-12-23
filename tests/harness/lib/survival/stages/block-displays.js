@@ -5,11 +5,13 @@ import { below } from '../../../../../tools/textures/mappings.js'
 import { at, spot } from '../context.js'
 import { listen } from '../entities.js'
 
-/** The number of the first model (`COAT_NUMBERS` in tools/textures/coats.js), and how many displays there are at most (`MOST` in laid.calx). */
+/** The number of the first model (`COAT_NUMBERS` in tools/textures/coats.js). */
 const FIRST = 14100000
-const MOST = 1024
 /** The first version with items on display. Before it each is an armor stand, so far above the floor of its place (`FEET` in coats.calx of s761_762). */
 const DISPLAYS = 762
+/** How many there are at most (`MOST` and `MOST_STANDS` in laid.calx). */
+const MOST = 1024
+const MOST_STANDS = 512
 const FEET = 20 / 4096
 /** The place beside a block that a model is shown from. */
 const BESIDE = [[0, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]]
@@ -120,13 +122,15 @@ export default {
       await stand(100, 0)
       if (!await ctx.until(() => !now().length, 5000)) ctx.problem(`100 blocks away there are still ${now().length} displays`)
       await check('come back', await stand(0, 0))
-      // Another world has none of them.
+      // Another world has none of them. In creative, or the fall there ends deadly here.
+      await server.order(`gamemode creative ${ctx.username}`)
       await server.order(`execute in minecraft:the_nether run tp ${ctx.username} 8.5 200 8.5`)
       await ctx.idle(1500)
       const since = Date.now()
       await server.order(`execute in minecraft:overworld run tp ${ctx.username} 8.5 -60 8.5 0 0`)
       const anew = () => shown(heard.since(since, PACKETS), protocol, sides, lift)
       if (!await ctx.until(() => placed.every(b => anew().some(d => Math.abs(d.at[0] - b.pos.x - 0.5) < NEAR && Math.abs(d.at[2] - b.pos.z - 0.5) < NEAR)), 8000)) ctx.problem('back from the Nether the client wasn\'t shown all of them again')
+      await server.order(`gamemode survival ${ctx.username}`)
 
       // Who watches as a spectator sees stands that are invisible, so there are none.
       if (protocol < DISPLAYS) {
@@ -137,14 +141,15 @@ export default {
       }
 
       // More than there may be: a floor of them, of which the nearest have theirs.
+      const limit = protocol < DISPLAYS ? MOST_STANDS : MOST
       const slab = coats.find(c => /_(slab|stairs)$/.test(name(c.first)))
       const floor = stateText(slab.first + slab.states.findIndex((models, i) => models.length && !/waterlogged=true/.test(stateText(slab.first + i))))
       await server.order(`fill ${spot(at(-24, 3, -24))} ${spot(at(23, 3, 23))} minecraft:${floor}`)
-      const most = await ctx.until(() => { const n = now().length; return n > MOST * 0.9 && n }, 6000)
+      const enough = () => now().length > limit * 0.9
+      await ctx.until(enough, 6000)
       await ctx.idle(1000)
       const count = now().length
-      if (!most) ctx.problem(`beneath 2304 of ${name(slab.first)} the client has ${count} displays`)
-      if (count > MOST) ctx.problem(`${count} displays, and there should be ${MOST} at most`)
+      if (!enough() || count > limit) ctx.problem(`beneath 2304 of ${name(slab.first)} the client has ${count} displays, and there should be nearly ${limit}`)
       await server.order(`fill ${spot(at(-24, 3, -24))} ${spot(at(23, 3, 23))} minecraft:air`)
       if (!await ctx.until(() => now().length < 100, 6000)) ctx.problem(`the floor is gone, and ${now().length} displays are left`)
       return { kinds: kinds.map(k => name(k.id)), summary: `${kinds.map(k => `${name(k.id)} ${k.models.length}`).join(', ')}; ${count} displays beneath a floor of ${name(slab.first)}` }

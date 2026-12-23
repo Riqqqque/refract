@@ -19,8 +19,15 @@ import wire.{Position}
 /// Where the middle of the player's feet is.
 pub type Place = (f64, f64, f64)
 
-/// How many displays there are at most, and how far from the player's eyes the middle of a block may be that has some.
+/// The first client that has displays. An older one gets armor stands.
+pub const DISPLAYS: i32 = 762
+
+/// How many displays there are at most, and how many armor stands, each of which costs a game several times as much to draw
+/// (docs/dev/LEGACY_TEXTURES.md, "Displays over a stand-in").
 const MOST: usize = 1024
+const MOST_STANDS: usize = 512
+
+/// How far from the player's eyes the middle of a block may be that has some.
 const FAR: i32 = 32
 
 /// How far the player goes until the nearest are looked for anew.
@@ -107,6 +114,7 @@ pub struct Laid {
     left: List<Shown>
     /// Whether the player is to see none.
     hidden: bool = false
+    most: usize = MOST
     /// How often the nearest were looked for.
     turn: i32
     next: i32
@@ -163,6 +171,9 @@ impl Laid {
             turn: 0, next: COAT_IDS.0,
         }
     }
+
+    /// Says which client this is for.
+    pub fn serve(mut self, client: i32) { self.most = if client < DISPLAYS { MOST_STANDS } else { MOST } }
 
     /// The client has the pack, in which these blocks have a coat.
     pub fn dress(mut self, coats: Coats, how: How) {
@@ -259,7 +270,7 @@ impl Laid {
         var all = List<(i32, Position, i32)>()
         for (least, key, i) in sections {
             // Those that are left are all farther off than enough of the others.
-            if all.len() >= MOST and counts[..usize.wrap(least)].sum() >= MOST { break }
+            if all.len() >= self.most and counts[..usize.wrap(least)].sum() >= self.most { break }
             let found = self.chunks.find(key) else continue
             let (x, z) = (i32.wrap(key >> 32) * 16, i32.wrap(key) * 16)
             for block in found[i].blocks {
@@ -276,7 +287,7 @@ impl Laid {
         var (limit, sum) = (0, 0usize)
         for (d, n) in counts.enumerate() {
             sum += n
-            if sum > MOST { break }
+            if sum > self.most { break }
             limit = i32.wrap(d)
         }
         var out = List<(Position, i32)>()
@@ -453,6 +464,18 @@ fn only_the_nearest_have_one() {
     laid.went((1.6, 64.0, 0.5))
     let (new, _, old) = told(laid.look())
     assert(new > 0usize and new < 120usize and old < 120usize, "{new} {old}")
+}
+
+@test
+fn a_client_without_displays_gets_fewer() {
+    for (client, most) in [(761, MOST_STANDS), (762, MOST)] {
+        var laid = dressed((0.5, 64.0, 0.5))
+        laid.serve(client)
+        let (state, _) = stairs(laid)
+        for x in -24..24 { for z in -24..24 { laid.set(Position { x: x, y: 70, z: z }, state) } }
+        let (shows, _, _) = told(laid.look())
+        assert(shows <= most and shows > most - 40usize, "{client}: {shows}")
+    }
 }
 
 @test
