@@ -406,6 +406,8 @@ jobs:
           out="$RUNNER_TEMP/bots"
           mkdir -p "$out"
           # Ports from 31000 on. Linux hands out those from 32768 on to whoever connects, so a server may find one of them taken.
+          nproc; free -m
+          vmstat -t 10 > "$out/vmstat.txt" &
           node "tests/harness/bin/${args[0]}" --slot 100 "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; exit 1; }
 
       - uses: actions/upload-artifact@v4
