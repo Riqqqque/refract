@@ -275,7 +275,7 @@ fallback block heavy_core -> stone
 fallback block creaking_heart -> oak_log
 fallback block test_block | test_instance_block -> structure_block
 fallback block jigsaw -> structure_block
-# Technical blocks have no exact equivalent. Keep the marker passable and the light luminous.
+# Technical blocks have no exact equivalent. Keep the marker passable. A light itself is hidden (prefer.txt).
 fallback block structure_void -> tripwire
 fallback block light -> torch
 fallback block barrier -> bedrock

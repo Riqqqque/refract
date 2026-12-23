@@ -93,8 +93,9 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   stand_ins.calx        The real names of mobs a client only has a stand-in for, and the hearts of mounts.
   whole.calx            What an older game can't keep of a stack, given back when a creative player hands it back.
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
-  world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for.
+  world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
+  early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
   guess.calx            What such a client shows after a click, by the rules of its own game.
   checksums.calx        What a client from 1.21.5 on means by the checksum of a stand-in it clicks on.
@@ -332,6 +333,11 @@ bucket. It goes by the mob it shows too: a strider that is a cow gives milk, and
 The server did none of it and says nothing. So `engine/mob_clicks.calx` follows what the server puts in the
 hotbar and the off hand, and after a click on a mob with a stand-in, or on a mob that is one, the client gets that stack again, and up to 1.15.2
 the sheep's color, the goat's white wool and the pig's saddle.
+
+Another is what a game does with a mob it gets before the chunk the mob is in. Up to 1.13.2 it puts it in a queue, where the first one whose chunk never comes
+is tried again and again and nobody behind it gets a turn. The player then sees none of them until they change worlds. A server of that time never sent a mob
+so early, and a newer one does, since its own client keeps the two apart. So `engine/early.calx` follows which chunks the client has, and keeps a mob back with
+all the server says of it until its chunk is there. That happens in the server's format before the first step, so the steps see a mob that came later.
 
 A fourth is a click in a window. A client up to 1.16.5 shows the result at once and doesn't say what it shows, so the server answers each
 click with the whole window. That is as old as the way back is long, and undoes on the screen what the player has clicked since.

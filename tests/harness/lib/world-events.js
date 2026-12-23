@@ -94,7 +94,57 @@ export function gaps (table = told()) {
 }
 
 /** What is wrong for every client: a list of texts. */
-export const eventFaults = async (xlate, protocols = PROTOCOLS.slice(0, -1)) => [...gaps(), ...[...(await eachClient(import.meta.url, 'clientEvents', xlate, protocols)).values()].flat()]
+export const eventFaults = async (xlate, protocols = PROTOCOLS.slice(0, -1)) => [...gaps(), ...(await Promise.all(['clientEvents', 'clientBreaks'].map(async what => [...(await eachClient(import.meta.url, what, xlate, protocols)).values()].flat()))).flat()]
+
+/** What `breaks.calx` says of the blocks that break: `{ first, last, since, sound }` for each run of states with a sound to tell. */
+export function broken (text = fs.readFileSync(path.join(repoRoot(), 'engine', 'gen', 'breaks.calx'), 'utf8')) {
+  const runs = [...text.matchAll(/^ {4}\((\d+), (\d+), (\d+), \d+, \d+\),/gm)].map(m => m.slice(1).map(Number))
+  return runs.map(([first, since, sound], i) => ({ first, last: (runs[i + 1]?.[0] ?? first + 1) - 1, since, sound: sound - 1 })).filter(r => r.sound >= 0)
+}
+
+/**
+ * What is wrong for a block that breaks: a list of texts. Who has the pack gets the block's own sound, as it is by itself, and pieces of
+ * the block its game would have shown, if the game lacks the block or the pack has the sound. Anybody else gets the event.
+ */
+export async function clientBreaks (xlate, protocol) {
+  const pack = packOf(protocol)
+  if (!pack) return []
+  const ids = packetTable(loadVersion(NEWEST), 'play', 'toClient').byName
+  const version = loadVersion(protocol); const names = soundsOf(NEWEST)
+  const cases = broken().flatMap(({ first, last, since, sound }) => (first === last ? [first] : [first, last]).map(state => ({ state, sound, told: protocol < since || pack.sounds.includes(names[sound]) })))
+  const input = Buffer.concat([
+    ...cases.map(c => frame(Buffer.concat([Buffer.from([0]), encodeVarInt(ids.get('world_event')), i32(2001), Buffer.alloc(8), i32(c.state), Buffer.from([0])]))),
+    ...cases.map(c => frame(Buffer.concat([Buffer.from([0]), encodeVarInt(ids.get('sound_effect')), encodeVarInt(c.sound + 1), Buffer.from([4]), Buffer.alloc(12), Buffer.from('3f8000003f800000', 'hex'), Buffer.alloc(8)])))
+  ])
+  const read = async (...more) => {
+    const got = Array.from({ length: cases.length * 2 }, () => [])
+    for (const { up, from, payload } of await through(xlate, protocol, input, ...more)) {
+      if (up) continue
+      const { name, data, error } = parsePacket(version, 'play', 'toClient', payload)
+      if (error) throw new Error(`block ${cases[from % cases.length].state}: ${error}`)
+      const sound = played(soundsOf(protocol), name, data)
+      got[from].push(sound !== null ? `sound ${sound}` : name === 'world_event' ? `event ${data.effectId} ${data.data}` : name === 'world_particles' ? `pieces ${pieceOf(data)}` : name)
+    }
+    return got
+  }
+  const [plain, with_] = [await read(), await read('--sounds')]
+  const out = []
+  for (const [i, { state, told }] of cases.entries()) {
+    const event = plain[i]
+    const shows = event[0]?.match(/^event 2001 (\d+)$/)?.[1]
+    if (event.length !== 1 || !shows) out.push(`${protocol} block ${state} breaks: ${event.join(', ') || 'nothing'}, not the event`)
+    const want = told ? [`pieces ${shows}`, ...with_[cases.length + i]] : event
+    // One without a shape has no pieces.
+    if (with_[i].join() !== want.join() && !(told && with_[i].join() === want.slice(1).join())) out.push(`${protocol} block ${state} breaks with the pack: ${with_[i].join(', ') || 'nothing'}, not ${want.join(', ')}`)
+  }
+  return out
+}
+
+// The block state of the particle `block`, wherever this version has it.
+function pieceOf ({ particle, data }) {
+  const has = particle?.data ?? data
+  return Array.isArray(has) ? has[0] : has?.blockState ?? has
+}
 
 const i32 = n => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b }
 /** 1.8's numbers for older events are its own. */

@@ -638,6 +638,9 @@ why the engine does this, since no bot changes a mob by itself. Seen before and 
 Newer mobs are in `tests/harness/scenes/husbandry.json`: twenty clicks on ones that an older game shows as another. Without this (run 51197815160) wheat
 went into a strider and a camel, cod into an armadillo and bones into a fox, a strider gave milk, and an orange dye colored a goat. With it (run 51199490102) all of that is gone on 1.8.9, 1.12.2, 1.15.2, 1.18.2 and 1.20.4, but for the
 hearts over the strider on 1.8.9.
+The same scene shows what a mob does that comes before its chunk. In runs 51199490102 and 51200592690 the armadillo wasn't there on 1.12.2, and the click went to the ground. The server had sent it before its chunk,
+and the client had six mobs in its queue that were gone by then. With `engine/early.calx` (runs 51204926972 and 51204932244) seven mobs wait for their chunk in each game, the armadillo
+is there on 1.12.2, and all twenty clicks are right on 1.12.2 and 1.13.2. `calx test engine/early_test.calx` tests who waits and for how long.
 
 The name and the stew stayed even so, because nothing sent afterwards takes them back. Since a trial key is shown as leather and a shelf mushroom
 as rabbit hide, both are gone too, with the packs and without (runs 50981907506 and 50982712896).
@@ -835,6 +838,7 @@ with the thirteen stages from `storage` on.
 | `pick-block` | Up to 1.21.3: a creative player middle clicks on eight newer blocks, among them a slab, a wall and a chest, which the game answers by putting the stand-in in the hotbar. The server has the real block there, and the client shows it as it shows any other of that kind. A second click on the same block takes the first one in hand and leaves the other slot empty. The stand-in itself, taken out of the creative window, stays what it is. Mojang's own client plays `tests/harness/scenes/pick-block.json`. |
 | `hoard` | A double chest of full shulker boxes with 27 more in the inventory opens five times in a row with every box in it. The player takes one out by hand, one with a shift click and one with a number key, and moves one in creative mode there and back: each is the same box with the same things in it. Then an ender chest of full boxes, a full box opened with boxes in the inventory, a hopper that fills an open chest, and a full box picked up from the ground. |
 | `husbandry` | Twenty newer mobs are fed, caught in a bucket, milked, saddled, dressed, sheared and hit, on every version by the mob it shows for them, and the server does what it does for a player of its own version. What the game takes for food, such as wheat for a strider shown as a cow, is still in the hand. |
+| `there-and-back` | The player is teleported 400 blocks away and back, for 50 ms to 1.5 s each time, with six cows at both places. The cows are there again each time. Up to 1.13.2 no mob comes before the chunk it is in (`engine/early.calx`), and no chunk with a mob in it comes twice. The report has how many the server sent early on newer versions. |
 | `mounts` | Horse, camel, pig, strider, boat, raft, minecart, happy ghast and nautilus: got on with a right click, ridden ahead by that version's own rules, and got off with the sneak key. The distance is the one the game's formulas give, and server and client have the mount in the same place. On 1.8 a horse and a camel also go where the player looks, the horse jumps as high as its jump strength says, and the camel dashes. Where the server moves the mount, the row says how long after the key the client sees it move. |
 | `long-ride` | Only when asked for (`--stages long-ride`), as it takes over a minute. A player rides on with one key held for longer than the server's idle limit, on a mount the server moves: a horse on 1.8, a strider on newer games. They are still there after it. |
 
@@ -1317,6 +1321,10 @@ doesn't know. Each such event goes to every client too, and the check fails unle
 `tests/harness/lib/world-events.js` has the first version of every event, read in the games' own code, and why some are left out. `tests/harness/scenes/world-events.json` with `pack=sounds`
 plays six of them in Mojang's own game.
 
+A block that breaks is such an event too. The check breaks the first and the last state of each kind of block in `engine/gen/breaks.calx` for every client. Who has the pack must get the
+block's own sound and pieces of the very block the event would have shown, and who doesn't must get the event. `tests/harness/scenes/broken-blocks.json` with `pack=sounds` breaks five of them
+in Mojang's own game, the first one by the event, to compare the pieces.
+
 This is a schema check. Nobody has listened to every stand-in.
 
 What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)
@@ -1373,12 +1381,13 @@ a list and all of them in one in every place a text can stand (`text-places.js`)
 Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
 
 ```sh
-node tests/harness/bin/every-value.js build/xlate --jobs 8                           # all 51 games
+node tests/harness/bin/every-value.js build/xlate                                    # all 51 games
 node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --games ~/games    # one game and some packets
 ```
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
-`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, on two machines:
+`--games`; they may not go in the repository, a cache or an artifact. In a folder that is kept, a game that got the same packets before isn't asked again, and what it said then counts: after a change in one step only the
+games that get something else are started. The join is kept there too, for the same Calcite, as no two are alike. Two games with all 66,000 packets took 71 seconds and then 16 (23 December). `--packet '^none$'` looks at the join alone. It runs every night and in the round before a release. To run it for a branch, on two machines:
 
 ```sh
 gh workflow run reads.yml --ref <branch>

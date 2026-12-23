@@ -38,7 +38,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection; with Refract 0.2.0 bone meal gives no green sparks |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; with Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches; a spyglass doesn't zoom; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection; with Refract 0.2.0 bone meal gives no green sparks |
 | 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
@@ -51,7 +51,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 70 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | With Refract 0.2.0 lava that hardens doesn't hiss; lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | With Refract 0.2.0 lava that hardens doesn't hiss; with Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world; lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2) |
 | 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
 | 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
 | 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; with Refract 0.2.0 a dispenser's smoke goes the wrong way; the game doesn't show a trident being aimed |
@@ -132,11 +132,13 @@ has seen every one of them there. What was played is in the two columns behind t
 | Players see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
 | One click is enough to break candles, amethyst and other small blocks, which are gone when the server is through | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 who walks into one of those small blocks is put back | 1.8 to 1.16.5 | measured |
+| With Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches | 1.8 to 1.16.5 | measured |
 | A spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 bone meal gives no green sparks | 1.8 to 1.16.5 | read in code |
 | With Refract 0.2.0 lava that hardens doesn't hiss | 1.8 to 1.13.2 | read in code |
+| With Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world | 1.8 to 1.13.2 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
 | With the pack, a stack shows a wrong count for a moment when more is put on it | 1.9 to 1.13.2 | measured |

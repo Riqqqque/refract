@@ -63,6 +63,7 @@ import riding from './riding.js'
 import mounts from './mounts.js'
 import longRide from './long-ride.js'
 import husbandry from './husbandry.js'
+import thereAndBack from './there-and-back.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
 import smithing from './smithing.js'
@@ -147,6 +148,7 @@ export const STAGES = [
   mounts,
   longRide,
   husbandry,
+  thereAndBack,
   lectern,
   workshop,
   smithing,

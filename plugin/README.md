@@ -127,7 +127,7 @@ A player downloads the sounds once, together with the textures (up to 1.5 MB), a
 The server hands them out itself, and fetches as much from Mojang once for each version that comes by. They stay in `plugins/refract/files/textures/sounds`, a file of
 0.3 to 6.5 MB for each version that has been there, some 130 MB if it was every one. While it runs, Calcite keeps a copy of each beside them. An update of Refract that changes them makes them again.
 
-- **Your own steps, the blocks you dig and place, and a block that breaks** still sound like the block an older game shows. A game plays these by itself.
+- **Your own steps, and the blocks you dig, break and place yourself,** still sound like the block an older game shows. A game plays these by itself. When somebody else walks, builds or breaks a block, you hear the real sound.
 - **[1.8](#newer-textures-on-18) gets none**: it calls its sounds something else altogether.
 - **On a server with [a pack of its own](#a-resource-pack-of-your-own)** players on 1.20.2 and older don't get them yet.
 - `newer_sounds = false` in [the settings](#settings) turns them off, for a server that pays for what it sends. The textures stay.
