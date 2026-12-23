@@ -25,7 +25,27 @@ export async function sampleProcess (pid, seconds, dir) {
   return [...rows(parts, 12), '', ...rows(functions, 70)]
 }
 
-/** Reads a process every `every` seconds: `{ at, private, resident, cpu }`, in MiB and seconds of processor time. */
+/**
+ * What each kind of thread of a process has had since it started, on Linux: `{ name: [ran, waited] }` in milliseconds. A thread waits
+ * when it has work and every processor is taken, here also by the players' own processes.
+ */
+export function threadTimes (pid) {
+  const times = {}
+  for (const id of family(pid)) {
+    for (const task of fs.readdirSync(`/proc/${id}/task`)) {
+      try {
+        const name = fs.readFileSync(`/proc/${id}/task/${task}/comm`, 'utf8').trim()
+        const [ran, waited] = fs.readFileSync(`/proc/${id}/task/${task}/schedstat`, 'utf8').split(' ').map(ns => Number(ns) / 1e6)
+        const sum = times[name] ??= [0, 0]
+        sum[0] += ran
+        sum[1] += waited
+      } catch {} // It ended meanwhile.
+    }
+  }
+  return times
+}
+
+/** Reads a process every `every` seconds: `{ at, private, resident, cpu }`, in MiB and seconds of processor time, and on Linux `threads`. */
 export function watchProcess (pid, every, got) {
   if (process.platform === 'win32') {
     const script = `while ($true) { $p = Get-Process -Id ${pid} -ErrorAction Stop; [Console]::Out.WriteLine("$($p.PrivateMemorySize64) $($p.WorkingSet64) $($p.TotalProcessorTime.TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture))"); Start-Sleep -Seconds ${every} }`
@@ -49,6 +69,7 @@ export function watchProcess (pid, every, got) {
         sum.resident += field(status, 'VmRSS')
         sum.cpu += (Number(stat[11]) + Number(stat[12])) / 100
       }
+      sum.threads = threadTimes(pid)
       got(sum)
     } catch {}
   }

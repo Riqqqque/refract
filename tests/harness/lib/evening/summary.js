@@ -41,6 +41,17 @@ export function readTicks (profiled) {
   return { ticks: profiled.ticks.length, late: profiled.ticks.filter(t => t[0] > 50e6).length, whole: of(0), refract: of(1) }
 }
 
+/**
+ * What the server's threads had between two samples, for each tick there was meanwhile: `[name, ran, waited]` in milliseconds, those
+ * that ran most first. Null where the samples don't tell.
+ */
+export function readThreads (samples, ticks) {
+  const [from, to] = [samples[0]?.threads, samples.at(-1)?.threads]
+  if (!from || !to || !ticks) return null
+  return Object.entries(to).map(([name, had]) => [name, ...had.map((ms, i) => round((ms - (from[name]?.[i] ?? 0)) / ticks, 2))])
+    .filter(t => t[1] > 0).sort((a, b) => b[1] - a[1])
+}
+
 export function summarize (report) {
   const { marks, samples, players } = report
   const during = (from, to) => samples.filter(s => s.at >= from && s.at < to)
@@ -67,6 +78,7 @@ export function summarize (report) {
     refract: refract.length ? { calls: refract.at(-1).calls, perCall: round(refract.at(-1).perCall, 4), longest: round(refract.at(-1).longest), overBudget: refract.at(-1).overBudget, faults: refract.at(-1).faults } : null,
     tick: mspt.length ? { avg: round(middle(mspt.map(m => m.avg)), 2), p95: round(middle(mspt.map(m => m.p95))), max: round(Math.max(...mspt.map(m => m.max))) } : null,
     ticks: readTicks(report.ticks),
+    threads: readThreads(playing, report.ticks?.ticks.length),
     joins: report.people.reduce((n, p) => n + p.joins, 0),
     joinMs: middle(report.people.flatMap(p => p.joinMs)),
     longestJoin: Math.max(0, ...report.people.flatMap(p => p.joinMs)),
@@ -95,6 +107,7 @@ export function told (s) {
     const line = t => `${t.mean} ms on average, ${t.middle} in the middle, ${t.p95} at the 95th of 100, ${t.p99} at the 99th, ${t.most} at most`
     lines.splice(2, 0, `${s.ticks.ticks} ticks as they played, ${s.ticks.late} over 50 ms: ${line(s.ticks.whole)}`, `Refract in them: ${line(s.ticks.refract)}; ${round(s.ticks.refract.mean / s.players, 3)} a player`)
   }
+  if (s.threads) lines.push(`for each tick, the server's threads ran and waited for a processor: ${s.threads.slice(0, 12).map(([name, ran, waited]) => `${name} ${ran} and ${waited} ms`).join(', ')}`)
   for (const [what, why] of Object.entries(s.failed)) for (const [w, n] of tally(why).slice(0, 6)) lines.push(`  ${what} failed ${n}x: ${w}`)
   for (const [w, n] of tally(s.lost).slice(0, 10)) lines.push(`  lost ${n}x: ${w}`)
   for (const [w, n] of tally(s.errors).slice(0, 10)) lines.push(`  error ${n}x: ${w.slice(0, 200)}`)
