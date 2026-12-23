@@ -17,7 +17,7 @@ import types.stats
 import types.substitute.{note}
 import types.v120
 import types.window.{NOWHERE}
-import wire.{MAX_STRING, Writer}
+import wire.{MAX_STRING, Reader, Writer}
 
 const MAX_LIST: usize = 1048576
 

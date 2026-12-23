@@ -13,11 +13,11 @@ module pipeline_test
 import diag.{Loss, describe_substitutions}
 import mappings.lookup.{Registry, registry_index}
 import pipeline.{Atlas, Mode, Output, Packet, ProblemKind, Routed, Translator}
-import session.{Codec, Nothing, nothing}
+import session.{Codec, Nothing, Seen, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State}
-import step.{Ctx, Handler, LoginHandler, Step, Table, expect_complete}
-import wire.{Writer, from_hex, to_hex}
+import step.{Ctx, Handler, LoginHandler, Quick, Step, Table, expect_complete}
+import wire.{Reader, Writer, from_hex, to_hex}
 
 fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
     let text = joined(protocol, state, bound)
@@ -958,4 +958,87 @@ fn handlers_read_the_connections_settings() {
     assert(t.settings().value.flag("debug"))
     _ = t.clientbound(0, [], mut out)
     assert(body_hex(out, out.to_client[0]) == "010701", body_hex(out, out.to_client[0]))
+}
+
+// Adds up the even numbers that come by. A small one goes on as it is, and for a large one the sum does.
+struct Sum {
+    seen: i32
+}
+
+fn new_sum() -> Sum {
+    return Sum { seen: 0 }
+}
+
+struct Small {}
+
+impl Quick<Sum> for Small {
+    fn see(store: mut Sum, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let n = try r.varint()
+        w.varint(n)
+        if n % 2 == 1 { return Seen.Full }
+        store.seen += n
+        if n < 10 { return Seen.Same }
+        w.clear()
+        w.varint(store.seen)
+        return Seen.Written
+    }
+}
+
+struct Whole {}
+
+impl Handler<Sum> for Whole {
+    fn run(ctx: mut Ctx<Sum>) ! Error {
+        var p = Writer.new()
+        p.varint(try ctx.r.varint() + 1)
+        ctx.to_client("probe", p)
+        ctx.to_client("probe", p)
+    }
+}
+
+fn quick_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Sum>.new(lo, hi)
+    t.custom<Whole>(Dir.Down, State.Play, Bound.Clientbound, "probe")
+    t.quick<Small>(Dir.Down, State.Play, Bound.Clientbound, "probe")
+    return some(t.build(new_sum))
+}
+
+fn only_quick_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Sum>.new(lo, hi)
+    t.quick<Small>(Dir.Down, State.Play, Bound.Clientbound, "probe")
+    return some(t.build(new_sum))
+}
+
+@test
+fn a_quick_handler_looks_first_and_leaves_what_it_cant_do_to_the_full_one() {
+    var a = Atlas.new([763, 764, 765], probe_names, quick_steps)
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    // Both steps let it pass, with the byte behind the number.
+    _ = t.clientbound(0, from_hex("0263"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("0263")])
+    // The first writes 2 + 20, the second 2 + 22.
+    _ = t.clientbound(0, from_hex("14"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("18")])
+    // The first step's full handler sends 4 twice, and the second lets it pass.
+    _ = t.clientbound(0, from_hex("03"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("04"), String("04")] and out.problems.is_empty())
+    // One that can't be read is told of once, by the full handler.
+    _ = t.clientbound(0, [], mut out)
+    assert(out.to_client.is_empty() and out.problems.len() == 1usize)
+    assert(out.problems[0].kind == ProblemKind.HandlerFailed)
+    // The sums are as the two steps left them: 22 and 24 + 4 + 4.
+    _ = t.clientbound(0, from_hex("0a"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("40")])
+}
+
+@test
+fn a_quick_handler_alone_rewrites_the_packet() {
+    var a = Atlas.new([763, 764, 765], probe_names, only_quick_steps)
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    _ = t.clientbound(0, from_hex("14"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("14")] and out.problems.is_empty())
+    _ = t.clientbound(0, from_hex("03"), mut out)
+    assert(out.to_client.is_empty() and out.problems.len() == 1usize)
+    assert(out.problems[0].message.contains("asks for the full one"), out.problems[0].message)
 }

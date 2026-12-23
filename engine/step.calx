@@ -13,6 +13,8 @@
 /// | drop | `discard` | nothing |
 /// | custom | `custom` | runs a handler and sends only what it asks for |
 ///
+/// For a small packet that comes hundreds of times a second, `quick` adds a leaner handler that looks at it first (`Quick`).
+///
 /// A packet that exists only on the source side and has no action is **unhandled**. A step is
 /// complete when it has none (`expect_complete`).
 ///
@@ -1022,6 +1024,23 @@ fn mistakes_in_a_table_are_found() {
 
     let unknown = mistakes(Step.stub(1, 3), toy_names)
     assert(unknown.len() == 1usize and unknown[0] == "there are no packet names for protocol 3", "{unknown}")
+}
+
+struct Passing {}
+
+impl Quick<Nothing> for Passing {
+    fn see(store: mut Nothing, r: mut Reader, w: mut Writer) -> Seen ! Error { return Seen.Same }
+}
+
+@test
+fn a_packet_has_at_most_one_quick_handler() {
+    var t = Table<Nothing>.new(1, 2)
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong == [String("down play clientbound `keep_alive`: the packet already has a quick handler"), String("down play clientbound `chat_message`: the packet already has an action")], "{wrong}")
 }
 
 @test
