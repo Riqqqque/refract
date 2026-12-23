@@ -1579,8 +1579,8 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
     for pack in packs() {
         for client in pack.protocols {
             let looks = looks_for(client)
-            // Displays are there from 1.19.4 on.
-            assert(client >= 762 or looks.coats.is_empty())
+            // Displays are there from 1.19.4 on. From 1.14 on an armor stand wears an item with a model of its own.
+            assert(client >= 477 or looks.coats.is_empty())
             if looks.coats.is_empty() { continue }
             seen += 1
             let plain = below(client, Registry.BlockState)
@@ -1601,8 +1601,13 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                 assert(got[0].0 == "block_change" and got[0].1.len() > 8usize)
                 var r = Reader.new(got[0].1.copy())
                 _ = try r.position(client)
-                assert((try r.varint()) == plain[usize.wrap(found)], "{client}: {found} isn't its stand-in")
-                let spawned = got.filter(|p| p.0 == "spawn_entity").len()
+                // The stand-in may be a state that lends itself to another block. Then it is the one that is shown instead of that.
+                var under = found
+                for run in looks.states {
+                    if found >= run.first and found < run.first + run.count { under = run.target + (found - run.first) * run.step }
+                }
+                assert((try r.varint()) == plain[usize.wrap(under)], "{client}: {found} isn't its stand-in")
+                let spawned = got.filter(|p| p.0.starts_with("spawn_entity")).len()
                 assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
                 let (_, models) = looks.coats.of(found)!
                 var marks = 0usize
@@ -1618,13 +1623,14 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                         mark.f32(f32.nearest(model.number))
                     }
                     let hex = to_hex(mark.into_bytes())
-                    if got.any(|p| p.0 == "entity_metadata" and to_hex(p.1).contains(hex)) { marks += 1 }
+                    let says = if client < 762 { "entity_equipment" } else { "entity_metadata" }
+                    if got.any(|p| p.0 == says and to_hex(p.1).contains(hex)) { marks += 1 }
                 }
                 assert(marks == spawned, "{client}: {marks} of {spawned} displays of {found} name their model")
                 let gone = (try laid_with(mut rig, 1)).map(|p| p.0.copy())
-                assert(gone.contains(String("entity_destroy")) and not gone.contains(String("spawn_entity")), "{client}: {gone.join(" ")}")
+                assert(gone.any(|name| name == "entity_destroy" or name == "destroy_entity") and not gone.any(|name| name.starts_with("spawn_entity")), "{client}: {gone.join(" ")}")
             }
         }
     }
-    assert(seen >= 16usize, "{seen} versions have displays")
+    assert(seen >= 32usize, "{seen} versions have displays")
 }

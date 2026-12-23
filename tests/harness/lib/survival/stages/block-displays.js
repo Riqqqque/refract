@@ -52,9 +52,11 @@ export default {
   timeoutMs: 90000,
   async run (ctx) {
     const { server, client, protocol } = ctx
-    const { coats } = shownOn(protocol)
+    const { coats, looks, real } = shownOn(protocol)
     if (!ctx.options.packs || !coats.length) return 'skipped'
     const own = below(protocol)
+    // A stand-in that lends itself to another block is shown as a state just like it.
+    const under = new Map([...looks, ...real])
     const sides = new Map(coats.flatMap(c => c.states.flat().map(m => [c.model + (m >> 3), m & 7])))
     const heard = listen(client)
     const start = Date.now()
@@ -94,7 +96,7 @@ export default {
       for (const { id, pos } of placed) {
         await server.order(`setblock ${spot(pos)} minecraft:${stateText(id)} strict`)
       }
-      for (const b of placed) if (!await ctx.until(() => client.block(b.pos)?.state === own[b.id], 1500)) ctx.problem(`${stateText(b.id)} isn't its stand-in to the client but ${client.block(b.pos)?.name}`)
+      for (const b of placed) if (!await ctx.until(() => client.block(b.pos)?.state === own[under.get(b.id) ?? b.id], 1500)) ctx.problem(`${stateText(b.id)} isn't its stand-in to the client but ${client.block(b.pos)?.name}`)
       await check('placed', eye)
       const extra = now().filter(d => !placed.some(({ pos }) => [pos.x, pos.y, pos.z].every((n, i) => Math.abs(d.at[i] - n - 0.5) < NEAR)))
       if (extra.length) ctx.problem(`${extra.length} displays are over nothing, the first at ${extra[0].at.map(n => n.toFixed(2)).join(' ')}`)

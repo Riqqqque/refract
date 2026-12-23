@@ -10,6 +10,7 @@ import std.nbt.{Tag}
 import step.{Step, expect_complete}
 import steps.s736_751.codec.{same}
 import steps.s736_751.entry.{step}
+import textures.looks.{COAT_IDS}
 import types.substitute.{json_name, mark, tag_of}
 import types.tags.{restore}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
@@ -410,6 +411,14 @@ fn a_marker_stand_is_lit_and_no_other_is() {
     assert(down(mut t, "entity_metadata", flags(5, [(15u8, 3u8)])) == [cb("entity_metadata", flags(5, [(15u8, 3u8)]))])
     // And stops when it is none any more.
     assert(down(mut t, "entity_metadata", flags(5, [(14u8, 0x01u8)])) == [cb("entity_metadata", flags(5, [(14u8, 0x01u8), (0u8, 0x60u8)]))])
+}
+
+@test
+fn a_stand_over_a_newer_block_keeps_the_light_of_its_place() {
+    var t = translator()
+    _ = down(mut t, "spawn_entity_living", spawn_living(COAT_IDS.0, 1))
+    let unseen = flags(COAT_IDS.0, [(0u8, 0x20u8), (14u8, 0x11u8)])
+    assert(down(mut t, "entity_metadata", unseen.copy()) == [cb("entity_metadata", unseen.copy())])
 }
 
 fn stats(entries: List<(i32, i32, i32)>) -> Writer {
