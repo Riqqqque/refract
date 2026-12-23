@@ -96,6 +96,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   spyglass.calx         The narrow view through a spyglass, for a client that has none.
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
   explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
+  unheard.calx          The thunder and the gear that breaks, which today's server leaves to the game and an older game to the server.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.
@@ -191,6 +192,8 @@ A step lives in `engine/steps/sLLL_HHH/` and describes one adjacent pair. For ea
 | rewrite | A function reads the body in source format and writes it in destination format. | Decode and encode |
 | drop | The other side has no such packet and needs nothing in its place. | None |
 | custom | A function that may emit any number of packets toward the client and toward the server, read and write the step's connection storage, and ask for a state change. | Whatever it does |
+
+A rewrite or custom can have a quick handler that looks at the packet first, for the small packets that come most often (STEPS.md, "Quick handlers").
 
 A step must give an action for every packet that exists on only one side. `calx test` on the step
 fails if one is missing. A packet without one is **unhandled**. A stub is a step with no actions
@@ -306,6 +309,12 @@ It leaves in the `Output` of a later packet, whichever way that one goes. What t
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
 (`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
 each version ([TESTING.md](TESTING.md#the-slowest-call)).
+
+Some packets a step sends by the hundred, and they differ only in a few places: the displays over a town's newer blocks have an ID and a
+place of their own, and a model, of which there are some dozens. A step sends those with `Ctx.to_client_alike` and says where the places
+are (`engine/alike.calx`). The first of a kind goes down the chain with marks there. What comes out at the client's end is kept, and the places
+of all others are filled in there, so 16 steps cost no more than one. If a mark comes out changed or not at all, that kind goes through the steps
+like any packet.
 
 Full shulker boxes are shortened for the same reason, before the first step sees them ([MAPPINGS.md](MAPPINGS.md), "Creative
 stacks").

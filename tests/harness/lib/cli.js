@@ -29,6 +29,19 @@ export function need (values, names, usage) {
   }
 }
 
+/** Which share of how many `--part` asks for: `1/3` is [1, 3]. */
+export function partOf (text) {
+  const [part, parts] = /^[1-9]\d*\/[1-9]\d*$/.test(text) ? text.split('/').map(Number) : [0, 0]
+  if (!parts || part > parts) throw new Error(`--part is a number of a number, such as 1/3, and not ${text}`)
+  return [part, parts]
+}
+
+/** The share of `list` that `--part` asks for: every n-th, so that neighbours, which take about as long, are spread. */
+export function shareOf (list, text) {
+  const [part, parts] = partOf(text)
+  return list.filter((_, i) => i % parts === part - 1)
+}
+
 /** Reads a file, or standard input for "-" or no path. */
 export async function readInput (file) {
   if (file && file !== '-') return fs.readFileSync(file)

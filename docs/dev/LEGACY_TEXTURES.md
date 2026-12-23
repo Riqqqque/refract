@@ -174,7 +174,7 @@ the stand-in under it, and light falls on both alike.
 | **The stand-in may not stick out.** A display can't hide what is beside it | Only a block that covers its stand-in whole gets one: stairs on stairs, a wall on a wall, a lantern on a lantern. `coats.js` compares them dot for dot, in every state |
 | **Two faces in one place flicker** | A coat is a five-thousandth of a block larger on each side, which is too little to hide the frame around the block or the cracks in it. Beyond the player's reach a game can't tell so little apart, and the whole coat moves up to a four-hundredth of a block toward the player |
 | **A display is as bright as the place it is in.** The lower side of stairs fills its block's, so it's dark on one side and light on the other | A side that fills the block's is a model of its own, shown from the place beside it, and only while the player can come to see that side |
-| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block |
+| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block. In a dense town that changes 75 displays for each tick of a sprint. They go past the steps between (`engine/alike.calx`), or it would take a millisecond of each tick for one player on 1.19.4 |
 | **Whole blocks** let no light in, so a display in one is black | They get none. Most of them have a state to go on anyway |
 | **What the game draws by code**: copper chests, signs, a straw bed | There is no model to lay over it |
 
@@ -435,10 +435,14 @@ the stack, and 1.20 to 1.20.4 in its NBT. It comes off again when a creative pla
   (`atlases/armor_trims.json`), two packs in one have one, and that is the server's.
 
 Others are easier, because `set_equipment` is for their picture alone. Wherever the pack doesn't show copper armor on them, or there is no pack, they wear leather armor dyed
-like copper ([`copper.calx`](../../engine/steps/s777_778/copper.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
-first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before.
+like copper ([`armor.calx`](../../engine/steps/s777_778/armor.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
+first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before. Netherite armor up to 1.15.2, a horse's from 1.14 to 1.21.1 and
+a turtle shell up to 1.12.2 go the same way, each in its own color.
 
-What the player has on is in their inventory, and up to 1.19.4 it is always iron armor there, in the window and from behind.
+Up to 1.13.2 a horse's armor is a number that only iron, gold and diamond armor have. So newer armor on a horse is sent as its usual stand-in there, whatever the pack has for the
+item: copper and leather are iron, netherite is diamond.
+
+What the player has on is in their inventory, and up to 1.19.4 copper armor is always iron armor there, in the window and from behind, as netherite is diamond up to 1.15.2.
 
 **Blocks.** A tool finds which block goes on which carrier (section 3).
 

@@ -1357,7 +1357,7 @@ fn copper_armor_with_a_trim_of_its_own_keeps_that() ! Error {
     }
 }
 
-// On somebody else copper armor is leather dyed like it where the pack doesn't show it (`steps.s777_778.copper`): with a trim of
+// On somebody else copper armor is leather dyed like it where the pack doesn't show it (`steps.s777_778.armor`): with a trim of
 // its own up to 1.21.1. From 1.21.2 on the stack names the picture of its armor beside any trim.
 @test
 fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
@@ -1380,6 +1380,56 @@ fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
             let shown = client >= 768 or (client >= 763 and not trimmed)
             assert(sent.contains("ff875f") != shown, "{client}, {trimmed}: {sent}")
             assert(sent.contains(COPPER_TRIM) == (shown and client < 768) and sent.contains(hex_text("minecraft:copper")) == (client >= 768), "{client}, {trimmed}: {sent}")
+        }
+    }
+}
+
+/// `horse` among the entity types of 26.4 (registry report).
+const HORSE: i32 = 68
+
+// What a client gets when a horse is given `item`, or nothing for 0, with these settings.
+fn on_a_horse(client: i32, settings: str, item: i32) -> String ! Error {
+    var rig = Rig.new(client, settings)
+    rig.login()
+    if settings == ON {
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+    }
+    var horse = Writer.new()
+    horse.varint(78)
+    for _ in 0..2 { horse.i64(0) }
+    horse.varint(HORSE)
+    for _ in 0..3 { horse.f64(0.0) }
+    // The speed, the three angles and the data.
+    for _ in 0..5 { horse.u8(0) }
+    _ = rig.server("spawn_entity", horse)
+    // It waits for its chunk (`early`).
+    var chunk = Writer.new()
+    for _ in 0..2 { chunk.i32(0) }
+    _ = rig.server("map_chunk", chunk)
+    var w = Writer.new()
+    w.varint(78)
+    // Its body.
+    w.u8(6)
+    for v in if item == 0 { [0].to_list() } else { [1, item, 0, 0].to_list() } { w.varint(v) }
+    rig.out = Output.new()
+    _ = rig.server("entity_equipment", w)
+    assert(rig.out.problems.is_empty(), "{client} {item}")
+    var got = String()
+    for p in rig.out.to_client { got.push_str("{p.id}:{to_hex(rig.out.body(p))} ") }
+    return got
+}
+
+// Before 1.14 a horse's armor is a number that only the game's own armor for one has, so what the pack has for newer armor stays out of it. On
+// 1.8 it has nothing for items.
+@test
+fn a_horse_keeps_its_armor_where_that_is_a_number() ! Error {
+    for client in protocols().filter(|p| p > 47 and p < 477) {
+        let bare = try on_a_horse(client, ON, 0)
+        // Copper, netherite and leather.
+        for item in [1431, 1435, 1436] {
+            let got = try on_a_horse(client, ON, item)
+            assert(got != "" and got != bare and got == try on_a_horse(client, OFF, item), "{client} {item}: {got}, bare {bare}")
         }
     }
 }

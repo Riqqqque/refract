@@ -59,7 +59,8 @@ packets. What is left:
   color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.
 - **A piglin head on someone's head is a skeleton skull** up to 1.19.2. It is right in a slot and in the hand, but the game draws a worn
   skull with code of its own, which no pack changes. *Measured* in the packets.
-- **The player's own copper armor looks like iron armor when worn** up to 1.19.4, and on 1.20 to 1.21.1 a piece with a trim of its own. On others it is leather dyed like copper.
+- **The player's own copper armor looks like iron armor when worn** up to 1.19.4, and on 1.20 to 1.21.1 a piece with a trim of its own. On others it is leather dyed like copper. Netherite armor
+  on the player is diamond armor up to 1.15.2, and dark leather on others.
   Leather in the player's own window would need a look of its own in the pack, and on 1.8 it counts for less in the armor bar. A horse's looks like iron armor up to 1.13.2.
   Nothing else in a stack changes what armor looks like there. Why is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). *Read in code.*
 - **A hotbar saved in creative mode forgets enchantments in full boxes** if it was saved while many boxes were in sight and is loaded
@@ -100,12 +101,11 @@ packets. What is left:
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
 - **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
   server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
-  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
+  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
   On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
   does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
-  1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
 - A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
   could be one Calcite hides from the player. *Read in code.*
 
@@ -113,8 +113,6 @@ packets. What is left:
 
 - **Small blocks an older game has less of, in another pose.** Players who crouch, swim or glide are taken to stand
   (`engine/steps/s777_778/obstacles.calx`), so one who crawls under a hanging lantern is led around it. *Read in code.*
-- **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
-  [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
 
 ### Containers and crafting
 

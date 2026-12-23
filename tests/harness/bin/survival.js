@@ -2,7 +2,7 @@
 // Survival gameplay through the packaged plugin. See "Survival gameplay" in docs/dev/TESTING.md.
 import fs from 'node:fs'
 import path from 'node:path'
-import { cli, run, writeJson } from '../lib/cli.js'
+import { cli, partOf, run, writeJson } from '../lib/cli.js'
 import { SLOTS, slotFor, taskFrom } from '../lib/ports.js'
 import { takeTurn } from '../lib/queue.js'
 import { sideBySide } from '../lib/side-by-side.js'
@@ -106,8 +106,7 @@ run(async () => {
   }
 
   const clients = [...new Set(values.clients.split(',').map(s => s.trim()).filter(Boolean).map(toProtocol))]
-  const [part, parts] = /^[1-9]\d*\/[1-9]\d*$/.test(values.part) ? values.part.split('/').map(Number) : [0, 0]
-  if (!parts || part > parts) throw new Error(`--part is a number of a number, such as 1/3, and not ${values.part}`)
+  const [part, parts] = partOf(values.part)
   const jobs = Math.max(1, Number(values.jobs) || 1)
   const names = stages.map(s => s.name)
   const mine = dealt(servers(clients, names, jobs === 1 && parts === 1), parts)[part - 1]

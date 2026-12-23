@@ -37,8 +37,8 @@
 module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
+import steps.s777_778.armor.{DYED_COLOR, leather_for, stays_usual}
 import steps.s777_778.bundles.{NOTHING, kind_of}
-import steps.s777_778.copper.{DYED_COLOR, dye, leather_for}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import steps.s777_778.unseen.{ENCHANTMENTS, STORED_ENCHANTMENTS, Unseen, unshow}
@@ -127,8 +127,8 @@ impl Items {
         try self.slot_at(mut r, mut w, 0, named, held)
     }
 
-    /// A stack that somebody has on or in their hand (`set_equipment`): as `slot`, but for copper armor that a client of protocol `client`
-    /// would see as iron (`copper`).
+    /// A stack that somebody has on or in their hand (`set_equipment`): as `slot`, but for armor that a client of protocol `client`
+    /// would see as another (`armor`).
     pub fn on_somebody(self, r: mut Reader, w: mut Writer, client: i32) ! Error {
         let count = try r.varint()
         if count <= 0 {
@@ -139,13 +139,13 @@ impl Items {
         var item = try r.varint()
         var patch = try self.patch(mut r, 0)
         // One that says itself what it looks like, from 1.21.2 on, looks like that.
-        if let leather = leather_for(item, client) {
+        if let (leather, dye) = leather_for(item, client) {
             if not patch.says(EQUIPPABLE) and not self.shows_worn(item, patch) {
-                patch.add(DYED_COLOR, (try self.maps.component(DYED_COLOR)) ?? DYED_COLOR, dye())
+                patch.add(DYED_COLOR, (try self.maps.component(DYED_COLOR)) ?? DYED_COLOR, dye)
                 item = leather
             }
         }
-        w.varint(try self.stand_in(item, mut patch, true))
+        w.varint(try self.stand_in(item, mut patch, true, stays_usual(item, client)))
         patch.write(mut w)
     }
 
@@ -170,13 +170,13 @@ impl Items {
         w.varint(count)
         let item = try r.varint()
         var patch = try self.patch(mut r, depth)
-        w.varint(try self.stand_in(item, mut patch, named, held))
+        w.varint(try self.stand_in(item, mut patch, named, held and self.rests(item)))
         patch.write(mut w)
     }
 
     // Item `item` in the destination, as `types.item` does it: a stand-in's patch gets its mark
-    // and name going down, and loses them going up.
-    fn stand_in(self, item: i32, patch: mut Patch, named: bool, held: bool = false) -> i32 ! Error {
+    // and name going down, and loses them going up. A `usual` one gets nothing of the pack's.
+    fn stand_in(self, item: i32, patch: mut Patch, named: bool, usual: bool = false) -> i32 ! Error {
         if self.maps.down() { try self.unseen.show(mut patch, self.maps, named) } else { try unshow(mut patch) }
         let mapped = try self.maps.item(item)
         let kinds = (CUSTOM_DATA, ITEM_NAME)
@@ -184,7 +184,7 @@ impl Items {
             return try patch.settle(self.maps.ids, item, mapped, named, kinds)
         }
         if self.maps.down() {
-            if held and looks.rests(item) { return try patch.settle(self.maps.ids, item, mapped, named, kinds) }
+            if usual { return try patch.settle(self.maps.ids, item, mapped, named, kinds) }
             if let (c, body) = looks.model(item) {
                 _ = patch.give(c, c, body)
             }

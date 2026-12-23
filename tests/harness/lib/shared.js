@@ -50,10 +50,11 @@ export function calx (root = repoRoot()) {
     ...process.env,
     NO_COLOR: '1',
     CALX_NO_UPDATE_CHECK: '1',
-    // By itself Calx keeps 64 programs, and we have more than 300 files with tests, whose programs take nearly 2 GB for one branch.
-    // A folder of our own, because any other `calx` on the machine would cut the usual one down to that again.
+    // By itself Calx keeps 64 programs, and all worktrees here share what it compiled. The engine's tests are mostly one program now
+    // (forAllTests), so this holds the nearest ones, those of tools/ and the translators. A folder of our own, because any other `calx` on
+    // the machine would cut the usual one down to that again.
     CALX_CACHE: path.join(sharedRoot(), 'calx-cache'),
-    CALX_CACHE_MB: process.env.CALX_CACHE_MB ?? '8192'
+    CALX_CACHE_MB: process.env.CALX_CACHE_MB ?? '4096'
   }
   const says = (exe) => { const r = spawnSync(exe, ['--version'], { encoding: 'utf8', env }); return r.status === 0 && r.stdout.includes(` ${release.slice(1)} `) }
   if (says('calx')) return { exe: 'calx', env, release }
@@ -76,6 +77,13 @@ export function calx (root = repoRoot()) {
  * mingw-w64 doesn't read. A value of our own there keeps ours apart from everybody else's.
  */
 export const linkingLess = (env) => process.platform === 'win32' ? { ...env, _LINK_: '/threads:1', CCC_OVERRIDE_OPTIONS: '# x-Wl,--pdb=', UCRTVersion: 'no-line-numbers' } : env
+
+/**
+ * The environment for the one program with all tests (lib/test-program.js). It is compiled with some optimization, which takes the long
+ * tests a third of the time and leaves what Calx checks of a program's memory in. Calx doesn't know of that option, so what it compiles
+ * with it goes in a folder of its own.
+ */
+export const forAllTests = (env) => ({ ...linkingLess(env), CALX_CACHE: path.join(sharedRoot(), 'calx-tests'), CALX_CACHE_MB: '2048', CCC_OVERRIDE_OPTIONS: process.platform === 'win32' ? '# O1 x-Wl,--pdb=' : '# O1' })
 
 /**
  * The Calcite that `main` asks for, in plugin/get-sdk.sh: `$REFRACT_CALCITE` when that is set, or else built once from its source into

@@ -2,7 +2,7 @@
 // Run the packaged plugin directly on Calcite.
 import fs from 'node:fs'
 import path from 'node:path'
-import { cli, run, writeJson } from '../lib/cli.js'
+import { cli, run, shareOf, writeJson } from '../lib/cli.js'
 import { directClients, directResults, refresh } from '../lib/compatibility.js'
 import { runE2E } from '../lib/e2e.js'
 import { takeTurn } from '../lib/queue.js'
@@ -24,6 +24,7 @@ Connects each bot directly to Calcite with Refract installed.
   --clients <a,b,...>  client versions, default ${DEFAULT_CLIENTS}
   --at-once <n>        how many of them play at the same time, each in a process and on a server of its own.
                        They take the port slots from the given one on. Default 1
+  --part <n/m>         play one of m shares of the versions, for m machines
   --turns              each server waits for its turn on a machine that others use too (lib/queue.js)
   --plugin <path>      default build/plugin/refract.calcite
   --calcite <exe>      default $REF/calcite-server/calcite/calcite[.exe]
@@ -44,6 +45,7 @@ run(async () => {
     'no-compression': { type: 'boolean' },
     clients: { type: 'string', default: DEFAULT_CLIENTS },
     'at-once': { type: 'string', default: '1' },
+    part: { type: 'string', default: '1/1' },
     turns: { type: 'boolean' },
     plugin: { type: 'string' },
     calcite: { type: 'string' },
@@ -68,7 +70,7 @@ run(async () => {
       throw new Error('Use --clients with protocols through 768 for --dig-first')
     }
   }
-  const clients = values.clients.split(',').map(s => s.trim()).filter(Boolean)
+  const clients = shareOf(values.clients.split(',').map(s => s.trim()).filter(Boolean), values.part)
   const atOnce = Number(values['at-once'])
   if (!(Number.isInteger(atOnce) && atOnce >= 1)) throw new Error(`--at-once is a number from 1 on, not ${values['at-once']}`)
   if (atOnce > 1 || values.turns) {

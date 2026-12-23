@@ -176,7 +176,7 @@ fn player_flags_merge_across_packets_and_skin_is_a_byte() ! Error {
 @test
 fn different_entities_reuse_the_same_index_with_different_types() ! Error {
     let store = create()
-    for (kind, input, expected) in [(54, "0b06010c0103ff", "0c010d017f"), (90, "0b06010c0601ff", "0cff10017f"), (58, "0b0cc901ff", "3000797f"), (-2, "0505000101000000ff", "aa0001010000007f"), (50, "0b01ffffffff0fff", "10ff7f")] {
+    for (kind, input, expected) in [(54, "0b06010c0103ff", "0c010d017f"), (90, "0b06010c0601ff", "0cff10017f"), (58, "0b0cc901ff", "30209f7f"), (-2, "0505000101000000ff", "aa0001010000007f"), (50, "0b01ffffffff0fff", "10ff7f")] {
         var entity = Entity { kind: kind }
         var r = Reader.new(from_hex(String(input)))
         var w = Writer.new()

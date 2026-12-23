@@ -49,7 +49,7 @@ jobs:
       at_once: "27"
       per_machine: "2"
       several: 1.8.9,1.12.2,1.16.5,1.20.1,26.4.1
-      bots: online.js --every-way; refract-e2e.js --at-once 4; textures.js --sounds 1.9.4,1.12.2,1.16.5,1.20.4,26.3 --fresh none --clients none --fetch none --no-asked
+      bots: online.js --every-way; refract-e2e.js --at-once 6 --part 1/2; refract-e2e.js --at-once 6 --part 2/2; textures.js --sounds 1.9.4,1.12.2,1.16.5,1.20.4,26.3 --fresh none --clients none --fetch none --no-asked
 
   checks:
     name: Checks

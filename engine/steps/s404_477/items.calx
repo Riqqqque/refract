@@ -110,11 +110,11 @@ impl Handler<Store> for Equipment {
         var w = Writer.new()
         w.varint(id)
         if ctx.store.kinds.get(id) == some(31) and where == 4 {
-            // Horse chest equipment used to be an integer metadata field.
+            // Horse chest equipment used to be an integer metadata field: iron, gold or diamond. Leather is new, and iron as an item.
             let item = if try ctx.r.present() { try ctx.r.varint() } else { 0 }
             w.u8(16)
             w.varint(1)
-            w.varint(if item >= 792 and item <= 794 { item - 791 } else { 0 })
+            w.varint(if item >= 792 and item <= 794 { item - 791 } else if item == 795 { 1 } else { 0 })
             w.u8(255)
             ctx.to_client("entity_metadata", w)
             return

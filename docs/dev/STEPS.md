@@ -31,6 +31,9 @@ packet name **on the side the packet comes from**, which of five things happens:
 | drop | `t.discard(dir, state, bound, name)` | nothing: the packet ends here | none |
 | custom | `t.custom<H>(dir, state, bound, name)` | runs handler `H` and sends only what it asks for | whatever it does |
 
+A small packet that comes hundreds of times a second can have a leaner handler as well: `t.quick<Q>(dir, state, bound, name)`
+(see "Quick handlers").
+
 **Same is the default** for a packet whose name exists on both sides. You only write down what
 differs. A packet that exists on the source side only and has no row is **unhandled**: your
 step's test fails until it has one.
@@ -89,6 +92,8 @@ What `ctx` gives a handler:
 | `ctx.dir`, `ctx.bound`, `ctx.state` | The direction, the bound and the state the packet was sent in. |
 | `ctx.to_client(name, writer)` | Sends a packet toward the client. |
 | `ctx.to_client_later(name, writer, replaces)` | The same for a large packet that can wait, such as every recipe a player knows. It goes through a few steps in each call, and other packets pass it (`engine/later.calx`). Packets sent this way keep their order. With `replaces` it takes the place of the last one of that name if that one still waits here. |
+| `ctx.to_client_alike(kind, name, writer, places)` | The same for a packet you send hundreds of that differ only in their ID, their place or the like. Only the first of each `kind` goes through the steps (ARCHITECTURE.md, "The engine"). `places` are up to three of `alike.number(at)`, `alike.half(at)`, `alike.doubles(at)`, `alike.floats(at)` and `alike.ids(at)`, with where each begins. Everything else has to be the same in all of a kind. |
+| `ctx.forget_alike()` | What the steps below make of those kinds may be another from now on, as after a respawn, when they forget the entities there were. |
 | `ctx.ask_block(at)` | Asks the host to send the client the block that is at `at` in the server's world. The answer comes later as a `block_change` from the server, or not at all. |
 | `ctx.remember(what)` | Has the host remember a short text about this player, also until another day. |
 | `ctx.recall()` | Asks the host for that text. The answer comes later as a `custom_payload` from the server on the channel `step.MEMORY`, or not at all. |
@@ -119,6 +124,31 @@ Rules that are easy to get wrong:
   count you haven't checked (`ctx.r.count(max)` checks one for you). A handler must not panic:
   no `!` on optionals, no indexing with numbers from the packet, no division by them.
 - A handler does no I/O, doesn't block and keeps nothing of `ctx` after it returns.
+
+### Quick handlers
+
+An entity's step is a dozen bytes, and an evening with twenty older players has tens of thousands of them a minute. Making a
+`Ctx` and taking the storage in and out costs more than such a packet's handler does, at each of the dozens of steps it passes.
+A `Quick` handler gets the storage where it is, the packet and an empty writer, and says what goes on:
+
+```calx
+impl Quick<Store> for StepBy {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if store.stands.contains(id) { return Seen.Full }   // the packet's own handler does it
+        return Seen.Same                                    // it goes on as it is
+    }
+}
+```
+
+- `Seen.Same` sends the packet on as it came, `Seen.Written` what is in `w`, and `Seen.Full` runs the packet's own handler, from
+  the start of the packet.
+- Declare it after that handler: `t.custom<Moved>(…)`, then `t.quick<StepBy>(…)`. Without a handler of its own the quick one is
+  a rewrite and has to manage every packet.
+- Look before you change anything in the storage: after `Full`, and after a failure, the full handler does it again. The full
+  handler also has to manage what the quick one can. It runs alone while later chunks wait (`engine/later.calx`).
+- It can't send a second packet, write a text or read a setting. Use it only for what `node tests/harness/bin/slowest.js` or an
+  evening's report shows to come often.
 
 ### Storage
 

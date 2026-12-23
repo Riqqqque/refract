@@ -82,8 +82,9 @@ struct Shown {
     turn: i32
     /// The ID of the display of its first model. The others follow.
     first: i32
-    /// Which of them are there, a bit for each, and how they are moved.
+    /// Which of them are there, a bit for each, for which of its sides (`Near.sides`), and how they are moved.
     there: i32
+    sides: i32
     moved: (i32, i32, i32, i32)
 }
 
@@ -118,16 +119,10 @@ fn chunk_key(x: i32, z: i32) -> i64 { return (i64(x) << 32) | (i64(z) & 0xFFFFFF
 // A block's key.
 fn key_of(at: Position) -> i64 { return (i64(at.x) << 38) | ((i64(at.z) & 0x3FFFFFF) << 12) | (i64(at.y) & 0xFFF) }
 
-// How far a block's middle is from `eye`, squared and in whole numbers.
-fn far(at: Position, eye: Place) -> i32 {
-    let (x, y, z) = (f64(at.x) + 0.5 - eye.0, f64(at.y) + 0.5 - eye.1, f64(at.z) + 0.5 - eye.2)
-    return i32.saturate(x * x + y * y + z * z)
-}
-
-// How a coat at `at` is moved: which way along each axis, and by which of `RINGS`.
-fn moved(at: Position, eye: Place) -> (i32, i32, i32, i32) {
-    let away = f64(far(at, eye))
-    let ring = RINGS.position(|r| away <= r.0 * r.0) ?? (RINGS.len() - 1)
+// How a coat at `at` is moved whose middle is `away` from `eye`, squared: which way along each axis, and by which of `RINGS`.
+fn moved(at: Position, away: i32, eye: Place) -> (i32, i32, i32, i32) {
+    var ring = 0usize
+    while ring < RINGS.len() - 1 and f64(away) > RINGS[ring].0 * RINGS[ring].0 { ring += 1 }
     if ring == 0 { return (0, 0, 0, 0) }
     return (toward(at.x, eye.0), toward(at.y, eye.1), toward(at.z, eye.2), i32.wrap(ring))
 }
@@ -136,25 +131,34 @@ fn toward(block: i32, eye: f64) -> i32 {
     return if eye > f64(block) + 1.0 { 1 } else if eye < f64(block) { -1 } else { 0 }
 }
 
-// How many displays the block at `at` takes, of which `sides` says what `Coats.sides` does.
-fn takes(sides: i32, at: Position, eye: Place) -> usize {
-    var out = usize.wrap(sides & 7)
-    for side in 1..7 { if (sides >> (side + 2)) & 1 == 1 and faces(side, at, eye) { out += 1usize } }
-    return out
+// Which of the two sides across an axis a player can come to see of a block, before the nearest are looked for again: 1 for the one that
+// faces down, north or west, and 2 for the other. `block` is where it begins on that axis.
+fn seen(block: f64, eye: f64) -> i32 {
+    let near = AGAIN + 0.5
+    return (if eye < block + near { 1 } else { 0 }) | (if eye > block + 1.0 - near { 2 } else { 0 })
 }
 
-// Whether a player can come to see `side` of the block at `at` before the nearest are looked for again.
-fn faces(side: i32, at: Position, eye: Place) -> bool {
-    let near = AGAIN + 0.5
-    return match side {
-        1 => eye.1 < f64(at.y) + near,
-        2 => eye.1 > f64(at.y) + 1.0 - near,
-        3 => eye.2 < f64(at.z) + near,
-        4 => eye.2 > f64(at.z) + 1.0 - near,
-        5 => eye.0 < f64(at.x) + near,
-        6 => eye.0 > f64(at.x) + 1.0 - near,
-        _ => true,
-    }
+// How many bits are set in each number of 6 bits.
+const SEEN: [usize; 64] = [
+    0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4, 1, 2, 2, 3, 2, 3, 3, 4, 2, 3, 3, 4, 3, 4, 4, 5,
+    1, 2, 2, 3, 2, 3, 3, 4, 2, 3, 3, 4, 3, 4, 4, 5, 2, 3, 3, 4, 3, 4, 4, 5, 3, 4, 4, 5, 4, 5, 5, 6,
+]
+
+// A state that has a coat, with what `Coats` says of it.
+struct Kind {
+    state: i32
+    sides: i32
+    item: usize
+    models: List<Model>
+}
+
+// A block with one, `away` from the player's eyes, squared and in whole numbers. `kind` is its place among those there are, and `sides`
+// has a bit for each side the player can come to see, from 1 on in the order of `Model.side`.
+struct Near {
+    away: i32
+    at: Position
+    kind: usize
+    sides: i32
 }
 
 impl Laid {
@@ -227,8 +231,8 @@ impl Laid {
         if self.at == none or (at.0 - mx).abs() > 24.0 or (at.2 - mz).abs() > 24.0 { self.at = some((mx, at.1, mz)) }
     }
 
-    // The nearest blocks with a coat, with their states, nearest or not.
-    fn nearest(self, eye: Place) -> List<(Position, i32)> {
+    // The nearest blocks with a coat.
+    fn nearest(self, eye: Place, kinds: mut List<Kind>) -> List<Near> {
         var sections = List<(i32, i64, usize)>()
         let (cx, cy, cz) = (i32.saturate(eye.0.floor()) >> 4, i32.saturate(eye.1.floor()) >> 4, i32.saturate(eye.2.floor()) >> 4)
         let around = (FAR + 15) / 16
@@ -246,25 +250,59 @@ impl Laid {
         }
         sections.sort_by(|a, b| a.0.cmp(b.0))
         // Most blocks near each other are of a few states.
-        var known = Map<i32, i32>()
-        // How many displays there are at each distance.
-        var counts = List<usize>()
-        for _ in 0..FAR * FAR + 1 { counts.push(0) }
-        var all = List<(i32, Position, i32)>()
+        var known = Map<i32, usize>()
+        var (last, kind) = (-1, 0usize)
+        // How many displays there are at each distance, and how many nearer than `nearer`.
+        var counts: List<usize> = [0; usize.wrap(FAR * FAR + 1)]
+        var (nearer, sure) = (0usize, 0usize)
+        var all = List<Near>()
         for (least, key, i) in sections {
             // Those that are left are all farther off than enough of the others.
-            if all.len() >= MOST and counts[..usize.wrap(least)].sum() >= MOST { break }
+            while nearer < usize.wrap(least) {
+                sure += counts[nearer]
+                nearer += 1
+            }
+            if sure >= MOST { break }
             let found = self.chunks.find(key) else continue
-            let (x, z) = (i32.wrap(key >> 32) * 16, i32.wrap(key) * 16)
+            let (x, y, z) = (i32.wrap(key >> 32) * 16, found[i].section * 16, i32.wrap(key) * 16)
+            // How far the blocks are along each axis, squared, and which of their sides can be seen.
+            var far_x: [f64; 16] = [0.0; 16]
+            var far_y: [f64; 16] = [0.0; 16]
+            var far_z: [f64; 16] = [0.0; 16]
+            var side_x: [i32; 16] = [0; 16]
+            var side_y: [i32; 16] = [0; 16]
+            var side_z: [i32; 16] = [0; 16]
+            for n in 0usize..16 {
+                let (bx, by, bz) = (f64(x + i32.wrap(n)), f64(y + i32.wrap(n)), f64(z + i32.wrap(n)))
+                let (dx, dy, dz) = (bx + 0.5 - eye.0, by + 0.5 - eye.1, bz + 0.5 - eye.2)
+                far_x[n] = dx * dx
+                far_y[n] = dy * dy
+                far_z[n] = dz * dz
+                side_y[n] = seen(by, eye.1)
+                side_z[n] = seen(bz, eye.2) << 2
+                side_x[n] = seen(bx, eye.0) << 4
+            }
             for block in found[i].blocks {
-                let index = block >> 19
-                let at = Position { x: x + (index & 15), y: found[i].section * 16 + (index >> 8), z: z + ((index >> 4) & 15) }
-                let away = far(at, eye)
+                let index = usize.wrap(block >> 19)
+                let (bx, by, bz) = (index & 15, index >> 8, (index >> 4) & 15)
+                let away = i32.saturate(far_x[bx] + far_y[by] + far_z[bz])
                 if away > FAR * FAR { continue }
                 let state = (block >> 3) & 0xFFFF
-                if not known.contains(state) { known.insert(state, self.coats.sides(state)) }
-                counts[usize.wrap(away)] += takes(known.get(state) ?? 0, at, eye)
-                all.push((away, at, state))
+                if state != last {
+                    last = state
+                    if let at = known.get(state) {
+                        kind = at
+                    } else {
+                        kind = kinds.len()
+                        let (item, models) = self.coats.of(state) ?? (0usize, List<Model>())
+                        kinds.push(Kind { state: state, sides: self.coats.sides(state), item: item, models: models })
+                        known.insert(state, kind)
+                    }
+                }
+                let sides = side_x[bx] | side_y[by] | side_z[bz]
+                let there = kinds[kind].sides
+                counts[usize.wrap(away)] += usize.wrap(there & 7) + SEEN[usize.wrap((there >> 3) & sides)]
+                all.push(Near { away: away, at: Position { x: x + i32.wrap(bx), y: y + i32.wrap(by), z: z + i32.wrap(bz) }, kind: kind, sides: sides })
             }
         }
         var (limit, sum) = (0, 0usize)
@@ -273,9 +311,7 @@ impl Laid {
             if sum > MOST { break }
             limit = i32.wrap(d)
         }
-        var out = List<(Position, i32)>()
-        for (away, at, state) in all { if away <= limit { out.push((at, state)) } }
-        return out
+        return all.filter(|n| n.away <= limit)
     }
 
     /// Has the client show the nearest, and no others.
@@ -287,32 +323,39 @@ impl Laid {
         for old in self.left { gone(old, mut out) }
         self.left.clear()
         self.turn = i32.wrap(i64(self.turn) + 1)
-        for (block, state) in self.nearest(eye) {
-            let (item, models) = self.coats.of(state) else continue
-            let key = key_of(block)
-            var there = 0
-            for (i, m) in models.enumerate() { if faces(m.side, block, eye) { there = there | (1 << i32.wrap(i)) } }
-            let way = moved(block, eye)
-            var had = self.shown.get(key)
-            if let old = had {
-                if old.state != state {
+        var kinds = List<Kind>()
+        for near in self.nearest(eye, mut kinds) {
+            if kinds[near.kind].models.is_empty() { continue }
+            let key = key_of(near.at)
+            let state = kinds[near.kind].state
+            let way = moved(near.at, near.away, eye)
+            var (first, was, moved_before) = (0, 0, way)
+            if let old = mut self.shown.find(key) {
+                if old.state == state {
+                    old.turn = self.turn
+                    // Most are as they were.
+                    if old.sides == near.sides and old.moved == way { continue }
+                    first = old.first
+                    was = old.there
+                    moved_before = old.moved
+                } else {
                     gone(old, mut out)
-                    had = none
                 }
             }
-            let first = if let old = had { old.first } else { self.numbers(models.len()) }
-            let (was, moved_before) = if let old = had { (old.there, old.moved) } else { (0, way) }
-            for (i, m) in models.enumerate() {
+            var there = 0
+            for (i, m) in kinds[near.kind].models.enumerate() { if m.side == 0 or (near.sides >> (m.side - 1)) & 1 == 1 { there = there | (1 << i32.wrap(i)) } }
+            if first == 0 { first = self.numbers(kinds[near.kind].models.len()) }
+            for (i, m) in kinds[near.kind].models.enumerate() {
                 let (id, bit) = (first + i32.wrap(i), 1 << i32.wrap(i))
                 if there & bit != 0 and was & bit == 0 {
-                    out.push(Said.Shows(id, block, item, m, way))
+                    out.push(Said.Shows(id, near.at, kinds[near.kind].item, m, way))
                 } else if there & bit == 0 and was & bit != 0 {
                     out.push(Said.Goes(id))
                 } else if there & bit != 0 and moved_before != way {
                     out.push(Said.Moves(id, m.side, way))
                 }
             }
-            self.shown.insert(key, Shown { state: state, turn: self.turn, first: first, there: there, moved: way })
+            self.shown.insert(key, Shown { state: state, turn: self.turn, first: first, there: there, sides: near.sides, moved: way })
         }
         var left = List<i64>()
         for (key, old) in self.shown { if old.turn != self.turn { left.push(key) } }
