@@ -195,6 +195,23 @@ back, and keep their pack. **1.8 to 1.12.2 can't**: Velocity's signed forwarding
 `plugin-resource-pack-url` is for the [newer textures](#newer-textures), which Velocity can't hand out. The server gives them out on the port it listens on, so that port has to be open to players.
 Nobody gets past the proxy that way: whoever tries to join there is turned away. Without the setting the log says what to set, and players see the old blocks and items.
 
+## Bedrock players
+
+Refract is for Java games. For Bedrock players there is a bridge, such as [Bedrock Bridge](https://calcitemc.com/store/plugins/bedrock) with
+[Bedrock Identity](https://calcitemc.com/store/plugins/bedrock_identity), two plugins that go into `plugins/` beside `refract.calcite`. Bedrock players, those on 1.8 to 26.3 and those on 26.4.1
+are then in one world, where they see each other and chat. Bedrock players come in as if on 26.4.1, so Refract changes nothing for them, and they aren't asked about its [textures](#newer-textures).
+
+Set up the bridge as its own page says. Two things matter when Refract is there too:
+
+- **With `require-trusted-plugins=true`** name all three in `calcite.properties`. With only the bridge's two there, Calcite starts without Refract and older games can't join.
+
+  ```properties
+  trusted-plugins=bedrock,bedrock_identity,refract
+  ```
+
+- **Players on 1.19.2 and older can't be heard by anyone**, Bedrock players included, until you [change one setting](#chat-on-a-server-in-online-mode). They hear everybody.
+  Bedrock Bridge without Bedrock Identity asks for that setting to stay as it is, so use both if you want them to chat.
+
 ## A slow server
 
 - **The first start** makes the packs beside everything else. On a slow machine that takes longer, and nothing waits for it. The log may have a line
