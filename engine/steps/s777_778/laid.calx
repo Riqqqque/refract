@@ -134,7 +134,7 @@ pub struct Laid {
 }
 
 // Puts the blocks with a coat near `eye` in `all`, and gives how far off, squared, the last of the nearest is, with `most` displays.
-fn nearest(chunks: Map<i64, List<Coated>>, coats: Coats, most: usize, eye: Place, kinds: mut List<Kind>, all: mut List<Near>, counts: mut List<usize>) -> i32 {
+fn nearest(chunks: Map<i64, List<Coated>>, coats: Coats, most: usize, eye: Place, kinds: mut List<Kind>, all: mut List<Near>, counts: mut List<usize>) -> (i32, i32) {
     var sections = List<(i32, i64, usize)>()
     sections.reserve(128)
     let (cx, cy, cz) = (i32.saturate(eye.0.floor()) >> 4, i32.saturate(eye.1.floor()) >> 4, i32.saturate(eye.2.floor()) >> 4)
@@ -210,13 +210,14 @@ fn nearest(chunks: Map<i64, List<Coated>>, coats: Coats, most: usize, eye: Place
             all.push(Near { away: away, at: Position { x: x + i32.wrap(bx), y: y + i32.wrap(by), z: z + i32.wrap(bz) }, kind: kind, sides: sides })
         }
     }
-    var (limit, sum) = (0, 0usize)
+    var (limit, inner, sum) = (0, 0, 0usize)
     for (d, n) in counts.enumerate() {
         sum += n
         if sum > most { break }
         limit = i32.wrap(d)
+        if sum <= most * 7 / 8 { inner = limit }
     }
-    return limit
+    return (inner, limit)
 }
 
 fn chunk_key(x: i32, z: i32) -> i64 { return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF) }
@@ -374,7 +375,7 @@ impl Laid {
         var kinds = List<Kind>()
         kinds.reserve(KINDS)
         self.nearby.clear()
-        let limit = if self.hidden { 0 } else { nearest(self.chunks, self.coats, self.most, eye, mut kinds, mut self.nearby, mut self.counts) }
+        let (inner, limit) = if self.hidden { (0, 0) } else { nearest(self.chunks, self.coats, self.most, eye, mut kinds, mut self.nearby, mut self.counts) }
         for n in 0usize..self.nearby.len() {
             let near = self.nearby[n]
             if near.away > limit or kinds[near.kind].models.is_empty() { continue }
@@ -397,6 +398,7 @@ impl Laid {
             }
             var there = 0
             for (i, m) in kinds[near.kind].models.enumerate() { if m.side == 0 or (near.sides >> (m.side - 1)) & 1 == 1 { there = there | (1 << i32.wrap(i)) } }
+            if first == 0 and near.away > inner { continue }
             if first == 0 { first = self.numbers(kinds[near.kind].models.len()) }
             for (i, m) in kinds[near.kind].models.enumerate() {
                 let (id, bit) = (first + i32.wrap(i), 1 << i32.wrap(i))
