@@ -1671,6 +1671,6 @@ fn a_floor_of_newer_blocks_comes_a_little_at_a_time() ! Error {
             _ = rig.server("keep_alive", alive)
         }
         assert(spawned >= 256usize, "{client}: {spawned}")
-        assert(most <= 64usize and calls <= 80, "{client}: {most} packets in one of {calls} calls")
+        assert(most <= 100usize and calls <= 40, "{client}: {most} packets in one of {calls} calls")
     }
 }

@@ -13,8 +13,9 @@ import state.{State}
 pub const WORK: i64 = 131072
 
 /// What a step takes for a packet of any size, in bytes of a large one: a small packet costs the call around it, not its bytes. Without it
-/// 174 packets about armor stands (`steps.s777_778.coats`) went down 24 steps in one call to 1.16.5, and on a busy machine that took 21 ms.
-pub const VISIT: i64 = 256
+/// 174 packets about armor stands (`steps.s777_778.coats`) went down 24 steps in one call to 1.16.5. That call took up to 20 ms on GitHub's
+/// machines (run 51237152831), some 2.3 µs a step. With this it is about 2 ms.
+pub const VISIT: i64 = 96
 
 /// A packet on its way: the node it has reached, its ID there, and the state the node was in.
 pub struct Late {
