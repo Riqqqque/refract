@@ -10,6 +10,7 @@ import { largeClient } from '../lib/large-client.js'
 import { both } from '../lib/item-sweep.js'
 import { encodeVarInt as varint, splitFrames } from '../lib/framing.js'
 import { largeServer } from '../lib/large-server.js'
+import { ownTemp } from '../lib/own-temp.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { PACK, PACK_URL, town } from '../lib/town.js'
 import { gameVersionOf, loadVersion, PROTOCOLS, toProtocol } from '../lib/versions.js'
@@ -46,6 +47,7 @@ const SPRINT = 20
 const { join, cases, stay } = largeServer()
 const walk = [...join, ...stay(160)]
 const input = Buffer.concat([...join, ...cases.flatMap(c => c.frames)])
+ownTemp()
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-slowest-'))
 
 function run (protocol, bound, sent, more) {

@@ -1,10 +1,10 @@
 // One offline connection. The supplement provides the wire codec in both
 // directions, including login options and the version-specific teleport reply.
-import fs from 'node:fs'
 import net from 'node:net'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import { encodeVarInt, frame, readVarInt } from './framing.js'
+import { limitedLog } from './proc.js'
 import { parsePacket, serializePacket } from './protocol.js'
 import { textFaults } from './strict-text.js'
 
@@ -50,7 +50,7 @@ export class ModernClient {
     this.threshold = -1
     this.buffer = Buffer.alloc(0)
     this.start = Date.now()
-    this.trace = trace ? fs.openSync(trace, 'w') : null
+    this.trace = trace ? limitedLog(trace) : null
     this.socket = new net.Socket()
     this.socket.setNoDelay()
     this.socket.on('error', err => { this.failure ??= err })
@@ -58,7 +58,7 @@ export class ModernClient {
       this.report.ended = this.leaving ? 'client quit' : 'socket closed'
       if (this.buffer.length) this.failure ??= new Error('connection ended during a frame')
       if (!this.leaving) this.failure ??= new Error('unexpected end in ' + this.state)
-      if (this.trace !== null) fs.closeSync(this.trace)
+      this.trace?.close()
       resolve()
     }))
     this.socket.on('data', chunk => {
@@ -72,7 +72,7 @@ export class ModernClient {
   }
 
   log (way, name, data) {
-    if (this.trace !== null) fs.writeSync(this.trace, `${Date.now() - this.start} ${way} ${this.state} ${name} ${detail(name, data)}\n`)
+    if (this.trace) this.trace.line(`${Date.now() - this.start} ${way} ${this.state} ${name} ${detail(name, data)}`)
   }
 
   connect () {

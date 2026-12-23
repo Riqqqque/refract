@@ -2,9 +2,9 @@
 // stage by stage, each with a timeout. See docs/dev/TESTING.md, "bot".
 
 import { randomUUID } from 'node:crypto'
-import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
+import { limitedLog } from './proc.js'
 import { packetTable } from './protocol.js'
 import { textFaults } from './strict-text.js'
 import { Attributes } from './strict-attributes.js'
@@ -121,12 +121,10 @@ function traceValue (data) {
  */
 export function traceClient (client, file, identity) {
   const t0 = Date.now()
-  const fd = file ? fs.openSync(file, 'w') : null
-  let open = true
+  const log = file ? limitedLog(file) : null
   const line = (dir, state, name, data) => {
-    if (!open) return
     const fields = TRACE_BRIEF.has(name) ? '' : ' ' + traceValue(data)
-    fs.writeSync(fd, `${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}\n`)
+    log.line(`${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}`)
   }
   if (file) client.on('packet', (data, meta) => line('S>C', meta.state, meta.name, data))
   const write = client.write
@@ -135,7 +133,7 @@ export function traceClient (client, file, identity) {
     if (file) line('C>S', client.state, name, params)
     return write.call(this, name, params)
   }
-  if (file) client.once('end', () => { open = false; try { fs.closeSync(fd) } catch {} })
+  if (file) client.once('end', () => log.close())
 }
 
 // The pre-flattening registry uses mixed-case mob names and 1.13 has

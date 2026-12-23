@@ -12,8 +12,8 @@
 
 import net from 'node:net'
 import zlib from 'node:zlib'
-import fs from 'node:fs'
 import { loadVersion } from './versions.js'
+import { limitedLog } from './proc.js'
 import { parsePacket } from './protocol.js'
 import { readVarInt } from './framing.js'
 
@@ -36,7 +36,7 @@ class Side {
 export async function startTap ({ listenPort, backendPort, host = '127.0.0.1', version, traceFile = null }) {
   const versionData = loadVersion(version, { prefer: 'supplement' })
   const t0 = Date.now()
-  const trace = traceFile ? fs.openSync(traceFile, 'w') : null
+  const trace = traceFile ? limitedLog(traceFile) : null
   const summary = {
     version: versionData.protocol,
     connections: 0,
@@ -63,7 +63,7 @@ export async function startTap ({ listenPort, backendPort, host = '127.0.0.1', v
     }
     if (trace) {
       const dir = side.dir === 'toServer' ? 'C>S' : 'S>C'
-      fs.writeSync(trace, `${String(Date.now() - t0).padStart(6)} ${dir} ${side.state} ${name} ${r.size}${ok ? '' : ` FAIL ${r.error}`}\n`)
+      trace.line(`${String(Date.now() - t0).padStart(6)} ${dir} ${side.state} ${name} ${r.size}${ok ? '' : ` FAIL ${r.error}`}`)
     }
     return { name: r.name, data: ok ? r.data : null }
   }
@@ -165,7 +165,7 @@ export async function startTap ({ listenPort, backendPort, host = '127.0.0.1', v
     async close () {
       for (const s of sockets) s.destroy()
       await new Promise(resolve => server.close(resolve))
-      if (trace) fs.closeSync(trace)
+      trace?.close()
     }
   }
 }
