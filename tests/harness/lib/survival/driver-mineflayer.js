@@ -94,7 +94,7 @@ const WINDOW = /^(?:open_window|open_horse_window|close_window|craft_progress_ba
 const hidden = (name, p) => WINDOW.test(name) || (/^(?:window_items|set_slot)$/.test(name) && p.windowId > 0)
 
 export class MineflayerDriver {
-  /** `account` is `{ id, keys }` for a player who signs what they say. */
+  /** `account` is `{ id, keys }` for a player who has a key for their chat, from 1.19 on. */
   constructor ({ port, protocol, username, trace, report, log, account = null }) {
     Object.assign(this, { port, protocol, username, trace, report, log, account })
     this.lift = consoleLiftFor('calcite', protocol)
@@ -132,7 +132,7 @@ export class MineflayerDriver {
     this.Item = require('prismarine-item')(bot.registry)
     const client = this.wire = bot._client
     correctPackets(client, protocol)
-    if (this.account) signChat(client, this.account.id, this.account.keys)
+    if (this.account) signChat(client, protocol, this.account.id, this.account.keys)
     let versionData = null
     try { versionData = loadVersion(protocol) } catch {}
     const watch = state => watchParser(client.deserializer, { versionData, state }, report.parseErrors)

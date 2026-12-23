@@ -162,12 +162,11 @@ run(async () => {
     const from = one.at().x
     await one.client.walkTo(from + 3, one.at().z)
     await check('.BedOne came nowhere', () => Math.abs(one.at().x - from) > 1, 0)
-    for (const o of older) {
-      await check(`${o.name} doesn't see where .BedOne went`, () => {
-        const at = o.client.bot.players['.BedOne']?.entity?.position
-        return at && Math.hypot(at.x - one.at().x, at.z - one.at().z) < 0.5
-      })
-    }
+    // All at once and not for long: every 20 seconds the server says where everybody is, and then a step taken wrong no longer shows.
+    await Promise.all(older.map(o => check(`${o.name} doesn't see where .BedOne went`, () => {
+      const at = o.client.bot.players['.BedOne']?.entity?.position
+      return at && Math.hypot(at.x - one.at().x, at.z - one.at().z) < 0.5
+    }, 4000)))
 
     for (const speaker of everyone) {
       const line = `hello ${randomBytes(4).toString('hex')}`
@@ -177,7 +176,7 @@ run(async () => {
         await check(`${speaker.name} was heard without a signature`, () => !everyone.some(p => p !== speaker && hears(p, line)), 0)
         continue
       }
-      for (const p of everyone) if (p !== speaker) await check(`${p.name} doesn't hear ${speaker.name}`, () => hears(p, line))
+      await Promise.all(everyone.filter(p => p !== speaker).map(p => check(`${p.name} doesn't hear ${speaker.name}`, () => hears(p, line))))
     }
 
     await one.client.quit()

@@ -207,14 +207,13 @@ export function correctPackets (client, protocol) {
 }
 
 /**
- * Lets `client` of 1.19.3 or newer sign what it says with `keys` (chat-keys.js), also on the next server of a proxy: the game begins a
- * new session there and forgets what it has seen, and the library does neither.
+ * Gives `client` its `keys` (chat-keys.js). 1.19 to 1.19.2 show theirs as they log in, and have no chat session. 1.19.3 and newer sign what
+ * they say, also on the next server of a proxy: the game begins a new session there and forgets what it has seen, and the library does neither.
  */
-export function signChat (client, id, keys) {
+export function signChat (client, protocol, id, keys) {
   client.profileKeys = keys
   client.session = { selectedProfile: { id: id.replaceAll('-', '') } }
-  // 1.19 to 1.19.2 show their key as they log in, and have no chat session.
-  if (client.protocolVersion < 761) return
+  if (protocol < 761) return
   let first = true
   client.on('login', () => {
     // The library's own.
