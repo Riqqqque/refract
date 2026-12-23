@@ -3,7 +3,7 @@
 /// player bumps into, aims at, clicks and digs is the stand-in, because nothing can touch a display. It is there for the eye only.
 ///
 /// This remembers where such blocks are, and shows the coats of the nearest ones: each display is an entity, and a game draws
-/// some hundred of them without a player noticing, but not all of a city's. Those farther off look like the stand-in.
+/// a thousand of them without a player noticing, but not all of a city's. Those farther off look like the stand-in.
 ///
 /// **Light.** A display is as bright as the place it is in. A side that fills the whole of the block's keeps light out of it, so
 /// it is a model of its own whose display is in the place beside the block, and only there while the player can be on that side.
@@ -20,7 +20,7 @@ import wire.{Position}
 pub type Place = (f64, f64, f64)
 
 /// How many displays there are at most, and how far from the player's eyes the middle of a block may be that has some.
-const MOST: usize = 512
+const MOST: usize = 1024
 const FAR: i32 = 32
 
 /// How far the player goes until the nearest are looked for anew.
@@ -30,8 +30,10 @@ const AGAIN: f64 = 1.0
 const EYES: f64 = 1.62
 
 /// How far a coat is moved toward the player along each axis, in blocks, up to so many blocks from their eyes. A game's depth has 24 bits and
-/// starts 0.05 blocks from the eye, so at `d` blocks it tells apart what is `d * d / 840000` from each other. Each of these is four times that.
-pub const RINGS: [(f64, f64); 4] = [(6.0, 0.0), (12.0, 0.0008), (24.0, 0.003), (48.0, 0.012)]
+/// starts 0.05 blocks from the eye, so at `d` blocks it tells apart what is `d * d / 840000` from each other. With what a coat is larger by itself
+/// (`GROW` in tools/textures/coats.js) each of these is twice that at its far end. They can't be more: where one ends, the coat farther off
+/// stands out by the difference, and its dark side shows as a row of dots.
+pub const RINGS: [(f64, f64); 5] = [(8.0, 0.0), (12.0, 0.0002), (17.0, 0.0005), (24.0, 0.0012), (34.0, 0.0026)]
 
 /// The first of our own IDs, of which `s776_777` and `s761_762` have others: from this one up to `LAST_ID`.
 const FIRST_ID: i32 = -805306368
@@ -410,7 +412,7 @@ fn a_coat_farther_off_is_nearer_to_the_player() {
     laid.went((-20.5, 70.0, 0.5))
     let said = laid.look()
     assert(told(said) == (0usize, 1usize, 0usize))
-    for one in said { if let Said.Moves(_, _, way) = one { assert(way == (-1, 1, 0, 3)) } }
+    for one in said { if let Said.Moves(_, _, way) = one { assert(way == (-1, 1, 0, 4)) } }
     // Too far, and back again.
     laid.went((-40.5, 70.0, 0.5))
     assert(told(laid.look()) == (0usize, 0usize, 1usize))
@@ -428,12 +430,12 @@ fn only_the_nearest_have_one() {
     assert(shows <= MOST and shows > MOST - 40usize, "{shows}")
     for (key, _) in laid.shown {
         let (x, z) = (i32.wrap(key >> 38), i32.wrap((key << 26) >> 38))
-        assert(x * x + z * z < 18 * 18, "{x} {z}")
+        assert(x * x + z * z < 20 * 20, "{x} {z}")
     }
     // One step on, and most of them stay.
     laid.went((1.6, 64.0, 0.5))
     let (new, _, old) = told(laid.look())
-    assert(new > 0usize and new < 80usize and old < 80usize, "{new} {old}")
+    assert(new > 0usize and new < 120usize and old < 120usize, "{new} {old}")
 }
 
 @test
