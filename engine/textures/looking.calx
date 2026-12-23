@@ -66,10 +66,12 @@ pub interface Host {
 
 const FOLDER: str = "textures/theirs"
 const NOW: str = "theirs"
+/// What only the steps need is apart: a question comes with every player, and reading all of that takes a hundred times as long as the rest.
+const WORK: str = "theirs work"
 
 /// How many bytes of the files in Refract's pack a step reads, of up to a million there are. After a step that was lost it is a quarter of
 /// that, and so on.
-const ROOM: usize = 150000
+const ROOM: usize = 60000
 
 /// The numbers that go with what is asked for: this, 4 bits for the step the answer is for, 6 for the job and 14 for the turn.
 pub const STEP: u32 = 0x56000000
@@ -130,13 +132,8 @@ struct Now {
     whole: bool = false
     /// How much of its end was asked for.
     end: usize = 0
-    /// Of the job under way: the next piece, the checksum of those before and what was left of them, the files of Refract's that weren't in the list so far, and those that were.
+    /// Of the job under way: the next piece.
     piece: usize = 0
-    sum: List<u8> = List<u8>()
-    rest: List<u8> = List<u8>()
-    ours: List<u64> = List<u64>()
-    found: List<String> = List<String>()
-    search: Search = Search {}
     /// The turns so far, so that no two have the same number.
     turn: u32 = 0
     /// The looks so far, and how many there were as it last moved.
@@ -166,14 +163,6 @@ impl Now {
         for on in [self.parts, self.whole] { w.bool(on) }
         for n in [self.size, self.start, self.len, self.count, self.end, self.piece] { w.u64(u64(n)) }
         for n in [u64(self.waits), u64(self.turn), self.looks, self.moved, self.row, self.slow, self.lost, self.last, self.before] { w.u64(n) }
-        self.search.write(mut w)
-        w.varint(i32.wrap(self.ours.len()))
-        for name in self.ours { w.u64(name) }
-        w.varint(i32.wrap(self.found.len()))
-        for path in self.found { w.string(path, MAX_STRING) }
-        w.varint(i32.wrap(self.sum.len()))
-        w.raw(self.sum)
-        w.raw(self.rest)
         return w.into_bytes()
     }
 
@@ -205,12 +194,6 @@ impl Now {
         now.lost = try r.u64()
         now.last = try r.u64()
         now.before = try r.u64()
-        now.search = try Search.read(mut r)
-        for _ in 0usize..(try r.count(65536)) { now.ours.push(try r.u64()) }
-        for _ in 0usize..(try r.count(65536)) { now.found.push(try r.string(MAX_STRING)) }
-        let sum_len = try r.count(20)
-        now.sum = try r.bytes(sum_len)
-        now.rest = r.rest()
         return now
     }
 
@@ -223,6 +206,47 @@ impl Now {
 fn recalled<H: Host>(h: H) -> Now {
     let ok(now) = Now.read(h.recall(String(NOW))) else return Now {}
     return now
+}
+
+/// How far the job under way has come with the files of the two packs.
+struct Work {
+    /// The checksum of the pieces so far and what was left of them, the files of Refract's that weren't in the list so far, and those that were.
+    sum: List<u8> = List<u8>()
+    rest: List<u8> = List<u8>()
+    ours: List<u64> = List<u64>()
+    found: List<String> = List<String>()
+    search: Search = Search {}
+}
+
+impl Work {
+    fn write(self) -> List<u8> {
+        var w = Writer.new()
+        self.search.write(mut w)
+        w.varint(i32.wrap(self.ours.len()))
+        for name in self.ours { w.u64(name) }
+        w.varint(i32.wrap(self.found.len()))
+        for path in self.found { w.string(path, MAX_STRING) }
+        w.varint(i32.wrap(self.sum.len()))
+        w.raw(self.sum)
+        w.raw(self.rest)
+        return w.into_bytes()
+    }
+
+    fn read(bytes: own List<u8>) -> Work ! WireError {
+        var r = Reader.new(bytes)
+        var work = Work { search: try Search.read(mut r) }
+        for _ in 0usize..(try r.count(65536)) { work.ours.push(try r.u64()) }
+        for _ in 0usize..(try r.count(65536)) { work.found.push(try r.string(MAX_STRING)) }
+        let sum_len = try r.count(20)
+        work.sum = try r.bytes(sum_len)
+        work.rest = r.rest()
+        return work
+    }
+}
+
+fn work_of<H: Host>(h: H) -> Work ! String {
+    let ok(work) = Work.read(h.recall(String(WORK))) else fail String("what was found so far is gone")
+    return work
 }
 
 fn piece_file(piece: usize) -> String {
@@ -276,11 +300,6 @@ fn next<H: Host>(h: mut H, now: mut Now) {
         now.row = 0
         now.slow = 0
         now.piece = 0
-        now.sum = []
-        now.rest = []
-        now.ours = []
-        now.found = []
-        now.search = Search {}
         if now.url != now.jobs[at].url or not now.whole {
             now.url = now.jobs[at].url.copy()
             now.whole = false
@@ -366,7 +385,7 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, answer: Answer) 
             if not answer.ok {
                 fail "Refract's own can't be read: {answer.error}"
             }
-            now.ours = try ours_in(answer.data)
+            h.remember(String(WORK), Work { ours: try ours_in(answer.data) }.write())
             try list_on(mut h, mut now, at)
         },
         FILES => {
@@ -398,9 +417,11 @@ fn go_on<H: Host>(h: mut H, now: mut Now, step: u32, at: usize, answer: Answer) 
             }
             let looks = looks_for(now.jobs[at].protocol)
             let bases = h.bases(looks)
-            if try now.search.go_on(looks, answer.data.copy(), now.found, |from: i32, count: i32, by: i32| h.names(from, count, by), bases, ROOM >> u32.wrap(2 * now.slow)) {
-                done(mut h, mut now, at, looks)
+            var work = try work_of(h)
+            if try work.search.go_on(looks, answer.data.copy(), work.found, |from: i32, count: i32, by: i32| h.names(from, count, by), bases, ROOM >> u32.wrap(2 * now.slow)) {
+                done(mut h, mut now, at, looks, work)
             } else {
+                h.remember(String(WORK), work.write())
                 try go(mut h, mut now, SEARCH, at)
             }
         },
@@ -420,40 +441,51 @@ fn list_on<H: Host>(h: mut H, now: mut Now, at: usize) ! String {
 
 // Goes through the next piece of the list.
 fn through<H: Host>(h: mut H, now: mut Now, at: usize, piece: List<u8>) ! String {
-    now.sum = sum_on(now.sum, piece)
-    try shared(mut now.rest, piece, mut now.ours, mut now.found)
+    var work = try work_of(h)
+    work.sum = sum_on(work.sum, piece)
+    try shared(mut work.rest, piece, mut work.ours, mut work.found)
     now.piece += 1
     if now.piece * PIECE < now.len {
+        h.remember(String(WORK), work.write())
         try list_on(mut h, mut now, at)
         return
     }
-    if not now.rest.is_empty() {
+    if not work.rest.is_empty() {
         fail String("its list of files can't be read")
     }
     now.whole = true
-    now.ours = []
+    if work.found.is_empty() {
+        // The server's pack changes nothing that Refract's has.
+        let looks = looks_for(now.jobs[at].protocol)
+        done(mut h, mut now, at, looks, work)
+        return
+    }
+    work.ours = []
+    h.remember(String(WORK), work.write())
     try go(mut h, mut now, SEARCH, at)
 }
 
-fn done<H: Host>(h: mut H, now: mut Now, at: usize, looks: Looks) {
+fn done<H: Host>(h: mut H, now: mut Now, at: usize, looks: Looks, work: Work) {
     let (url, protocol) = (now.jobs[at].url.copy(), now.jobs[at].protocol)
     if protocol >= SEVERAL_PACKS {
-        let left = looks.items.len() - now.search.hidden.items.len()
+        let left = looks.items.len() - work.search.hidden.items.len()
         h.say("Beside the server's own resource pack, players on {describe(protocol)} see {left} of {looks.items.len()} newer items as they are")
     }
     // Where the game holds several packs it reads the lists of all.
-    let trims = protocol < SEVERAL_PACKS and now.found.contains(String(ATLAS))
-    let found = left_message(some(Hidden { items: now.search.hidden.items.copy(), runs: now.search.hidden.runs.copy(), trims: trims }))
+    let trims = protocol < SEVERAL_PACKS and work.found.contains(String(ATLAS))
+    let found = left_message(some(Hidden { items: work.search.hidden.items.copy(), runs: work.search.hidden.runs.copy(), trims: trims }))
     h.remember(answer_of(at), found)
+    h.remember(String(WORK), [])
     now.jobs[at].stage = Stage.Done
     tell(mut h, mut now, at, found)
-    if protocol < SEVERAL_PACKS { h.join(url, protocol, Own { list: mark(now.sum), size: now.size, start: now.start, len: now.len, count: now.count, parts: now.parts }) }
+    if protocol < SEVERAL_PACKS { h.join(url, protocol, Own { list: mark(work.sum), size: now.size, start: now.start, len: now.len, count: now.count, parts: now.parts }) }
     next(mut h, mut now)
 }
 
 fn failed<H: Host>(h: mut H, now: mut Now, at: usize, why: String) {
     h.warn("Players on {describe(now.jobs[at].protocol)} see stand-ins for newer items: Refract can't tell which files the server's own resource pack has ({why})")
     now.jobs[at].stage = Stage.Failed
+    h.remember(String(WORK), [])
     tell(mut h, mut now, at, left_message(none))
 }
 
@@ -587,6 +619,8 @@ impl Pretend {
             for (what, number) in self.now { self.asked.push((what.copy(), number)) }
         }
         self.now = []
+        // Every player's question reads this and writes it, several of them in one tick.
+        if let small = self.kept.find(String(NOW)) { assert(small.len() < 1000, "{small.len()} bytes") }
     }
 
     // Runs the server until there's nothing left to do. Gives the ticks it took.
