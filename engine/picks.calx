@@ -103,13 +103,13 @@ pub struct Told {
     pub client: List<Sent> = []
 }
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are
 /// `clientbound` and `serverbound`. None if it doesn't pick by itself.
-pub fn picks(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Picks? {
+pub fn picks(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Picks? {
     if client >= ASKS_FROM or server != NEWEST { return none }
     let maps = load()
     let down = maps.chain(server, client) else return none

@@ -77,7 +77,7 @@ pub struct Poured {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
 /// `serverbound`. None if its items reach as far as the server's.
-pub fn pours(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Pours? {
+pub fn pours(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Pours? {
     if client >= REACHES_ALIKE_FROM or server != NEWEST { return none }
     let use = serverbound.position(|n| n == "use_item") else return none
     let done = clientbound.position(|n| n == "acknowledge_player_digging") else return none

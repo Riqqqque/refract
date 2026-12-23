@@ -1,0 +1,495 @@
+/// What lies on the shelves around a player whose game has none (1.21.8 and older), and which of it is shown. Such a game has a stand-in
+/// for the shelf, and each thing on it is an item on display there (`shelves`).
+///
+/// A shelf's facing is in its block and what lies on it in its block entity, so both are remembered, for every chunk the client has. Only
+/// what is in the chunks around the player's is shown, and not more than a game draws without a player noticing.
+module steps.s777_778.shelved
+
+import gen.shelved.{NAMES}
+import std.nbt.{Tag}
+import wire.{MAX_STRING, Position, Reader, Writer}
+
+/// The states of the 13 shelves of 26.4, and how many each way it faces has (minecraft-data): north, south, west and east, in this order.
+const FIRST_STATE: i32 = 4092
+const LAST_STATE: i32 = 4923
+const STATES: i32 = 64
+const STATES_A_WAY: i32 = 16
+
+/// A shelf in 26.4's `block_entity_type` (registry report).
+pub const SHELF: i32 = 39
+
+/// How many things lie on a shelf.
+pub const PLACES: usize = 3
+
+/// How many are shown at most, to a game that has displays and to one before 1.19.4, which gets two entities for each, and how many
+/// chunks from the player's.
+const MOST: usize = 512
+const MOST_BEFORE: usize = 192
+const FAR: i32 = 2
+
+/// The first and last of our own IDs. `laid` has those below.
+const FIRST_ID: i32 = -537919488
+const LAST_ID: i32 = -536870913
+
+/// 26.4's components that say what an item looks like (registry report), where a stack in a block entity has them by name.
+const GLINT: i32 = 21
+const ITEM_MODEL: i32 = 10
+const CUSTOM_MODEL_DATA: i32 = 17
+const DYED_COLOR: i32 = 48
+const POTION_CONTENTS: i32 = 54
+const PROFILE: i32 = 73
+
+/// The `potion` registry of 26.4 (registry report).
+const POTIONS: str = "water mundane thick awkward night_vision long_night_vision invisibility long_invisibility leaping long_leaping strong_leaping fire_resistance long_fire_resistance swiftness long_swiftness strong_swiftness slowness long_slowness strong_slowness turtle_master long_turtle_master strong_turtle_master water_breathing long_water_breathing healing strong_healing harming strong_harming poison long_poison strong_poison regeneration long_regeneration strong_regeneration strength long_strength strong_strength weakness long_weakness luck slow_falling long_slow_falling wind_charged weaving oozing infested freezing long_freezing"
+
+/// A thing on a shelf: item `item` of 26.4, as a stack.
+pub struct Thing {
+    pub item: i32
+    pub stack: List<u8>
+}
+
+struct Shelf {
+    at: Position
+    facing: i32
+    /// Whether things stand on the board, or are in the middle.
+    low: bool
+    on: List<Thing?>
+    /// The ID of the display of the first place. The others follow.
+    first: i32
+    /// Which places have a display, and which of these show something else than what is there now, a bit for each.
+    there: i32
+    stale: i32
+}
+
+/// What the client is to be told.
+pub enum Word {
+    /// Display `id` shows this thing on the shelf at `at` that faces `facing`, in place `place`, on the board if `low`. It is new if the last is true.
+    Shows(i32, Position, i32, i32, bool, Thing, bool)
+    Goes(i32)
+}
+
+pub struct Shelves {
+    /// Whether the client is one that needs them shown.
+    serves: bool
+    most: usize
+    chunks: Map<i64, List<Shelf>>
+    /// The chunks in which something is shown, and how many displays there are.
+    shown: List<i64>
+    count: usize
+    /// The displays of what is no longer there.
+    left: List<i32>
+    /// The chunk the player is in, and whether what is around may be another since the client was told.
+    center: (i32, i32)?
+    due: bool
+    next: i32
+}
+
+fn chunk_key(x: i32, z: i32) -> i64 { return (i64(x) << 32) | (i64(z) & 0xFFFFFFFF) }
+
+/// The way a shelf in state `state` faces, none if it isn't one.
+fn facing_of(state: i32) -> i32? {
+    if state < FIRST_STATE or state > LAST_STATE { return none }
+    return some((state - FIRST_STATE) % STATES / STATES_A_WAY)
+}
+
+impl Shelf {
+    fn new(at: Position, facing: i32) -> Shelf {
+        return Shelf { at: at, facing: facing, low: false, on: [none, none, none], first: 0, there: 0, stale: 0 }
+    }
+
+    // What its block entity says of it.
+    fn fill(mut self, data: Tag) {
+        let Tag.Compound(m) = data else return
+        let low = (number_in(m, "align_items_to_bottom") ?? 0) != 0
+        var now: List<Thing?> = [none, none, none]
+        if let items = m.find(String("Items")) {
+            if let Tag.List(list) = items {
+                for one in list {
+                    let Tag.Compound(stack) = one else continue
+                    let place = i32.wrap(number_in(stack, "Slot") ?? -1)
+                    if place < 0 or place >= i32.wrap(PLACES) { continue }
+                    now[usize.wrap(place)] = thing(stack)
+                }
+            }
+        }
+        for i in 0usize..PLACES {
+            let same = if let (a, b) = both(self.on[i], now[i]) { a.item == b.item and a.stack == b.stack } else { self.on[i] == none and now[i] == none }
+            if not same or low != self.low { self.stale = self.stale | (1 << i32.wrap(i)) }
+        }
+        self.low = low
+        self.on = now
+    }
+
+    // Takes what is shown of it out of the count, and gives the displays.
+    fn off(mut self, out: mut List<i32>) -> usize {
+        var n = 0usize
+        for i in 0..i32.wrap(PLACES) {
+            if (self.there >> i) & 1 == 0 { continue }
+            out.push(self.first + i)
+            n += 1
+        }
+        self.there = 0
+        return n
+    }
+}
+
+fn both(a: Thing?, b: Thing?) -> (Thing, Thing)? {
+    let x = a else return none
+    let y = b else return none
+    return some((x.copy(), y.copy()))
+}
+
+impl Shelves {
+    pub fn new() -> Shelves {
+        return Shelves { serves: false, most: MOST, chunks: Map<i64, List<Shelf>>(), shown: [], count: 0, left: [], center: none, due: false, next: FIRST_ID }
+    }
+
+    /// The client is one of protocol `client`: 1.21.9 has shelves.
+    pub fn serve(mut self, client: i32) {
+        self.serves = client < 773
+        self.most = if client < 762 { MOST_BEFORE } else { MOST }
+    }
+
+    /// A chunk arrived whole, whose sections `r` is at, `from` the block with this y up. `found` are the block entities of its shelves.
+    pub fn load(mut self, x: i32, z: i32, from: i32, r: mut Reader, found: List<(Position, Tag)>) ! Error {
+        self.unload(x, z)
+        if found.is_empty() { return }
+        var wanted = List<(i32, i32)>()
+        for (at, _) in found { wanted.push(((at.y - from) >> 4, ((at.y - from) & 15) << 8 | (at.z & 15) << 4 | (at.x & 15))) }
+        let states = try states_at(mut r, wanted)
+        var all = List<Shelf>()
+        for (i, (at, data)) in found.enumerate() {
+            let facing = facing_of(states[i]) else continue
+            var shelf = Shelf.new(at, facing)
+            shelf.fill(data)
+            all.push(shelf)
+        }
+        if all.is_empty() { return }
+        self.chunks.insert(chunk_key(x, z), all)
+        self.due = true
+    }
+
+    /// Whether the client needs what is on a shelf shown.
+    pub fn wants(self) -> bool { return self.serves }
+
+    /// The client forgot a chunk.
+    pub fn unload(mut self, x: i32, z: i32) {
+        if self.chunks.is_empty() { return }
+        var gone = self.chunks.remove(chunk_key(x, z)) else return
+        for i in 0usize..gone.len() { self.count -= gone[i].off(mut self.left) }
+        if not self.left.is_empty() { self.due = true }
+    }
+
+    /// The block at `at` is `state` now.
+    pub fn set(mut self, at: Position, state: i32) {
+        if not self.serves { return }
+        let facing = facing_of(state)
+        let key = chunk_key(at.x >> 4, at.z >> 4)
+        if facing == none and (self.chunks.is_empty() or not self.chunks.contains(key)) { return }
+        var all = self.chunks.remove(key) ?? List<Shelf>()
+        let i = all.position(|s| s.at == at) ?? all.len()
+        if let way = facing {
+            if i == all.len() {
+                all.push(Shelf.new(at, way))
+            } else if all[i].facing != way {
+                all[i].facing = way
+                all[i].stale = 7
+                self.due = true
+            }
+        } else if i < all.len() {
+            self.count -= all[i].off(mut self.left)
+            _ = all.remove(i)
+            self.due = true
+        }
+        if not all.is_empty() { self.chunks.insert(key, all) }
+    }
+
+    /// This is the block entity of the shelf at `at` now.
+    pub fn fill(mut self, at: Position, data: Tag) {
+        let all = mut self.chunks.find(chunk_key(at.x >> 4, at.z >> 4)) else return
+        let i = all.position(|s| s.at == at) else return
+        all[i].fill(data)
+        self.due = true
+    }
+
+    /// The player is in chunk `x`, `z`.
+    pub fn went(mut self, x: i32, z: i32) {
+        if self.center == some((x, z)) { return }
+        self.center = some((x, z))
+        if not self.chunks.is_empty() or not self.left.is_empty() { self.due = true }
+    }
+
+    /// The client is in another world, with no chunks yet. What it was shown goes once the first of them are there, if its game still has it.
+    pub fn leave(mut self) {
+        for key in self.shown {
+            let all = mut self.chunks.find(key) else continue
+            for i in 0usize..all.len() { _ = all[i].off(mut self.left) }
+        }
+        self.shown.clear()
+        self.count = 0
+        self.chunks.clear()
+        self.center = none
+        self.due = not self.left.is_empty()
+    }
+
+    /// What the client has to be told so that it shows what lies around the player, and nothing else. What goes comes first.
+    pub fn look(mut self) -> List<Word> {
+        var out = List<Word>()
+        if not self.due { return out }
+        let (cx, cz) = self.center else return out
+        self.due = false
+        for key in self.shown {
+            if (i32.wrap(key >> 32) - cx).abs() <= FAR and (i32.wrap(key) - cz).abs() <= FAR { continue }
+            let all = mut self.chunks.find(key) else continue
+            for i in 0usize..all.len() { self.count -= all[i].off(mut self.left) }
+        }
+        for id in self.left { out.push(Word.Goes(id)) }
+        self.left.clear()
+        self.shown.clear()
+        var fresh = List<Word>()
+        for ring in 0..FAR + 1 {
+            for x in cx - ring..cx + ring + 1 {
+                for z in cz - ring..cz + ring + 1 {
+                    if (x - cx).abs().max((z - cz).abs()) != ring { continue }
+                    let key = chunk_key(x, z)
+                    let all = mut self.chunks.find(key) else continue
+                    for i in 0usize..all.len() {
+                        for n in 0..i32.wrap(PLACES) {
+                            let bit = 1 << n
+                            let had = all[i].there & bit != 0
+                            let lies = all[i].on[usize.wrap(n)].copy()
+                            if let there = lies {
+                                if had and all[i].stale & bit == 0 { continue }
+                                if not had {
+                                    if self.count >= self.most { continue }
+                                    if all[i].first == 0 {
+                                        if self.next > LAST_ID - i32.wrap(PLACES) { self.next = FIRST_ID }
+                                        all[i].first = self.next
+                                        self.next += i32.wrap(PLACES)
+                                    }
+                                    self.count += 1
+                                    all[i].there = all[i].there | bit
+                                }
+                                fresh.push(Word.Shows(all[i].first + n, all[i].at, all[i].facing, n, all[i].low, there, not had))
+                            } else if had {
+                                self.count -= 1
+                                all[i].there = all[i].there & ~bit
+                                out.push(Word.Goes(all[i].first + n))
+                            }
+                        }
+                        all[i].stale = 0
+                    }
+                    self.shown.push(key)
+                }
+            }
+        }
+        out.extend(fresh)
+        return out
+    }
+}
+
+// The states of the blocks `wanted`, each a section, counted from the bottom, and a place in it, in the chunk data `r` is at (`chunk`).
+fn states_at(r: mut Reader, wanted: List<(i32, i32)>) -> List<i32> ! Error {
+    var out: List<i32> = []
+    for _ in wanted { out.push(-1) }
+    var section = 0
+    while r.left() > 0usize {
+        // How many blocks and fluids there are.
+        try r.skip(4usize)
+        for blocks in [true, false] {
+            let bits = usize(try r.u8())
+            var palette = List<i32>()
+            if bits == 0 {
+                palette.push(try r.varint())
+            } else if bits <= 8 {
+                let n = try r.count(4096usize)
+                palette = try r.varints(n)
+            }
+            let start = r.mark()
+            if blocks {
+                for (i, (which, place)) in wanted.enumerate() {
+                    if which != section { continue }
+                    var value = 0
+                    if bits > 0 {
+                        let per = 64usize / bits
+                        r.seek(start + usize.wrap(place) / per * 8usize)
+                        value = i32.wrap((try r.i64()) >> (usize.wrap(place) % per * bits)) & ((1 << i32.wrap(bits)) - 1)
+                    }
+                    out[i] = if bits > 8 { value } else if usize.wrap(value) < palette.len() { palette[usize.wrap(value)] } else { -1 }
+                }
+                r.seek(start)
+            }
+            if bits > 0 {
+                let per = 64usize / bits
+                try r.skip((4096usize + per - 1usize) / per * 8usize)
+            }
+        }
+        section += 1
+    }
+    return out
+}
+
+/// `name` without a `minecraft:` in front.
+fn plain(name: String) -> String { return if name.starts_with("minecraft:") { name[10usize..name.len()] } else { name.copy() } }
+
+/// 26.4's item of this name.
+fn item_of(name: String) -> i32? {
+    var hash = 0x811C9DC5u32
+    for b in plain(name).to_bytes() { hash = u32.wrap(u64(hash ^ u32(b)) * 0x01000193u64) }
+    var (low, high) = (0usize, NAMES.len())
+    while low < high {
+        let middle = (low + high) / 2
+        if NAMES[middle] >> 16 < u64(hash) { low = middle + 1 } else { high = middle }
+    }
+    return if low < NAMES.len() and NAMES[low] >> 16 == u64(hash) { some(i32.wrap(NAMES[low] & 0xFFFF)) } else { none }
+}
+
+fn number_in(m: LinkedMap<String, Tag>, key: str) -> i64? {
+    let v = m.find(String(key)) else return none
+    return v.as_int()
+}
+
+fn text_in(m: LinkedMap<String, Tag>, key: str) -> String? {
+    let v = m.find(String(key)) else return none
+    if let Tag.String(s) = v { return some(s.copy()) }
+    return none
+}
+
+/// The stack `m` of a block entity as a packet has it, with what is to see of it. None if it is of an item 26.4 doesn't have.
+fn thing(m: LinkedMap<String, Tag>) -> Thing? {
+    let item = item_of(text_in(m, "id") ?? String()) else return none
+    if item == 0 { return none }
+    var (n, body) = (0, Writer.new())
+    if let components = m.find(String("components")) {
+        if let Tag.Compound(all) = components {
+            for (key, value) in all {
+                let (id, one) = component(plain(key), value) else continue
+                // An enchanted thing that says itself whether it shines.
+                if id == GLINT and plain(key) != "enchantment_glint_override" and all.contains(String("minecraft:enchantment_glint_override")) { continue }
+                body.varint(id)
+                body.append(one)
+                n += 1
+            }
+        }
+    }
+    var w = Writer.new()
+    w.varint(1)
+    w.varint(item)
+    w.varint(n)
+    w.varint(0)
+    w.append(body)
+    return some(Thing { item: item, stack: w.into_bytes() })
+}
+
+/// The component `name` of a stack, if it says what it looks like: its ID, and `value` as a packet has it.
+fn component(name: String, value: Tag) -> (i32, Writer)? {
+    var w = Writer.new()
+    if name == "enchantments" {
+        let Tag.Compound(all) = value else return none
+        if all.len() == 0 { return none }
+        w.bool(true)
+        return some((GLINT, w))
+    }
+    if name == "enchantment_glint_override" {
+        w.bool((value.as_int() ?? 0) != 0)
+        return some((GLINT, w))
+    }
+    if name == "dyed_color" {
+        let color = value.as_int() else return none
+        w.i32(i32.wrap(color))
+        return some((DYED_COLOR, w))
+    }
+    if name == "item_model" {
+        let Tag.String(model) = value else return none
+        w.string(model, MAX_STRING)
+        return some((ITEM_MODEL, w))
+    }
+    if name == "custom_model_data" {
+        model_data(value, mut w)
+        return some((CUSTOM_MODEL_DATA, w))
+    }
+    if name == "potion_contents" {
+        potion(value, mut w)
+        return some((POTION_CONTENTS, w))
+    }
+    if name == "profile" {
+        profile(value, mut w)
+        return some((PROFILE, w))
+    }
+    return none
+}
+
+// The numbers in list `key`, of which a game keeps some kinds as an array.
+fn list_in(m: LinkedMap<String, Tag>, key: str) -> List<Tag> {
+    let there = m.find(String(key)) else return []
+    return match there {
+        Tag.List(list) => list.copy(),
+        Tag.ByteArray(list) => list.map(|b| Tag.Byte(b)),
+        Tag.IntArray(list) => list.map(|n| Tag.Int(n)),
+        _ => [],
+    }
+}
+
+// Lists of floats, flags, texts and colors.
+fn model_data(value: Tag, w: mut Writer) {
+    let none_at_all = LinkedMap<String, Tag>()
+    let m = if let Tag.Compound(all) = value { all.copy() } else { none_at_all }
+    let floats = list_in(m, "floats")
+    w.varint(i32.wrap(floats.len()))
+    for one in floats { w.f32(if let Tag.Float(v) = one { v } else { 0.0f32 }) }
+    let flags = list_in(m, "flags")
+    w.varint(i32.wrap(flags.len()))
+    for one in flags { w.bool((one.as_int() ?? 0) != 0) }
+    let texts = list_in(m, "strings")
+    w.varint(i32.wrap(texts.len()))
+    for one in texts { w.string(if let Tag.String(s) = one { s.copy() } else { String() }, MAX_STRING) }
+    let colors = list_in(m, "colors")
+    w.varint(i32.wrap(colors.len()))
+    for one in colors { w.i32(i32.wrap(one.as_int() ?? 0)) }
+}
+
+// A potion, by its name alone or with a color of its own. Its effects and name aren't to be seen.
+fn potion(value: Tag, w: mut Writer) {
+    var name: String? = none
+    var color: i64? = none
+    if let Tag.String(alone) = value { name = some(alone.copy()) }
+    if let Tag.Compound(m) = value {
+        name = text_in(m, "potion")
+        color = number_in(m, "custom_color")
+    }
+    let wanted = plain(name ?? String())
+    let id = POTIONS.split(" ").position(|p| p == wanted)
+    w.present(id != none)
+    if let at = id { w.varint(i32.wrap(at)) }
+    w.present(color != none)
+    if let c = color { w.i32(i32.wrap(c)) }
+    w.varint(0)
+    w.present(false)
+}
+
+// Whose head it is, as what is known of them, without a skin of its own.
+fn profile(value: Tag, w: mut Writer) {
+    w.present(false)
+    var m = LinkedMap<String, Tag>()
+    if let Tag.String(alone) = value { m.insert(String("name"), Tag.String(alone.copy())) }
+    if let Tag.Compound(all) = value { m = all.copy() }
+    let name = text_in(m, "name")
+    w.present(name != none)
+    if let n = name { w.string(n, MAX_STRING) }
+    let id = list_in(m, "id")
+    w.present(id.len() == 4usize)
+    if id.len() == 4usize { for part in id { w.i32(i32.wrap(part.as_int() ?? 0)) } }
+    var (n, body) = (0, Writer.new())
+    for one in list_in(m, "properties") {
+        let Tag.Compound(p) = one else continue
+        body.string(text_in(p, "name") ?? String(), MAX_STRING)
+        body.string(text_in(p, "value") ?? String(), MAX_STRING)
+        let signature = text_in(p, "signature")
+        body.present(signature != none)
+        if let s = signature { body.string(s, MAX_STRING) }
+        n += 1
+    }
+    w.varint(n)
+    w.append(body)
+    for _ in 0..4 { w.present(false) }
+}

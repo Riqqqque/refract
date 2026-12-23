@@ -105,7 +105,7 @@ impl Player {
         w.varint(sequence)
         let out = self.server("acknowledge_player_digging", w)
         let names = packet_names(self.client, State.Play, Bound.Clientbound)
-        self.here = out.to_client.map(|p| names[usize.wrap(p.id)].copy()).filter(|n| n != "transaction")
+        self.here = out.to_client.map(|p| String(names[usize.wrap(p.id)])).filter(|n| n != "transaction")
         assert(out.looks.all(|l| l.blocks == (self.client < TAKES_BACK_FROM)), "{self.client}")
         return out.looks.map(|l| (l.yaw, l.pitch))
     }

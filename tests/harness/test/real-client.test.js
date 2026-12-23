@@ -13,7 +13,7 @@ import { meeting, shared } from '../lib/real-client/several.js'
 import { PICTURE, galleryOf, pictures, spot } from '../lib/real-client/gallery.js'
 import { startGate } from '../lib/real-client/gate.js'
 import { asksWhatIsHeard, byMark, hears, judgeOf, playedIn } from '../lib/real-client/heard.js'
-import { errors, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutLateItems, withoutSoundEngine } from '../lib/real-client/logs.js'
+import { errors, inScene, newTroubles, rawKeys, shape, troubles, withoutUnread, inWords, withoutLateItems, withoutSoundEngine } from '../lib/real-client/logs.js'
 import { outcome, table } from '../lib/real-client/table.js'
 import { expected, itemsOf, ownPack } from '../lib/real-client/packs.js'
 import { aim, fromMiddle, makePlayer, slotPoint } from '../lib/real-client/player.js'
@@ -114,6 +114,19 @@ test('an error in the log counts, but not what a client without an account says 
   assert.deepEqual(errors(troubles([...own, ...LOG])).map(t => t.text), ['Could not read packet'])
   // Another fault of the drawing is one.
   assert.equal(errors(troubles([own[own.length - 3], own[own.length - 2], '[12:00:07] [Render thread/ERROR]: 1281: Invalid value'])).length, 3)
+})
+
+test('a scene hears every error of the game but what it says of its sounds and as it loads', () => {
+  const own = [
+    '[12:00:06] [Render thread/ERROR]: Error while loading the narrator',
+    '[12:00:07] [Sound engine/ERROR]: Allocate new source: Invalid name parameter.',
+    "[12:00:07] [Thread-5/ERROR]: Channel null in method 'stop'",
+    "[12:00:08] [Render thread/ERROR]: Couldn't load texture minecraft:textures/font/unicode_page_00.png"
+  ]
+  assert.equal(inScene(own, '1.16.5'), null)
+  const trim = '[12:00:09] [Render thread/ERROR]: Failed to get element ResourceKey[minecraft:trim_pattern / minecraft:bolt]'
+  assert.equal(inScene([...own, trim, trim], '1.20.1'), '2 times Failed to get element ResourceKey[minecraft:trim_pattern / minecraft:bolt]')
+  assert.equal(inScene(['[12:00:09] [Render thread/ERROR]: Item entity 7 has no item?!'], '1.9.4'), null)
 })
 
 test('what the sound engine says by itself at a change of world is let through, on the versions known for it', () => {

@@ -19,6 +19,7 @@ import nbt.tag.{Form, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.items.{egg_tag}
 import steps.s765_766.store.{Store, index_of}
+import textures.trims.{UNKNOWN_TRIM}
 import types.handmade.{is_name, text_tag}
 import types.heads.{has_made_id}
 import types.json_text.{parsing_work}
@@ -318,7 +319,7 @@ fn components(s: Store, tag: own LinkedMap<String, Tag>, p: mut Patch, depth: i3
         add(mut p, SUSPICIOUS_STEW_EFFECTS, w)
     }
     try books(mut rest, mut p)
-    if let Tag.Compound(trim) = rest.remove(String("Trim")) ?? Tag.End {
+    if let Tag.Compound(trim) = rest.remove(String("Trim")) ?? rest.remove(String(UNKNOWN_TRIM)) ?? Tag.End {
         let material = text_in(trim, "material")
         let pattern = text_in(trim, "pattern")
         if let m = material {

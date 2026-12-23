@@ -87,7 +87,7 @@ import stand_ins.{StandIns, stand_ins}
 import steady.{Heard, STEADIED, Shown, Steady, WATCHED, at_cursor, steady}
 import spyglass.{Eye, Spyglass, flown, spyglass}
 import state.{Bound, Dir, Side, State, bound_name, client_side, state_name, states, table_index}
-import step.{Action, Hop, Names, Step, Unhandled, mistakes, resolve}
+import step.{Action, Hop, Names, Places, Step, Unhandled, listed, mistakes, resolve}
 import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.column.{Column}
 import types.parts.{Parts}
@@ -172,46 +172,19 @@ fn trigger_of(state: State, bound: Bound, name: String) -> Trigger {
 // One protocol's packets: for each table, the names in ID order and what each triggers.
 struct Node {
     protocol: i32
-    names: List<List<String>>
+    names: List<List<str>>
     triggers: List<List<Trigger>>
-    // For each table: where each name is, by `mark`. A handler sends by name, so this is asked for most packets that change.
-    places: List<List<i16>>
-}
-
-// Where to begin looking for a packet's name among `slots` places, a power of two. A few of its letters tell most apart.
-fn mark(name: String, slots: usize) -> usize {
-    let n = name.len()
-    if n == 0usize { return 0usize }
-    let letters = usize(name.byte_at(n - 1usize)) * 7usize + usize(name.byte_at(n / 2usize)) * 31usize + usize(name.byte_at(n / 3usize)) * 73usize + usize(name.byte_at(0usize)) * 151usize
-    return (letters + n * 13usize) & (slots - 1usize)
-}
-
-// The IDs of `names`, each at its `mark` or in the next free place after it, and -1 in the others. At least half stay free.
-fn places_of(names: List<String>) -> List<i16> {
-    var slots = 2usize
-    while slots < names.len() * 2usize { slots *= 2usize }
-    var out: List<i16> = [-1; slots]
-    for (id, name) in names.enumerate() {
-        var at = mark(name, slots)
-        while out[at] >= 0 { at = (at + 1usize) & (slots - 1usize) }
-        out[at] = i16.wrap(id)
-    }
-    return out
+    // For each table: where each name is. A handler sends by name, so this is asked for most packets that change.
+    places: List<Places>
 }
 
 fn build_node(protocol: i32, names: Names) -> Node {
-    var all = List<List<String>>()
+    let (all, places) = listed(protocol, names)
     var triggers = List<List<Trigger>>()
-    var places = List<List<i16>>()
     for state in states() {
         for bound in [Bound.Serverbound, Bound.Clientbound] {
-            let list = names(protocol, state, bound)
             var row = List<Trigger>()
-            for name in list {
-                row.push(trigger_of(state, bound, name))
-            }
-            places.push(places_of(list))
-            all.push(list)
+            for name in all[table_index(state, bound)] { row.push(trigger_of(state, bound, name)) }
             triggers.push(row)
         }
     }
@@ -223,16 +196,6 @@ struct StepHops {
     lo: i32
     hi: i32
     tables: List<List<Hop>>
-}
-
-fn compile(step: Step, dir: Dir, names: Names) -> StepHops {
-    var tables = List<List<Hop>>()
-    for state in states() {
-        for bound in [Bound.Serverbound, Bound.Clientbound] {
-            tables.push(resolve(step, dir, state, bound, names))
-        }
-    }
-    return StepHops { lo: step.lo, hi: step.hi, tables: tables }
 }
 
 // Everything about a (client, server) pair that doesn't change with the connection.
@@ -483,6 +446,8 @@ pub struct Atlas {
     protocols: List<i32>
     names: Names
     source: fn(i32, i32) -> Step?
+    // Whether the steps are looked over for `mistakes` as they are loaded.
+    checks: bool
     node_protocols: List<i32>
     nodes: List<Shared<Node>>
     loaded_keys: List<i64>
@@ -495,7 +460,14 @@ impl Atlas {
     /// `protocols` ascending, `names` as `packet_names`, and `source` giving the
     /// step between two adjacent protocols `lo < hi`, or none if there is none.
     pub fn new(protocols: own List<i32>, names: Names, source: fn(i32, i32) -> Step?) -> Atlas {
-        return Atlas { protocols: protocols, names: names, source: source, node_protocols: [], nodes: [], loaded_keys: [], loaded: [], route_keys: [], routes: [] }
+        return Atlas { protocols: protocols, names: names, source: source, checks: true, node_protocols: [], nodes: [], loaded_keys: [], loaded: [], route_keys: [], routes: [] }
+    }
+
+    /// `new` for steps that a test looks over (`step.mistakes`), so that not every player who joins has to wait for it again.
+    pub fn tested(protocols: own List<i32>, names: Names, source: fn(i32, i32) -> Step?) -> Atlas {
+        var out = Atlas.new(protocols, names, source)
+        out.checks = false
+        return out
     }
 
     /// How many (client, server) pairs have had their tables built. Translators for a pair
@@ -533,34 +505,22 @@ impl Atlas {
         if step.lo != lo or step.hi != hi {
             fail chain_error("the step given for {step_name(lo, hi)} says it is {step.name()}")
         }
-        let wrong = mistakes(step, self.names)
-        if wrong.len() > 0usize {
-            fail chain_error("{step.name()} has {wrong.len()} mistakes:\n  {wrong.join("\n  ")}")
+        if self.checks {
+            let wrong = mistakes(step, self.names)
+            if not wrong.is_empty() { fail chain_error("{step.name()} has {wrong.len()} mistakes:\n  {wrong.join("\n  ")}") }
         }
         self.loaded_keys.push(key)
         self.loaded.push(Loaded { step: step, ready: none, down: none, up: none })
         return self.loaded.len() - 1usize
     }
 
-    fn hops(mut self, at: usize, dir: Dir) -> Shared<StepHops> {
-        match dir {
-            Dir.Down => {
-                if let built = self.loaded[at].down {
-                    return built.copy()
-                }
-                let built = Shared(compile(self.loaded[at].step, dir, self.names))
-                self.loaded[at].down = some(built.copy())
-                return built
-            },
-            Dir.Up => {
-                if let built = self.loaded[at].up {
-                    return built.copy()
-                }
-                let built = Shared(compile(self.loaded[at].step, dir, self.names))
-                self.loaded[at].up = some(built.copy())
-                return built
-            },
-        }
+    fn hops(mut self, at: usize, dir: Dir) -> Shared<StepHops> ! ChainError {
+        if let built = if dir == Dir.Down { self.loaded[at].down.copy() } else { self.loaded[at].up.copy() } { return built }
+        let (lo, hi) = (self.loaded[at].step.lo, self.loaded[at].step.hi)
+        let (below, above) = (try self.node(lo), try self.node(hi))
+        let built = Shared(StepHops { lo: lo, hi: hi, tables: resolve(self.loaded[at].step, dir, below.value.names, below.value.places, above.value.names, above.value.places) })
+        if dir == Dir.Down { self.loaded[at].down = some(built.copy()) } else { self.loaded[at].up = some(built.copy()) }
+        return built
     }
 
     fn chain(self, client: i32, server: i32) -> List<i32> ! ChainError {
@@ -590,10 +550,9 @@ impl Atlas {
             let (a, b) = (chain[k - 1usize], chain[k])
             done += weight(a)
             if done * 100 > all * share { break }
-            _ = try self.node(a)
             let at = try self.load(a.min(b), a.max(b))
             if not self.loaded[at].step.translates(dir) { continue }
-            _ = self.hops(at, dir)
+            _ = try self.hops(at, dir)
             if self.loaded[at].ready == none {
                 self.loaded[at].ready = some(self.loaded[at].step.factory.instance())
             }
@@ -628,13 +587,13 @@ impl Atlas {
             if not self.loaded[at].step.written {
                 stubs.push(step_name(lo, hi))
             }
-            let hops = self.hops(at, dir)
+            let hops = try self.hops(at, dir)
             for (t, table) in hops.value.tables.enumerate() {
                 for hop in table {
                     if hop.action == Action.Unhandled {
                         let state = states()[t / 2usize]
                         let bound = if t % 2usize == 0usize { Bound.Serverbound } else { Bound.Clientbound }
-                        missing.push(Unhandled { lo: lo, hi: hi, dir: dir, state: state, bound: bound, name: hop.name.copy() })
+                        missing.push(Unhandled { lo: lo, hi: hi, dir: dir, state: state, bound: bound, name: String(hop.name) })
                     }
                 }
             }
@@ -1088,15 +1047,7 @@ struct Going {
 }
 
 // The ID of `name` at a node, or -1 if it has no such packet.
-fn id_of(routes: Routes, node: usize, t: usize, name: String) -> i32 {
-    let slots = routes.nodes[node].value.places[t].len()
-    var at = mark(name, slots)
-    loop {
-        let id = routes.nodes[node].value.places[t][at]
-        if id < 0 or routes.nodes[node].value.names[t][usize.wrap(id)] == name { return i32(id) }
-        at = (at + 1usize) & (slots - 1usize)
-    }
-}
+fn id_of(routes: Routes, node: usize, t: usize, name: String) -> i32 { return routes.nodes[node].value.places[t].id(routes.nodes[node].value.names[t], name) }
 
 // The ID of hop `at`'s destination name at node `next` in table `next_t`, or -1.
 fn dest_id_in(routes: Routes, k: usize, t: usize, at: usize, next: usize, next_t: usize) -> i32 {
@@ -1243,7 +1194,7 @@ impl Translator {
         if usize.wrap(id) >= self.routes.value.nodes[node].value.names[t].len() {
             return none
         }
-        return some(self.routes.value.nodes[node].value.names[t][usize.wrap(id)].copy())
+        return some(String(self.routes.value.nodes[node].value.names[t][usize.wrap(id)]))
     }
 
     /// The steps of the chain that nobody has written yet.
@@ -2509,7 +2460,7 @@ impl Translator {
             }
             return
         }
-        let dest = self.routes.value.steps[k].value.tables[table_index(state, way)][usize.wrap(id)].dest.copy()
+        let dest = self.routes.value.steps[k].value.tables[table_index(state, way)][usize.wrap(id)].dest
         let step = self.step_name_at(k)
         self.problem(mut out, ProblemKind.UnknownName, step, node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet `{dest}` in state {state_name(next_state)}, which that side is in")
     }
@@ -2805,28 +2756,4 @@ fn the_real_tables_know_where_login_ends() {
         }
     }
     assert(found, "774 has no start_configuration")
-}
-
-@test
-fn a_name_is_found_where_it_is_without_a_search() {
-    for protocol in [47, 340, 477, 578, 754, 763, 767, 773, 779] {
-        let node = build_node(protocol, packet_names)
-        for (t, names) in node.names.enumerate() {
-            let slots = node.places[t].len()
-            var looks = 0usize
-            for (id, name) in names.enumerate() {
-                var at = mark(name, slots)
-                looks += 1
-                while i32(node.places[t][at]) != i32.wrap(id) {
-                    assert(node.places[t][at] >= 0, "{protocol} has lost {name}")
-                    at = (at + 1usize) & (slots - 1usize)
-                    looks += 1
-                }
-            }
-            assert(looks <= names.len() * 2usize, "{protocol} looks {looks} times for {names.len()} names")
-            // One nobody has ends at a free place.
-            var at = mark("no_such_packet", slots)
-            while node.places[t][at] >= 0 { at = (at + 1usize) & (slots - 1usize) }
-        }
-    }
 }

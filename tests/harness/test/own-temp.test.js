@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -75,6 +75,25 @@ test('a program that never ends its output is ended, and its log says why', asyn
   assert.ok(code !== 0 || signal)
   assert.equal(running.lines.at(-1), `[harness] talker wrote more than ${most} bytes and was ended`)
   assert.ok(fs.statSync(logFile).size < most + 1000)
+})
+
+test('a program that says nothing any more is ended, and one that goes on talking is not', async () => {
+  const start = (script) => startProcess(process.execPath, ['-e', script], { label: 'it', silent: 4000 })
+  const [stuck, slow] = [start("console.log('began'); setInterval(() => {}, 1000)"), start("let n = 0; const more = setInterval(() => { console.log(++n); if (n === 10) clearInterval(more) }, 500)")]
+  const [{ code }, { code: well }] = await Promise.all([stuck.exited, slow.exited])
+  assert.notEqual(code, 0)
+  assert.deepEqual(stuck.lines, ['began', '[harness] it said nothing for 4 s and was ended'])
+  assert.deepEqual([well, slow.lines], [0, Array.from({ length: 10 }, (_, i) => String(i + 1))])
+})
+
+test('a file of tests ends when its tests have, also when one of them left something open, and says what failed', async t => {
+  const dir = folder(t)
+  const [open, shut] = ['open', 'shut'].map(name => path.join(dir, `${name}.test.mjs`))
+  fs.writeFileSync(open, "import net from 'node:net'; import { test } from 'node:test'; test('it', async () => { await new Promise(done => net.createServer().listen(0, '127.0.0.1', done)); throw new Error('the reason') })")
+  fs.writeFileSync(shut, "import { test } from 'node:test'; test('it', () => {})")
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env
+  const run = (file) => new Promise(resolve => execFile(process.execPath, ['--import', lib('ends.js'), '--test', file], { env, timeout: 60000 }, (error, stdout) => resolve([error?.code ?? 0, stdout.includes('Error: the reason')])))
+  assert.deepEqual(await Promise.all([open, shut].map(run)), [[1, true], [0, false]])
 })
 
 test('a trace takes no more than its limit, and says so once', t => {

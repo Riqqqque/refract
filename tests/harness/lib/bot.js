@@ -8,6 +8,7 @@ import { limitedLog } from './proc.js'
 import { packetTable } from './protocol.js'
 import { textFaults } from './strict-text.js'
 import { Attributes } from './strict-attributes.js'
+import { Known } from './strict-state.js'
 
 const require = createRequire(import.meta.url)
 const mineflayer = require('mineflayer')
@@ -65,6 +66,10 @@ export function watchParser (parser, tracked, parseProblems) {
       tracked.attributes ??= new Attributes(tracked.versionData.protocol)
       for (const error of tracked.attributes.faults(r.data?.name, r.data?.params)) {
         parseProblems.push({ kind: 'an attribute the game makes up', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
+      }
+      tracked.known ??= new Known(tracked.versionData)
+      for (const error of tracked.known.faults(r.data?.name, r.data?.params)) {
+        parseProblems.push({ kind: 'something the game fails on', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
       }
     }
     return r

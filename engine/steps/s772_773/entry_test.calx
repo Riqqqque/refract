@@ -311,7 +311,7 @@ fn named(got: List<String>) -> List<String> {
     var out = List<String>()
     for packet in got {
         for (id, name) in packet_names(772, State.Play, Bound.Clientbound).enumerate() {
-            if packet.starts_with("{id}:") { out.push(name.copy()) }
+            if packet.starts_with("{id}:") { out.push(String(name)) }
         }
     }
     return out

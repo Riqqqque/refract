@@ -123,7 +123,7 @@ pub struct Lately {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and `serverbound`. None if
 /// its game shares the work as the server does.
-pub fn played(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Played? {
+pub fn played(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Played? {
     if client >= LIGHTS_UNTIL or client >= server or server != NEWEST { return none }
     let (login, status, sound, done) = (place(clientbound, "login"), place(clientbound, "entity_status"), place(clientbound, "sound_effect"), place(clientbound, "acknowledge_player_digging"))
     let (damage, event) = (place(clientbound, "damage_event"), place(clientbound, "world_event"))
@@ -255,11 +255,11 @@ fn worn_at(item: i32) -> usize? {
 }
 
 /// The packets of the tests, by their place in the list.
-fn from_server() -> List<String> {
-    return [String("login"), String("entity_status"), String("acknowledge_player_digging"), String("sound_effect"), String("damage_event"), String("world_event"), String("entity_sound_effect")]
+fn from_server() -> List<str> {
+    return ["login", "entity_status", "acknowledge_player_digging", "sound_effect", "damage_event", "world_event", "entity_sound_effect"]
 }
 
-fn from_client() -> List<String> { return [String("block_place"), String("use_item"), String("use_entity")] }
+fn from_client() -> List<str> { return ["block_place", "use_item", "use_entity"] }
 
 // A player with `item` in the hand, and with something on the head if `helmet`.
 fn holding(item: i32, helmet: bool) -> Hands ! Error {

@@ -23,49 +23,41 @@ import types.plain
 import wire.{Reader, Writer, from_hex, to_hex}
 import words.component.{Words}
 
-fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
-    let text = joined(protocol, state, bound)
-    if text.len() == 0usize {
-        return []
-    }
-    return text.split(" ")
-}
-
-fn joined(protocol: i32, state: State, bound: Bound) -> str {
+fn names(protocol: i32, state: State, bound: Bound) -> List<str> {
     if protocol < 763 or protocol > 765 {
-        return ""
+        return []
     }
     let clientbound = bound == Bound.Clientbound
     match state {
-        State.Handshake => return if clientbound { "" } else { "set_protocol" },
-        State.Status => return if clientbound { "server_info ping" } else { "ping_start ping" },
+        State.Handshake => return if clientbound { [] } else { ["set_protocol"] },
+        State.Status => return if clientbound { ["server_info", "ping"] } else { ["ping_start", "ping"] },
         State.Login => {
             if clientbound {
-                return "disconnect success"
+                return ["disconnect", "success"]
             }
-            return if protocol == 763 { "login_start" } else { "login_start login_acknowledged" }
+            return if protocol == 763 { ["login_start"] } else { ["login_start", "login_acknowledged"] }
         },
         State.Configuration => {
             if protocol == 763 {
-                return ""
+                return []
             }
             if not clientbound {
-                return "finish_configuration config_pong"
+                return ["finish_configuration", "config_pong"]
             }
-            return if protocol == 764 { "registry_data finish_configuration config_ping" } else { "registry_data finish_configuration config_keep_alive" }
+            return if protocol == 764 { ["registry_data", "finish_configuration", "config_ping"] } else { ["registry_data", "finish_configuration", "config_keep_alive"] }
         },
         State.Play => {
             if clientbound {
                 match protocol {
-                    763 => return "keep_alive chat health old_title",
-                    764 => return "keep_alive chat health start_configuration title reset echo",
-                    _ => return "bundle keep_alive system_chat health start_configuration title particles reset echo sloppy",
+                    763 => return ["keep_alive", "chat", "health", "old_title"],
+                    764 => return ["keep_alive", "chat", "health", "start_configuration", "title", "reset", "echo"],
+                    _ => return ["bundle", "keep_alive", "system_chat", "health", "start_configuration", "title", "particles", "reset", "echo", "sloppy"],
                 }
             }
             match protocol {
-                763 => return "keep_alive chat move",
-                764 => return "keep_alive chat move configuration_acknowledged echo_back",
-                _ => return "keep_alive chat move_precise configuration_acknowledged ack echo_back",
+                763 => return ["keep_alive", "chat", "move"],
+                764 => return ["keep_alive", "chat", "move", "configuration_acknowledged", "echo_back"],
+                _ => return ["keep_alive", "chat", "move_precise", "configuration_acknowledged", "ack", "echo_back"],
             }
         },
     }
@@ -271,12 +263,12 @@ impl LoginHandler<Nothing> for RegistryLogin {
     }
 }
 
-fn registry_names(protocol: i32, state: State, bound: Bound) -> List<String> {
+fn registry_names(protocol: i32, state: State, bound: Bound) -> List<str> {
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if protocol >= 760 and state == State.Play and bound == Bound.Clientbound {
-        return [String("login")]
+        return ["login"]
     }
     return []
 }
@@ -857,12 +849,12 @@ fn the_host_can_name_any_packet_of_the_chain() {
     assert(t.packet_name(9usize, State.Play, Bound.Clientbound, 0) == none)
 }
 
-fn book_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+fn book_names(_protocol: i32, state: State, bound: Bound) -> List<str> {
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if state == State.Play and bound == Bound.Clientbound {
-        return [String("time"), String("recipe_book_add"), String("recipe_book_remove"), String("advancements"), String("select_advancement_tab"), String("declare_recipes")]
+        return ["time", "recipe_book_add", "recipe_book_remove", "advancements", "select_advancement_tab", "declare_recipes"]
     }
     return []
 }
@@ -943,12 +935,12 @@ fn the_list_of_recipes_goes_down_a_few_steps_in_each_call() {
     assert(out.to_client.map(|p| p.id) == [1])
 }
 
-fn probe_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+fn probe_names(_protocol: i32, state: State, bound: Bound) -> List<str> {
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if state == State.Play and bound == Bound.Clientbound {
-        return [String("probe")]
+        return ["probe"]
     }
     return []
 }
@@ -983,9 +975,9 @@ fn handlers_read_the_connections_settings() {
     assert(body_hex(out, out.to_client[0]) == "010701", body_hex(out, out.to_client[0]))
 }
 
-fn show_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
-    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
-    if state == State.Play and bound == Bound.Clientbound { return [String("ask"), String("show"), String("odd"), String("anew"), String("other")] }
+fn show_names(_protocol: i32, state: State, bound: Bound) -> List<str> {
+    if state == State.Login and bound == Bound.Serverbound { return ["login_start"] }
+    if state == State.Play and bound == Bound.Clientbound { return ["ask", "show", "odd", "anew", "other"] }
     return []
 }
 
@@ -1195,9 +1187,9 @@ impl Through<Sum> for Grows {
     }
 }
 
-fn chunk_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
-    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
-    if state == State.Play and bound == Bound.Clientbound { return [String("map_chunk")] }
+fn chunk_names(_protocol: i32, state: State, bound: Bound) -> List<str> {
+    if state == State.Login and bound == Bound.Serverbound { return ["login_start"] }
+    if state == State.Play and bound == Bound.Clientbound { return ["map_chunk"] }
     return []
 }
 
@@ -1243,9 +1235,9 @@ fn a_step_needs_a_rewrite_for_a_chunk_that_cant_go_in_one_piece() {
     assert(wrong.len() == 1usize and wrong[0].contains("no rewrite for when it can't pass in one piece"), "{wrong}")
 }
 
-fn metadata_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
-    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
-    if state == State.Play and bound == Bound.Clientbound { return [String("spawn"), String("entity_metadata")] }
+fn metadata_names(_protocol: i32, state: State, bound: Bound) -> List<str> {
+    if state == State.Login and bound == Bound.Serverbound { return ["login_start"] }
+    if state == State.Play and bound == Bound.Clientbound { return ["spawn", "entity_metadata"] }
     return []
 }
 

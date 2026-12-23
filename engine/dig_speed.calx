@@ -259,7 +259,7 @@ pub struct Watched {
 
 /// The digs a client of protocol `client` needs help with on a server of protocol `server`, whose play
 /// packets are `clientbound` and `serverbound`. None if there are none.
-pub fn dig_speeds(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> DigSpeeds? {
+pub fn dig_speeds(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> DigSpeeds? {
     if server != NEWEST or client >= ALIKE_FROM {
         return none
     }
@@ -291,7 +291,7 @@ fn numbers(server: i32, client: i32, state: i32, to: i32) -> (u8, u8)? {
     return some((ours, profile_in(client, to) ?? ours))
 }
 
-fn place(names: List<String>, name: str) -> i32 {
+fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 

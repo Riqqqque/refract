@@ -16,12 +16,12 @@ pub struct Moves {
 }
 
 /// The place of `name` in `names`, or -1.
-pub fn place(names: List<String>, name: str) -> i32 {
+pub fn place(names: List<str>, name: str) -> i32 {
     return if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
 }
 
 /// Those of a server of the newest protocol, whose clientbound play packets are `packets`.
-pub fn moves(packets: List<String>) -> Moves {
+pub fn moves(packets: List<str>) -> Moves {
     return Moves {
         step: place(packets, "rel_entity_move"),
         step_and_look: place(packets, "entity_move_look"),

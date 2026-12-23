@@ -92,7 +92,7 @@ enum Fate {
     Fewer(List<i32>)
 }
 
-fn places(names: List<String>, wanted: List<str>) -> List<i32> {
+fn places(names: List<str>, wanted: List<str>) -> List<i32> {
     var out: List<i32> = []
     for name in wanted { out.push(place(names, name)) }
     return out
@@ -104,7 +104,7 @@ fn along(v: f64) -> i32 { return i32.saturate((v / 16.0).floor()) }
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose clientbound play packets are `packets`. None if
 /// its game has no such queue, or the server is one that this doesn't read.
-pub fn early(client: i32, server: i32, packets: List<String>) -> Early? {
+pub fn early(client: i32, server: i32, packets: List<str>) -> Early? {
     if client > QUEUES or server != NEWEST { return none }
     return some(Early {
         chunk: place(packets, "map_chunk"),

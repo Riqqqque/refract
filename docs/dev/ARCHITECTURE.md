@@ -280,8 +280,9 @@ ways, as the two ends are once the logins are over.
   shares them. Tests build their own from made-up protocols. It holds the steps' handlers, so it
   is not `Send`: a host with several threads makes one per thread.
 - **`Translator.new`** fails with an error naming the gap: an unknown protocol, a protocol in
-  the chain without packet names, a missing step, a step whose table has mistakes or that does
-  not translate in the direction needed. In **strict** mode it also fails if any step of the
+  the chain without packet names, a missing step, or one that does not translate in the direction needed. Steps that
+  tests make up are looked over for mistakes as they are loaded. Refract's own are looked over by a test (`Atlas.tested`), because
+  every player who joins has the chain built anew. In **strict** mode it also fails if any step of the
   chain leaves a packet unhandled, and lists every such packet. In **lenient** mode an unhandled
   packet is dropped, counted and reported when it arrives.
 - **`Routed.Forward`** is the passthrough: nothing was decoded, copied or allocated, and the

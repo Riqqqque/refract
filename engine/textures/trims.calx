@@ -17,6 +17,10 @@ pub const TRIMS_FROM: i32 = 763
 /// What an `equippable` of copper armor names, which only a client with Refract's pack is sent.
 pub const COPPER: str = "minecraft:copper"
 
+/// Where a stack keeps a trim whose pattern the game isn't told of, up to 1.20.4. The game doesn't look there, and a creative player's stack
+/// still has it as it comes back.
+pub const UNKNOWN_TRIM: str = "refract:trim"
+
 /// The file that lists the pictures of trims, below `assets/minecraft`. A game merges those of all its packs.
 pub const ATLAS: str = "atlases/armor_trims.json"
 

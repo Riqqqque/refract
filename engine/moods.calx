@@ -73,7 +73,7 @@ impl Moody {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose clientbound play packets are `packets`. None if its game
 /// shows every mob's mood, or the server is one that this doesn't read.
-pub fn moods(client: i32, server: i32, packets: List<String>) -> Moods? {
+pub fn moods(client: i32, server: i32, packets: List<str>) -> Moods? {
     if server != NEWEST { return none }
     var kinds = List<i32>()
     var any = false

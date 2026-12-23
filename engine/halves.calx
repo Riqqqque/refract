@@ -91,7 +91,7 @@ pub struct Answered {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and
 /// `serverbound`. None if it takes back by itself what it placed.
-pub fn halves(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> Halves? {
+pub fn halves(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> Halves? {
     if client >= TAKES_BACK_FROM or server != NEWEST { return none }
     let place = serverbound.position(|n| n == "block_place") else return none
     let done = clientbound.position(|n| n == "acknowledge_player_digging") else return none

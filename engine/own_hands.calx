@@ -91,7 +91,7 @@ impl Doings {
 
 /// What a client of protocol `client` needs on a server of protocol `server`, whose play packets are `clientbound` and `serverbound`. None if
 /// its game plays all of it.
-pub fn own_hands(client: i32, server: i32, clientbound: List<String>, serverbound: List<String>) -> OwnHands? {
+pub fn own_hands(client: i32, server: i32, clientbound: List<str>, serverbound: List<str>) -> OwnHands? {
     if client >= STRIPS_FROM or server != NEWEST { return none }
     return some(OwnHands {
         client, use: place(serverbound, "block_place"), block: place(clientbound, "block_change"), blocks: place(clientbound, "multi_block_change"),
@@ -212,8 +212,8 @@ const PLANKS: i32 = 15
 
 @test
 fn what_a_hand_did_is_heard_once() ! Error {
-    let names: List<String> = [String("block_change"), String("multi_block_change"), String("acknowledge_player_digging"), String("sound_effect")]
-    let up: List<String> = [String("block_place")]
+    let names: List<str> = ["block_change", "multi_block_change", "acknowledge_player_digging", "sound_effect"]
+    let up: List<str> = ["block_place"]
     assert(own_hands(393, NEWEST, names, up) == none and own_hands(47, 776, names, up) == none)
     var chance = Chance {}
     let at = Position { x: 20, y: -61, z: -5 }
