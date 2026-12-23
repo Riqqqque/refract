@@ -1,0 +1,162 @@
+/// Looking through a spyglass on a game that has none (`spyglass`), through the whole chain.
+module steps.spyglass_test
+
+import gen.packets.{packet_names}
+import gen.versions.{protocols}
+import pipeline.{Atlas, Mode, Output, Translator}
+import spyglass.{SPYGLASS}
+import state.{Bound, State}
+import steps.all.{step_between}
+import wire.{Reader, Writer}
+
+const SERVER: i32 = 779
+const ME: i32 = 77
+const SOMEBODY: i32 = 78
+
+/// The first protocol (1.17) with a spyglass.
+const HAS_ONE_FROM: i32 = 755
+
+/// Slots of the player's inventory, and what else can be in use: a bow is the server's too.
+const FIRST: i32 = 0
+const OFF_HAND: i32 = 40
+const STONE: i32 = 1
+
+/// The flags of a living entity that uses what is in its hand, or in the other one.
+const IDLE: u8 = 0
+const USES: u8 = 1
+const USES_OFF_HAND: u8 = 3
+
+const MAY_FLY: u8 = 4
+const FLIES: u8 = 2
+
+fn id_of(protocol: i32, bound: Bound, packet: str) -> i32 {
+    let names = packet_names(protocol, State.Play, bound)
+    return i32.wrap(names.position(|n| n == packet) ?? panic("protocol {protocol} has no {packet}"))
+}
+
+struct Player {
+    t: Translator
+    client: i32
+}
+
+impl Player {
+    fn join(client: i32) -> Player ! Error {
+        var atlas = Atlas.new(protocols(), packet_names, step_between)
+        var t = try Translator.new(mut atlas, client, SERVER, Mode.Strict)
+        t.set_state(State.Play)
+        var p = Player { t: t, client: client }
+        // The start of a login is enough for the entity ID; the steps can't read the rest and drop it.
+        var login = Writer.new()
+        login.i32(ME)
+        _ = try p.server("login", login)
+        return p
+    }
+
+    // Every `player_abilities` the client gets with this packet of the server's: the flags, and how fast it walks.
+    fn server(mut self, name: str, body: own Writer) -> List<(u8, f32)> ! Error {
+        var out = Output.new()
+        _ = self.t.clientbound(id_of(SERVER, Bound.Clientbound, name), body.into_bytes(), mut out)
+        assert(name == "login" or out.problems.is_empty(), "{self.client}: {name}")
+        var speeds = List<(u8, f32)>()
+        for packet in out.to_client {
+            if packet.id != id_of(self.client, Bound.Clientbound, "abilities") { continue }
+            var r = Reader.new(out.body(packet))
+            let flags = try r.u8()
+            assert(try r.f32() == 0.05f32)
+            speeds.push((flags, try r.f32()))
+            assert(r.left() == 0usize)
+        }
+        return speeds
+    }
+
+    fn abilities(mut self, flags: u8, walk: f32) -> List<(u8, f32)> ! Error {
+        var w = Writer.new()
+        w.u8(flags)
+        w.f32(0.05)
+        w.f32(walk)
+        return try self.server("abilities", w)
+    }
+
+    fn give(mut self, slot: i32, item: i32) ! Error {
+        var w = Writer.new()
+        for v in [slot, 1, item, 0, 0] { w.varint(v) }
+        _ = try self.server("set_player_inventory", w)
+    }
+
+    // The server says what `who` does with their hands.
+    fn hands(mut self, who: i32, flags: u8) -> List<(u8, f32)> ! Error {
+        var w = Writer.new()
+        w.varint(who)
+        // Something in front of it: the ticks they have been in powder snow.
+        w.u8(7)
+        w.varint(1)
+        w.varint(0)
+        w.u8(8)
+        w.varint(0)
+        w.u8(flags)
+        w.u8(255)
+        return try self.server("entity_metadata", w)
+    }
+
+    fn flies(mut self, flags: u8) {
+        var w = Writer.new()
+        w.u8(flags)
+        // Up to 1.15.2 with both speeds.
+        if self.client < 735 { for _ in 0..2 { w.f32(0.05) } }
+        var out = Output.new()
+        _ = self.t.serverbound(id_of(self.client, Bound.Serverbound, "abilities"), w.into_bytes(), mut out)
+        assert(out.problems.is_empty() and (out.to_server.len() == 1usize or self.client >= 735), "{self.client}")
+    }
+}
+
+// How wide the view of such a game is: a player's speed is 0.1.
+fn width(walk: f32) -> f32 {
+    return ((0.1f32 / walk + 1.0f32) / 2.0f32).max(0.1f32)
+}
+
+@test
+fn a_spyglass_narrows_the_view_while_it_is_in_use() ! Error {
+    for client in protocols() {
+        if client >= HAS_ONE_FROM { continue }
+        var p = try Player.join(client)
+        assert(try p.abilities(0, 0.1f32) == [(0, 0.1f32)], "{client}")
+        try p.give(FIRST, SPYGLASS)
+        assert((try p.hands(ME, IDLE)).is_empty(), "{client}")
+        let near = try p.hands(ME, USES)
+        assert(near.len() == 1usize and near[0].0 == 0u8 and width(near[0].1) == 0.1f32, "{client}: {near}")
+        // Once is enough, and what others do is nothing to this player.
+        assert((try p.hands(ME, USES)).is_empty() and (try p.hands(SOMEBODY, IDLE)).is_empty(), "{client}")
+        assert(try p.hands(ME, IDLE) == [(0, 0.1f32)] and (try p.hands(SOMEBODY, USES)).is_empty(), "{client}")
+        // Another thing in the hand does nothing to the view, but the other hand has a spyglass too.
+        try p.give(FIRST, STONE)
+        try p.give(OFF_HAND, SPYGLASS)
+        assert((try p.hands(ME, USES)).is_empty() and (try p.hands(ME, IDLE)).is_empty(), "{client}")
+        assert((try p.hands(ME, USES_OFF_HAND)).len() == 1usize, "{client}")
+    }
+}
+
+@test
+fn a_player_who_flies_goes_on_flying() ! Error {
+    for client in protocols() {
+        if client >= HAS_ONE_FROM { continue }
+        var p = try Player.join(client)
+        _ = try p.abilities(MAY_FLY, 0.1f32)
+        try p.give(FIRST, SPYGLASS)
+        p.flies(FLIES)
+        let near = try p.hands(ME, USES)
+        assert(near.len() == 1usize and near[0].0 == MAY_FLY | FLIES, "{client}: {near}")
+        p.flies(0)
+        // The server has another word on it meanwhile, for example a plugin's walking speed.
+        let still = try p.abilities(MAY_FLY, 0.3f32)
+        assert(still.len() == 2usize and still[1] == (MAY_FLY, near[0].1), "{client}: {still}")
+        assert(try p.hands(ME, IDLE) == [(MAY_FLY, 0.3f32)], "{client}")
+    }
+}
+
+@test
+fn a_game_with_a_spyglass_looks_by_itself() ! Error {
+    var p = try Player.join(HAS_ONE_FROM)
+    _ = try p.abilities(0, 0.1f32)
+    try p.give(FIRST, SPYGLASS)
+    assert((try p.hands(ME, USES)).is_empty() and (try p.hands(ME, IDLE)).is_empty())
+}

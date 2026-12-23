@@ -38,7 +38,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; with Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches; a spyglass doesn't zoom; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection; with Refract 0.2.0 bone meal gives no green sparks |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; with Refract 0.2.0 a spyglass doesn't zoom; a spyglass zooms without showing its rim; a spyglass doesn't zoom for who has turned off "FOV Effects" in the game's options (1.16.2 to 1.16.5); with Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection; with Refract 0.2.0 bone meal gives no green sparks |
 | 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 87 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
@@ -133,8 +133,10 @@ has seen every one of them there. What was played is in the two columns behind t
 | Players see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
 | One click is enough to break candles, amethyst and other small blocks, which are gone when the server is through | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 who walks into one of those small blocks is put back | 1.8 to 1.16.5 | measured |
+| With Refract 0.2.0 a spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
+| A spyglass zooms without showing its rim | 1.8 to 1.16.5 | measured |
+| A spyglass doesn't zoom for who has turned off "FOV Effects" in the game's options | 1.16.2 to 1.16.5 | read in code |
 | With Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches | 1.8 to 1.16.5 | measured |
-| A spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 bone meal gives no green sparks | 1.8 to 1.16.5 | read in code |

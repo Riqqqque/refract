@@ -5,7 +5,6 @@ import step.{Ctx, Handler}
 import steps.s401_404.store.{Store, remapping}
 import steps.s404_477.chunk.{section}
 import types.v1161.{MAX_LIST}
-import wire.{Reader, Writer}
 
 /// Only the overworld has sky light.
 pub struct Login {}
@@ -44,19 +43,21 @@ impl Handler<Store> for Chunk {
         let mask = try ctx.r.varint()
         if mask < 0 or mask > 65535 { fail "invalid section mask {mask}" }
         ctx.w.varint(mask)
-        var r = Reader.new(try ctx.r.byte_array(2097152usize))
-        var w = Writer.room(r.left())
+        let size = try ctx.r.length(2097152usize)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
         let lights = if ctx.store.dimension == 0 { 4096usize } else { 2048usize }
         for y in 0..16 {
             if mask & (1 << y) == 0 { continue }
-            try section(ctx.store.down, mut r, mut w)
-            try r.copy_to(mut w, lights)
+            try section(ctx.store.down, mut ctx.r, mut ctx.w)
+            try ctx.r.copy_to(mut ctx.w, lights)
         }
-        if full { try r.copy_to(mut w, 1024usize) }
-        while r.left() > 0usize {
-            if (try r.u8()) != 0 { fail "unexpected bytes after chunk data" }
+        if full { try ctx.r.copy_to(mut ctx.w, 1024usize) }
+        while ctx.r.left() > 0usize {
+            if (try ctx.r.u8()) != 0 { fail "unexpected bytes after chunk data" }
         }
-        ctx.w.byte_array(w.into_bytes())
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         ctx.r.copy_rest_to(mut ctx.w)
     }
 }
