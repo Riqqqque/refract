@@ -48,7 +48,7 @@ cp "$here/plugin.toml" "$stage/plugin.toml"
 # without AVX2, and a library that needs it ends the server as it starts. Calx takes no level on ARM.
 level=()
 if [ "$arch" = x64 ]; then level=(--cpu x86-64-v2); fi
-(cd "$here" && calx build --plugin --plugin-interrupt --release ${level[@]+"${level[@]}"} refract_plugin.calx)
+(cd "$here" && calx build --plugin --allow-unsafe --plugin-interrupt --release ${level[@]+"${level[@]}"} refract_plugin.calx)
 lib="$here/refract_plugin.$ext"
 if [ ! -f "$lib" ]; then lib="$here/librefract_plugin.$ext"; fi
 mv "$lib" "$stage/native/$os-$arch.$ext"
