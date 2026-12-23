@@ -28,18 +28,6 @@ export const readsWindowMinusTwo = protocol => protocol >= 107
 
 const AIR = new Set(['air', 'cave_air', 'void_air'])
 
-/** What mining fatigue IV leaves of the speed of a dig. */
-const SLOWEST = 0.00081
-
-/**
- * How long a dig takes at `speed` of a block that breaks at one click without it. mineflayer says of such a block only that, not by
- * how much. `slowest` asks it with mining fatigue IV, which tells.
- */
-export function pastOneClick (speed, slowest) {
-  const perTick = 50 / slowest() / SLOWEST * speed
-  return perTick >= 1 ? 0 : Math.ceil(1 / perTick - 0.01) * 50
-}
-
 /** The window slot of a player inventory index, as window -2 uses it. */
 export function inventoryIndexToWindow (n) {
   if (n <= 8) return n + 36
@@ -260,19 +248,7 @@ export class MineflayerDriver {
     await sleep(100)
   }
 
-  /** How long the game would dig at the block from now on, in milliseconds: 0 if it breaks at one click. */
-  digMs (pos) {
-    const { bot } = this
-    const block = bot.blockAt(this.toClient(pos))
-    const [ms, speed] = [bot.digTime(block), this.breakSpeed()]
-    if (ms > 0 || speed >= 1 || !block.hardness) return ms / speed
-    return pastOneClick(speed, () => {
-      const { effects } = bot.entity
-      const { id } = bot.registry.effectsByName.MiningFatigue
-      bot.entity.effects = { ...effects, [id]: { id, amplifier: 3 } }
-      try { return bot.digTime(block) } finally { bot.entity.effects = effects }
-    })
-  }
+  digMs (pos) { return this.bot.digTime(this.bot.blockAt(this.toClient(pos))) / this.breakSpeed() }
 
   /** What the attribute `block_break_speed` (1.20.5 and newer) comes to. mineflayer leaves it out of its digging time. */
   breakSpeed () {
