@@ -1,9 +1,11 @@
 /// A stand-in for what a Bedrock bridge brings to a server: it says who may come in from this machine under a name that begins
-/// with a period, as Calcite's `local:identity` lets one plugin do. It lets in every `.Bed...` and turns the others away. A real
-/// bridge compares the connection with somebody it has checked with Xbox. "Beside a Bedrock bridge" in docs/dev/TESTING.md.
+/// with a period, as Calcite's `local:identity` lets one plugin do. A real bridge compares the connection with somebody it has
+/// checked with Xbox. This one asks nobody, so it is for the harness alone: it lets in the names in its config.toml, which
+/// bedrock-play.js writes for one server on 127.0.0.1, and without that file nobody. "Beside a Bedrock bridge" in docs/dev/TESTING.md.
 import calcite.{CALL_KIND_PROVIDER, Connection, GlobalCtx, NetCtx, PROVIDER_AUTH, PROVIDER_AUTH_OP_LOGIN, PROVIDER_MODE_REPLACE, STATUS_BAD_ARGUMENT, STATUS_OK}
-import calcite.kit.{compound, from_bytes, input_of, to_bytes}
+import calcite.kit.{compound, config_table, from_bytes, input_of, to_bytes}
 import std.nbt.{Tag}
+import std.toml.{Toml}
 
 @export_c("calcite_v1_on_load")
 fn load(ctx: u64) -> i32 {
@@ -11,6 +13,13 @@ fn load(ctx: u64) -> i32 {
         ok(_) => return STATUS_OK,
         err(e) => return e.code,
     }
+}
+
+/// Whether `name` is among the `players` of the config.toml `text`.
+fn named(text: String, name: String) -> bool {
+    let ok(settings) = config_table(text) else return false
+    let Toml.Array(players) = settings.find("players") else return false
+    return players.contains(Toml.Str(name.copy()))
 }
 
 /// The same player has the same UUID each time. Calcite takes one whose first half is zero and whose second isn't.
@@ -36,7 +45,9 @@ fn call(ctx: u64, kind: u32, _target: u64, _len: u32) -> i32 {
     let Tag.Long(connection) = login.find("connection") else return STATUS_BAD_ARGUMENT
     let Tag.String(name) = login.find("name") else return STATUS_BAD_ARGUMENT
     let Tag.Byte(local) = login.find("bridge") else return STATUS_BAD_ARGUMENT
-    let known = local == 1 and name.starts_with(".Bed")
+    let net = NetCtx { token: ctx }
+    let ok(settings) = net.config_read() else return STATUS_BAD_ARGUMENT
+    let known = local == 1 and named(settings, name)
     var answer = LinkedMap<String, Tag>()
     if known {
         answer.insert("uuid", uuid_of(name))
@@ -45,7 +56,7 @@ fn call(ctx: u64, kind: u32, _target: u64, _len: u32) -> i32 {
     } else {
         answer.insert("reason", Tag.String("The bridge does not know you"))
     }
-    match (NetCtx { token: ctx }).auth_complete(Connection { raw: u64.wrap(connection) }, known, to_bytes(Tag.Compound(answer))) {
+    match net.auth_complete(Connection { raw: u64.wrap(connection) }, known, to_bytes(Tag.Compound(answer))) {
         ok => return STATUS_OK,
         err(e) => return e.code,
     }

@@ -3,6 +3,7 @@
 // "Beside a Bedrock bridge" in docs/dev/TESTING.md.
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { anyone, MINEFLAYER } from '../lib/anyone.js'
 import { startCalcite } from '../lib/backend.js'
@@ -12,7 +13,7 @@ import { translationFaults } from '../lib/e2e.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { startSessionServer } from '../lib/session-server.js'
-import { takePacks, until } from '../lib/textures.js'
+import { READY_WITHIN, takePacks, until } from '../lib/textures.js'
 import { gameVersionOf, toProtocol } from '../lib/versions.js'
 
 // What a bridge speaks to the server: the newest version, which Refract leaves alone.
@@ -23,6 +24,7 @@ const UNSIGNED = 760
 const KEYED = 759
 // A bridge has no key to sign with, so Calcite takes what its players say here.
 const CHAT = 'calcite:local_chat_v1'
+const BEDROCK = ['.BedOne', '.BedTwo']
 
 const USAGE = `usage: node bin/bedrock-play.js (--task <name> | --slot <n>) [options]
 
@@ -32,7 +34,7 @@ All of them have to see and hear each other. Then the first leaves and comes bac
 
   --clients <a,b,...>  older versions, up to 26.1, default 1.8.9,1.12.2,1.16.5,1.19.2,1.21
   --secure-chat        with enforce-secure-profile=true: 1.19.2 and older can't be heard then
-  --bridge <path>      default build/plugin/bridge.calcite (tests/harness/plugins/build.sh bridge)
+  --bridge <path>      default build/plugin/bridge.calcite, which \`bash tests/harness/plugins/build.sh bridge\` makes
   --plugin <path>      default build/plugin/refract.calcite
   --calcite <exe>      default $REF/calcite-server/calcite/calcite[.exe]
   --log-dir <dir>      default tests/harness/.cache/bedrock-play/<time>
@@ -55,16 +57,20 @@ run(async () => {
   const secure = values['secure-chat']
   const clients = values.clients.split(',').map(v => toProtocol(v.trim()))
   if (clients.some(p => p > MINEFLAYER)) throw new Error('the bots for 26.2 and newer can\'t log in online')
+  if (!fs.existsSync(values.bridge)) throw new Error(`no test plugin at ${values.bridge}: bash tests/harness/plugins/build.sh bridge`)
   const { backend: port, spare: [sessions] } = portsFor(taskFrom(values))
   const logDir = values['log-dir']
   fs.mkdirSync(logDir, { recursive: true })
-  const report = { ok: false, secureChat: secure, clients: clients.map(gameVersionOf), logDir, passed: 0, problems: [], profile: null }
+  // `passed` and `failed` as bin/bots.js reads them.
+  const report = { ok: false, secureChat: secure, versions: clients.map(gameVersionOf), logDir, passed: 0, failed: [], profile: null }
   const check = async (what, works, timeoutMs = 10000) => {
     if (await until(works, timeoutMs)) return report.passed++
-    report.problems.push(what)
+    report.failed.push(what)
     log(`WRONG: ${what}`)
   }
 
+  // 1.8 is offered one only where the owner has turned that on.
+  const packed = new Set(JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs.flatMap(p => p.protocols).filter(p => p !== 47))
   const keys = chatKeyService()
   const ids = new Map()
   const profile = name => {
@@ -91,7 +97,7 @@ run(async () => {
     const joining = player.client.connect(60000)
     player.listen()
     // A game waits with the world until its player has answered.
-    if (player.protocol !== NEWEST) takePacks(player.client, taken => { taken.catch(e => report.problems.push(`${player.name}: fetching the pack: ${e.message}`)) })()
+    if (player.protocol !== NEWEST) takePacks(player.client, taken => { taken.catch(e => report.failed.push(`${player.name}: fetching the pack: ${e.message}`)) })()
     await joining
     log(`${player.name} is in after ${((Date.now() - began) / 1000).toFixed(1)} s`)
     return player
@@ -107,8 +113,12 @@ run(async () => {
   try {
     const service = await startSessionServer({ port: sessions, profile, keys })
     running.push({ stop: () => service.close() })
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-calcite-'))
+    fs.mkdirSync(path.join(dir, 'plugins', 'bridge'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'plugins', 'bridge', 'config.toml'), `players = ${JSON.stringify(BEDROCK)}\n`)
     const server = await startCalcite({
       port,
+      dir,
       calcite: values.calcite,
       plugin: values.plugin,
       beside: [values.bridge],
@@ -129,14 +139,17 @@ run(async () => {
       await stranger.client.quit()
     }
 
-    const one = await bedrock('.BedOne')
+    const one = await bedrock(BEDROCK[0])
     everyone.push(one)
     await check('.BedOne has no world', () => one.seen.chunks > 0)
     const older = await Promise.all(clients.map(p => comes(bot(p, `Old${p}`))))
     everyone.push(...older)
-    const two = await bedrock('.BedTwo')
+    const two = await bedrock(BEDROCK[1])
     everyone.push(two)
     log('everyone is in')
+    // Until then nobody is offered one, so it would say nothing that the Bedrock players aren't.
+    await check('Refract made no packs', () => server.proc.lines.some(l => /Newer textures are ready/.test(l)), READY_WITHIN)
+    for (const o of older) if (packed.has(o.protocol)) await check(`${o.name} was offered no pack`, () => o.seen.pack)
 
     for (const o of older) {
       for (const b of [one, two]) await check(`${o.name} doesn't see ${b.username}`, () => o.client.bot.players[b.username]?.entity)
@@ -148,6 +161,7 @@ run(async () => {
 
     const from = one.at().x
     await one.client.walkTo(from + 3, one.at().z)
+    await check('.BedOne came nowhere', () => Math.abs(one.at().x - from) > 1, 0)
     for (const o of older) {
       await check(`${o.name} doesn't see where .BedOne went`, () => {
         const at = o.client.bot.players['.BedOne']?.entity?.position
@@ -169,7 +183,7 @@ run(async () => {
     await one.client.quit()
     everyone.shift()
     for (const o of older) await check(`${o.name} still has .BedOne, who left`, () => !o.client.bot.players['.BedOne'])
-    const back = await bedrock('.BedOne')
+    const back = await bedrock(BEDROCK[0])
     everyone.push(back)
     await check('.BedOne has no world after coming back', () => back.seen.chunks > 0)
     await check('.BedOne came back as somebody else', () => back.client.client.uuid && back.client.client.uuid === one.client.client.uuid, 0)
@@ -178,17 +192,17 @@ run(async () => {
     // A pack for a Java game is nothing a Bedrock game can take.
     for (const b of [one, two, back]) await check(`${b.username} was offered a pack`, () => !b.seen.pack, 0)
     for (const p of everyone) p.client.alive()
-    for (const p of everyone) for (const e of [...p.problems.parseErrors, ...p.problems.handlerErrors]) report.problems.push(`${p.name}: ${JSON.stringify(e).slice(0, 300)}`)
-    report.problems.push(...translationFaults(server.proc.lines.join('\n')))
+    for (const p of everyone) for (const e of [...p.problems.parseErrors, ...p.problems.handlerErrors]) report.failed.push(`${p.name}: ${JSON.stringify(e).slice(0, 300)}`)
+    report.failed.push(...translationFaults(server.proc.lines.join('\n')))
     report.profile = await server.askProfile()
   } catch (e) {
-    report.problems.push(e.stack)
+    report.failed.push(e.stack)
   } finally {
     for (const p of everyone) await p.client.quit().catch(() => {})
     for (const r of running.reverse()) await r.stop()
   }
-  report.ok = !report.problems.length
+  report.ok = !report.failed.length
   writeJson(values.out, report)
-  log(report.ok ? `all ${report.passed} checks passed` : `${report.problems.length} wrong, ${report.passed} right`)
+  log(report.ok ? `all ${report.passed} checks passed` : `${report.failed.length} wrong, ${report.passed} right`)
   return report.ok ? 0 : 1
 })
