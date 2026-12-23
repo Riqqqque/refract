@@ -70,7 +70,7 @@ import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
-import later.{Late, Later, WORK}
+import later.{Late, Later, VISIT, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
 import picks.{PICKED, Picker, Picks, Told, picks}
@@ -1418,7 +1418,7 @@ impl Translator {
     // its share.
     fn rests(mut self, size: usize) -> bool {
         let left = self.late_work else return false
-        self.late_work = some(left - i64.wrap(size))
+        self.late_work = some(left - i64.wrap(size) - VISIT)
         return left <= 0
     }
 

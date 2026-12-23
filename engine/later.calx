@@ -12,6 +12,10 @@ import state.{State}
 /// A book of 1500 recipes then takes 1.1 ms of a call at most on 1.14.4, over 14 calls. All at once it takes 8 ms.
 pub const WORK: i64 = 131072
 
+/// What a step takes for a packet of any size, in bytes of a large one: a small packet costs the call around it, not its bytes. Without it
+/// 174 packets about armor stands (`steps.s777_778.coats`) went down 24 steps in one call to 1.16.5, and on a busy machine that took 21 ms.
+pub const VISIT: i64 = 256
+
 /// A packet on its way: the node it has reached, its ID there, and the state the node was in.
 pub struct Late {
     pub node: usize

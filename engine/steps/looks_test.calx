@@ -1634,3 +1634,43 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
     }
     assert(seen >= 32usize, "{seen} versions have displays")
 }
+
+// Each of these small packets costs a step about the same, however few bytes it has, and Calcite gives a call 20 ms.
+@test
+fn a_floor_of_newer_blocks_comes_a_little_at_a_time() ! Error {
+    for client in [477, 762] {
+        let looks = looks_for(client)
+        var state = -1
+        for (first, count) in looks.coats.runs() {
+            for s in first..first + count { if state == -1 and looks.coats.count(s) > 1 { state = s } }
+        }
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        _ = rig.answer(LOADED)
+        var at = Writer.new()
+        for v in [8.5, 70.0, 8.5] { at.f64(v) }
+        at.u8(1)
+        _ = rig.does("position", at)
+        // All of a layer in the section at 0, 4, 0.
+        var floor = Writer.new()
+        floor.i64(4)
+        floor.varint(256)
+        for i in 0..256 { floor.varlong((i64(state) << 12) | (i64(i) << 4) | 3) }
+        _ = rig.server("multi_block_change", floor)
+        var (spawned, most, calls) = (0usize, 0usize, 0)
+        loop {
+            assert(rig.out.problems.is_empty(), "{client}: {rig.out.problems.map(|p| p.message.copy()).join(" ")}")
+            let names = rig.names().filter(|n| n != "keep_alive" and n != "multi_block_change")
+            if names.is_empty() and calls > 0 { break }
+            most = most.max(names.len())
+            spawned += names.filter(|n| n.starts_with("spawn_entity")).len()
+            calls += 1
+            var alive = Writer.new()
+            alive.i64(5)
+            _ = rig.server("keep_alive", alive)
+        }
+        assert(spawned >= 256usize, "{client}: {spawned}")
+        assert(most <= 64usize and calls <= 80, "{client}: {most} packets in one of {calls} calls")
+    }
+}

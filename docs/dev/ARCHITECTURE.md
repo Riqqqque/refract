@@ -302,7 +302,8 @@ ways, as the two ends are once the logins are over.
 A step can also say that a packet may wait (`Ctx.to_client_later`). Calcite gives one call 20 ms, and
 a player's whole recipe book is written anew by up to 40 steps. So are the advancements. Those of the recipes, which
 the game never shows, end in step s772_773, but a data pack can have a thousand of its own. So `engine/later.calx` keeps it and
-takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it.
+takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it. A small packet counts for
+`later.VISIT` bytes more at each step, because there it isn't the bytes that cost.
 It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
 (`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
