@@ -79,6 +79,9 @@ there, and a newer item would look like the owner's number 50. So the plugin rea
   It does so when the first player of such a version joins, and keeps the answer while the server runs. A look that failed is taken again after a minute.
 - An owner's pack can have tens of thousands of files, and a call has 10 ms. So the list is gone through a piece at a time and Refract's own pack in as many steps as it takes
   (`engine/textures/looking.calx`). A step that is lost is taken again, as [when the packs are made](#how-it-works).
+- Every player on an older version asks about it, some more than once, and Calcite gives all those questions of a tick 10 ms together. A question reads and writes only which packs are looked into and who waits,
+  under 1 KB. What the steps have found so far, up to 187 KB, is remembered apart. It used to be one, and on a machine with four processors a few players at once took Refract over its time until Calcite
+  switched it off (run 51237414340).
 - The first chunks wait for it, as for the player's answer, 30 seconds at most. If the list can't be read the player gets the usual stand-ins and the log says why.
 - Only the pack in the server's `resource-pack` is looked into, which comes before `login`. A plugin's comes after it, at the
   address the player joined on, which the server itself may not reach. After such a pack Refract takes its look back.
