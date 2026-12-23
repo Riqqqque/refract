@@ -10,7 +10,7 @@ import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
 import { dressWorn, restsFor, staysFor } from './items.js'
-import { sources } from './kept.js'
+import { MAPPINGS, sources } from './kept.js'
 import { clouds, faults } from './verify.js'
 import { lackedWorn, runs } from './version.js'
 import { wornModel } from './worn.js'
@@ -44,7 +44,7 @@ test('a version is made again for a change in any file its pack goes by', t => {
   assert.ok(opened.includes('tools/textures/match.js'))
   const known = sources('lane.js')
   // The mappings count by version, and the programs that ask for the facts by the folder of their answers.
-  const apart = f => f === 'engine/mappings/mappings.bin' || /^tools\/(textures\/facts|blocks)\//.test(f) || f === 'tests/harness/lib/reads.js' || f === '.git'
+  const apart = f => MAPPINGS.includes(f) || /^tools\/(textures\/facts|blocks)\//.test(f) || f === 'tests/harness/lib/reads.js' || f === '.git'
   assert.deepEqual(opened.filter(f => !(f in known) && !apart(f)), [])
 })
 

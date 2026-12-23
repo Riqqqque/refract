@@ -5,6 +5,7 @@ module mappings.lookup_test
 
 import mappings.data.{DIRECTORY, REGISTRIES}
 import mappings.lookup.{IdMap, Mappings, Registry, identity, load, registries, registry_name}
+import wire.{Reader, Writer}
 
 fn must(m: Mappings, from: i32, to: i32, reg: Registry) -> IdMap {
     let t = m.table(from, to, reg) else {
@@ -301,4 +302,28 @@ fn the_blocks_of_1_10_stay_themselves_there() {
     // The observer came a version later.
     let observer = step_through(m, down, Registry.BlockState, OBSERVER_264)
     assert(observer / 16 == 23)
+}
+
+@test
+fn a_changed_table_is_the_same_for_every_reader() {
+    var table = must(load(), 779, 778, Registry.BlockState)
+    let before = table.to_list()
+    table.set(300, 7)
+    table.set(-1, 7)
+    table.set(i32.wrap(before.len()), 7)
+    var w = Writer.new()
+    for id in 0..i32.wrap(before.len()) { w.varint(id) }
+    // `map_states` leaves the last two bytes to its caller.
+    w.raw([0, 0])
+    var mapped = Writer.new()
+    var sent = Reader.new(w.into_bytes())
+    assert(sent.map_states(mut mapped, before.len(), table) == before.len())
+    var read = Reader.new(mapped.into_bytes())
+    var ids = List<i32>()
+    for id in 0..i32.wrap(before.len()) { ids.push(id) }
+    assert(table.each(mut ids) and ids == table.to_list())
+    for (id, was) in before.enumerate() {
+        let to = if id == 300usize { 7 } else { was }
+        assert(at(table, i32.wrap(id)) == to and ids[id] == to and read.varint()! == to, "{id}")
+    }
 }

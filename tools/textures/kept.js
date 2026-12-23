@@ -15,7 +15,7 @@ import { ROOT, SHARED, writeWhole } from './places.js'
 
 const HERE = fileURLToPath(new URL('./', import.meta.url))
 // The mappings count by what they say of a version (`tables`), or a new one for 1.21.5 would have all of them made again.
-const MAPPINGS = 'engine/mappings/mappings.bin'
+export const MAPPINGS = ['engine/mappings/mappings.bin', 'engine/mappings/data.calx']
 // What of the engine puts a pack together, as pack.calx does.
 const ENGINE = ['tools/textures/pack.calx', 'engine/textures/recipe.calx', 'engine/textures/cutout.calx', 'engine/textures/picture.calx', 'engine/textures/zip.calx']
 
@@ -39,7 +39,7 @@ export function sources (program) {
   const out = {}
   const read = file => {
     const name = named(file)
-    if (name in out || name === MAPPINGS) return
+    if (name in out || MAPPINGS.includes(name)) return
     out[name] = hashFile(file)
     if (!/\.m?js$/.test(file)) return
     const text = fs.readFileSync(file, 'utf8')

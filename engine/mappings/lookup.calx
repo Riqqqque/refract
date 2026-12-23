@@ -212,6 +212,8 @@ impl IdMap {
         if self.at != 0usize {
             self.list = self.to_list()
             self.at = 0usize
+            self.numbers = 0
+            self.adds = 0
         }
         self.list[usize.wrap(id)] = to
     }

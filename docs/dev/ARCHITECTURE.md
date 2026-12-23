@@ -399,7 +399,7 @@ decides whether to disconnect. The plugin logs the first error per connection.
 
 ### Registry mappings
 
-`engine/mappings/` gives every step flat lookup tables between its two versions, per registry
+`engine/mappings/` gives every step lookup tables between its two versions, which all players share and nobody unpacks, per registry
 (block states, items, entity types, particles, sounds, effects, enchantments, block entity types,
 menus, and the rest), in both directions. Where the destination has no equivalent, the table
 holds a deliberate fallback (a new block shows as the closest old block), and the generator
@@ -499,7 +499,7 @@ server's it stands for (address and SHA-1), and Refract offers it in that one's 
 Status requests use the announced protocol without constructing a chain; the server list's text is
 adapted on its own. A refusal at login gets a chain for that one text. For logins,
 Calcite checks the profile. The plugin adapts the hello, compression, success and
-acknowledgement where needed. Building a chain is the longest thing the plugin does for a player, and each call has 20 ms.
+acknowledgement where needed. Every player has a chain of their own, built while they join, and each call has 20 ms.
 So it is shared out: a third with the compression, a third with the login's success and the rest with the first
 configuration frame, which drops the temporary catalog (`Atlas.prepare_login`). Without compression there are two calls to
 share it. What a chain needs only for one block or one item, such as its digging speed, is looked up when the player comes to it
