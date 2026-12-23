@@ -1658,19 +1658,31 @@ fn a_floor_of_newer_blocks_comes_a_little_at_a_time() ! Error {
         floor.varint(256)
         for i in 0..256 { floor.varlong((i64(state) << 12) | (i64(i) << 4) | 3) }
         _ = rig.server("multi_block_change", floor)
+        let (question, answer) = if client <= 754 { ("transaction", "transaction") } else { ("ping", "pong") }
         var (spawned, most, calls) = (0usize, 0usize, 0)
         loop {
             assert(rig.out.problems.is_empty(), "{client}: {rig.out.problems.map(|p| p.message.copy()).join(" ")}")
-            let names = rig.names().filter(|n| n != "keep_alive" and n != "multi_block_change")
-            if names.is_empty() and calls > 0 { break }
+            let names = rig.names()
             most = most.max(names.len())
             spawned += names.filter(|n| n.starts_with("spawn_entity")).len()
             calls += 1
-            var alive = Writer.new()
-            alive.i64(5)
-            _ = rig.server("keep_alive", alive)
+            // The client is asked for one more packet as long as many wait, and the server hears nothing of it.
+            let asked = names.position(|n| n == question) else break
+            var said = rig.out.body(rig.out.to_client[asked])
+            if client <= 754 { said[said.len() - 1usize] = 1 }
+            assert(rig.t.serverbound(id_of(client, Bound.Serverbound, answer), said, mut rig.out) == Routed.Translated and rig.out.to_server.is_empty())
         }
-        assert(spawned >= 256usize, "{client}: {spawned}")
+        assert(spawned >= 240usize, "{client}: {spawned}")
         assert(most <= 100usize and calls <= 40, "{client}: {most} packets in one of {calls} calls")
+        // The answer to the server's own question still reaches it.
+        var other = Writer.new()
+        other.i32(7)
+        let place = rig.server("ping", other).position(|n| n == question)!
+        var said = rig.out.body(rig.out.to_client[place])
+        if client <= 754 { said[said.len() - 1usize] = 1 }
+        match rig.t.serverbound(id_of(client, Bound.Serverbound, answer), said, mut rig.out) {
+            Routed.Forward(_) => {},
+            Routed.Translated => assert(rig.out.to_server.len() == 1usize, "{client}: {rig.out.to_server.len()}"),
+        }
     }
 }

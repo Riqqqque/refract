@@ -7,6 +7,7 @@
 module later
 
 import state.{State}
+import wire.{Writer}
 
 /// The bytes the steps of one call may handle for packets that can wait. At least one step is taken.
 /// A book of 1500 recipes then takes 1.1 ms of a call at most on 1.14.4, over 14 calls. All at once it takes 8 ms.
@@ -16,6 +17,55 @@ pub const WORK: i64 = 131072
 /// 174 packets about armor stands (`steps.s777_778.coats`) went down 24 steps in one call to 1.16.5. That call took up to 20 ms on GitHub's
 /// machines (run 51237152831), some 2.3 µs a step. With this it is about 2 ms.
 pub const VISIT: i64 = 96
+
+/// With this many waiting the client is asked for an answer (`Pull`), which is one more packet that takes some along. A player who stands
+/// still in a quiet place sends and gets a handful in a second, and 500 armor stands would take a quarter of a minute.
+const MANY: usize = 32
+
+/// After so many packets without an answer the client is asked again.
+const FORGOTTEN: i32 = 256
+
+/// What the client is asked, a number no server of ours or anyone's is likely to choose. Up to 1.16.5 it has 16 bits.
+const NUMBER: i32 = 0x5E7A
+
+/// The last client (1.16.5) that is asked with a `transaction`, and not with a `ping`.
+const TRANSACTIONS: i32 = 754
+
+/// The question and the answer by which a client has more of what waits sent along. It answers without its player seeing anything, once it
+/// has all that went before.
+pub struct Pull {
+    question: i32
+    answer: i32
+    body: List<u8>
+}
+
+impl Pull {
+    /// For protocol `client`, whose packets in Play these are, to it and from it.
+    pub fn new(client: i32, clientbound: List<String>, serverbound: List<String>) -> Pull {
+        let old = client <= TRANSACTIONS
+        let (question, answer) = if old { ("transaction", "transaction") } else { ("ping", "pong") }
+        let place = |names: List<String>, name: str| if let at = names.position(|n| n == name) { i32.wrap(at) } else { -1 }
+        var w = Writer.new()
+        if old {
+            // The player's own window, which is always there, and a click that wasn't accepted, because only then the client answers.
+            w.u8(0)
+            w.i16(i16.wrap(NUMBER))
+            w.bool(false)
+        } else {
+            w.i32(NUMBER)
+        }
+        return Pull { question: place(clientbound, question), answer: place(serverbound, answer), body: w.into_bytes() }
+    }
+
+    /// Whether packet `id` of the client may be the answer.
+    pub fn may_answer(self, id: i32) -> bool { return id == self.answer }
+
+    fn answers(self, id: i32, body: List<u8>) -> bool {
+        // The last byte of a `transaction` is whether it was accepted.
+        let same = self.body.len().min(3usize)
+        return id == self.answer and body.len() == self.body.len() and body[..same] == self.body[..same]
+    }
+}
 
 /// A packet on its way: the node it has reached, its ID there, and the state the node was in.
 pub struct Late {
@@ -31,6 +81,8 @@ pub struct Later {
     waiting: Deque<Late>
     // Where the one in hand stopped, with whatever a step made of it.
     rested: List<Late>
+    // How many packets ago the client was asked, or -1 if it has answered.
+    asked: i32 = -1
 }
 
 impl Later {
@@ -40,6 +92,24 @@ impl Later {
 
     pub fn is_empty(self) -> bool {
         return self.waiting.is_empty()
+    }
+
+    /// Whether the client still has to answer.
+    pub fn is_asked(self) -> bool { return self.asked >= 0 }
+
+    /// Whether the client's packet `id` is its answer, which nobody else is to see.
+    pub fn hears(mut self, pull: Pull, id: i32, body: List<u8>) -> bool {
+        if self.asked < 0 or not pull.answers(id, body) { return false }
+        self.asked = -1
+        return true
+    }
+
+    /// The ID and the body of the question that is to go to the client now, if one is.
+    pub fn asks(mut self, pull: Pull) -> (i32, List<u8>)? {
+        if self.asked >= 0 { self.asked += 1 }
+        if self.waiting.len() < MANY or (self.asked >= 0 and self.asked < FORGOTTEN) or pull.question < 0 { return none }
+        self.asked = 0
+        return some((pull.question, pull.body.copy()))
     }
 
     /// Queues a packet. One that `replaces` takes the place of the same packet from the same step if
