@@ -49,8 +49,8 @@ const SCENE = [
 function lentOn (protocol) {
   const { looks, real } = shownOn(protocol)
   const name = id => stateText(id).split('[')[0]
-  // The server takes the signal from what has none, and uproots a creaking heart without its logs.
-  const stays = id => !/powered=true|creaking_heart_state=(awake|dormant)/.test(stateText(id))
+  // The server takes the signal from what has none, uproots a creaking heart without its logs, and shuts a vault nobody stands at.
+  const stays = id => !/powered=true|creaking_heart_state=(awake|dormant)|vault_state=(active|unlocking|ejecting)/.test(stateText(id))
   const as = new Map(looks.filter(([newer]) => stays(newer)).map(([newer, on]) => [on, newer]))
   const all = new Map()
   for (const [id, twin] of real) {

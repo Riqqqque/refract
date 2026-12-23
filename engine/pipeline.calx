@@ -79,6 +79,7 @@ import moods.{Moods, Moody, moods}
 import mounts.{Mounts, Ride, mounts}
 import own_hands.{Doings, OwnHands, own_hands, used}
 import picks.{PICKED, Picker, Picks, Told, picks}
+import played.{Lately, PLAYED, Played, played}
 import pours.{Look, Poured, Pours, pours}
 import session.{Call, Effect, Instance, Io, Seen, Session}
 import settings.{Settings}
@@ -289,6 +290,7 @@ struct Routes {
     /// What the client's game leaves to the server and today's server to the game.
     unheard: Unheard?
     own_hands: OwnHands?
+    played: Played?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // The one of them that is `DEAR`, or -1.
@@ -696,6 +698,15 @@ impl Atlas {
             }
             if let at = nodes[0].value.names[back].position(|n| n == "block_place") { fast[back][at] = -1 }
         }
+        let shared = played(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
+        if let p = shared {
+            for id in p.watched {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+            for name in PLAYED {
+                if let at = nodes[0].value.names[back].position(|n| n == name) { fast[back][at] = -1 }
+            }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -788,6 +799,7 @@ impl Atlas {
             if let e = events { looks = looks or id == e.event }
             if let b = blasts { looks = looks or id == b.explosion }
             if let q = quiet { looks = looks or q.watched().contains(id) }
+            if let p = shared { looks = looks or p.watched.contains(id) }
             if let c = clicks { looks = looks or c.watched().contains(id) }
             if let p = stacks { looks = looks or p.carries(id) }
             if let m = ridden { looks = looks or m.watches(id) }
@@ -824,6 +836,7 @@ impl Atlas {
             blasts: blasts,
             unheard: quiet,
             own_hands: hands,
+            played: shared,
             mounts: ridden,
             moods: moody,
             early: first_chunks,
@@ -1142,6 +1155,7 @@ pub struct Translator {
     // The mobs followed for `moods`.
     moody: Moody
     doings: Doings = Doings {}
+    lately: Lately = Lately {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1348,6 +1362,7 @@ impl Translator {
                 self.follow_halves(out)
                 self.follow_flight(out)
                 self.follow_hands(out)
+                self.follow_played(out)
                 self.follow_clicks(mut out)
             }
         }
@@ -1678,6 +1693,9 @@ impl Translator {
             }
             let known = self.keep_early(id, body) else return
             for p in self.add_sounds(id, known) { self.enter(way, p.id, p.body.copy(), mut out) }
+            let (goes, more) = self.share_sounds(id, known)
+            for p in more { self.enter(way, p.id, p.body.copy(), mut out) }
+            if not goes { return }
             if let instead = self.tell_event(id, known) {
                 for p in instead { self.enter(way, p.id, p.body.copy(), mut out) }
                 return
@@ -1703,6 +1721,7 @@ impl Translator {
                 self.moody.clear()
                 self.ear = Ear {}
                 self.doings.clear()
+                self.lately = Lately {}
             }
         }
     }
@@ -1754,6 +1773,26 @@ impl Translator {
             var r = Reader.new(out.body(packet))
             // One that can't be read is the server's to refuse.
             if let err(_) = used(mut self.doings, self.hands, mut r) { continue }
+        }
+    }
+
+    // Whether the client gets the server's packet `id`, or has played it already, and what it hears ahead of it (`played`).
+    fn share_sounds(mut self, id: i32, body: List<u8>) -> (bool, List<Sent>) {
+        let routes = self.routes.copy()
+        let shared = routes.value.played else return (true, [])
+        if not shared.watched.contains(id) { return (true, []) }
+        return shared.hears(mut self.lately, self.hands, id, body, mut self.chance)
+    }
+
+    // Looks for items used among the packets that go to the server (`played`).
+    fn follow_played(mut self, out: Output) {
+        let routes = self.routes.copy()
+        let shared = routes.value.played else return
+        if out.to_server.is_empty() or self.server_state(Bound.Serverbound) != State.Play or self.server_state(Bound.Clientbound) != State.Play { return }
+        for packet in out.to_server {
+            var r = Reader.new(out.body(packet))
+            // One that can't be read is the server's to refuse.
+            if let err(_) = shared.follow(mut self.lately, self.hands, packet.id, mut r) { continue }
         }
     }
 

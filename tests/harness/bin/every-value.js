@@ -13,6 +13,7 @@ import { creativeStacks, sentBack } from '../lib/creative-stacks.js'
 import { everyValue, isSent } from '../lib/every-value.js'
 import { readVarInt } from '../lib/framing.js'
 import { channelPackets, clickPackets } from '../lib/channels.js'
+import { ownTemp } from '../lib/own-temp.js'
 import { repoRoot } from '../lib/paths.js'
 import { packetTable, serializePacket } from '../lib/protocol.js'
 import { fetchGame } from '../lib/real-client/mojang.js'
@@ -54,6 +55,7 @@ const { values, positionals: [xlate, ...wanted] } = cli(USAGE, {
   games: { type: 'string' }, session: { type: 'string' }, shown: { type: 'string' }, packs: { type: 'string' }, packet: { type: 'string' }, jobs: { type: 'string', default: '4' }, again: { type: 'boolean' }, up: { type: 'boolean' }, part: { type: 'string', default: '1/1' }, own: { type: 'boolean' }, out: { type: 'string' }
 }, { allowPositionals: true })
 if (!xlate) { console.error(USAGE); process.exit(2) }
+ownTemp()
 
 const protocols = shareOf(wanted.length ? wanted.map(toProtocol) : Object.keys(VERSIONS).map(Number).filter(p => values.own || p < NEWEST).reverse(), values.part)
 for (const p of protocols) if (!VERSIONS[p]) throw new Error(`there are no names for the code of protocol ${p}`)

@@ -57,8 +57,13 @@ test('what has passed is remembered for two weeks, and only that is thrown away'
     writeWhole(path.join(at, 'somebody-elses.txt'), 'x')
     const past = Date.now() / 1000 - 15 * 24 * 60 * 60
     for (const name of fs.readdirSync(at)) fs.utimesSync(path.join(at, name), past, past)
+    // A Calcite and a compiler nobody uses any more go too, and not the folder with what Calx has compiled.
+    const [gone, stays] = [[`calcite-${'a'.repeat(40)}`, 'calx-v0.1.0-nightly.202601010000'], [`calcite-${'b'.repeat(40)}`, 'calx-cache', 'calx-tests']]
+    for (const name of [...gone, ...stays]) fs.mkdirSync(path.join(shared, name, 'bin'), { recursive: true })
+    for (const name of [...gone, 'calx-cache', 'calx-tests']) fs.utimesSync(path.join(shared, name), past, past)
     tidy()
     assert.deepEqual([passedBefore(old), passedBefore(fresh).tests, fs.readdirSync(at)], [null, 3, ['somebody-elses.txt']])
+    assert.deepEqual(fs.readdirSync(shared).filter(name => name.startsWith('cal')), stays)
     // Once a day is enough.
     fs.utimesSync(path.join(shared, 'passed', 'bb', `${fresh}.json`), past, past)
     tidy()

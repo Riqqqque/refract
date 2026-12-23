@@ -221,6 +221,18 @@ pub fn sound_body(name: List<u8>, source: i32, at: (f64, f64, f64), volume: f32,
     return w.into_bytes()
 }
 
+/// The body of an `entity_sound_effect` for the server's sound `sound`, from where the entity `who` is.
+pub fn sound_from(who: i32, sound: i32, source: i32, volume: f32, pitch: f32, seed: u32) -> List<u8> {
+    var w = Writer.new()
+    w.varint(sound + 1)
+    w.varint(source)
+    w.varint(who)
+    w.f32(volume)
+    w.f32(pitch)
+    w.i64(i64(seed))
+    return w.into_bytes()
+}
+
 /// How far apart what is spread evenly over a block lies, as the packet has it: one standard deviation.
 const SPREAD: f32 = 0.29
 
