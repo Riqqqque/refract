@@ -83,6 +83,13 @@ test('a long job waits for its turn, and gives it back', async () => {
     assert.equal(fs.readFileSync(log, 'utf8'), 'taken by T9\ngiven back\n')
     fs.writeFileSync(script, 'echo "no room yet" >&2; exit 75\n')
     await assert.rejects(takeTurn('T9'), /no room yet/)
+    // Whoever doesn't need its turn any more leaves the line at once, whatever the queue is waiting for.
+    fs.writeFileSync(script, 'sleep 20\n')
+    const [leaving, since] = [new AbortController(), Date.now()]
+    const waiting = takeTurn('T9', { signal: leaving.signal })
+    setTimeout(() => leaving.abort(), 300)
+    await assert.rejects(waiting, /left the line/)
+    assert.ok(Date.now() - since < 15000)
   } finally {
     if (before === undefined) delete process.env.REFRACT_QUEUE; else process.env.REFRACT_QUEUE = before
     fs.rmSync(dir, { recursive: true })

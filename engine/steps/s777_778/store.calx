@@ -68,6 +68,8 @@ pub fn new_store() -> Store {
 /// Tells the storage which client it is for, whose texts the codecs write.
 pub fn serve(store: mut Store, client: i32) {
     store.down.maps.ids.client = client
+    store.down.client = client
+    store.up.client = client
     store.hand.serve(client)
     store.obstacles.serve(client)
 }

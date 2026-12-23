@@ -18,6 +18,7 @@ import steps.s756_757.codec.{Login, Respawn}
 import steps.s756_757.scoreboard.{DisplayObjective, Objective, Score, Teams}
 import steps.s756_757.serverbound.{ContainerClick, SetCreativeModeSlot, Settings}
 import steps.s756_757.store.{Store, new_store}
+import types.plain
 
 pub fn step() -> Step {
     var t = Table<Store>.new(756, 757)
@@ -37,6 +38,7 @@ pub fn step() -> Step {
     // Clientbound play: items, particles and sounds.
     t.rewrite<LevelParticles>(down, play, cb, "world_particles")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.plain_below(down, play, cb, "entity_metadata", plain.ODD)
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.custom<Sound>(down, play, cb, "sound_effect")
     t.custom<EntitySound>(down, play, cb, "entity_sound_effect")

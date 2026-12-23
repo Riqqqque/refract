@@ -14,6 +14,7 @@ import settings.{Settings}
 import state.{Bound, State}
 import step.{MEMORY, NO_MEMORY}
 import steps.all.{step_between}
+import steps.s777_778.armor.{own_leather}
 import steps.s777_778.packs.{PACK, ready_message}
 import std.zlib.{crc32}
 import textures.alike.{sent_as}
@@ -296,6 +297,87 @@ fn a_client_that_loads_the_pack_gets_what_was_kept_back_with_the_new_look() ! Er
     }
 }
 
+// The player of `rig` in the process after a restart, up to where the world waits for the pack.
+fn after_a_restart(rig: mut Rig, text: str) -> Rig {
+    var next = Rig.new(rig.client, text)
+    if let kept = rig.t.packs_kept() { next.t.keep_packs(kept) }
+    next.login()
+    assert(next.t.holding() and next.block(LITTER).is_empty())
+    return next
+}
+
+@test
+fn a_client_keeps_its_pack_through_a_restart() ! Error {
+    for client in [47, 107, 340, 404, 754, 763, 765, 767, 774] {
+        let plain = below(client, Registry.BlockState)
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        _ = rig.answer(ACCEPTED)
+        assert(rig.t.packs_kept() == none)
+        _ = rig.answer(LOADED)
+        _ = rig.block(LITTER)
+        let litter = try rig.shown()
+        if CLIENTS[..].contains(client) { assert(litter != plain[usize.wrap(LITTER)]) }
+        // It hears nothing of the pack, twice in a row, and sees the block as before.
+        for _ in 0..2 {
+            rig = after_a_restart(mut rig, ON)
+            let got = rig.server("chunk_batch_start", Writer.new()).filter(|n| n != "chunk_batch_start")
+            assert(got == ["block_change"] and not rig.t.holding() and rig.out.to_server.is_empty() and rig.out.problems.is_empty(), "{client}: {got.join(" ")}")
+            assert((try rig.shown()) == litter)
+        }
+        // A client that never took it is asked again.
+        var no = Rig.new(client, ON)
+        no.login()
+        _ = no.server("chunk_batch_start", Writer.new())
+        _ = no.answer(DECLINED)
+        no = after_a_restart(mut no, ON)
+        assert(no.server("chunk_batch_start", Writer.new()).filter(|n| n.contains("resource_pack")).len() == 1usize and no.t.holding())
+    }
+    // 1.20.2 has let go of it by then.
+    var forgets = Rig.new(764, ON)
+    forgets.login()
+    _ = forgets.server("chunk_batch_start", Writer.new())
+    _ = forgets.answer(LOADED)
+    forgets = after_a_restart(mut forgets, ON)
+    assert(forgets.server("chunk_batch_start", Writer.new()).contains(String("resource_pack_send")) and forgets.t.holding())
+    // On 1.8 the host remembers that the player wanted it.
+    var told = rig_told()
+    _ = told.remembered(String("yes"))
+    _ = told.answer(LOADED)
+    told = after_a_restart(mut told, "")
+    _ = told.server("chunk_batch_start", Writer.new())
+    assert(told.remembered(String("yes")) == ["block_change"] and told.out.remember == some(String("yes")) and not told.t.holding())
+}
+
+@test
+fn a_client_keeps_the_servers_own_pack_through_a_restart() {
+    for client in [47, 107, 754, 763, 765, 774, 778] {
+        let hash = "0123456789012345678901234567890123456789"
+        var rig = Rig.new(client, OFF)
+        assert(rig.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: hash)).len() == 1usize)
+        var w = Writer.new()
+        if client < 210 { w.string(String(hash), 40) }
+        if client >= 765 { w.uuid(Uuid { most: 1, least: 2 }) }
+        w.varint(LOADED)
+        _ = rig.t.serverbound(id_of(client, Bound.Serverbound, "resource_pack_receive"), w.into_bytes(), mut rig.out)
+        var next = Rig.new(client, OFF)
+        next.t.keep_packs(rig.t.packs_kept()!)
+        assert(next.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: hash)).is_empty() and next.out.problems.is_empty())
+        // The server hears what it would from a client that loads it: accepted, downloaded (from 1.20.3 on), loaded.
+        var said = List<i32>()
+        for p in next.out.to_server {
+            assert(p.id == id_of(SERVER, Bound.Serverbound, "resource_pack_receive"))
+            var r = Reader.new(next.out.body(p))
+            assert(r.uuid()! == Uuid { most: 1, least: 2 })
+            said.push(r.varint()!)
+        }
+        assert(said == (if client >= 765 { [ACCEPTED, 4, LOADED] } else { [ACCEPTED, LOADED] }), "{client}: {said}")
+        // Sent again later on, it goes to the client.
+        assert(next.server("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: hash)).len() == 1usize)
+    }
+}
+
 @test
 fn a_mob_that_was_kept_back_still_gets_its_name() {
     let warden = MOBS[..].position(|mob| mob.0 == "warden")!
@@ -416,11 +498,11 @@ const THEIRS: str = "http://theirs/a.zip"
 const PLUGINS: str = "http://play.example.org:25565/0123456789abcdef0123456789abcdef01234567.zip"
 
 // A pack of the server's own, required.
-fn theirs(id: Uuid, at: str = THEIRS) -> Writer {
+fn theirs(id: Uuid, at: str = THEIRS, sha1: str = "") -> Writer {
     var w = Writer.new()
     w.uuid(id)
     w.string(String(at), MAX_STRING)
-    w.string(String(), 40)
+    w.string(String(sha1), 40)
     w.bool(true)
     w.bool(false)
     return w
@@ -720,20 +802,22 @@ const JOINED: str = "http://packs.example/joined.zip"
 const JOINED_SHA1: str = "00112233445566778899aabbccddeeff00112233"
 
 // A client that holds one pack and is offered the server's own before it is in the world, with a joined one there
-// or not.
-fn offered(client: i32, text: str, joined: bool) -> Rig {
+// or not, and with a Velocity in front or not.
+fn offered(client: i32, text: str, joined: bool, kept: List<u8> = [], sha1: str = "", proxied: bool = false) -> Rig {
     var rig = Rig.new(client, text)
     var settings = Settings.read(String(text))
     settings.pack_url = String(URL)
     if joined { settings.joined = [Joined { mark: mark_of("http://theirs/a.zip"), url: String(JOINED), sha1: String(JOINED_SHA1) }] }
+    settings.proxied = proxied
     rig.t.configure(settings)
+    rig.t.keep_packs(kept)
     rig.t.set_state(State.Configuration)
     for (node, protocol) in rig.t.chain().enumerate() {
         if protocol < 764 {
             for bound in [Bound.Clientbound, Bound.Serverbound] { rig.t.set_node_state(node, bound, State.Play) }
         }
     }
-    _ = rig.setup("add_resource_pack", theirs(Uuid { most: 1, least: 2 }))
+    _ = rig.setup("add_resource_pack", theirs(Uuid { most: 1, least: 2 }, sha1: sha1))
     return rig
 }
 
@@ -793,6 +877,33 @@ fn a_client_that_holds_one_pack_gets_the_servers_and_refracts_in_one() ! Error {
 }
 
 @test
+fn a_client_keeps_the_joined_pack_through_a_restart() ! Error {
+    let (today, other) = ("0123456789012345678901234567890123456789", "9876543210987654321098765432109876543210")
+    for client in [109, 340, 404, 754, 763] {
+        var plain = Rig.new(client, "newer_textures = false")
+        plain.login()
+        let (as_usual, _) = try there_and_back(mut plain, COPPER_SPEAR)
+        var before = offered(client, EITHER, true, sha1: today)
+        assert(says_of_it(mut before, LOADED) == 1usize)
+        let kept = before.t.packs_kept()!
+        // The host may have it again by now or not. The client hears nothing, and the server that it was loaded.
+        for ready in [true, false] {
+            var rig = offered(client, EITHER, ready, kept: kept, sha1: today)
+            assert(rig.out.to_client.is_empty() and rig.out.to_server.len() == 2usize and rig.out.packs == ["http://theirs/a.zip"], "{client}: {rig.names()}")
+            rig.t.set_state(State.Play)
+            rig.login()
+            assert(rig.t.holding(), "{client}")
+            _ = rig.server("custom_payload", left_of(some(Hidden { items: [MOSS_ITEM], runs: [] })))
+            assert(not rig.t.holding() and (try there_and_back(mut rig, COPPER_SPEAR)).0 != as_usual, "{client}")
+        }
+        // The server has another by now, at the same address: the client gets that one.
+        let changed = offered(client, EITHER, false, kept: kept, sha1: other)
+        assert(try asked_for(changed) == (String("http://theirs/a.zip"), false), "{client}")
+        assert(changed.out.to_server.is_empty())
+    }
+}
+
+@test
 fn a_client_that_cant_fetch_the_joined_pack_gets_the_servers_as_it_is() ! Error {
     for client in [109, 340, 578, 763, 764] {
         var rig = offered(client, EITHER, true)
@@ -827,6 +938,38 @@ fn the_servers_own_pack_stays_as_it_is_without_a_joined_one() ! Error {
             assert(not rig.t.holding(), "{client}")
         }
     }
+}
+
+// A Velocity throws away what a client up to 1.20.1 is sent before `login`, and the server waits for an answer until then.
+// That the client is asked after it is in `s763_764.entry_test`.
+@test
+fn behind_a_velocity_the_server_hears_at_once_that_they_have_its_pack() ! Error {
+    let received = i32.wrap(packet_names(SERVER, State.Configuration, Bound.Serverbound)[..].position(|n| n == "resource_pack_receive")!)
+    for client in [393, 498, 754, 758, 763] {
+        for joined in [true, false] {
+            var rig = offered(client, EITHER, joined, proxied: true)
+            assert(rig.out.to_client.is_empty(), "{client}: {rig.names()}")
+            assert(rig.out.to_server.map(|p| p.id) == [received, received], "{client}")
+            var told = Reader.new(rig.out.body(rig.out.to_server[1]))
+            assert((try told.uuid()) == Uuid { most: 1, least: 2 } and (try told.varint()) == LOADED)
+            rig.t.set_state(State.Play)
+            rig.login()
+            // The server knows already that they have it, and hears only if they don't.
+            assert(says_of_it(mut rig, ACCEPTED) == 0usize and says_of_it(mut rig, LOADED) == 0usize, "{client}")
+            assert(rig.t.holding() == joined, "{client}")
+            // A pack that comes later is asked about as ever.
+            let later = rig.server("add_resource_pack", theirs(Uuid { most: 3, least: 4 }))
+            assert(later.contains("resource_pack_send"), "{client}: {later}")
+            assert(says_of_it(mut rig, LOADED) == 1usize, "{client}")
+
+            var no = offered(client, EITHER, joined, proxied: true)
+            no.t.set_state(State.Play)
+            no.login()
+            assert(says_of_it(mut no, DECLINED) == 1usize and not no.t.holding(), "{client}")
+        }
+    }
+    // The newer ones are asked before `login`, as Velocity knows of it.
+    assert(try asked_for(offered(764, EITHER, true, proxied: true)) == (String(JOINED), true))
 }
 
 // A client that says no, and one that hears of another pack before it is in the world.
@@ -1496,6 +1639,59 @@ fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
 /// `horse` among the entity types of 26.4 (registry report).
 const HORSE: i32 = 68
 
+// Copper and netherite armor of the player's own (`steps.s777_778.armor`) is leather armor in its color wherever the game goes by the item, with the
+// pack and without, as worn as it is, and the server has it back as it was. 03 is the component `damage`.
+fn own_armor(client: i32) ! Error {
+    let plain = below(client, Registry.Item)
+    let looks = looks_for(client)
+    for settings in [ON, OFF] {
+        // On 1.8 the pack has nothing for items.
+        if client == 47 and settings == ON { continue }
+        var rig = Rig.new(client, settings)
+        if settings == ON {
+            rig.login()
+            _ = rig.server("chunk_batch_start", Writer.new())
+            assert(rig.answer(LOADED).is_empty())
+        }
+        for item in [1095, 1096, 1097, 1098, 1115, 1116, 1117, 1118] {
+            // What the leather lasts for each hundred uses of the armor.
+            let least = if item < 1100 { 45 } else { 13 }
+            for (patch, sent) in [("0000", "0000"), ("01000364", "0100030164")] {
+                let (stack, back) = try there_and_back(mut rig, item, patch, BESIDE)
+                let hex = to_hex(stack)
+                assert(back == untouched(item, sent, BESIDE), "{client}, {settings}: {item} with {patch} came back as {back}")
+                let at = looks.items.position(|i| i.id == item)
+                let told = if let i = at { looks.items[i].goes_as } else { none }
+                let (leather, dye, name) = own_leather(item, client) else {
+                    // The tool that makes the packs goes by the same rule.
+                    assert(told == none and not hex.contains("ff875f") and not hex.contains("5e4e57"), "{client}: {item} is {hex}")
+                    continue
+                }
+                assert(client == 47 or told == some(leather), "{client}: {item} has a look on {told ?? 0}")
+                assert(hex.contains(to_hex(dye.into_bytes())) and hex.contains(hex_text(name)), "{client}, {settings}: {item} is {hex}")
+                assert(client < 751 or hex.contains("{hex_text("HideFlags")}00000040"), "{client}: {item} says that it is dyed: {hex}")
+                let shown = try item_in(stack, client)
+                let kind = plain[usize.wrap(leather)]
+                assert(if client < 393 { shown / 16 == kind / 16 or shown - kind < 80 } else { shown == kind }, "{client}, {settings}: {item} is item {shown}")
+                if settings == OFF and patch != "0000" {
+                    let worn = if client < 393 { shown - kind } else if hex.contains("{hex_text("Damage")}000000{to_hex([u8.wrap(least)])}") { least } else { 0 }
+                    assert(worn == least, "{client}: {item} is worn by {worn}: {hex}")
+                }
+            }
+        }
+    }
+}
+
+@test
+fn copper_and_netherite_armor_of_the_player_is_dyed_leather_up_to_1_13() ! Error {
+    for client in protocols().filter(|p| p < 477) { try own_armor(client) }
+}
+
+@test
+fn copper_and_netherite_armor_of_the_player_is_dyed_leather_from_1_14() ! Error {
+    for client in protocols().filter(|p| p >= 477 and p < 766) { try own_armor(client) }
+}
+
 // What a client gets when a horse is given `item`, or nothing for 0, with these settings.
 fn on_a_horse(client: i32, settings: str, item: i32) -> String ! Error {
     var rig = Rig.new(client, settings)
@@ -1869,7 +2065,12 @@ fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error
                 assert(got[0].0 == "block_change" and got[0].1.len() > 8usize)
                 var r = Reader.new(got[0].1.copy())
                 _ = try r.position(client)
-                assert((try r.varint()) == plain[usize.wrap(found)], "{client}: {found} isn't its stand-in")
+                // The stand-in may be a state that lends itself to another block. Then it is the one that is shown instead of that.
+                var under = found
+                for run in looks.states {
+                    if found >= run.first and found < run.first + run.count { under = run.target + (found - run.first) * run.step }
+                }
+                assert((try r.varint()) == plain[usize.wrap(under)], "{client}: {found} isn't its stand-in")
                 let spawned = got.filter(|p| p.0 == "spawn_entity").len()
                 assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
                 let (_, models) = looks.coats.of(found)!

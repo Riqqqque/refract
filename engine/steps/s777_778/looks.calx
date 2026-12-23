@@ -68,6 +68,10 @@ pub struct Look {
     pub hidden: Hidden = Hidden {}
     /// Whether the player said no to Refract's.
     pub refused: bool = false
+    /// Those the server was told the client has before the client was asked (`packs.vouch`).
+    pub vouched: List<Uuid> = []
+    /// Whether the client has had its first `login`.
+    pub entered: bool = false
     /// Where Refract's is, if it was made after the client came.
     pub at: String = ""
     /// Whether the client was let in without it because that took too long, and is offered it once it is there.

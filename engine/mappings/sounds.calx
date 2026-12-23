@@ -427,7 +427,7 @@ pub const CHANGED: [(str, str); 1767] = [
     ("entity.zombie_pigman.death", "entity.zombie_pig.death"),
     ("entity.zombie_pigman.hurt", "entity.zombie_pig.hurt"),
     ("item.armor.equip_turtle", ""),
-    ("item.axe.strip", ""),
+    ("item.axe.strip", "block.wood.hit"),
     ("item.bucket.empty_fish", ""),
     ("item.bucket.fill_fish", ""),
     ("item.trident.hit", "block.stone.hit"),

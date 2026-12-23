@@ -10,6 +10,7 @@
 /// - `s764_765` translates both ways and has one of each action.
 module pipeline_test
 
+import alike
 import diag.{Loss, describe_substitutions}
 import mappings.lookup.{Registry, registry_index}
 import pipeline.{Atlas, Mode, Output, Packet, ProblemKind, Routed, Translator}
@@ -17,6 +18,7 @@ import session.{Codec, Nothing, Seen, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State}
 import step.{Ctx, Handler, LoginHandler, Quick, Step, Table, expect_complete}
+import types.plain
 import wire.{Reader, Writer, from_hex, to_hex}
 
 fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
@@ -960,6 +962,109 @@ fn handlers_read_the_connections_settings() {
     assert(body_hex(out, out.to_client[0]) == "010701", body_hex(out, out.to_client[0]))
 }
 
+fn show_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
+    if state == State.Play and bound == Bound.Clientbound { return [String("ask"), String("show"), String("odd"), String("anew"), String("other")] }
+    return []
+}
+
+// Asked with a number, the newest step sends a `show` and an `odd` with an ID made from it.
+struct Ask {}
+
+impl Handler<Nothing> for Ask {
+    fn run(ctx: mut Ctx<Nothing>) ! Error {
+        var w = Writer.new()
+        w.u8(5)
+        w.varint(-1000 - try ctx.r.varint())
+        w.u8(6)
+        ctx.to_client_alike(1, "show", w, [alike.number(1usize), alike.NONE, alike.NONE])
+        ctx.to_client_alike(2, "odd", w, [alike.number(1usize), alike.NONE, alike.NONE])
+    }
+}
+
+struct Anew {}
+
+impl Handler<Nothing> for Anew {
+    fn run(ctx: mut Ctx<Nothing>) ! Error { ctx.forget_alike() }
+}
+
+// How many packets a step has had.
+struct Tally {
+    seen: i32
+}
+
+fn new_tally() -> Tally { return Tally { seen: 0 } }
+
+// The steps below it turn the ID and what is in front of it around, and send what they have done so far.
+struct Turned {}
+
+impl Handler<Tally> for Turned {
+    fn run(ctx: mut Ctx<Tally>) ! Error {
+        let first = try ctx.r.u8()
+        let id = try ctx.r.varint()
+        ctx.store.seen += 1
+        ctx.w.varint(id)
+        ctx.w.u8(first)
+        ctx.r.copy_rest_to(mut ctx.w)
+        var other = Writer.new()
+        other.varint(id)
+        ctx.to_client("other", other)
+    }
+}
+
+// And make something of the ID that isn't in its place any longer.
+struct Halved {}
+
+impl Handler<Tally> for Halved {
+    fn run(ctx: mut Ctx<Tally>) ! Error {
+        _ = try ctx.r.u8()
+        ctx.store.seen += 1
+        ctx.w.varint(try ctx.r.varint() / 2)
+        ctx.w.varint(ctx.store.seen)
+    }
+}
+
+fn show_steps(lo: i32, hi: i32) -> Step? {
+    if lo == 764 {
+        var t = Table<Nothing>.new(lo, hi)
+        t.custom<Ask>(Dir.Down, State.Play, Bound.Clientbound, "ask")
+        t.custom<Anew>(Dir.Down, State.Play, Bound.Clientbound, "anew")
+        return some(t.build(nothing))
+    }
+    var t = Table<Tally>.new(lo, hi)
+    t.rewrite<Turned>(Dir.Down, State.Play, Bound.Clientbound, "show")
+    t.rewrite<Halved>(Dir.Down, State.Play, Bound.Clientbound, "odd")
+    return some(t.build(new_tally))
+}
+
+@test
+fn packets_that_are_alike_go_through_the_steps_once() {
+    var a = Atlas.new([763, 764, 765], show_names, show_steps)
+    var t = in_play(mut a, 763, 765)
+    var out = Output.new()
+    for n in 1..4 {
+        var id = Writer.new()
+        id.varint(-1000 - n)
+        let hex = to_hex(id.into_bytes())
+        var half = Writer.new()
+        half.varint((-1000 - n) / 2)
+        // The marks of both kinds went through before the first one, and count as well.
+        half.varint(n + 2)
+        let runs = t.stats.handlers
+        _ = t.clientbound(0, [u8.wrap(n)], mut out)
+        assert(out.problems.is_empty() and out.to_client.map(|p| p.id) == [1, 4, 2], "{out.to_client.map(|p| p.id)}")
+        let sent = out.to_client.map(|p| body_hex(out, p))
+        assert(sent == ["{hex}0506", hex, to_hex(half.into_bytes())], "{sent}")
+        // One for `ask`, and one for `odd`, which can't be filled in. The first time the marks went through as well.
+        assert(t.stats.handlers - runs == if n == 1 { 4u64 } else { 2u64 }, "{t.stats.handlers - runs}")
+    }
+    // After a change the steps are asked again.
+    let runs = t.stats.handlers
+    _ = t.clientbound(3, [], mut out)
+    _ = t.clientbound(0, [9], mut out)
+    assert(t.stats.handlers - runs == 5u64, "{t.stats.handlers - runs}")
+}
+
 // Adds up the even numbers that come by. A small one goes on as it is, and for a large one the sum does.
 struct Sum {
     seen: i32
@@ -1041,4 +1146,68 @@ fn a_quick_handler_alone_rewrites_the_packet() {
     _ = t.clientbound(0, from_hex("03"), mut out)
     assert(out.to_client.is_empty() and out.problems.len() == 1usize)
     assert(out.problems[0].message.contains("asks for the full one"), out.problems[0].message)
+}
+
+fn metadata_names(_protocol: i32, state: State, bound: Bound) -> List<String> {
+    if state == State.Login and bound == Bound.Serverbound { return [String("login_start")] }
+    if state == State.Play and bound == Bound.Clientbound { return [String("spawn"), String("entity_metadata")] }
+    return []
+}
+
+// Writes behind a metadata packet that it had it.
+struct Marks {}
+
+impl Handler<Sum> for Marks {
+    fn run(ctx: mut Ctx<Sum>) ! Error {
+        ctx.r.copy_rest_to(mut ctx.w)
+        ctx.w.u8(0xEE)
+    }
+}
+
+struct Watched {}
+
+impl Handler<Sum> for Watched {
+    fn run(ctx: mut Ctx<Sum>) ! Error {
+        ctx.store.seen = try ctx.r.varint()
+        ctx.w.varint(ctx.store.seen)
+    }
+}
+
+impl Quick<Sum> for Watched {
+    fn see(store: mut Sum, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if (try r.varint()) == store.seen { Seen.Full } else { Seen.Same }
+    }
+}
+
+// The newest step leaves what is below 9 alone, the next one what is below 16 if the entity isn't the one it watches, and the
+// last one all that is plain.
+fn metadata_steps(lo: i32, hi: i32) -> Step? {
+    var t = Table<Sum>.new(lo, hi)
+    let (down, play, cb) = (Dir.Down, State.Play, Bound.Clientbound)
+    if lo == 764 { t.rewrite<Watched>(down, play, cb, "spawn") }
+    t.rewrite<Marks>(down, play, cb, "entity_metadata")
+    if lo == 764 { t.quick<Watched>(down, play, cb, "entity_metadata") }
+    t.plain_below(down, play, cb, "entity_metadata", if lo == 765 { 9 } else if lo == 764 { 16 } else { plain.ODD })
+    return some(t.build(new_sum))
+}
+
+@test
+fn plain_metadata_goes_by_the_steps_that_leave_it_alone() {
+    var a = Atlas.new([763, 764, 765, 766], metadata_names, metadata_steps)
+    var t = in_play(mut a, 763, 766)
+    var out = Output.new()
+    _ = t.clientbound(0, [7], mut out)
+    let runs = t.stats.handlers
+    // Air goes by all three, and the second one is asked.
+    _ = t.clientbound(1, from_hex("050101ac02ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("050101ac02ff")] and t.stats.handlers - runs == 1u64)
+    // The first one has health, and what it makes of it is no whole packet any longer.
+    _ = t.clientbound(1, from_hex("05090341a00000ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("05090341a00000ffeeeeee")])
+    // The second one has every packet of the entity it watches.
+    _ = t.clientbound(1, from_hex("070101ac02ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("070101ac02ffeeee")])
+    // An item is never plain.
+    _ = t.clientbound(1, from_hex("05010700ff"), mut out)
+    assert(out.to_client.map(|p| body_hex(out, p)) == [String("05010700ffeeeeee")] and out.problems.is_empty())
 }

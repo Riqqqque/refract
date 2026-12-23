@@ -365,6 +365,21 @@ impl Handler<Store> for Chunk {
     }
 }
 
+// The event of a minecart with TNT that is lit: 70 since 26.2, and what a sheep that eats has before (jar `MinecartTNT`).
+const LIT: i8 = 70
+const LIT_775: i8 = 10
+
+/// `entity_status` (vanilla `entity_event`): a minecart with TNT flashes and swells for the number its game knows.
+pub struct EntityStatus {}
+
+impl Handler<Store> for EntityStatus {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.i32(try ctx.r.i32())
+        let event = try ctx.r.i8()
+        ctx.w.i8(if event == LIT { LIT_775 } else { event })
+    }
+}
+
 /// `world_event` (vanilla `level_event`): the block state of the events that carry one.
 pub struct LevelEvent {}
 

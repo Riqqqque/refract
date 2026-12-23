@@ -186,6 +186,24 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// The events of an ocelot that doesn't trust the player yet or does (1.14 jar, `Ocelot`), and those of an animal that
+// isn't tamed yet or is (1.13.2 jar), which the ocelot was one of. Both are smoke, and hearts.
+const WARY: i8 = 40
+const TRUSTS: i8 = 41
+const NOT_TAMED: i8 = 6
+const TAMED: i8 = 7
+
+/// `entity_status`: an ocelot that was fed shows what came of it.
+pub struct EntityStatus {}
+
+impl Handler<Store> for EntityStatus {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        ctx.w.i32(try ctx.r.i32())
+        let event = try ctx.r.i8()
+        ctx.w.i8(if event == WARY { NOT_TAMED } else if event == TRUSTS { TAMED } else { event })
+    }
+}
+
 /// `entity_destroy` (vanilla `remove_entities`): only watched, to forget the entities whose
 /// metadata the step changes.
 pub struct RemoveEntities {}

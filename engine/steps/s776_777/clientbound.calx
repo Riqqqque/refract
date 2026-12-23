@@ -224,6 +224,14 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// A cushion is shown by something else, and none of its metadata goes on.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.cushions.contains(entity) { Seen.Full } else { Seen.Same }
+    }
+}
+
 /// `animation` (vanilla `animate`): wake up, critical hit and magic critical hit are 0 to 2 in
 /// 26.3 and 2, 4, 5 in 26.2.
 pub struct Animate {}

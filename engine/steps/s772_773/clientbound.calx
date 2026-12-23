@@ -270,6 +270,14 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// A mannequin is shown as a player (`figures.tell`).
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return if store.entities.get(entity) == some(MANNEQUIN) { Seen.Full } else { Seen.Same }
+    }
+}
+
 /// `explosion` (vanilla `explode`): the radius, the block count and the block particles, which
 /// 1.21.8 doesn't have, left out; the particle and the sound mapped.
 pub struct Explode {}

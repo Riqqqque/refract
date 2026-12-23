@@ -320,6 +320,17 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// A painting is hung when its metadata comes.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        if let kind = store.kinds.find(entity) {
+            if let Kind.Painting(_) = kind { return Seen.Full }
+        }
+        return Seen.Same
+    }
+}
+
 /// The one duration 1.18.2 shows as "**:**", for any effect longer than 27 minutes, and the longest a
 /// 1.18.2 server sends (`ClientboundUpdateMobEffectPacket` of its jar). The client still counts it down.
 const LONGEST: i32 = 32767

@@ -32,6 +32,8 @@ pub struct Joined {
     pub mark: String
     pub url: String
     pub sha1: String
+    /// The SHA-1 the server's own has to have for it, or empty if the host has looked at that one.
+    pub of: String = ""
 }
 
 /// Short for the pack at an address, in letters and digits: its FNV-1a in 64 bits. A pack on a port of the game's has as many

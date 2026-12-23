@@ -5,7 +5,7 @@ import { COATS, coated, dressCoats } from './coats.js'
 import { dataFile, itemId, items, stateOf } from './data.js'
 import { FACTS } from './facts/all.mjs'
 import { factsOf } from './facts.js'
-import { Files, text } from './files.js'
+import { Files, SINCE, text } from './files.js'
 import { dressItems, dressWorn, restsFor } from './items.js'
 import { fetchJar } from './jar.js'
 import { above, below } from './mappings.js'
@@ -113,6 +113,7 @@ export async function make (entry, world, minecraftData) {
   const stones = chosen && flat ? dressStones(files, chosen.shown, new Set(looks.map(i => i.name))) : []
   looks.push(...stones.map(({ name, as }) => ({ id: itemId(name), name, as, look: 0, uses: 0 })))
   if (!looks.length && !chosen?.shown.length) return null
+  if (protocol < SINCE.sky) files.clearSky()
   // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do. What an older one of
   // these games lacks besides, such as 1.11's iron nugget, stays its stand-in there. All that stack go as the same sword
   // whatever their stand-in is, which on 1.11 is a gold nugget for a copper one.

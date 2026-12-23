@@ -42,7 +42,8 @@ const WHOLE = ['entities', 'refract_datagen', 'sounds']
 // A machine has four processors, and each program uses one.
 const AT_ONCE = 4
 
-// How many machines share the tests of Calx. Windows compiles slower, so it gets more. A few files need only one.
+// How many machines share the tests of Calx, each file by itself. Windows compiles slower, so it gets more. A few files need only one, and
+// so do more of the engine's in a pull request, which are one program there (tests/harness/bin/engine-tests.js).
 const PARTS = { 'ubuntu-latest': 2, 'windows-latest': 3 }
 const FEW = 8
 
@@ -118,8 +119,11 @@ function items (some, whole) {
 
 /** The outputs of the job, by name: the machines of each job, where an empty list means it doesn't run, and the files they take. */
 export function plan (reached) {
+  const ofEngine = reached.tests.filter(f => f.startsWith('engine/'))
+  const together = reached.all || reached.since || ofEngine.length <= FEW ? [] : ofEngine
+  const tests = reached.tests.filter(f => !together.includes(f))
   // What Calx built for part 1 of main is the nearest there is to a few files from all parts.
-  const parts = os => reached.all || reached.tests.length > FEW
+  const parts = os => !together.length && (reached.all || tests.length > FEW)
     ? Array.from({ length: PARTS[os] }, (_, i) => `${i + 1}/${PARTS[os]}`).map(part => ({ os, part, builds: part }))
     : [{ os, part: '1/1', builds: `1/${PARTS[os]}` }]
   return {
@@ -127,7 +131,8 @@ export function plan (reached) {
     calx: reached.calx,
     fmt: reached.fmt,
     test: reached.tests.length ? BOTH.flatMap(parts) : [],
-    tests: reached.tests,
+    together,
+    tests,
     plugin: reached.plugin ? BOTH : [],
     sweeps: dealt(reached.sweeps, reached.sweepSome, reached.sweepWhole),
     items: reached.itemTable ? items(reached.sweepSome, reached.sweepWhole) : [],
@@ -147,7 +152,7 @@ export function inWords (jobs, reached, since) {
     : '`main` runs all of this on every version when this is merged, and the nightly everything.'
   const lines = [
     [jobs.check.length, `\`calx check\` of ${count(reached.calx, 'file')}, \`calx fmt\` of ${reached.fmt.length}`],
-    [jobs.test.length, `\`calx test\` of ${count(reached.tests, 'file')}`],
+    [jobs.test.length, `\`calx test\` of ${count(reached.tests, 'file')}${jobs.together.length ? `, ${jobs.together.length} of them as one program` : ''}`],
     [jobs.plugin.length, 'the plugin'],
     [jobs.sweeps.length, `the sweeps ${reached.sweeps.join(', ')}`],
     [jobs.items.length, 'every item'],
@@ -178,7 +183,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (file) {
     try {
       reached = understood(JSON.parse(fs.readFileSync(file, 'utf8')))
-      if (since) reached = { ...reached, sweepSome: [], sweepWhole: [] }
+      if (since) reached = { ...reached, sweepSome: [], sweepWhole: [], since: true }
     } catch (e) {
       reached = { ...EVERYTHING, why: [`What the change reaches is not known: ${e.message}`] }
       console.error(`::warning::${reached.why[0].replace(/\s+/g, ' ')}`)

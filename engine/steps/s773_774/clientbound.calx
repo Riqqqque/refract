@@ -161,6 +161,20 @@ impl Handler<Store> for RemoveEntities {
     }
 }
 
+/// The event of somebody who hits with a charging spear (jar `KineticWeapon.damageEntities`). Up to 1.19.3 the same number says that they are hurt.
+const SPEAR_HITS: i8 = 2
+
+/// `entity_status` (vanilla `entity_event`): who hits with a charging spear doesn't turn red and cry out for it. No client
+/// before 1.21.11 has anything to show for that number.
+pub struct EntityStatus {}
+
+impl Handler<Store> for EntityStatus {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        _ = try ctx.r.i32()
+        if try ctx.r.i8() != SPEAR_HITS { ctx.pass() }
+    }
+}
+
 /// `entity_metadata` (vanilla `set_entity_data`): serializers renumbered, the main hand back to a
 /// byte, a wolf's or bee's anger end time to the remaining time, entries 1.21.10 can't take left
 /// out (zombie nautilus variants, and the new entities' entries their fallback doesn't share),

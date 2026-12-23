@@ -41,6 +41,9 @@ Behind Velocity's forwarding Calcite can't know the address. By its code and its
 (`an_address_is_the_operators_or_the_players` in `src/plugin/packs.calx`) it then answers `denied` until
 `plugin-resource-pack-url` is set, and Refract offers nothing and says in the log what to set. With it set, every version from 1.13 to 26.3 got its pack in play, and kept it on the next server behind the same proxy ([Behind Velocity](TESTING.md#behind-velocity)).
 
+A server with a pack of its own asks before `login`, which Velocity doesn't hand on to a game up to 1.20.1. Those are asked as soon as they are in the
+world (`vouch` in `engine/steps/s777_778/packs.calx`). The plugin knows of a Velocity by the question Calcite asks it at the login.
+
 The other way Calcite has, one pack for every plugin and every client (`assets/` in the bundle), can't be used: a plugin
 can't choose by version there, the pack's `pack.mcmeta` lacks what older games need, and it would change the game
 for players on 26.4.1, who need nothing.
@@ -183,7 +186,7 @@ the stand-in under it, and light falls on both alike.
 | **The stand-in may not stick out.** A display can't hide what is beside it | Only a block that covers its stand-in whole gets one: stairs on stairs, a wall on a wall, a lantern on a lantern. `coats.js` compares them dot for dot, in every state |
 | **Two faces in one place flicker** | A coat is a five-thousandth of a block larger on each side, which is too little to hide the frame around the block or the cracks in it. Beyond the player's reach a game can't tell so little apart, and the whole coat moves up to a four-hundredth of a block toward the player |
 | **A display is as bright as the place it is in.** The lower side of stairs fills its block's, so it's dark on one side and light on the other | A side that fills the block's is a model of its own, shown from the place beside it, and only while the player can come to see that side |
-| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block |
+| **Each display is an entity**, and a city of them is slow | At most 1,024 are out, for the nearest blocks within 32 blocks. That is a house, not a city. On a machine without a graphics card, where all pictures are made by the processor, 512 took 1 to 3 ms of each picture and 1,024 about 5 (run 51194894196: 1.16.5, 1.21.1 and 26.3). A block takes one to seven. They are looked for anew each time the player has gone a block. In a dense town that changes 75 displays for each tick of a sprint. They go past the steps between (`engine/alike.calx`), or it would take a millisecond of each tick for one player on 1.19.4 |
 | **Whole blocks** let no light in, so a display in one is black | They get none. Most of them have a state to go on anyway |
 | **What the game draws by code**: copper chests, signs, a straw bed | There is no model to lay over it |
 
@@ -308,6 +311,16 @@ and so don't stack themselves. What these games do with such a stack was tried i
 | Spreading by dragging | The same: one in each slot until the answer, then the right numbers |
 | Use on a block, with an empty other hand | Nothing by itself, and the server hears of it |
 | Use on a block, with a torch in the other hand | The game goes on to the other hand, because the first one's item did nothing. Calcite leaves that out where the real item took the click ([CALCITE_LIMITS](CALCITE_LIMITS.md)) |
+
+### No clouds up to 1.16.5
+
+These games see the world 64 blocks too high and draw their clouds at a height of their own, which comes to one block above the sea
+([the step's notes](../steps/notes/s754_755.md#clouds-horizon-and-void-fog)). On a beach, in a swamp and on a boat a player stood among white boxes. No packet moves the clouds, but what
+they look like is a picture, `textures/environment/clouds.png`, and the game leaves out whatever is see-through in it. So the packs have a picture there with nothing in it, one of Minecraft's own
+(`redstone_dust_overlay.png`; `clearSky` in `tools/textures/files.js`). The sky is then as with the game's own setting *Clouds: Off*.
+
+With [`true_heights`](../../plugin/README.md#true-heights) the clouds would hang where they should, and are gone all the same: a pack is known by its SHA-1, so one with clouds would be another pack for each of these versions, for a
+setting few servers have.
 
 ## 4. Shape and behaviour
 
@@ -451,7 +464,15 @@ a turtle shell up to 1.12.2 go the same way, each in its own color.
 Up to 1.13.2 a horse's armor is a number that only iron, gold and diamond armor have. So newer armor on a horse is sent as its usual stand-in there, whatever the pack has for the
 item: copper and leather are iron, netherite is diamond.
 
-What the player has on is in their inventory, and up to 1.19.4 copper armor is always iron armor there, in the window and from behind, as netherite is diamond up to 1.15.2.
+What the player has on is in their inventory, where the game goes by the stack. So up to 1.19.4 a stack of copper armor is a stack of that dyed leather armor, wherever it lies, with
+the pack or without it (`own_leather`), and netherite armor is from 1.9 to 1.15.2. It has the armor's name and a mark, is as worn as the armor, and comes back as itself. With
+the pack it has the armor's own picture too: the game puts the dye on the first layer of whatever model leather armor has, so the picture is there twice, and the second layer covers
+the first. What stays as it was:
+
+- copper boots on 1.17 to 1.19.4 are iron boots, because the game lets who wears leather ones walk on powder snow, and the server doesn't
+- netherite armor on 1.8 is diamond armor, because that game counts the armor bar from the items, and leather would empty most of it. Later ones are told
+- a turtle shell up to 1.12.2 is its stand-in
+- up to 1.16.1 the game says "Dyed" below the name
 
 **Blocks.** A tool finds which block goes on which carrier (section 3).
 
@@ -578,7 +599,7 @@ What was looked at:
 | **The same terrain on 1.14.4, 1.15.2, 1.16.1 and 1.18.2** (run 50974297879, all 14 pictures of each read beside each other) | Right: what has a look has it everywhere, on 1.14.4 too, where some solid blocks have to sit on leaves. A spectator inside the rock sees the dark back of such blocks. A player in the cave doesn't. Without a look are, up to 1.16.1, moss carpets, sculk veins, glow lichen and pointed dripstone as on 1.16.5, and on 1.14.4 and 1.15.2 also cave vines, which are ferns there. 1.18.2 has all of these but the carpet of pale moss. The grass has another color on each version: that is the biome the game is told, not the pack |
 | **The same terrain on 1.21.3, 1.21.5, 1.21.11 and 26.2** (run 51017298202, all 14 pictures of each read beside 26.4.1) | Right: trees, stone, ores, moss, vines, sculk and sulfur look as they do there. Leaf litter on 1.21.3 has a forest's brown in every biome, where 26.4.1 gives it the biome's own: the game doesn't color the block whose place it takes |
 | **The same terrain on 1.13.2** (run 51015900388, all 14 pictures read beside 26.4.1) | Right, with what 1.14.4 has too: glow lichen, sculk veins and cave vines are vines and ferns, pointed dripstone is a wall, and some of the pale moss carpets are white wool. A geode seen from inside the rock is black, because its blocks sit on leaves |
-| **The same terrain on 1.8.9 and 1.12.2** (the same run, all 14 pictures of each read beside 26.4.1) | Right for what has a look: deepslate, ores, sculk, dripstone, moss, mud, sulfur, cinnabar and leaf litter. Trees, moss carpets, vines and nearly all plants are stand-ins, so a cherry grove is a birch forest. White boxes in the mangrove swamp are the game's clouds, which hang at sea level because these games see the world 64 blocks higher ([its step's notes](../steps/notes/s754_755.md)) |
+| **The same terrain on 1.8.9 and 1.12.2** (the same run, all 14 pictures of each read beside 26.4.1) | Right for what has a look: deepslate, ores, sculk, dripstone, moss, mud, sulfur, cinnabar and leaf litter. Trees, moss carpets, vines and nearly all plants are stand-ins, so a cherry grove is a birch forest. White boxes in the mangrove swamp were the game's clouds, which the packs [have taken away since](#no-clouds-up-to-1165) |
 | **Playing with the pack**: bots on 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2 and 1.21.1, on Calcite `9a5fc47c` with the packed plugin (`survival --packs`, stages `dig`, `new-blocks`, `block-looks`, `refused`, `place`, `substitute` and `use`, and on 1.16.5 `stand`, `pickup`, `drop` and `guesses`) | Verified end to end. Every state with a look and every real one that lends its own arrives as it should in a chunk: 3,906 on 1.14.4, 3,831 on 1.15.2, 3,944 on 1.16.5, 4,640 on 1.17.1 and 1.18.2, and 1,679 on 1.21.1. One block for each kind of carrier was dug, 17 to 29 on each, and placed where it has an item. `stand` has the differences on 1.16.5 it had before: the client takes some blocks for smaller than they are, such as a candle, an amethyst cluster and a pitcher crop, and the server puts a player back who walks into one |
 | **The same on 1.19.2, 1.19.3, 1.19.4, 1.20.1, 1.20.4 and 1.20.6** (the first seven stages) | Verified end to end, with 4,117, 3,943, 3,648, 3,185, 1,717 and 1,714 states in the chunks. On 1.19.2 the bot first let go of cherry planks too early, because it didn't go by the slowness Refract gives while it digs. It does now, as the game does |
 | **The same on 1.13, 1.13.1 and 1.13.2** (run 51069300566) | Verified end to end, with 4,057, 4,041 and 4,041 states in the chunks |

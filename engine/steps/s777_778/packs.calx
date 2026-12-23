@@ -44,6 +44,10 @@
 /// loads it again, and one sent for the pack would show a client without it the wrong blocks.
 /// The server never sees the answer, so a refusal can't get anyone kicked by it.
 ///
+/// Behind a Velocity a client up to 1.20.1 can't be asked before `login` (`Ctx.waits_for_login`), and the server doesn't go on to
+/// `login` before it has an answer about its own pack. So it is told at once that the client has it, and the client is
+/// asked as soon as it is in the world. A refusal still reaches the server, which removes the player if the pack is required.
+///
 /// On a server's first start the packs are made while players may already come. Who comes then waits for theirs in the same way: the host is
 /// asked (`Ctx.await_pack`), and says where it is as soon as it is served, or after a few seconds that it takes too long. Then the client is
 /// let in, and offered the pack in the world when it is there.
@@ -107,6 +111,7 @@ pub fn setting_for(client: i32) -> str {
 
 /// After `login`: whether there is a pack to offer.
 pub fn joined(ctx: mut Ctx<Store>) {
+    ctx.store.look.entered = true
     match ctx.store.look.phase {
         Phase.Off => {
             if waits(ctx) {
@@ -352,11 +357,15 @@ impl Handler<Store> for OtherPack {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let id = try ctx.r.uuid()
         let url = try ctx.r.string(MAX_STRING)
+        if ctx.waits_for_login() and not ctx.store.look.entered { vouch(mut ctx, id) }
         let client = ctx.words.client
         var copy: Joined? = none
         if client >= SEVERAL_PACKS {
             beside(mut ctx, id, url)
-            copy = ctx.joined_pack(url)
+            let here = ctx.r.mark()
+            let sha1 = try ctx.r.string(MAX_STRING)
+            ctx.r.seek(here)
+            copy = ctx.joined_pack(url, sha1)
         } else if try instead(mut ctx, id, url) {
             return
         }
@@ -378,6 +387,23 @@ impl Handler<Store> for OtherPack {
         }
         ctx.to_client("add_resource_pack", w)
     }
+}
+
+// Tells the server that the client has the pack `id`.
+fn vouch(ctx: mut Ctx<Store>, id: Uuid) {
+    ctx.store.look.vouched.push(id)
+    for action in [ACCEPTED, LOADED] {
+        var w = Writer.new()
+        w.uuid(id)
+        w.varint(action)
+        ctx.to_server("resource_pack_receive", w)
+    }
+}
+
+// Hands on the client's answer about a pack of the server's, but not what the server was told already.
+fn tell_server(ctx: mut Ctx<Store>, id: Uuid, action: i32) {
+    if ctx.store.look.vouched.contains(id) and (action == ACCEPTED or action == DOWNLOADED or action == LOADED) { return }
+    ctx.pass()
 }
 
 // The client will have the one at `url` beside those it has, on top. Refract's has to be there before it.
@@ -406,15 +432,18 @@ fn instead(ctx: mut Ctx<Store>, id: Uuid, url: String) -> bool ! Error {
         finish(mut ctx, false)
         return false
     }
-    let made = ctx.joined_pack(url) else {
+    let here = ctx.r.mark()
+    let sha1 = try ctx.r.string(40)
+    let made = ctx.joined_pack(url, sha1) else {
         finish(mut ctx, false)
         ctx.ask_pack(url.copy())
+        ctx.r.seek(here)
         return false
     }
     var alone = Writer.new()
     alone.uuid(id)
     alone.string(url, MAX_STRING)
-    alone.string(try ctx.r.string(40), 40)
+    alone.string(sha1, 40)
     var w = Writer.new()
     w.uuid(id)
     w.string(made.url, MAX_STRING)
@@ -433,7 +462,7 @@ fn instead(ctx: mut Ctx<Store>, id: Uuid, url: String) -> bool ! Error {
 
 // The client's answer about the joined pack in the place of the other one at `at`, which is the server's to know. Only that it
 // couldn't be fetched stays here, and the client is offered the other one as it is.
-fn joined_answer(ctx: mut Ctx<Store>, at: usize, action: i32) {
+fn joined_answer(ctx: mut Ctx<Store>, id: Uuid, at: usize, action: i32) {
     if action == FAILED {
         let alone = ctx.store.look.others[at].alone.take() ?? List<u8>()
         var w = Writer.new()
@@ -442,7 +471,7 @@ fn joined_answer(ctx: mut Ctx<Store>, at: usize, action: i32) {
         finish(mut ctx, false)
         return
     }
-    ctx.pass()
+    tell_server(mut ctx, id, action)
     if action == ACCEPTED or action == DOWNLOADED {
         return
     }
@@ -551,10 +580,10 @@ impl Handler<Store> for Answer {
         let action = try ctx.r.varint()
         if id != PACK {
             if let at = ctx.store.look.others.position(|other| other.id == id and other.alone != none) {
-                joined_answer(mut ctx, at, action)
+                joined_answer(mut ctx, id, at, action)
                 return
             }
-            ctx.pass()
+            tell_server(mut ctx, id, action)
             let has_it = action == LOADED or action == ACCEPTED or action == DOWNLOADED
             if not has_it and ctx.words.client >= SEVERAL_PACKS { without(mut ctx, id) }
             return

@@ -178,7 +178,8 @@ impl Handler<Store> for ServerPayload {
             out.u8(u8.wrap(flags))
             ctx.to_server("update_command_block", out)
         } else {
-            let name = channel(key, false) else { fail "no namespaced channel for {key}" }
+            // A mod's, such as Forge's `FML|HS`: no later game can read the name, so nobody on the server listens to it.
+            let name = channel(key, false) else return
             out.string(name, MAX_STRING)
             if key == "REGISTER" or key == "UNREGISTER" {
                 try registration(mut ctx.r, mut out, false)

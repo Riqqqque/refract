@@ -166,13 +166,16 @@ export function parsePacket (versionData, state, direction, payload, opts = {}) 
 
 /** Serializes `{ name, params }` to the ID and body. Throws on a value the schema rejects. */
 export function serializePacket (versionData, state, direction, name, params, opts = {}) {
-  const proto = protoFor(versionData, state, direction, opts)
-  // Not createPacketBuffer: it writes into Buffer.allocUnsafe, and minecraft-protocol's
-  // registryEntryHolder writer steps over its 0 byte instead of writing it, so the bytes would
-  // depend on what was in memory.
-  const packet = { name, params }
-  const buf = Buffer.alloc(proto.sizeOf(packet, 'packet'))
-  proto.write(packet, buf, 0, 'packet')
+  return written(protoFor(versionData, state, direction, opts), 'packet', { name, params })
+}
+
+/**
+ * `value` as `proto` writes a `type`. Not `createPacketBuffer`: it writes into Buffer.allocUnsafe, and minecraft-protocol's
+ * registryEntryHolder writer steps over its 0 byte instead of writing it, so the bytes would depend on what was in memory.
+ */
+export function written (proto, type, value) {
+  const buf = Buffer.alloc(proto.sizeOf(value, type))
+  proto.write(value, buf, 0, type)
   return buf
 }
 

@@ -18,6 +18,7 @@ import steps.s776_777.clientbound.{Advancements, Animate, AwardStats, BlockActio
 import steps.s776_777.registries.{RegistryData, UpdateTags}
 import steps.s776_777.serverbound.{Attack, ContainerClick, Dig, Look, Position, PositionLook, SetCreativeModeSlot, Swing, TeleportConfirm, TickEnd, UpdateSign, UseEntity, Used}
 import steps.s776_777.store.{serve, Store, new_store}
+import types.plain
 
 pub fn step() -> Step {
     var t = Table<Store>.new(776, 777)
@@ -44,6 +45,8 @@ pub fn step() -> Step {
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.custom<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+    t.plain_below(down, play, cb, "entity_metadata", plain.ODD)
     t.rewrite<Animate>(down, play, cb, "animation")
     t.custom<SyncEntityPosition>(down, play, cb, "sync_entity_position")
     t.custom<MoveEntityPos>(down, play, cb, "rel_entity_move")
