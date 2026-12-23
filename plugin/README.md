@@ -195,6 +195,31 @@ back, and keep their pack. **1.8 to 1.12.2 can't**: Velocity's signed forwarding
 `plugin-resource-pack-url` is for the [newer textures](#newer-textures), which Velocity can't hand out. The server gives them out on the port it listens on, so that port has to be open to players.
 Nobody gets past the proxy that way: whoever tries to join there is turned away. Without the setting the log says what to set, and players see the old blocks and items.
 
+## Bedrock players
+
+Refract is for Java games. If you want Bedrock players too, there are plugins for that, such as [Bedrock Bridge](https://calcitemc.com/store/plugins/bedrock) with
+[Bedrock Identity](https://calcitemc.com/store/plugins/bedrock_identity). **They are somebody else's** and Refract doesn't need them: how to set them up, what they can do and whom to ask is on
+their own pages. They take more than a file in `plugins/`, among other things Java 21 on the server and a port of their own.
+
+Refract can run beside them. Bedrock players come in as if on 26.4.1, so Refract changes nothing for them and doesn't ask them about its [textures](#newer-textures). They and your Java players,
+from 1.8 up, are then in one world. A real Bedrock game together with real older Java games hasn't been tried yet.
+
+Know this before you set them up:
+
+- **They change who gets in.** Java players are checked with Mojang as before. With Bedrock Identity, Bedrock players need no Java account: the plugin says who they are, from their Xbox account,
+  and your server believes it. Keep `online-mode=true`, and your whitelist if you have one. How a Bedrock player gets on it is on the plugin's page.
+- **They ask for [strict trust](#servers-with-strict-trust).** With `require-trusted-plugins=true` Calcite loads Refract only if `trusted-plugins` in `calcite.properties` names it. With only the
+  bridge's two there, your server starts without it, and older games can't join. Name all three, and keep what else you have there:
+
+  ```properties
+  trusted-plugins=bedrock,bedrock_identity,refract
+  ```
+
+  A plugin named there can do anything your server can, so name only those you trust.
+- **Players on 1.19.2 and older can't be heard by anyone**, Bedrock players included, until you [change one setting](#chat-on-a-server-in-online-mode). Read there what that changes for everybody.
+  They hear the others either way. Bedrock Bridge without Bedrock Identity doesn't start with that setting changed.
+- **Not behind [Velocity](#a-velocity-proxy).** The bridge needs `velocity-forwarding=false`. On a server set up for Velocity, which has `online-mode=false`, that lets anybody in under any name.
+
 ## A slow server
 
 - **The first start** makes the packs beside everything else. On a slow machine that takes longer, and nothing waits for it. The log may have a line
