@@ -196,7 +196,8 @@ impl Played {
             return (true, [Sent { id: self.sound_of, body: sound_from(who, BURP, PLAYERS, 0.5, chance.around(0.9, 0.1, false), chance.next()) }])
         } else if id == self.done {
             let ok(sequence) = r.varint() else return (true, [])
-            l.uses.retain(|u| u.sequence > sequence)
+            // A bundle is only emptied after this, later in the same tick.
+            l.uses.retain(|u| u.sequence > sequence or (u.sound == EMPTIED and u.sequence == sequence))
         } else if id == self.damage {
             l.wounded = true
         } else if id == self.event {
@@ -345,13 +346,15 @@ fn what_the_game_has_played_comes_once() ! Error {
         var l = Lately {}
         var r = Reader.new(click(what))
         try shared.follow(mut l, hands, what, mut r)
+        // The server is through with a bundle before it is emptied.
+        if sound == EMPTIED { _ = shared.hears(mut l, hands, 2, numbered(8), mut chance) }
         assert(shared.hears(mut l, hands, 3, from(sound, y), mut chance).0 == gets, name)
         // The next one is somebody else's.
         assert(gets or shared.hears(mut l, hands, 3, from(sound, y), mut chance).0, name)
         if what == 2 or client < PLAYS_FROM { continue }
         var again = Reader.new(click(what))
         try shared.follow(mut l, hands, what, mut again)
-        _ = shared.hears(mut l, hands, 2, numbered(8), mut chance)
+        _ = shared.hears(mut l, hands, 2, numbered(if sound == EMPTIED { 9 } else { 8 }), mut chance)
         assert(shared.hears(mut l, hands, 3, from(sound, y), mut chance).0, "{name}, later")
     }
 }

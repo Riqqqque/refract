@@ -98,6 +98,8 @@ export default {
           if (protocol >= 107 && protocol < 393 && deed.on.endsWith('_log')) client.useOtherHand(spot, 1)
         })
         did[deed.what] = [...heard]
+        // The button springs back after a second, and 1.8 hears that too.
+        if (deed.on?.includes('button')) await ctx.idle(1000)
       }
       return { did, thunder: wanted(THUNDER, protocol), breaks }
     } finally {
