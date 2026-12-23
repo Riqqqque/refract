@@ -17,6 +17,7 @@ const USAGE = `usage: node bin/evening-pair.js --slot <n> --before <build> --aft
   --players <n>       default 20
   --minutes <n>       default 3
   --clients <a,b,..>  their versions, as evening.js has them
+  --town              through a town of newer blocks, as evening.js has it
   --log-dir <dir>     default tests/harness/.cache/evening/pair-<time>
   --out <file>        the numbers, default pair.json in that folder`
 
@@ -29,7 +30,7 @@ function fetched (build, dir) {
 run(async () => {
   const { values } = cli(USAGE, {
     slot: { type: 'string' }, before: { type: 'string' }, after: { type: 'string' }, rounds: { type: 'string', default: '2' }, players: { type: 'string', default: '20' },
-    minutes: { type: 'string', default: '3' }, clients: { type: 'string' }, 'log-dir': { type: 'string' }, out: { type: 'string' }
+    minutes: { type: 'string', default: '3' }, clients: { type: 'string' }, town: { type: 'boolean', default: false }, 'log-dir': { type: 'string' }, out: { type: 'string' }
   })
   need(values, ['slot', 'before', 'after'], USAGE)
   const dir = path.resolve(values['log-dir'] || path.join(cacheRoot(), 'evening', `pair-${Date.now()}`))
@@ -40,6 +41,7 @@ run(async () => {
     const folder = path.join(dir, `${i + 1}-${name}`)
     const args = ['--slot', values.slot, '--plugin', builds[name], '--players', values.players, '--minutes', values.minutes, '--rest', '10', '--log-dir', folder, '--out', path.join(folder, 'report.json')]
     if (values.clients) args.push('--clients', values.clients)
+    if (values.town) args.push('--town')
     const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('./evening.js', import.meta.url)), ...args], { stdio: ['ignore', 'ignore', 'inherit'] })
     if (status) throw new Error(`evening ${i + 1}, ${name}, ended with ${status}`)
     const { summary } = JSON.parse(fs.readFileSync(path.join(folder, 'report.json'), 'utf8'))

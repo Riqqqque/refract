@@ -4,8 +4,10 @@ import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { frame } from '../framing.js'
 import { hit } from '../survival/entities.js'
+import { hasPack, takePacks } from '../survival/packs.js'
 import { driverFor } from '../survival/run.js'
 import { fly, roam } from './land.js'
+import { WALK, streetOf } from './town.js'
 
 /** The floor of the village stands at this height, over all but the highest mountains. */
 export const FLOOR = 140
@@ -34,10 +36,10 @@ export class EveningPlayer {
    * `ask(command)` runs a console command and returns its feedback. With `record`, a folder, a 26.4.1 player keeps what the
    * server sent on each visit there, for `xlate --state join --bound clientbound`, and what they were doing.
    */
-  constructor ({ n, protocol, port, ask, log, stay = 240, only = null, record = null }) {
-    Object.assign(this, { n, protocol, port, ask, log, stay, record, name: `Eve${n}`, home: homeOf(n), random: numbers(n + 1), flights: 0 })
+  constructor ({ n, protocol, port, ask, log, stay = 240, only = null, packs = false, record = null }) {
+    Object.assign(this, { n, protocol, port, ask, log, stay, packs, record, name: `Eve${n}`, home: homeOf(n), random: numbers(n + 1), flights: 0 })
     this.report = { name: this.name, protocol, joins: 0, joinMs: [], did: {}, failed: {}, lost: [], far: 0, parseErrors: [], handlerErrors: [] }
-    this.plan = Object.entries(EVENING).filter(([what]) => !only || only.includes(what)).flatMap(([what, often]) => Array(often).fill(what))
+    this.plan = only?.includes('town') ? ['town'] : Object.entries(EVENING).filter(([what]) => !only || only.includes(what)).flatMap(([what, often]) => Array(often).fill(what))
   }
 
   async join () {
@@ -53,7 +55,11 @@ export class EveningPlayer {
     }
     const start = Date.now()
     if (this.record && protocol === 779) this.keep(client, path.join(this.record, `${name}-${report.joins + 1}`))
-    await client.connect(60000)
+    const connecting = client.connect(60000)
+    const offers = this.packs ? takePacks(client) : []
+    await connecting
+    if (this.packs && hasPack(protocol) && !await this.until(() => offers[0]?.done, 10000)) throw new Error('was offered no pack')
+    if (offers[0]?.error) throw new Error(`the pack: ${offers[0].error}`)
     report.joinMs.push(Date.now() - start)
     report.joins++
     if (report.joins === 1) {
@@ -143,6 +149,17 @@ export class EveningPlayer {
     await client.walkTo(home.x + 3.5, street, undefined, 4000)
     await client.walkTo(far, street, undefined, 12000, { run: true })
     await client.walkTo(home.x + 3.5, street, undefined, 12000, { run: true })
+    await this.goHome()
+  }
+
+  /** Into the town, twice along its street at a run, and out again, so that all of it comes anew the next time. */
+  async town () {
+    const { client } = this
+    const { x, y, z } = streetOf(this.n)
+    await this.ask(`tp ${this.name} ${x} ${y} ${z} -90 0`)
+    if (!await this.until(() => client.position().x > x - 2 && client.block({ x: Math.floor(x), y: FLOOR, z: Math.floor(z) })?.air === false, 10000)) throw new Error('the town never came')
+    await sleep(1500)
+    for (const to of [x + WALK, x]) await client.walkTo(to, z, undefined, 20000, { run: true })
     await this.goHome()
   }
 

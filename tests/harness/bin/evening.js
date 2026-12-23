@@ -16,7 +16,8 @@ import { countInstructions, sampleCrowd, weighAll } from '../lib/evening/weigh.j
 import { cacheRoot, repoRoot } from '../lib/paths.js'
 import { portsFor, taskFrom } from '../lib/ports.js'
 import { overBudget } from '../lib/survival/diagnostics.js'
-import { PACKS_OFF } from '../lib/survival/packs.js'
+import { TOWN, townCommands } from '../lib/evening/town.js'
+import { PACKS_OFF, PACKS_ON, READY, READY_WITHIN } from '../lib/survival/packs.js'
 import { ServerView } from '../lib/survival/server.js'
 import { toProtocol } from '../lib/versions.js'
 
@@ -28,6 +29,8 @@ const USAGE = `usage: node bin/evening.js --task <name> [options]
   --minutes <n>       how long they play, default 8
   --stay <seconds>    how long a player stays before leaving for some seconds, default 240
   --only <a,b,..>     only some of build, chest, fight, stroll, fly, land, nether
+  --town              not the usual evening: everybody takes the pack with the newer textures, and runs through a town of
+                      newer blocks, teleports out and comes back
   --view <chunks>     the server's view distance, default 8
   --per-process <n>   players in one process, default 6
   --rest <seconds>    how long the empty server is watched before and after, default 45
@@ -84,11 +87,21 @@ async function buildVillage (server, players) {
   await server.order(`setworldspawn 0 ${FLOOR + 1} 0`)
 }
 
+async function buildTown (server) {
+  const [a, b] = [-HALF - 1, HALF]
+  await server.order(`forceload add ${TOWN.x + a} ${TOWN.z + a} ${TOWN.x + b} ${TOWN.z + b}`)
+  const [floor, ...rows] = townCommands()
+  for (let ms = 0; ; ms += 500) {
+    try { await server.order(floor); break } catch (e) { if (ms > 60000) throw e; await sleep(500) }
+  }
+  for (const row of rows) await server.order(row)
+}
+
 run(async () => {
   const { values } = cli(USAGE, {
     task: { type: 'string' }, slot: { type: 'string' }, players: { type: 'string', default: '10' }, first: { type: 'string', default: '0' }, clients: { type: 'string', default: '1.8.9,1.12.2,1.16.5,1.20.1,1.21.1,1.21.8,26.4.1' },
     minutes: { type: 'string', default: '8' }, stay: { type: 'string', default: '240' }, only: { type: 'string' }, view: { type: 'string', default: '8' }, 'per-process': { type: 'string', default: '6' },
-    rest: { type: 'string', default: '45' }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
+    rest: { type: 'string', default: '45' }, town: { type: 'boolean', default: false }, record: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, count: { type: 'string' }, crowd: { type: 'string', default: '0' }, perf: { type: 'string' }, xlate: { type: 'string' }, 'at-once': { type: 'boolean', default: false }, 'no-plugin': { type: 'boolean', default: false }, out: { type: 'string' }, plugin: { type: 'string' }, calcite: { type: 'string' }, 'log-dir': { type: 'string' }
   })
   const dir = values['log-dir'] || path.join(cacheRoot(), 'evening', String(Date.now()))
   fs.mkdirSync(dir, { recursive: true })
@@ -104,7 +117,7 @@ run(async () => {
   const lines = []
   const backend = await startCalcite({
     port: portsFor(taskFrom(values)).backend, calcite: values.calcite, plugin: values['no-plugin'] ? undefined : values.plugin || path.join(repoRoot(), 'build/plugin/refract.calcite'), copyLogTo: path.join(dir, 'backend.log'),
-    viewDistance: Number(values.view), pluginConfig: values['no-plugin'] ? undefined : PACKS_OFF,
+    viewDistance: Number(values.view), pluginConfig: values['no-plugin'] ? undefined : values.town ? PACKS_ON : PACKS_OFF,
     properties: { 'level-type': 'minecraft:normal', 'generator-settings': '{}', difficulty: 'normal', 'max-players': players + 1, 'allow-flight': false }
   })
   const report = { players, protocols, minutes: Number(values.minutes), samples: [], profiles: [], marks: {}, people: [], stray: [], late: [] }
@@ -115,6 +128,10 @@ run(async () => {
     const server = new ServerView(backend, 'Nobody')
     server.patience = 60000
     await buildVillage(server, first + players)
+    if (values.town) {
+      await buildTown(server)
+      for (const by = Date.now() + READY_WITHIN; !backend.proc.lines.some(l => READY.test(l)); await sleep(500)) if (Date.now() > by) throw new Error('the plugin made no packs')
+    }
     const load = machineLoad()
     stopWatching = watchProcess(backend.proc.child.pid, 5, s => report.samples.push({ ...s, load: load(), free: Math.round(os.freemem() / 1048576) }))
     mark('empty')
@@ -137,7 +154,7 @@ run(async () => {
         })
         workers.push(child)
       }
-      workers.at(-1).send({ player: { n: first + n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.only?.split(','), record: recorded && n === protocols.indexOf(779) ? dir : null } })
+      workers.at(-1).send({ player: { n: first + n, protocol: protocols[n % protocols.length], port: backend.port, stay: Number(values.stay), only: values.town ? ['town'] : values.only?.split(','), packs: values.town, record: recorded && n === protocols.indexOf(779) ? dir : null } })
       if (!values['at-once']) await sleep(1500)
     }
     // Their first join is a time of its own: what they need then, they need once.
