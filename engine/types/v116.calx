@@ -368,14 +368,14 @@ pub fn sections(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
 /// Copies the next section in `r` with its block states mapped, as `sections` does.
 pub fn section(ids: Ids, r: mut Reader, w: mut Writer) ! Error {
     try check(ids)
-    let direct_bits = bits_for(ids.states.dst_len)
+    let direct_bits = bits_for(ids.maps.value.states.dst_len)
     try r.copy_to(mut w, 2usize)
     let bits = try r.u8()
     if bits <= 8 {
         w.u8(bits)
         let n = try r.count(4096usize)
         w.varint(i32.wrap(n))
-        for _ in r.map_states(mut w, n, ids.states.map)..n {
+        for _ in r.map_states(mut w, n, ids.maps.value.states.map)..n {
             w.varint(try ids.state(try r.varint()))
         }
         let longs = try r.count(4096usize)

@@ -13,6 +13,17 @@ import mappings.sounds.{QUIET}
 pub struct Ids {
     pub from: i32
     pub to: i32
+    /// The maps themselves: 600 bytes, mostly lists. A step often has two such sets and its storage is moved for
+    /// every packet its handlers see (`step.Live`), so they are in a box, where moving them is moving a pointer.
+    pub maps: Box<Tables>
+    /// The protocol the client at the end of the chain speaks, for the texts the codecs write
+    /// (`words.component`). A step that carries text sets it per connection
+    /// (`Table.build_serving`); until then the client is taken to know every text.
+    pub client: i32 = i32.MAX
+}
+
+/// The maps of an `Ids`.
+pub struct Tables {
     /// Block state IDs: chunks, block updates, block particles.
     pub states: IdMap
     /// Block IDs: block sets in item components, block actions.
@@ -61,10 +72,6 @@ pub struct Ids {
     /// other (1.21.5 and 1.21.4). A step sets it per connection from `registry_data`; -1 means no
     /// template is known, none that the step crosses no such change.
     pub trim_templates: IdMap?
-    /// The protocol the client at the end of the chain speaks, for the texts the codecs write
-    /// (`words.component`). A step that carries text sets it per connection
-    /// (`Table.build_serving`); until then the client is taken to know every text.
-    pub client: i32 = i32.MAX
 }
 
 impl Ids {
@@ -96,7 +103,7 @@ impl Ids {
             if protocol == to { silent = none_of_it }
             if protocol == from { click = clicked }
         }
-        return Ids { from: from, to: to, states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, silent: silent, click: click, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, instruments: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }
+        return Ids { from: from, to: to, maps: Box(Tables { states: states, blocks: blocks, items: items, particles: particles, sounds: sounds, silent: silent, click: click, entities: entities, attributes: none, block_entities: none, paintings: none, songs: none, instruments: none, effects: none, enchantments: none, entity_names: none, block_entity_names: none, trim_templates: none }) }
     }
 
     /// Whether the maps go from the newer protocol to the older one.
@@ -105,35 +112,35 @@ impl Ids {
     }
 
     pub fn state(self, id: i32) -> i32 ! Error {
-        let v = self.states.get(id) else {
+        let v = self.maps.value.states.get(id) else {
             fail "block state {id} doesn't exist in protocol {self.from}"
         }
         return v
     }
 
     pub fn block(self, id: i32) -> i32 ! Error {
-        let v = self.blocks.get(id) else {
+        let v = self.maps.value.blocks.get(id) else {
             fail "block {id} doesn't exist in protocol {self.from}"
         }
         return v
     }
 
     pub fn item(self, id: i32) -> i32 ! Error {
-        let v = self.items.get(id) else {
+        let v = self.maps.value.items.get(id) else {
             fail "item {id} doesn't exist in protocol {self.from}"
         }
         return v
     }
 
     pub fn particle(self, id: i32) -> i32 ! Error {
-        let v = self.particles.get(id) else {
+        let v = self.maps.value.particles.get(id) else {
             fail "particle {id} doesn't exist in protocol {self.from}"
         }
         return v
     }
 
     pub fn sound(self, id: i32) -> i32 ! Error {
-        let v = self.sounds.get(id) else {
+        let v = self.maps.value.sounds.get(id) else {
             fail "sound event {id} doesn't exist in protocol {self.from}"
         }
         return v
@@ -144,14 +151,14 @@ impl Ids {
     /// 1.19.3 the click of a button, which only a click itself is to sound like.
     pub fn played(self, id: i32) -> i32? ! Error {
         let to = try self.sound(id)
-        if to == self.silent and id != self.click {
+        if to == self.maps.value.silent and id != self.maps.value.click {
             return none
         }
         return some(to)
     }
 
     pub fn entity(self, id: i32) -> i32 ! Error {
-        let v = self.entities.get(id) else {
+        let v = self.maps.value.entities.get(id) else {
             fail "entity type {id} doesn't exist in protocol {self.from}"
         }
         return v
@@ -159,33 +166,33 @@ impl Ids {
 
     /// Attribute `id` in the destination, or none if the destination doesn't have it.
     pub fn attribute(self, id: i32) -> i32? ! Error {
-        return try optional_map(self.attributes, id, "attribute", self.from)
+        return try optional_map(self.maps.value.attributes, id, "attribute", self.from)
     }
 
     /// Block entity type `id` in the destination, or none if the destination doesn't have it.
     pub fn block_entity(self, id: i32) -> i32? ! Error {
-        return try optional_map(self.block_entities, id, "block entity type", self.from)
+        return try optional_map(self.maps.value.block_entities, id, "block entity type", self.from)
     }
 
     /// Painting variant `id` in the destination, or none if the destination doesn't have it.
     pub fn painting(self, id: i32) -> i32? ! Error {
-        return try optional_map(self.paintings, id, "painting variant", self.from)
+        return try optional_map(self.maps.value.paintings, id, "painting variant", self.from)
     }
 
     /// Jukebox song `id` in the destination, or none if the destination doesn't have it.
     pub fn song(self, id: i32) -> i32? ! Error {
-        return try optional_map(self.songs, id, "jukebox song", self.from)
+        return try optional_map(self.maps.value.songs, id, "jukebox song", self.from)
     }
 
     /// Instrument `id` in the destination, or none if the destination doesn't have it.
     pub fn instrument(self, id: i32) -> i32? ! Error {
-        return try optional_map(self.instruments, id, "instrument", self.from)
+        return try optional_map(self.maps.value.instruments, id, "instrument", self.from)
     }
 
     /// Mob effect `id` in the destination. Fails for one the destination lacks, which the
     /// mapping data's tables never give.
     pub fn effect(self, id: i32) -> i32 ! Error {
-        let v = try optional_map(self.effects, id, "mob effect", self.from) else {
+        let v = try optional_map(self.maps.value.effects, id, "mob effect", self.from) else {
             fail "mob effect {id} has no counterpart in protocol {self.to}"
         }
         return v
@@ -193,34 +200,34 @@ impl Ids {
 
     /// Enchantment `id` in the destination, or none if the destination doesn't get it.
     pub fn enchantment(self, id: i32) -> i32? ! Error {
-        return try optional_map(self.enchantments, id, "enchantment", self.from)
+        return try optional_map(self.maps.value.enchantments, id, "enchantment", self.from)
     }
 
     /// The namespaced name of the older side's entity type `id` (`entity_names`), or of its block
     /// entity type `id` if `block` is set (`block_entity_names`).
     pub fn type_name(self, block: bool, id: i32) -> String ! Error {
         if block {
-            return try name_of(self.block_entity_names, id)
+            return try name_of(self.maps.value.block_entity_names, id)
         }
-        return try name_of(self.entity_names, id)
+        return try name_of(self.maps.value.entity_names, id)
     }
 
     /// The ID of the older side's entity type (or block entity type, if `block` is set) called
     /// `name`, with or without the `minecraft` namespace; none if it has no such type.
     pub fn type_id(self, block: bool, name: String) -> i32? ! Error {
         if block {
-            return try id_of(self.block_entity_names, name)
+            return try id_of(self.maps.value.block_entity_names, name)
         }
-        return try id_of(self.entity_names, name)
+        return try id_of(self.maps.value.entity_names, name)
     }
 
     /// The smithing template item of trim pattern `id`, in the destination's item IDs, or none
     /// if it isn't known (no map set, or the pattern has no template the step knows).
     pub fn trim_template(self, id: i32) -> i32? ! Error {
-        if self.trim_templates == none {
+        if self.maps.value.trim_templates == none {
             return none
         }
-        return try optional_map(self.trim_templates, id, "trim pattern", self.from)
+        return try optional_map(self.maps.value.trim_templates, id, "trim pattern", self.from)
     }
 }
 
@@ -293,7 +300,7 @@ fn the_maps_between_1_21_11_and_26_1_load_both_ways() ! Error {
 @test
 fn a_map_by_name_leaves_out_what_the_destination_lacks() ! Error {
     var ids = try Ids.between(776, 775)
-    ids.attributes = some(by_name("a b c".split(" "), "b c".split(" ")))
+    ids.maps.value.attributes = some(by_name("a b c".split(" "), "b c".split(" ")))
     assert((try ids.attribute(0)) == none and (try ids.attribute(2)) == some(1))
     match ids.attribute(3) {
         ok(_) => panic("attribute 3 was mapped"),

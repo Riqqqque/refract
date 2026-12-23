@@ -69,9 +69,9 @@ pub fn new_store() -> Store {
     // The mapping data is generated and checked by its own tests, so a missing table is a
     // build fault.
     var down_ids = Ids.between(771, 770)!
-    down_ids.attributes = some(by_name(names(ATTRIBUTES_771), names(ATTRIBUTES_770)))
+    down_ids.maps.value.attributes = some(by_name(names(ATTRIBUTES_771), names(ATTRIBUTES_770)))
     var up_ids = Ids.between(770, 771)!
-    up_ids.attributes = some(by_name(names(ATTRIBUTES_770), names(ATTRIBUTES_771)))
+    up_ids.maps.value.attributes = some(by_name(names(ATTRIBUTES_770), names(ATTRIBUTES_771)))
     return Store { down: Items.new(down_ids)!, up: Items.new(up_ids)!, entities: Map<i32, i32>(), ghasts: Map<i32, Ghast>(), known: Known { dialogs: [], links: [] }, form: none, asked: 0 }
 }
 

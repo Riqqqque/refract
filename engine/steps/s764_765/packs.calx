@@ -98,8 +98,8 @@ fn without_bulbs(ctx: mut Ctx<Store>) ! Error {
     var kept = List<i32>()
     for _ in 0usize..try ctx.r.count(MAX_LIST) {
         let id = try ctx.r.varint()
-        let old = ctx.store.down.blocks.get(id) else fail "block {id} doesn't exist in protocol 765"
-        if old != LAMP or ctx.store.up.blocks.get(old) == some(id) {
+        let old = ctx.store.down.maps.value.blocks.get(id) else fail "block {id} doesn't exist in protocol 765"
+        if old != LAMP or ctx.store.up.maps.value.blocks.get(old) == some(id) {
             kept.push(old)
         }
     }

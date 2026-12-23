@@ -546,7 +546,7 @@ rest: `ctx.r.copy_rest_to(mut ctx.w)`.
 ### What comes many times
 
 In the plugin, a turn of a loop and a call of a function each cost more than what they mostly do here. Calcite has to be able to
-stop a plugin that hangs, so a library counts every one of them and looks whether it should stop, some 4 ns each. That includes calls that clang puts in
+stop a plugin that hangs, so a library counts every one of them and looks whether it should stop, some 3 ns each. That includes calls that clang puts in
 place, such as `r.u8()`. `xlate` counts the same turns and is quicker at each, so go by its turns (`--times`, `--memory`), not by its time. For a login message
 none of this matters. For a chunk, an entity's movement or anything else that comes hundreds of times a second:
 
@@ -554,6 +554,8 @@ none of this matters. For a chunk, an entity's movement or anything else that co
   a palette, which copies and maps in one loop.
 - Copy bytes with `r.copy_to` and `w.raw`, never one by one. `List.push`, `extend` and an index are built in and cost no turn.
 - Do several in one turn where the format allows it, as 1.8's blocks do, four a turn (`steps/s047_107/chunks.calx`).
+- Keep what a step stores small to move. Its `Store` is moved for each packet a handler sees, so a large table goes in a list or a
+  `Box`, as the maps of `Ids` do (`ids.maps`), and not as a dozen fields of the `Store` itself. A `Store` of a few hundred bytes is fine.
 - Look first whether there is anything to do. A palette of 20 blocks says whether the 4,096 have to be gone through.
 
 On 22 December 2026 the turns of a recorded evening fell from 549 to 146 million on 1.8.9 and from 42 to 23 on 1.21.8 this way, every byte to

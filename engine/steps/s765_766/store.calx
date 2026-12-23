@@ -67,11 +67,11 @@ pub fn new_store() -> Store {
     }
     var down = Ids.between(766, 765)!
     // 1.20.6 appended six mob effects; the old IDs are the same (registry reports).
-    down.effects = load().table(766, 765, Registry.Effect)
-    down.attributes = some(by_name(renamed, ATTRIBUTES_765.split(" ")))
+    down.maps.value.effects = load().table(766, 765, Registry.Effect)
+    down.maps.value.attributes = some(by_name(renamed, ATTRIBUTES_765.split(" ")))
     var up = Ids.between(765, 766)!
-    up.effects = load().table(765, 766, Registry.Effect)
-    up.attributes = some(by_name(ATTRIBUTES_765.split(" "), renamed))
+    up.maps.value.effects = load().table(765, 766, Registry.Effect)
+    up.maps.value.attributes = some(by_name(ATTRIBUTES_765.split(" "), renamed))
     return Store {
         down: down,
         up: up,

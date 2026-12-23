@@ -41,8 +41,8 @@ pub fn ids(from: i32, to: i32) -> Ids ! Error {
     var made = try Ids.between(from, to)
     let (a, b) = if from == 776 { (ATTRIBUTES_776, ATTRIBUTES_775) } else { (ATTRIBUTES_775, ATTRIBUTES_776) }
     let (c, d) = if from == 776 { (BLOCK_ENTITIES_776, BLOCK_ENTITIES_775) } else { (BLOCK_ENTITIES_775, BLOCK_ENTITIES_776) }
-    made.attributes = some(by_name(names(a), names(b)))
-    made.block_entities = some(by_name(names(c), names(d)))
+    made.maps.value.attributes = some(by_name(names(a), names(b)))
+    made.maps.value.block_entities = some(by_name(names(c), names(d)))
     return made
 }
 

@@ -2168,8 +2168,8 @@ impl Items {
                 _ => some(v - 1),
             }
             let id = to else {
-                if what == Inline.Instrument and usize.wrap(v - 1) < self.ids.own_instruments.len() {
-                    let whole = self.ids.own_instruments[usize.wrap(v - 1)].copy()
+                if what == Inline.Instrument and usize.wrap(v - 1) < self.ids.maps.value.own_instruments.len() {
+                    let whole = self.ids.maps.value.own_instruments[usize.wrap(v - 1)].copy()
                     if whole.len() > 0usize {
                         w.varint(0)
                         w.raw(whole)
@@ -2860,7 +2860,7 @@ fn sulfur_cube_content_goes_and_later_components_move_down() ! Error {
 fn modifiers_of_attributes_the_client_lacks_are_left_out() ! Error {
     var ids = try Ids.between(776, 775)
     // Attribute 0 goes nowhere, 1 becomes 0.
-    ids.attributes = some(IdMap { map: [-1, 0], dst_len: 1usize })
+    ids.maps.value.attributes = some(IdMap { map: [-1, 0], dst_len: 1usize })
     let items = Items.new(ids)!
     // attribute_modifiers (16): [attribute 0, "a:b", 1.0, add value, any slot, default display;
     // attribute 1, the same].
@@ -2871,7 +2871,7 @@ fn modifiers_of_attributes_the_client_lacks_are_left_out() ! Error {
 @test
 fn block_entity_data_of_a_type_the_client_lacks_is_left_out() ! Error {
     var ids = try Ids.between(776, 775)
-    ids.block_entities = some(IdMap { map: [0, -1], dst_len: 1usize })
+    ids.maps.value.block_entities = some(IdMap { map: [0, -1], dst_len: 1usize })
     let items = Items.new(ids)!
     // block_entity_data (60): type 1, empty compound.
     assert((try run(items, "010101003c010a00", 0)) == "01010000")
@@ -2937,8 +2937,8 @@ fn slots_of_1_21_8_go_down_to_1_21_6() ! Error {
 @test
 fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
     var items = Items.new(try Ids.between(772, 771))!
-    items.ids.songs = some(by_name("a b c".split(" "), "a c".split(" ")))
-    items.ids.paintings = some(by_name("a b c".split(" "), "a c".split(" ")))
+    items.ids.maps.value.songs = some(by_name("a b c".split(" "), "a c".split(" ")))
+    items.ids.maps.value.paintings = some(by_name("a b c".split(" "), "a c".split(" ")))
     // jukebox_playable (55), by ID: song c (2, sent as 3) is 1; song b has no counterpart, so the
     // component is left out.
     assert((try run(items, "01010100370103", 0)) == "01010100370102")
@@ -2995,9 +2995,9 @@ fn across(from: i32, to: i32) -> Items ! Error {
             map.push(if i >= 40 { i + 1 } else { i })
         }
     }
-    ids.block_entities = some(IdMap { map: map, dst_len: if from == 773 { 47usize } else { 49usize } })
-    ids.entity_names = some(entities)
-    ids.block_entity_names = some(blocks)
+    ids.maps.value.block_entities = some(IdMap { map: map, dst_len: if from == 773 { 47usize } else { 49usize } })
+    ids.maps.value.entity_names = some(entities)
+    ids.maps.value.block_entity_names = some(blocks)
     return try Items.new(ids)
 }
 
@@ -3050,12 +3050,12 @@ fn components_of_1_21_11_go_down_to_1_21_10() ! Error {
     for i in 0..23 {
         enchantments.push(if i < 21 { i } else if i == 21 { -1 } else { i - 1 })
     }
-    ids.enchantments = some(IdMap { map: enchantments, dst_len: 22usize })
+    ids.maps.value.enchantments = some(IdMap { map: enchantments, dst_len: 22usize })
     var effects = List<i32>()
     for i in 0..40 {
         effects.push(if i == 39 { 12 } else { i })
     }
-    ids.effects = some(IdMap { map: effects, dst_len: 39usize })
+    ids.maps.value.effects = some(IdMap { map: effects, dst_len: 39usize })
     let items = try Items.new(ids)
     // Stone: enchantments (13 → 10) lunge I and 22 II, use_effects (5) dropped.
     assert((try run(items, "010102000d02150116020501013e4ccccd", 0)) == "010101000a011502")
@@ -3259,7 +3259,7 @@ fn potion_names_and_instruments_cross_1_21_2() ! Error {
     assert((try run(up_767(), inline_767, 0)) == inline_768)
     // By ID through the instrument map a step sets: 1.21.3's admire (0) is 1.21.1's 4.
     var ids = try Ids.between(768, 767)
-    ids.instruments = some(IdMap { map: [4, 5, 7, 3, 0, 2, 1, 6], dst_len: 8usize })
+    ids.maps.value.instruments = some(IdMap { map: [4, 5, 7, 3, 0, 2, 1, 6], dst_len: 8usize })
     let items = try Items.new(ids)
     assert((try run(items, "010101003201", 0)) == "010101002805")
 }
