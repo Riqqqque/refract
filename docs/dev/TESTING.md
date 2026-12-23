@@ -760,7 +760,8 @@ with the thirteen stages from `storage` on.
 | `one-click` | The player clicks once on seven small blocks, such as a lantern by hand and with a pickaxe, amethyst, a rod, a candle and bamboo, and stands still. Each is gone on both sides when the server's own time for it is up, no more than 0.6 s later. One the client breaks at that click and the server needs over 1.5 s for is in sight again within 0.6 s. Then three lanterns with a pickaxe, three turtle eggs and three candles, a quarter of a second apart: all go, and none the client has broken is in sight again. Last the button is held at a copper chest, with a golden axe and so much haste that a chest breaks at one click: the client may break it three times at most, and digs at its own speed afterwards. Mojang's own client plays `tests/harness/scenes/one-click.json`, and `button-held.json` for that chest. |
 | `block-looks` | Only with `--packs`, and on versions whose pack has blocks. Every state that has its own look, and every real one that lends its own, reaches the client in a chunk as the pack expects. One block for each kind of borrowed state is placed by the player, shows its look, and is gone on both sides within four seconds of the dig the client thinks it takes. Up to 1.18.2 a block the client changed by itself, beside one it placed, is put right. |
 | `stand` | The player walks over fifteen blocks in the floor and into twenty-one in the way, each one a kind the client may have another shape for, with that client's own boxes, and climbs a ladder. The server never puts them back. |
-| `walk-through` | The player walks, runs and jumps through what an older game has nothing small and solid for: a lantern, candles, amethyst, a rod, bamboo and a sign on a wall, alone, hanging, in a row and in a narrow passage. The server never puts them back, and has them where the client does afterwards. 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.18.2, 1.19.4, 1.20.1 and 1.21.11 pass it and `stand` (run 51186063751), and six of them with 100 ms there and back (51186069182). The bot for 26.1 and newer knows no walls and skips both. Mojang's own 1.8.9, 1.12.2, 1.14.4 and 1.16.5 play `tests/harness/scenes/small-blocks.json`. |
+| `walk-through` | The player walks, runs and jumps through what an older game has nothing small and solid for: a lantern, candles, amethyst, a rod, bamboo and a sign on a wall, alone, hanging, in a row, in a narrow passage and under a low ceiling. The server doesn't put them back, but for once under the ceiling, and has them where the client does afterwards. 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.18.2, 1.19.4, 1.20.1 and 1.21.11 pass it and `stand` (run 51186063751), and six of them with 100 ms there and back (51186069182). The bot for 26.1 and newer knows no walls and skips both. Mojang's own 1.8.9, 1.12.2, 1.14.4 and 1.16.5 play `tests/harness/scenes/small-blocks.json`. |
+| `steer-through` | The same on what the player steers, from 1.9 on: a horse, a camel and a pig go over a lantern, candles and amethyst and around what hangs or stands higher, and a boat goes around a lantern over the water. The server doesn't put them back, but for once where there is no room on top of the block, and has them where the client does afterwards. A game that has the block itself is left out, because the bot rides through everything. |
 | `refused` | A dig outside the world border leaves the block where it was on both sides. |
 | `pickup` | The drop reaches the client as the item the server dropped. The bot walks to it, the pickup animation names the bot, and the stack lands in the server's slot with the right count. A second log joins the first. |
 | `drop` | One item and the whole stack with the drop key, the cursor's stack and one of it with a click outside the window, and a stack from outside the hotbar. The server loses exactly that many and the client sees them on the ground. |
@@ -796,6 +797,7 @@ with the thirteen stages from `storage` on.
 | `riders` | A chicken on a pig and a cow in a boat sit where they should as they come into view, and again when they have been away. |
 | `vitals` | Health, max health, extra hearts, food, experience, air, armor points and speed are the same on both sides when the player is hurt, fed, given levels, dressed or put under water. |
 | `worlds` | Through a Nether portal, an End portal, the credits and a death. After each the client has the place, the bars, the attributes, the effects, the game mode and the items the server has, stands on loaded ground, and the server follows it again. |
+| `own-worlds` | On a server of its own, with two data packs of ours (`lib/data-pack.js`). One has something newer than every older game in each place where an entry can name something, and the player gets in all the same. The other has four worlds: one like the Overworld, one 1,024 blocks high from y -256, one with a roof and without light, and one with the End's sky. In each the player stands where the server has them, on grass, digs a block, places one and walks, and the server follows without a word. |
 | `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. A title and a team's prefix keep their colours, and a title that is the name of a block says so in words up to 1.12.2. Removing them works too. |
 | `sidebar` | Scores with a name of their own, two of them the same, one of sixty letters and one with a fixed text for its number: the sidebar says so on every version (up to 1.12.2 the longest is cut). Twenty new names for a line change its team and nothing else, and no line is ever missing. The player's own team and the player list stay as they are, and nothing is left when the objective goes. |
 | `boss-bar` | Two boss bars with title, fullness, colour and notches, a new title, hidden, shown again and removed. On 1.8 the title and a percentage stand above the hotbar and are still there after five seconds. |
@@ -932,6 +934,7 @@ npm run survival -- --task <name> --beside ../../build/plugin/shop.calcite --cli
    0 held. It may leave any mess.
 3. `ctx.problem(text)` records a fault and goes on, so one run shows all of them. Throw only when the
    rest of the stage makes no sense. `ctx.advise(text)` records without failing.
+   A stage that names `dataPacks` finds those on its server. Put it in `ALONE` in `lib/survival/parts.js` as well, so that no other stage plays there.
 4. `ctx.server` ([server.js](../../tests/harness/lib/survival/server.js)) reads and changes the server
    through its console and never looks at the client. `ctx.client` is what the client has, in server
    coordinates. Both drivers have the same methods, so add a new one to both.
@@ -1318,6 +1321,15 @@ node tests/harness/bin/sounds.js build/xlate --check    # what CI runs
 nothing, for a sound whose recordings it has, when it is told a sound it doesn't know, and when it hears the click of a button for
 anything else. It fails too when a client with the pack isn't told to play a sound the pack has by its name there. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
 
+For much of what happens in the world the server only names an event, and the game does the rest. `engine/world_events.calx` tells an older game what it
+doesn't know. Each such event goes to every client too, and the check fails unless it hears the same as for the sound by itself, and gets the particles or the older event that belong to it.
+`tests/harness/lib/world-events.js` has the first version of every event, read in the games' own code, and why some are left out. `tests/harness/scenes/world-events.json` with `pack=sounds`
+plays six of them in Mojang's own game.
+
+A block that breaks is such an event too. The check breaks the first and the last state of each kind of block in `engine/gen/breaks.calx` for every client. Who has the pack must get the
+block's own sound and pieces of the very block the event would have shown, and who doesn't must get the event. `tests/harness/scenes/broken-blocks.json` with `pack=sounds` breaks five of them
+in Mojang's own game, the first one by the event, to compare the pieces.
+
 This is a schema check. Nobody has listened to every stand-in.
 
 What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)
@@ -1374,12 +1386,13 @@ a list and all of them in one in every place a text can stand (`text-places.js`)
 Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
 
 ```sh
-node tests/harness/bin/every-value.js build/xlate --jobs 8                           # all 51 games
+node tests/harness/bin/every-value.js build/xlate                                    # all 51 games
 node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --games ~/games    # one game and some packets
 ```
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
-`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, on two machines:
+`--games`; they may not go in the repository, a cache or an artifact. In a folder that is kept, a game that got the same packets before isn't asked again, and what it said then counts: after a change in one step only the
+games that get something else are started. The join is kept there too, for the same Calcite, as no two are alike. Two games with all 66,000 packets took 71 seconds and then 16 (23 December). `--packet '^none$'` looks at the join alone. It runs every night and in the round before a release. To run it for a branch, on two machines:
 
 ```sh
 gh workflow run reads.yml --ref <branch>
@@ -1387,7 +1400,8 @@ gh workflow run reads.yml --ref <branch>
 
 With `--shown build/plugin/shown.calcite` (`bash tests/harness/plugins/build.sh shown`) the player who joins is then shown everything that test plugin has:
 holograms, figures, displays, sidebars, a team, lines in the player list, bars, blocks, a border, a dialog and a camera, as plugins
-show them through Calcite. The nightly run does so. That part also fails when a client is given an entity ID it already has for another entity
+show them through Calcite. With `--packs mine,newer` the server has two data packs of ours (`lib/data-pack.js`): `mine` with worlds, biomes, enchantments,
+paintings, songs and trims of its own, all of which the player sees, and `newer` with something no older game has in every place where an entry can name something. The nightly run does both. That part also fails when a client is given an entity ID it already has for another entity
 (`lib/entity-ids.js`), as the new one takes the other's place.
 
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in

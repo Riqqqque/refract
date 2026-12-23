@@ -16,12 +16,12 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetHeldSlot, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
+import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetHeldSlot, SetPassengers, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes, VehiclePut}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.packs.{Answer, Click, Offer, OtherPack, PackGone, Told}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
-import steps.s777_778.serverbound.{Arrived, ContainerClick, ContainerClose, Move, PlayerAction, SetCarriedItem, SetCreativeModeSlot, Stay, UseItemOn}
+import steps.s777_778.serverbound.{Arrived, ContainerClick, ContainerClose, Move, PlayerAction, SetCarriedItem, SetCreativeModeSlot, Stay, Steer, UseItemOn}
 import steps.s777_778.store.{Store, new_store, serve}
 import types.text.{NEW_FORM_FROM}
 import types.text_packets.{OneText, ShowDialog, texts}
@@ -57,6 +57,8 @@ pub fn step() -> Step {
     t.rewrite<Transfer>(down, play, cb, "transfer")
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
+    t.custom<SetPassengers>(down, play, cb, "set_passengers")
+    t.custom<VehiclePut>(down, play, cb, "vehicle_move")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
     t.custom<AddEntityMotion>(down, play, cb, "add_entity_motion")
     t.rewrite<MoveEntityPos>(down, play, cb, "rel_entity_move")
@@ -129,6 +131,7 @@ pub fn step() -> Step {
     t.custom<ContainerClose>(down, play, sb, "close_window")
     t.rewrite<Move>(down, play, sb, "position")
     t.rewrite<Move>(down, play, sb, "position_look")
+    t.rewrite<Steer>(down, play, sb, "vehicle_move")
     t.custom<Stay>(down, play, sb, "look")
     t.custom<Stay>(down, play, sb, "flying")
     t.custom<Arrived>(down, play, sb, "teleport_confirm")

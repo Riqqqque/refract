@@ -44,6 +44,11 @@ impl Handler<Store> for Action {
     }
 }
 
+/// Where a dispenser's smoke goes. From 1.13 on it is the number of a side. Up to 1.12.2 it is a place in the three by three around the
+/// block, seen from above, and what goes up or down stays in the middle (`RenderGlobal.playEvent` 2000, 1.12.2 and 1.13.2 jars).
+const SMOKE: i32 = 2000
+const TO_THE_SIDE: [i32; 6] = [4, 4, 1, 7, 3, 5]
+
 /// A record uses the numeric item ID, break particles a combined state.
 pub struct Event {}
 impl Handler<Store> for Event {
@@ -56,6 +61,8 @@ impl Handler<Store> for Event {
             ctx.w.i32(effect_state(try state(ctx.store.down, data)))
         } else if event == 1010 and data != 0 {
             ctx.w.i32((try ctx.store.down.item(data)) >> 4)
+        } else if event == SMOKE and data >= 0 and usize.wrap(data) < TO_THE_SIDE.len() {
+            ctx.w.i32(TO_THE_SIDE[usize.wrap(data)])
         } else { ctx.w.i32(data) }
         ctx.w.bool(try ctx.r.bool())
     }

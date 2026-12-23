@@ -35,7 +35,7 @@ gh run download <run id> -D out        # one folder per version
 | `control` | Also run the client on Mojang's own server of its version. Turn it off to save two minutes when you only want pictures. |
 | `file_run` | The number of a run of `release-file.yml`: play the very file it made instead of building one. For a release ([BUILDING](BUILDING.md#a-release)). |
 | `calcite` | A public release of Calcite to play on, such as `nightly-2026-12-22`, as a server owner has it. Empty means the commit in `plugin/get-sdk.sh`. |
-| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots-1`. With a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, each has a machine of its own, `at_once` at the same time, and an artifact with its number. [`bots.js`](TESTING.md#a-round-of-bots) fills this in and reads the answer. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. |
+| `bots` | A program of `tests/harness/bin` to run on Linux on the same server and plugin, with its options, such as `textures.js --restarts 1.16.5`. It needs `--log-dir` and `--out`, which the job gives it, and its report and logs are the artifact `bots-1`. With a semicolon between them, as in `online.js; refract-e2e.js --at-once 4`, each has a machine of its own, `at_once` at the same time, and an artifact with its number. [`bots.js`](TESTING.md#a-round-of-bots) fills this in and reads the answer. For what only Linux shows, and for when your own machine is busy. With `versions=none` nothing else runs. Its folder is uploaded for everybody to see, so only the reports in it are: `.log`, `.txt`, `.md`, `.json` and `.png`. A world, or a recording of what a server sent, never is |
 
 ### Only what a change reaches
 
@@ -128,6 +128,10 @@ have to hear, and each puts down wool of a color of its own, which the server ha
 game's menu, wait for each other at the server list, and click on the server at the same time. That and the ring come three times over.
 `joinedMs` in the notes says how long after that moment the server let each of them in. The pictures show every player's view of the others,
 with their names in the list, and of everybody's wool.
+
+After the first ring the server gives them teams and scores: a color and a word before and after each name, a number under it, hearts in the
+player list, and a sidebar that only the first one's team may see. The pictures of the first ring are without, those after it with, and in the last three
+each player has got it all with the join. Seen so on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 and 26.4.1 (runs 51211349105 and 51211353476).
 
 It is a check of right and wrong. Four games drawn by one processor say nothing about how fast anything is. The server's log is in the
 folder of the first version's artifact, and `--settings` can turn the trace on.

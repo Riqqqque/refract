@@ -123,6 +123,18 @@ impl Handler<Store> for Move {
     }
 }
 
+/// `vehicle_move` (vanilla `move_vehicle`): the place of what the player steers, as `Move`. Where it looks and whether it stands on
+/// the ground come behind it.
+pub struct Steer {}
+
+impl Handler<Store> for Steer {
+    fn run(ctx: mut Ctx<Store>) ! Error {
+        let place = ctx.store.obstacles.steer((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
+        put(mut ctx.w, place)
+        ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
 /// `look` and `flying` (vanilla `move_player_rot` and `move_player_status_only`): the client is where it was. The player goes on if
 /// the server doesn't have them there yet.
 pub struct Stay {}
@@ -147,13 +159,14 @@ fn put(w: mut Writer, place: Place) {
     w.f64(place.2)
 }
 
-/// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client's
-/// next move says.
+/// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client
+/// says behind the number of the teleport.
 pub struct Arrived {}
 
 impl Handler<Store> for Arrived {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.obstacles.put()
+        _ = try ctx.r.varint()
+        ctx.store.obstacles.put(some((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())))
         ctx.pass()
     }
 }

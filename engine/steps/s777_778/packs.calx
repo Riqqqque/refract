@@ -613,7 +613,7 @@ fn finish(ctx: mut Ctx<Store>, loaded: bool) {
     }
     ctx.dressed(loaded)
     let now = ctx.store.look.hidden.copy()
-    if loaded != had or (loaded and (now.items != before.items or now.runs != before.runs)) { ctx.resend() }
+    if loaded != had or (loaded and (now.items != before.items or now.runs != before.runs or now.trims != before.trims)) { ctx.resend() }
     ctx.release()
 }
 

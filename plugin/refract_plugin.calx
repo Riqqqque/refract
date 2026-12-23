@@ -39,6 +39,7 @@ fn load(ctx: u64) -> i32 {
     for problem in settings.problems {
         say_global(g, LOG_LEVEL_WARN, problem.copy())
     }
+    say_global(g, LOG_LEVEL_INFO, settings.told())
     // So are the textures: without them, older clients see the usual stand-ins.
     if let err(e) = textures.start(g, settings) {
         say_global(g, LOG_LEVEL_WARN, "Could not start fetching newer textures ({e.name()})")

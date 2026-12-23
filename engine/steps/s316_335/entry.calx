@@ -41,7 +41,8 @@ pub fn common(lo: i32, hi: i32) -> Table<Store> {
         t.rewrite<Change>(down, play, cb, "block_change")
         t.rewrite<Multi>(down, play, cb, "multi_block_change")
         t.rewrite<Action>(down, play, cb, "block_action")
-        t.rewrite<Event>(down, play, cb, "world_event")
+        // 1.10.2 also has its own way with potions.
+        if hi != 315 { t.rewrite<Event>(down, play, cb, "world_event") }
         t.custom<Tile>(down, play, cb, "tile_entity_data")
         t.custom<Sound>(down, play, cb, "sound_effect")
     }

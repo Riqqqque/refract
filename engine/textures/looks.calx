@@ -19,6 +19,7 @@ module textures.looks
 
 import gen.looks.{LOOKS}
 import std.bytes.{hex}
+import textures.trims.{TRIMS_FROM}
 import textures.worn.{Base}
 import wire.{MAX_STRING, Reader, WireError}
 
@@ -128,6 +129,8 @@ pub struct Looks {
     pub worn: List<Base>
     /// Whether the client changes some of what these states go as by itself, see `turns`.
     pub turns: bool
+    /// Whether worn copper armor is shown by a trim (`textures.trims`).
+    pub trims: bool
     /// A checksum of the stand-ins these items had when the pack was made, which a test holds against
     /// the mappings: CRC32 of their IDs in the client, as VarInts.
     pub bases: u32
@@ -232,11 +235,13 @@ fn looks_of(protocol: i32) -> Looks ! WireError {
     for _ in 0usize..(try r.count(MOST)) {
         let next = usize.wrap(try r.varint()) + r.mark()
         if (try head(mut r)).protocols.contains(protocol) {
-            return try body(mut r, names)
+            var made = try body(mut r, names)
+            made.trims = made.how == How.Number and protocol >= TRIMS_FROM
+            return made
         }
         r.seek(next)
     }
-    return Looks { how: How.Swap, items: [], states: [], worn: [], turns: false, bases: 0 }
+    return Looks { how: How.Swap, items: [], states: [], worn: [], turns: false, trims: false, bases: 0 }
 }
 
 fn body(r: mut Reader, names: usize) -> Looks ! WireError {
@@ -292,7 +297,7 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         first += try r.varint()
         states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
     }
-    return Looks { how: how, items: items, states: states, worn: worn, turns: turning > 0usize, bases: bases }
+    return Looks { how: how, items: items, states: states, worn: worn, turns: turning > 0usize, trims: false, bases: bases }
 }
 
 @test
