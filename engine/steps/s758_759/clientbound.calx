@@ -20,6 +20,9 @@ import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
+// The block state of air, in every version.
+const AIR: i32 = 0
+
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
 /// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
 const EVENT_BREAK: i32 = 2001
@@ -454,7 +457,10 @@ impl Handler<Store> for BlockChangedAck {
             w.i64(kept.at)
             w.varint(try ctx.store.down.state(kept.state))
             ctx.to_client("block_change", w)
+            // The client has parted the blocks beside it from the one that is still there. The host tells it of those as well.
+            if kept.state != AIR { ctx.ask_block(Position.unpack_xzy(kept.at)) }
         }
+        for at in ctx.store.digs.parted() { ctx.ask_block(Position.unpack_xzy(at)) }
     }
 }
 
