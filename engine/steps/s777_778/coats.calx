@@ -7,7 +7,7 @@ import steps.s777_778.store.{Store}
 import steps.s777_778.values.{END}
 import textures.looks.{How}
 import types.lpvec
-import types.patch.{CUSTOM_MODEL_DATA, ITEM_MODEL}
+import types.patch.{CUSTOM_MODEL_DATA, DAMAGE, ITEM_MODEL, UNBREAKABLE}
 import wire.{MAX_STRING, Uuid, Writer}
 
 /// The most significant half of a coat's UUID. The other is its ID.
@@ -133,6 +133,15 @@ fn translation(w: mut Writer, side: i32, way: (i32, i32, i32, i32)) {
 fn worn(w: mut Writer, stack: i32, item: usize, number: i32, how: How) {
     w.varint(1)
     w.varint(stack)
+    if how == How.Worn {
+        // One that can't break shows no wear, and its model goes by it (`textures.worn`).
+        w.varint(2)
+        w.varint(0)
+        w.varint(DAMAGE)
+        w.varint(number)
+        w.varint(UNBREAKABLE)
+        return
+    }
     w.varint(if how == How.Model { 2 } else { 1 })
     w.varint(0)
     w.varint(CUSTOM_MODEL_DATA)

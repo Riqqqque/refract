@@ -64,6 +64,8 @@ pub struct Coats {
     /// For each state of a block its models, by their place among those of the block. All stairs have the same.
     patterns: List<List<List<i32>>>
     blocks: List<Coat>
+    /// What makes the place of a model its number: `COAT_BASE`, or 1 for a client that goes by wear, where they start anew with each item.
+    base: i32
 }
 
 struct Coat {
@@ -74,7 +76,7 @@ struct Coat {
 }
 
 impl Coats {
-    pub fn none_at_all() -> Coats { return Coats { items: [], patterns: [], blocks: [] } }
+    pub fn none_at_all() -> Coats { return Coats { items: [], patterns: [], blocks: [], base: COAT_BASE } }
 
     pub fn is_empty(self) -> bool { return self.blocks.is_empty() }
 
@@ -83,7 +85,7 @@ impl Coats {
         let (block, at) = self.find(state) else return none
         let (pattern, first, item) = (self.blocks[block].pattern, self.blocks[block].model, self.blocks[block].item)
         if self.patterns[pattern][at].is_empty() { return none }
-        return some((item, self.patterns[pattern][at].map(|n| Model { number: COAT_BASE + first + (n >> 3), side: n & 7 })))
+        return some((item, self.patterns[pattern][at].map(|n| Model { number: self.base + first + (n >> 3), side: n & 7 })))
     }
 
     /// How many models lie over `state`, without looking at them: 0 for nearly every one.
@@ -112,13 +114,31 @@ impl Coats {
         return if at < self.patterns[self.blocks[low - 1].pattern].len() { some((low - 1, at)) } else { none }
     }
 
-    /// Without those whose numbers a client can't get at. `hidden` has them as `textures.theirs` counts: from `MODEL_BASE`.
+    /// What model `number` of item `item` is called where a server's own pack is looked through (`textures.theirs`): it counts from `MODEL_BASE`, and
+    /// one number is the same for two items that go by wear.
+    pub fn key(self, item: usize, number: i32) -> i32 {
+        return COAT_BASE - MODEL_BASE + (if self.base == COAT_BASE { number - COAT_BASE } else { i32.wrap(item) * MOST_USES + number })
+    }
+
+    /// The numbers of the models that go as item `item`.
+    pub fn numbers(self, item: usize) -> List<i32> {
+        var out = List<i32>()
+        for b in self.blocks {
+            if b.item != item { continue }
+            var count = 0
+            for models in self.patterns[b.pattern] { for n in models { count = count.max((n >> 3) + 1) } }
+            for i in 0..count { out.push(self.base + b.model + i) }
+        }
+        return out
+    }
+
+    /// Without those whose numbers a client can't get at. `hidden` has them as `key` says.
     pub fn without(self, hidden: List<i32>) -> Coats {
         if hidden.is_empty() or self.is_empty() { return self.copy() }
         let past = hidden.filter(|n| n >= COAT_BASE - MODEL_BASE)
         // An item's numbers are all in one file, so those of a block are there or are not.
-        let left = self.blocks.filter(|b| not past.contains(COAT_BASE - MODEL_BASE + b.model))
-        return Coats { items: self.items.copy(), patterns: self.patterns.copy(), blocks: left }
+        let left = self.blocks.filter(|b| not past.contains(self.key(b.item, self.base + b.model)))
+        return Coats { items: self.items.copy(), patterns: self.patterns.copy(), blocks: left, base: self.base }
     }
 
     /// The states that have some, as the first and the count of each block.
@@ -130,7 +150,7 @@ pub const COAT_IDS: (i32, i32) = (-805306368, -536870913)
 
 /// One model of a coat.
 pub struct Model {
-    /// Its number in `custom_model_data`.
+    /// Its number in `custom_model_data`, or how worn the item is.
     pub number: i32
     /// 0 for one that is as bright as the block's own place. One that fills a side of the block is as bright as the place beside it:
     /// 1 to 6 for the one below, above, and to the north, south, west and east.
@@ -139,6 +159,8 @@ pub struct Model {
 
 /// The number of the model of a coat is this plus its place among those of its pack.
 pub const COAT_BASE: i32 = 14100000
+/// More than any item can be used.
+const MOST_USES: i32 = 2048
 
 /// An item with a look.
 pub struct Item {
@@ -384,7 +406,8 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         first += try r.varint()
         states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
     }
-    let coats = try coats_in(mut r)
+    var coats = try coats_in(mut r)
+    if how == How.Worn { coats.base = 1 }
     return Looks { how: how, items: items, states: states, coats: coats, worn: worn, turns: turning > 0usize, trims: false, bases: bases }
 }
 

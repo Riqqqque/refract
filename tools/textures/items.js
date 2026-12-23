@@ -192,9 +192,9 @@ export const staysFor = ({ base }) => Object.entries(STAYS).find(([, is]) => is(
 /**
  * The same for 1.9 to 1.13.2, for the items `missing` ([{ name, id, base }], `base` an item of 26.4)
  * that `staysFor` has nothing on. `uses` gives how often the client lets an item of 26.4 be used, 0 if it doesn't wear
- * out. Returns { looks: [{ id, name, as, look, uses, carried, rests }], bases: [{ id, name, uses, looks, worn }] }: what each
+ * out. Returns { looks: [{ id, name, as, look, uses, carried, rests }], bases: [{ id, name, uses, looks, worn, models }] }: what each
  * goes as, its number there, how long it lasts itself, whether the two have nothing in common, whether it is its stand-in
- * in the hand, and what the numbers of each base are.
+ * in the hand, and what the numbers of each base are, with the model of each.
  */
 export function dressWorn (files, missing, named, uses, items) {
   const { newest } = files
@@ -223,7 +223,7 @@ export function dressWorn (files, missing, named, uses, items) {
     })
     files.files.set(`assets/minecraft/models/item/${named(as)}.json`, wornModel(files, named(as), uses(as), models, worn))
     looks.push(...group.map((i, n) => ({ ...i, look: n + 1 })))
-    bases.push({ id: items.get(as).id, name: as, uses: uses(as), looks: group.length, worn })
+    bases.push({ id: items.get(as).id, name: as, uses: uses(as), looks: group.length, worn, models })
   }
   return { looks, bases: bases.sort((a, b) => a.id - b.id) }
 }

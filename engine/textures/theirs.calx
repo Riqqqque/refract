@@ -305,6 +305,12 @@ impl Search {
                     let file = shown_at(lines, f64(item.look) / f64(base.uses)) ?? path.copy()
                     if pack.theirs.contains(path) or file == path { self.hidden.items.push(item.id) } else { self.files.push((item.id, file)) }
                 }
+                let n = looks.coats.items.position(|id| id == base.id) else continue
+                for number in looks.coats.numbers(n) {
+                    let key = looks.coats.key(n, number)
+                    let file = shown_at(lines, f64(number) / f64(base.uses)) ?? path.copy()
+                    if pack.theirs.contains(path) or file == path { self.hidden.items.push(key) } else { self.files.push((key, file)) }
+                }
             }
             return true
         }
@@ -578,11 +584,10 @@ fn marks(json: Json) -> List<(f64, String)> {
 
 // The model a client shows for an item that is worn by `wear`, from 0 to 1: the last whose number is reached.
 fn shown_at(lines: List<(f64, String)>, wear: f64) -> String? {
-    var out: String? = none
-    for (from, model) in lines {
-        if wear >= from { out = some(model.copy()) }
-    }
-    return out
+    var last: usize? = none
+    for (i, line) in lines.enumerate() { if wear >= line.0 { last = some(i) } }
+    let i = last else return none
+    return some(lines[i].1.copy())
 }
 
 // A zip of `files`, with a comment.

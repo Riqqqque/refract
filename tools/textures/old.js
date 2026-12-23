@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { items, states } from './data.js'
 import { bare, resolve, text } from './files.js'
-import { drawer } from './states.js'
+import { drawer, partsOf } from './states.js'
 
 /** The first protocol whose blockstates files name whole states, and whose models name their folder. */
 export const FLAT = 393
@@ -61,9 +61,27 @@ export function partsOfLine (jar, line) {
   const { variants } = jar.json(`blockstates/${file}.json`)
   const found = variants?.[variant]
   if (!found) return []
-  const whole = ({ model, ...turned }) => ({ model: model.replace(/^(\w+:)?/, '$1block/'), ...turned })
   return [Array.isArray(found) ? found.map(whole) : whole(found)]
 }
+
+// Up to 1.12.2 a model is named without its folder there.
+const whole = ({ model, ...turned }) => ({ model: model.replace(/^(\w+:)?/, '$1block/'), ...turned })
+
+/**
+ * What draws `state` of `oldStates` where it is the stand-in of a state with `props` in the newest game. A block that looks at the ones beside it before it
+ * is drawn, such as a fence, finds there what the server's does, so what these properties say of its shape goes for both.
+ */
+export function partsBeside (jar, { line, placed }, props) {
+  if (!line || !placed) return line ? partsOfLine(jar, line) : null
+  const [file, variant] = line.split('#')
+  const is = Object.fromEntries(variant.split(',').map(p => p.split('=')))
+  // A wall's side is low or tall by now.
+  for (const key of Object.keys(is)) if (SHAPING.includes(key) && key in props) is[key] = { none: 'false', low: 'true', tall: 'true' }[props[key]] ?? props[key]
+  return partsOf(jar.json(`blockstates/${file}.json`), is).map(p => [p].flat().map(whole)).map(p => p.length > 1 ? p : p[0])
+}
+
+// The properties that these games work out from the blocks beside one.
+const SHAPING = ['shape', 'north', 'east', 'south', 'west', 'up', 'in_wall', 'hinge']
 
 /**
  * The states of `version` by their number: { id, block, props, line, is, facts, ... } as `carriers` of carriers.js has

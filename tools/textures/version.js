@@ -1,7 +1,7 @@
 // One version's pack: which looks go on what of its own, and the files that give them those looks.
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { meta } from './clients.js'
-import { COATS, coated, dressCoats } from './coats.js'
+import { COATS, NUMBERED, coated, dressCoats } from './coats.js'
 import { dataFile, itemId, items, stateOf } from './data.js'
 import { FACTS } from './facts/all.mjs'
 import { factsOf } from './facts.js'
@@ -10,7 +10,8 @@ import { dressItems, dressWorn, restsFor } from './items.js'
 import { fetchJar } from './jar.js'
 import { above, below } from './mappings.js'
 import { ASKS } from './match.js'
-import { FLAT, dressStones, oldStates } from './old.js'
+import { FLAT, dressStones, oldStates, partsBeside } from './old.js'
+import { partsOf } from './states.js'
 
 // The first protocol (1.17) whose client learns from the server which tools dig a block.
 const TAGGED = 755
@@ -90,8 +91,16 @@ export async function make (entry, world, minecraftData) {
     down: below(protocol),
     up
   })
-  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: id => chosen.states[below(protocol)[id]] }).coats : []
-  const laid = coats.length ? dressCoats(files, coats) : null
+  // What the client draws for a state of the newest game that goes as its stand-in.
+  const drawn = id => {
+    const state = chosen.states[below(protocol)[id]]
+    if (flat) return partsBeside(client, state, stateOf(id)[1])
+    const file = `blockstates/${state.block}.json`
+    return client.has(file) ? partsOf(client.json(file), state.props) : null
+  }
+  const wearing = protocol < NUMBERED
+  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: drawn, whole: wearing }).coats : []
+  let laid = coats.length && !wearing ? dressCoats(files, coats) : null
   let looks = []
   let lacks = 0
   let bases = []
@@ -99,13 +108,18 @@ export async function make (entry, world, minecraftData) {
   if (protocol >= WORN) {
     const list = dataFile(minecraftData, version, 'items')
     const names = nameOf(list, protocol)
-    const missing = protocol >= 477 ? missingItems(protocol, names) : lackedWorn(protocol)
+    const missing = wearing ? lackedWorn(protocol) : missingItems(protocol, names)
     lacks = missing.length
     const named = name => names.get(down[itemId(name)])
-    if (protocol >= 477) looks = dressItems(files, missing, named, laid?.numbers)
+    if (!wearing) looks = dressItems(files, missing, named, laid?.numbers)
     else {
       const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
-      ;({ looks, bases } = dressWorn(files, missing, named, name => lasts.get(named(name)), items))
+      const uses = name => lasts.get(named(name))
+      ;({ looks, bases } = dressWorn(files, missing, named, uses, items))
+      if (coats.length) {
+        laid = dressCoats(files, coats, { named, uses, bases })
+        bases = laid.bases
+      }
     }
   }
   if (chosen) dressBlocks(files, chosen.shown)
@@ -118,7 +132,7 @@ export async function make (entry, world, minecraftData) {
   // whatever their stand-in is, which on 1.11 is a gold nugget for a copper one.
   const dressed = new Set(looks.map(i => i.id))
   const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, restsFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
-  const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : worn(p)
+  const table = (p, registry) => registry === 'block_state' || !wearing ? below(p, registry) : worn(p)
   for (const registry of [...(protocol < WORN ? [] : ['item']), ...(chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
     const other = protocols.find(p => table(p, registry).join() !== own)
@@ -131,13 +145,13 @@ export async function make (entry, world, minecraftData) {
     client,
     files: files.files,
     items: looks.sort((a, b) => a.id - b.id),
-    bases,
+    bases: bases.map(({ models, ...base }) => base),
     lacks,
     // The client's own stones, which go as others to make room and so are in `items` too.
     swaps: stones.length / 2,
     list,
     chosen,
-    coats: laid && { all: coats, items: laid.items, patterns: laid.patterns, blocks: laid.blocks, models: laid.models.length },
+    coats: laid && { all: coats, items: laid.items, patterns: laid.patterns, blocks: laid.blocks, worn: laid.worn, models: laid.models.length },
     states: runs(pairs, id => stateOf(id)[0]),
     turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }

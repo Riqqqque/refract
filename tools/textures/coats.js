@@ -9,10 +9,14 @@ import { createHash } from 'node:crypto'
 import { itemId } from './data.js'
 import { bare, lastOf, resolve, shaped, text, turnedBy } from './files.js'
 import { DEFINED, NAMED } from './items.js'
-import { PLACES, UV, alphaOf, facing, leaning, lock, locks, partsOf, texture, turned } from './states.js'
+import { PLACES, UV, alphaOf, facing, leaning, lock, locks, texture, turned } from './states.js'
+import { wornModel } from './worn.js'
 
-/** The first protocol that can have coats: 1.14, whose items can say which model they have. */
-export const COATS = 477
+/** The first protocol that can have coats: 1.9, whose models can go by how worn an item is. */
+export const COATS = 107
+
+/** The first protocol whose items can say by a number which model they have. */
+export const NUMBERED = 477
 
 /** The first protocol with items on display. Before it an armor stand nobody sees wears the item on its head. */
 const DISPLAYS = 762
@@ -40,6 +44,15 @@ const GROW = 3
 // How far a dot of the stand-in may be from one of the coat and still lie under it, in sixteenths of a block. A dot is one wide.
 const NEAR = 0.75
 const HAIR = 0.01
+
+// Before 1.14 a model goes by how worn an item is (worn.js), so these are items that wear out, by their names in 26.4. Not a helmet, which would be worn and
+// not shown, nor the two swords that most newer items go as (items.js). The game looks through all of an item's models for each it draws here
+// too, so each has as many as the others, as far as its uses go.
+const WORN_ITEMS = [
+  ...['diamond', 'iron', 'golden', 'chainmail'].flatMap(kind => ['chestplate', 'leggings', 'boots'].map(part => `${kind}_${part}`)),
+  ...['diamond', 'iron', 'stone', 'golden', 'wooden'].flatMap(kind => ['pickaxe', 'axe', 'shovel', 'hoe'].map(part => `${kind}_${part}`)),
+  'iron_sword', 'shears'
+]
 
 const first = p => [p].flat()[0]
 
@@ -149,15 +162,11 @@ function hides (coat, under) {
 const plain = (jar, parts) => parts.every(p => (resolve(jar, first(p).model).elements ?? []).every(({ rotation: r }) => !r || r.axis))
 
 /**
- * Which of the blocks `left` a coat can show, as [{ block, bare }], and why the others can't. `under` gives the stand-in of a state as an entry of
- * `carriers().states`. `bare` are the looks that go without one: two slabs on each other, which are a whole block.
+ * Which of the blocks `left` a coat can show, as [{ block, bare }], and why the others can't. `under` gives what the client draws for a
+ * state of the newest game, as `partsOf` does, or null. `bare` are the looks that go without one: two slabs on each other, which are a whole block. With
+ * `whole` those get one too. That is for games that have hardly a state to lend, so that most whole blocks are left.
  */
-export function coated ({ newest, client, left, under: standIn }) {
-  const now = id => {
-    const { block, props } = standIn(id)
-    const file = `blockstates/${block}.json`
-    return client.has(file) ? partsOf(client.json(file), props) : null
-  }
+export function coated ({ newest, client, left, under: now, whole = false }) {
   const out = []
   const not = []
   for (const { block } of left) {
@@ -165,7 +174,7 @@ export function coated ({ newest, client, left, under: standIn }) {
     let why = null
     for (const look of block.looks) {
       if (!look.parts.length) continue
-      if (look.shape.shape === 'cube' || look.shape.shape === 'clear cube') { bare.push(look); continue }
+      if (!whole && (look.shape.shape === 'cube' || look.shape.shape === 'clear cube')) { bare.push(look); continue }
       if (look.shape.tinted) { why = 'color'; break }
       if (!plain(newest, look.parts)) { why = 'unread'; break }
       const coat = seen(newest, look.parts)
@@ -263,8 +272,13 @@ function rest (files, { model, x = 0, y = 0, uvlock }, without) {
  * Puts the models of `coats` in the pack. Returns what the engine must know, { items, patterns, blocks }: the items they go as, by their IDs, a block's always as
  * the same one; which of its models each state of a block has, times 8 and what `dressed` says of it, the same for all stairs; and
  * [first state, pattern, first model, item] for each block. `numbers` is for dressItems, and `models` has the name of each.
+ *
+ * Before 1.14 `wears` is { named, uses, bases }: the client's name for an item of 26.4, how often it can be used, and what dressWorn returned, to which the
+ * models of coats are added. There a block's first model is counted within its item, and `worn` has each item's name in the client and its uses.
  */
-export function dressCoats (files, coats) {
+export function dressCoats (files, coats, wears) {
+  const on = wears ? WORN_ITEMS.filter(wears.uses) : ITEMS
+  const bases = new Map(wears?.bases.map(b => [b.name, { ...b, models: [...b.models] }]))
   const models = []
   const known = new Map()
   const blocks = []
@@ -279,17 +293,38 @@ export function dressCoats (files, coats) {
     }))
     const key = JSON.stringify(pattern)
     if (!known.has(key)) known.set(key, known.size)
-    const item = i % ITEMS.length
-    if (!numbers.has(ITEMS[item])) numbers.set(ITEMS[item], [])
-    numbers.get(ITEMS[item]).push(...local.map((name, n) => [COAT_NUMBERS + models.length + n, name]))
-    blocks.push([from, known.get(key), models.length, item])
+    if (wears) {
+      const has = name => bases.get(name)?.looks ?? 0
+      const item = emptiest(on.map(name => [has(name), wears.uses(name) - 1]), local.length)
+      const name = on[item]
+      if (!bases.has(name)) bases.set(name, { id: itemId(name), name, uses: wears.uses(name), looks: 0, worn: 0, models: [] })
+      const base = bases.get(name)
+      blocks.push([from, known.get(key), base.looks, item])
+      base.models.push(...local)
+      base.looks += local.length
+    } else {
+      const item = i % on.length
+      if (!numbers.has(on[item])) numbers.set(on[item], [])
+      numbers.get(on[item]).push(...local.map((name, n) => [COAT_NUMBERS + models.length + n, name]))
+      blocks.push([from, known.get(key), models.length, item])
+    }
     models.push(...local)
+  }
+  for (const { name, uses, models, worn } of bases.values()) {
+    files.files.set(`assets/minecraft/models/item/${wears.named(name)}.json`, wornModel(files, wears.named(name), uses, models, worn))
   }
   if (files.protocol >= NAMED) {
     for (const [i, base] of ITEMS.entries()) if (numbers.has(base)) files.put(...named(files, i, numbers.get(base)))
     numbers.clear()
   }
-  return { items: ITEMS.map(itemId), patterns: [...known.keys()].map(k => JSON.parse(k)), blocks, models, numbers }
+  return { items: on.map(itemId), patterns: [...known.keys()].map(k => JSON.parse(k)), blocks, models, numbers, bases: [...bases.values()].sort((a, b) => a.id - b.id), worn: wears && on.map(name => [wears.named(name), wears.uses(name)]) }
+}
+
+// Which of `all`, as [how many models it has, how many fit], has the fewest and room for so many more.
+function emptiest (all, more) {
+  const [[at] = []] = all.map(([has, most], i) => [i, has, most]).filter(([, has, most]) => has + more <= most).sort((a, b) => a[1] - b[1])
+  if (at === undefined) throw new Error(`no item has room for ${more} more models of coats`)
+  return at
 }
 
 // What stands for all models of item number `i` where a stack names its own model: [path, file].
@@ -301,10 +336,16 @@ function named ({ protocol }, i, list) {
 }
 
 /** What is wrong with the coats of a finished pack: each must show, dot for dot, what the newest game does. `files` has the pack's and the client's. */
-export function torn (files, newest, coats, { patterns, blocks }, protocol) {
+export function torn (files, newest, coats, { patterns, blocks, worn }, protocol) {
   const out = []
   const tables = new Map()
   const model = (item, n) => {
+    if (worn) {
+      const [name, uses] = worn[item]
+      if (!tables.has(item)) tables.set(item, files.json(`models/item/${name}.json`).overrides)
+      const is = { damaged: 0, damage: (n - COAT_NUMBERS + 1) / uses }
+      return tables.get(item).findLast(o => Object.entries(o.predicate).every(([key, from]) => is[key] >= from))?.model
+    }
     if (!tables.has(item)) {
       const said = protocol < NAMED ? files.json(`models/item/${ITEMS[item]}.json`).overrides : protocol < DEFINED ? files.json(`models/refract:item/coat_${item}.json`).overrides : files.json(`items/refract:coat_${item}.json`).model.entries
       tables.set(item, said.filter(o => o.threshold ?? o.predicate.custom_model_data !== undefined).map(o => o.threshold === undefined ? [o.predicate.custom_model_data, o.model] : [o.threshold, o.model.model]))
