@@ -307,7 +307,8 @@ the game never shows, end in step s772_773, but a data pack can have a thousand 
 takes it a few steps further in each call, up to `later.WORK` bytes, while other packets pass it.
 It leaves in the `Output` of a later packet, whichever way that one goes. What the server tells of
 the recipe book, of advancements and of its commands goes that way from where it enters the chain
-(`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
+(`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. The list of recipes goes that way
+too: it has only 4 KB, but each recipe makes a stack that every step reads and writes anew. A test keeps an eye on the slowest call of
 each version ([TESTING.md](TESTING.md#the-slowest-call)).
 
 Some packets a step sends by the hundred, and they differ only in a few places: the displays over a town's newer blocks have an ID and a

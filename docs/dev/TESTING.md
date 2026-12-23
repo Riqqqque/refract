@@ -594,8 +594,9 @@ older version is told to join again, and the check fails.
 26.4.1 stayed through both restarts, and only 1.20.2 was offered a pack again. The new process had their connections 0.7 seconds after the command, and the last of
 them was in the game again after 1.8.
 
-Behind a Velocity all 41 stayed (run 51236396259). In the run before (51212569396) the one on 1.13.2 was thrown out after the first restart, for [a call that took too long](ROADMAP.md#joining-and-tags),
-and nothing has been done about that call yet.
+Behind a Velocity all 41 stayed (run 51236396259). In the run before (51212569396) the one on 1.13.2 was thrown out after the first restart, for a call of 21.9 ms:
+the list of recipes, which went out as soon as the game said that it had the pack. That list goes a few steps at a time now, and the dearest call of that moment has 0.5 million
+loop turns instead of 1.7 ([the slowest call](#the-slowest-call)).
 
 With `--own-pack` somebody of each version comes first, so that Refract makes one pack out of the server's own and its own for those after them. Nobody who has that
 may be offered the server's alone. *Verified end to end* the same day (run 51238003342, bots 1): all 52 stayed through both restarts, and only 1.20.2 was offered a pack again. That run ended
@@ -1417,7 +1418,8 @@ packet. `slowest.js` sends each client version what a large server has: a join w
 skins, 1,000 commands of plugins, a double chest and an inventory of full shulker boxes, a hall of signs, every statistic, and so
 on (`lib/large-server.js`). Then the player clicks a full box and a full book, hands them back in creative mode and closes a book
 with 100 pages, each in that version's own format (`lib/large-client.js`). First come the calls of the login itself, which
-build the player's translator, on a server with compression and on one without. Last, a player with the pack from 1.19.4 on sprints
+build the player's translator, on a server with compression and on one without. A player whose game takes the pack with the newer textures gets
+the whole join after their answer. Last, a player with the pack from 1.19.4 on sprints
 through a town in which one block in eight is a newer one with displays over it (`lib/town.js`). A tick of that has a limit too, 20,000 turns. It prints the slowest packet of each version and fails when one is over its limit.
 
 ```sh
@@ -1429,7 +1431,8 @@ node tests/harness/bin/slowest.js build/xlate --ms 1.8.9    # in milliseconds, o
 
 It goes by loop turns, which are the same on every machine, so it runs in `ci`. A million of them take 0.5 to 1.7 ms on the
 machine the limits were set on, depending on the work. The limit is 4 million for a packet, a fifth of Calcite's own, and 1.6
-million for one that comes many times a minute. A call of the login has 2 million: every player needs it, and nobody gets in without. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
+million for one that comes many times a minute. A call of the login has 2 million: every player needs it, and nobody gets in without. What follows the answer about the
+pack has 0.7, as after a restart many give it at once. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
 something else that grows with a server's age, its players or its plugins.
 
 On some versions it also watches the memory. A player's heap gives nothing back until the player leaves, so a buffer that grows bit by
