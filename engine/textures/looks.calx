@@ -13,7 +13,7 @@
 ///   bases:  only there: item, uses, items that go as it, and how many of them wear out
 ///   states: first since, count, target, step
 ///   coats:  items: the ones they go as; patterns: count of states, and for each of those its count of models and their
-///           numbers among the block's; blocks: first state since, pattern, first model, which of the items
+///           numbers among the block's times 8, plus which side of the block it is shown from (`Model`); blocks: first state since, pattern, first model, which of the items
 /// names: item since, text name in the game's registry or nothing, text English name or nothing, how rare it is,
 ///   slot it is worn in or 0, and with a slot: text what it looks like there
 /// ```
@@ -77,22 +77,43 @@ impl Coats {
 
     pub fn is_empty(self) -> bool { return self.blocks.is_empty() }
 
-    /// What lies over block state `state`: which of `items`, and the numbers of the models, from `COAT_BASE` on. None if nothing does.
-    pub fn of(self, state: i32) -> (usize, List<i32>)? {
+    /// What lies over block state `state`: which of `items`, and the models. None if nothing does.
+    pub fn of(self, state: i32) -> (usize, List<Model>)? {
+        let (block, at) = self.find(state) else return none
+        let (pattern, first, item) = (self.blocks[block].pattern, self.blocks[block].model, self.blocks[block].item)
+        if self.patterns[pattern][at].is_empty() { return none }
+        return some((item, self.patterns[pattern][at].map(|n| Model { number: COAT_BASE + first + (n >> 3), side: n & 7 })))
+    }
+
+    /// How many models lie over `state`, without looking at them: 0 for nearly every one.
+    pub fn count(self, state: i32) -> i32 {
+        let (block, at) = self.find(state) else return 0
+        return i32.wrap(self.patterns[self.blocks[block].pattern][at].len())
+    }
+
+    // Which of the blocks `state` is one of, and which state of it.
+    fn find(self, state: i32) -> (usize, usize)? {
         var (low, high) = (0usize, self.blocks.len())
         while low < high {
             let mid = (low + high) / 2
             if self.blocks[mid].first <= state { low = mid + 1 } else { high = mid }
         }
         if low == 0 { return none }
-        let (first, pattern, model, item) = (self.blocks[low - 1].first, self.blocks[low - 1].pattern, self.blocks[low - 1].model, self.blocks[low - 1].item)
-        let at = usize.wrap(state - first)
-        if at >= self.patterns[pattern].len() or self.patterns[pattern][at].is_empty() { return none }
-        return some((item, self.patterns[pattern][at].map(|n| model + n)))
+        let at = usize.wrap(state - self.blocks[low - 1].first)
+        return if at < self.patterns[self.blocks[low - 1].pattern].len() { some((low - 1, at)) } else { none }
     }
 
     /// The states that have some, as the first and the count of each block.
     pub fn runs(self) -> List<(i32, i32)> { return self.blocks.map(|b| (b.first, i32.wrap(self.patterns[b.pattern].len()))) }
+}
+
+/// One model of a coat.
+pub struct Model {
+    /// Its number in `custom_model_data`.
+    pub number: i32
+    /// 0 for one that is as bright as the block's own place. One that fills a side of the block is as bright as the place beside it:
+    /// 1 to 6 for the one below, above, and to the north, south, west and east.
+    pub side: i32
 }
 
 /// The number of the model of a coat is this plus its place among those of its pack.

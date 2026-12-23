@@ -19,9 +19,10 @@ export const pieces = (file, how, pictures, more = []) => ({ kind: 5, file, how,
 
 /**
  * The model in `file` turned by `x` and `y` as a blockstates file does, with every element larger by `grow` thousandths of a sixteenth on each side and
- * without what only a block has. `how` says as engine/textures/turned.calx reads it how the pictures are turned first.
+ * without what only a block has. `how` says as engine/textures/turned.calx reads it how the pictures are turned first, and `without` which sides of the
+ * block go, a bit for each.
  */
-export const turnedBy = (file, how, x, y, grow) => ({ kind: 6, file, how, turn: x / 90 + y / 90 * 4, grow })
+export const turnedBy = (file, how, x, y, grow, without) => ({ kind: 6, file, how, turn: x / 90 + y / 90 * 4, grow, without })
 
 // In the order the engine has them.
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
