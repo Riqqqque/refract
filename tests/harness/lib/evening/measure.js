@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 
 const MB = 1048576
 
@@ -17,6 +18,7 @@ export async function sampleProcess (pid, seconds, dir) {
   const data = path.join(dir, 'perf.data')
   const child = spawn('sudo', ['perf', 'record', '-q', '-e', 'cpu-clock', '-F', '997', '-p', family(pid).join(','), '-o', data, '--', 'sleep', String(seconds)], { stdio: ['ignore', 'ignore', 'inherit'] })
   await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve) })
+  await foldStacks(pid, Math.min(30, seconds), dir)
   const report = by => execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', by, '--percent-limit', '0.03'], { encoding: 'utf8', maxBuffer: 64 * MB, stdio: ['ignore', 'pipe', 'ignore'] })
   const [parts, functions] = [report('comm,dso'), report('comm,dso,symbol')]
   fs.writeFileSync(path.join(dir, 'perf.txt'), `${parts}\n${functions}`)
@@ -43,6 +45,26 @@ export function threadTimes (pid) {
     }
   }
   return times
+}
+
+/** Who called what on the server's main thread: `stacks.txt`, a line for each stack, the outermost first, and how often it was seen. */
+async function foldStacks (pid, seconds, dir) {
+  const tid = family(pid).flatMap(id => fs.readdirSync(`/proc/${id}/task`).filter(t => fs.readFileSync(`/proc/${id}/task/${t}/comm`, 'utf8').trim() === 'Server thread'))
+  const data = path.join(dir, 'stacks.data')
+  const child = spawn('sudo', ['perf', 'record', '-q', '-e', 'cpu-clock', '-F', '1999', '-g', '-t', tid.join(','), '-o', data, '--', 'sleep', String(seconds)], { stdio: ['ignore', 'ignore', 'inherit'] })
+  await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve) })
+  const script = spawn('sudo', ['perf', 'script', '-i', data, '-F', 'ip,sym,dso'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  const seen = new Map()
+  let stack = []
+  const end = () => { if (stack.length) { const k = stack.reverse().join(';'); seen.set(k, (seen.get(k) ?? 0) + 1); stack = [] } }
+  for await (const line of createInterface({ input: script.stdout })) {
+    const m = /^\s*([0-9a-f]+) (.+) \((.*)\)$/.exec(line)
+    if (!m) { end(); continue }
+    stack.push(`${m[2] === '[unknown]' ? m[1] : m[2].replace(/\+0x.*$/, '')}@${path.basename(m[3])}`)
+  }
+  end()
+  fs.writeFileSync(path.join(dir, 'stacks.txt'), [...seen].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join('\n'))
+  execFileSync('sudo', ['rm', '-f', data])
 }
 
 /** Reads a process every `every` seconds: `{ at, private, resident, cpu }`, in MiB and seconds of processor time, and on Linux `threads`. */

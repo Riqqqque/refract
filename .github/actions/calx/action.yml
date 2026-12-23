@@ -44,7 +44,7 @@ runs:
       if: steps.need.outputs.calx == 'true'
       with:
         path: ~/.calx
-        key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ env.TRY_CALX }}
+        key: calx-${{ runner.os }}-${{ env.CALX_RELEASE }}-${{ env.TRY_CALX }}-frames
     - if: steps.need.outputs.calx == 'true'
       shell: bash
       run: |
@@ -57,6 +57,7 @@ runs:
           cp "$RUNNER_TEMP/calx-built/calx" "$HOME/.calx/bin/calx"
           rm -rf "$HOME/.calx/runtime" "$HOME/.calx/std"
           cp -r "$RUNNER_TEMP/calx-src/runtime" "$RUNNER_TEMP/calx-src/std" "$HOME/.calx/"
+          bash "$GITHUB_ACTION_PATH/../../scripts/keep-frames.sh" "$HOME/.calx"
           touch "$HOME/.calx/tried-$TRY_CALX"
           "$HOME/.calx/bin/calx" version
           grep -c cx_plugin_poll_at "$HOME/.calx/runtime/calx_rt.h"
@@ -82,9 +83,9 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/calx-cache
-        key: calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}${{ env.TRY_CALX }}-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
+        key: calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}${{ env.TRY_CALX }}frames-${{ hashFiles('engine/**/*.calx', 'plugin/**/*.calx', 'tools/**/*.calx') }}
         restore-keys: |
-          calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}${{ env.TRY_CALX }}-
+          calx-build-${{ runner.os }}-${{ steps.line.outputs.name }}-${{ env.CALX_RELEASE }}${{ env.TRY_CALX }}frames-
     # Several jobs may need the same one at the same time. Then each builds it, and the first that is done keeps it.
     - if: inputs.xlate != '' && steps.xlate.outputs.cache-hit != 'true'
       shell: bash
