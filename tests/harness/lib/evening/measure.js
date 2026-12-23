@@ -9,18 +9,68 @@ const MB = 1048576
 // On Linux Calcite runs the server as a process of the one that was started, so with those.
 const family = id => [id, ...fs.readFileSync(`/proc/${id}/task/${id}/children`, 'utf8').split(' ').filter(Boolean).flatMap(family)]
 
+const serverThread = pid => family(pid).flatMap(id => fs.readdirSync(`/proc/${id}/task`).filter(t => { try { return fs.readFileSync(`/proc/${id}/task/${t}/comm`, 'utf8').trim() === 'Server thread' } catch { return false } })).join(',')
+
+/** Measuring only: what the server's thread did in each long call that the trial Calcite named. */
+export async function longCalls (dir, text) {
+  const data = path.join(dir, 'perf.data')
+  const calls = text.filter(l => l.includes('s8call ')).map(l => {
+    const n = k => Number(new RegExp(`${k} (-?\\d+)`).exec(l)?.[1])
+    const [, at, wall] = /s8call (\d+) (\d+)/.exec(l).map(Number)
+    const target = BigInt(/target (\d+)/.exec(l)[1])
+    return { at, wall, cpu: n('cpu'), before: n('before'), in: n('in'), target: target.toString(16), len: n('len'), out: n('out'), faults: /faults ([\d ]+) waits ([\d ]+) con/.exec(l).slice(1), con: n('con'), samples: 0, top: {}, stacks: {} }
+  }).sort((a, b) => a.at - b.at)
+  const lines = [`${calls.length} calls over 3 ms`]
+  if (fs.existsSync(data)) {
+    const child = spawn('sudo', ['perf', 'script', '-i', data, '--ns', '-F', 'time,ip,sym'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    let [from, to, rest, now, stack] = [Infinity, 0, '', null, []]
+    const done = () => {
+      if (now === null || !stack.length) return
+      let [lo, hi] = [0, calls.length]
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (calls[mid].at <= now) lo = mid + 1; else hi = mid }
+      const c = [calls[lo - 1], calls[lo - 2]].find(c => c && c.at <= now && now <= c.at + c.wall)
+      if (!c) return
+      c.samples++
+      c.top[stack[0]] = (c.top[stack[0]] ?? 0) + 1
+      const s = stack.slice(0, 14).join(' < ')
+      c.stacks[s] = (c.stacks[s] ?? 0) + 1
+    }
+    for await (const d of child.stdout) {
+      const all = (rest + d).split('\n')
+      rest = all.pop()
+      for (const l of all) {
+        const head = /^\s*(\d+)\.(\d{9}):/.exec(l)
+        if (head) { done(); now = Number(head[1]) * 1e9 + Number(head[2]); from = Math.min(from, now); to = Math.max(to, now); stack = []; const more = l.slice(head[0].length).trim(); if (more) stack.push(more.replace(/^[0-9a-f]+ /, '')) } else if (l.trim()) stack.push(l.trim().replace(/^[0-9a-f]+ /, ''))
+      }
+    }
+    done()
+    lines.push(`sampled ${((to - from) / 1e9).toFixed(0)} s`)
+    for (const c of calls) c.sampled = c.at >= from && c.at + c.wall <= to
+    execFileSync('sudo', ['rm', '-f', data])
+  }
+  const kinds = {}
+  for (const c of calls) (kinds[c.target] ??= []).push(c.wall / 1e6)
+  for (const [k, l] of Object.entries(kinds).sort((a, b) => b[1].length - a[1].length).slice(0, 25)) lines.push(`  target ${k}: ${l.length} calls, the longest ${Math.max(...l).toFixed(1)} ms`)
+  for (const c of [...calls].sort((a, b) => b.wall - a.wall).slice(0, 40)) {
+    const best = o => Object.entries(o).sort((a, b) => b[1] - a[1])
+    lines.push(`${(c.wall / 1e6).toFixed(1)} ms, cpu ${(c.cpu / 1e6).toFixed(1)}, before it ${(c.before / 1e6).toFixed(2)}, in it ${(c.in / 1e6).toFixed(1)}; target ${c.target}, ${c.len} bytes in, ${c.out} packets out, faults ${c.faults[0]}, waits ${c.faults[1]}, con ${c.con}, at ${(c.at / 1e9).toFixed(3)}; ${c.sampled ? `${c.samples} samples of ${(c.wall / 250000).toFixed(0)}` : 'not sampled'}: ${best(c.top).slice(0, 8).map(([f, n]) => `${f} ${n}`).join(', ')}`)
+    for (const [s, n] of best(c.stacks).slice(0, 3)) lines.push(`      ${n}x ${s}`)
+  }
+  fs.writeFileSync(path.join(dir, 'long.txt'), lines.join('\n'))
+  return lines
+}
+
 /**
  * Looks a thousand times a second at what a process is doing, for `seconds`, with Linux's `perf`. Leaves `perf.txt` in `dir`: the
  * share of each function, thread by thread. Gives the lines of the largest shares.
  */
 export async function sampleProcess (pid, seconds, dir) {
   const data = path.join(dir, 'perf.data')
-  const child = spawn('sudo', ['perf', 'record', '-q', '-e', 'cpu-clock', '-F', '997', '-p', family(pid).join(','), '-o', data, '--', 'sleep', String(seconds)], { stdio: ['ignore', 'ignore', 'inherit'] })
+  const child = spawn('sudo', ['perf', 'record', '-q', '-k', 'mono', '-g', '-e', 'cpu-clock', '-F', '3999', '-t', serverThread(pid), '-o', data, '--', 'sleep', String(seconds)], { stdio: ['ignore', 'ignore', 'inherit'] })
   await new Promise((resolve, reject) => { child.on('error', reject); child.on('close', resolve) })
-  const report = by => execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', by, '--percent-limit', '0.03'], { encoding: 'utf8', maxBuffer: 64 * MB, stdio: ['ignore', 'pipe', 'ignore'] })
+  const report = by => execFileSync('sudo', ['perf', 'report', '-i', data, '--stdio', '--no-children', '-s', by, '--percent-limit', '0.03', '-g', 'none'], { encoding: 'utf8', maxBuffer: 64 * MB, stdio: ['ignore', 'pipe', 'ignore'] })
   const [parts, functions] = [report('comm,dso'), report('comm,dso,symbol')]
   fs.writeFileSync(path.join(dir, 'perf.txt'), `${parts}\n${functions}`)
-  execFileSync('sudo', ['rm', '-f', data])
   const rows = (text, n) => text.split('\n').filter(l => /^\s+[\d.]+%/.test(l)).slice(0, n).map(l => l.trimEnd())
   return [...rows(parts, 12), '', ...rows(functions, 70)]
 }

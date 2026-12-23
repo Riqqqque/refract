@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { startCalcite } from '../lib/backend.js'
 import { cli, run, writeJson } from '../lib/cli.js'
 import { FLOOR, PORTAL, homeOf } from '../lib/evening/player.js'
-import { machineLoad, sampleProcess, watchProcess } from '../lib/evening/measure.js'
+import { longCalls, machineLoad, sampleProcess, watchProcess } from '../lib/evening/measure.js'
 import { growing, summarize, told } from '../lib/evening/summary.js'
 import { countInstructions, sampleCrowd, weighAll } from '../lib/evening/weigh.js'
 import { cacheRoot, repoRoot } from '../lib/paths.js'
@@ -165,7 +165,7 @@ run(async () => {
     mark('playing')
     await server.ask('profile start --local')
     const end = Date.now() + Number(values.minutes) * 60000
-    const looked = values.perf ? sleep(60000).then(() => sampleProcess(backend.proc.child.pid, Number(values.perf), dir)).catch(e => [`perf: ${e.message}`]) : null
+    const looked = values.perf ? sleep(1000).then(() => sampleProcess(backend.proc.child.pid, Number(values.perf), dir)).catch(e => [`perf: ${e.message}`]) : null
     while (Date.now() < end) {
       await sleep(Math.min(30000, Math.max(0, end - Date.now())))
       if (!backend.proc.alive()) throw new Error('the server ended')
@@ -191,6 +191,10 @@ run(async () => {
     await backend.stop()
   }
   const text = fs.readFileSync(path.join(dir, 'backend.log'), 'utf8').split('\n')
+  report.long = await longCalls(dir, text)
+  for (const l of report.long.slice(0, 60)) log(l.slice(0, 600))
+  report.stolen = fs.existsSync('/proc/stat') ? fs.readFileSync('/proc/stat', 'utf8').split('\n')[0] : null
+  log(`stolen: ${report.stolen}`)
   report.faults = text.filter(l => /refract/i.test(l) && /WARN|ERROR|error|fault/.test(l)).slice(0, 200)
   report.overBudget = overBudget(text)
   if (lines.length) fs.writeFileSync(path.join(dir, 'players.log'), lines.join(''))

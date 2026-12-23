@@ -155,14 +155,14 @@ jobs:
 
       # The server the plugin is built and tested against, from the same line the SDK comes from.
       - name: Read the Calcite commit
-        run: echo "COMMIT=acf958d2ec35b07dbee0edd0eaccafc8a941f199" >> "$GITHUB_ENV"
+        run: echo "COMMIT=f61bcdbab0269f190f6c95e5cb54a59e46aad350" >> "$GITHUB_ENV"
 
       # Only on this branch, which is for measuring.
       - name: Get the changed Calcite
         id: changed
         uses: ./harness/.github/actions/calcite
         with:
-          commit: 27e2f6d335c4c59b0cacdad23e169cac15e86600
+          commit: f61bcdbab0269f190f6c95e5cb54a59e46aad350
       - run: rm -rf calcite-bin
 
       # The client jobs take it from the cache.
