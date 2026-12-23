@@ -54,7 +54,7 @@
 ///
 /// **Later.** A large packet that can wait goes down a few steps in each call
 /// (`step.Ctx.to_client_later`, `later.calx`), in the `Output`s of the packets after it. So does what
-/// the server tells of its commands, the recipe book and advancements (`IN_STAGES`).
+/// the server tells of its commands, the recipes, the recipe book and advancements (`IN_STAGES`).
 ///
 /// **Failures.** Nothing a client or a server sends makes the engine panic or loop: IDs are
 /// checked against the tables, a handler that fails drops its packet and is reported in
@@ -200,7 +200,12 @@ struct StepHops {
 // joins, which took over 20 ms through a long chain before s772_773 left out the hidden ones. A data pack's can
 // be as large. An operator's `declare_commands` is 35 KB and took 4 ms on the way to 1.8. The others must not
 // pass these.
-const IN_STAGES: [str; 6] = ["declare_commands", "recipe_book_add", "recipe_book_remove", "recipe_book_settings", "advancements", "select_advancement_tab"]
+const IN_STAGES: [str; 7] = [DEAR, "declare_commands", "recipe_book_add", "recipe_book_remove", "recipe_book_settings", "advancements", "select_advancement_tab"]
+
+// The list of recipes has only 4 KB, but what each one makes is a stack that every step reads and writes anew. All at once that took 0.6
+// million loop turns on the way to 1.13.2, and 1.5 million for a client with the pack of newer textures. So one byte of it counts for `DEAR_WEIGHT`.
+const DEAR: str = "declare_recipes"
+const DEAR_WEIGHT: i64 = 12
 
 struct Routes {
     dir: Dir
@@ -244,6 +249,8 @@ struct Routes {
     own_hands: OwnHands?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
+    // The one of them that is `DEAR`, or -1.
+    dear: i32
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
     // Whatever `enter` hands a packet to has to say so in `routes_for`, or it never sees it.
     looked_at: List<bool>
@@ -585,10 +592,12 @@ impl Atlas {
         let play = table_index(State.Play, Bound.Clientbound)
         let mobs = stand_ins(client, server, nodes[nodes.len() - 1usize].value.tables[play].names)
         var in_stages = List<i32>()
+        var dear = -1
         for (id, name) in nodes[nodes.len() - 1usize].value.tables[play].names.enumerate() {
             for staged in IN_STAGES {
                 if name == staged { in_stages.push(i32.wrap(id)) }
             }
+            if name == DEAR { dear = i32.wrap(id) }
         }
         if let m = mobs {
             // The packets the names hang on must not pass the translator by.
@@ -736,7 +745,7 @@ impl Atlas {
             if let m = moody { looks = looks or m.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, moods: moody, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, packs: packed, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, own_hands: hands, mounts: ridden, moods: moody, early: first_chunks, in_stages: in_stages, dear: dear, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1003,6 +1012,8 @@ pub struct Translator {
     later: Later
     alike: Alike
     late_work: i64? = none
+    // `Late.weight` of the one in hand.
+    late_weight: i64 = 1
     // The stacks the client couldn't give back whole. Made when the first one that may be such is sent.
     whole: Whole? = none
     // The chunks the client has and the mobs that wait for theirs, for `early`.
@@ -1481,6 +1492,7 @@ impl Translator {
                 continue
             }
             self.hops_left = MAX_HOPS
+            self.late_weight = late.weight
             if late.kind > 0 {
                 self.send_alike(late, mut out)
             } else {
@@ -1526,7 +1538,7 @@ impl Translator {
     // its share.
     fn rests(mut self, size: usize) -> bool {
         let left = self.late_work else return false
-        self.late_work = some(left - i64.wrap(size))
+        self.late_work = some(left - i64.wrap(size) * self.late_weight)
         return left <= 0
     }
 
@@ -1540,7 +1552,7 @@ impl Translator {
                 return
             }
             if self.routes.value.in_stages.contains(id) {
-                self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false }, false)
+                self.later.add(Late { node: entry, state: State.Play, id: id, body: body, fresh: false, weight: if id == self.routes.value.dear { DEAR_WEIGHT } else { 1 } }, false)
                 return
             }
             let known = self.keep_early(id, body) else return
@@ -2200,7 +2212,7 @@ impl Translator {
                 },
                 Action.Rewrite => {
                     if clientbound and self.late_work != none and self.rests(packet.len()) {
-                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false })
+                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false, weight: self.late_weight })
                         return
                     }
                     if hop.login_codec {
@@ -2215,7 +2227,7 @@ impl Translator {
                 },
                 Action.Custom => {
                     if clientbound and self.late_work != none and self.rests(packet.len()) {
-                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false })
+                        self.later.rest(Late { node: node, state: state, id: id, body: packet, fresh: false, weight: self.late_weight })
                         return
                     }
                     self.handle(k, node, next, way, state, id, hop, packet, depth, mut out)
