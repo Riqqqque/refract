@@ -58,8 +58,11 @@ then `refract.calcite` was put in `plugins/` and it was started again. No settin
 the world's seed are the harness's, and the world is an ordinary one. It takes no `settings` and no `pack`.
 
 The player says yes to the pack where the game asks, looks around, walks, chats, runs `/give` as an operator, breaks a pale oak log,
-sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, hits a
+sulfur and leaf litter with newer tools, places three newer blocks, empties a chest, crafts sticks from pale oak planks, opens every other kind of window, hits a
 cow, dies and comes back, goes through a portal, leaves by the game's menu, joins again from the server list, and plays on.
+
+The windows are the 22 in `WINDOWS` of `lib/real-client/tour.js`, from a furnace that is burning to a llama with a chest. A new kind of window goes there too. The game has to open each of them and still be there: from 1.21.2 on a game leaves the server
+when it gets a number its window has no place for, and up to 26.2 a brewing stand did that, unseen, because the bots took any number. There is a picture of each, but only one that didn't open is on the sheets of pictures.
 
 It waits for the thing itself wherever something shows it: the server's answer, the game's own log, which tells an operator what the console has done (`t.tell`), or the picture. The right edge of the
 hotbar is the same in every version, so a picture that has it as it is has no window, menu or loading screen over the game (`t.seesGame`, `t.seesWindow`). A fixed wait is left only before a picture for a person to look at. Use these in a new scene too.
