@@ -2,7 +2,7 @@
 /// Refract claims only known non-native protocols, with one engine per connection.
 import calcite.{AbiError, CALL_KIND_ASYNC, CALL_KIND_FRAME, CALL_KIND_MESSAGE, CALL_KIND_PACKET, CALL_KIND_TASK, Connection, DIRECTION_CLIENTBOUND, DIRECTION_SERVERBOUND, FRAME_DIRECTION_CLOSED, GlobalCtx, LOG_LEVEL_INFO, LOG_LEVEL_WARN, NetCtx, PRIORITY_EARLY, PROTOCOL_STATE_HANDSHAKE, PROTOCOL_STATE_LOGIN, PROTOCOL_STATE_PLAY, PROTOCOL_STATE_STATUS, RegionCtx, STATUS_BAD_ARGUMENT, STATUS_OK, TRANSLATE_FLAG_CONNECTION_HEAP, TRANSLATE_FLAG_LEGACY_LOGIN}
 import calcite.abi.{ConnectionFrames, connection_frame}
-import blocks.{AROUND, BLOCKS, DIGS, SIGHT, answer, ask}
+import blocks.{AROUND, BLOCKS, DIGS, LOOKS, SIGHT, answer, ask}
 import calcite.kit.{to_bytes}
 import memory
 import debug.{Debug, Sent, client_fields, quiet_summary, server_fields, summary, trace_line}
@@ -510,7 +510,7 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32, more: bool) ! A
         }
     }
     if not replaced { try net.packet_cancel() }
-    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy(), out.picks.copy())
+    ask(net, CURRENT, protocol, out.asks.copy(), out.around.copy(), out.digs.copy(), out.picks.copy(), out.looks.copy())
     if let what = out.remember { memory.remember(net, CURRENT, what) }
     theirs.ask_packs(net, CURRENT, protocol, out.packs)
     if let on = out.steers {
@@ -524,7 +524,7 @@ fn emit(net: NetCtx, protocol: i32, out: Output, direction: u32, more: bool) ! A
 
 @test
 fn every_kind_of_message_has_a_channel_of_its_own() {
-    let channels = [BLOCKS, AROUND, DIGS, SIGHT, memory.REMEMBERS, sounds.WANTED, theirs.ASKED, textures.WAITS, unsigned.REFUSED]
+    let channels = [BLOCKS, AROUND, DIGS, SIGHT, LOOKS, memory.REMEMBERS, sounds.WANTED, theirs.ASKED, textures.WAITS, unsigned.REFUSED]
     for i in 0usize..channels.len() {
         for j in 0usize..i { assert(channels[i] != channels[j], "{channels[i]} is taken twice") }
     }

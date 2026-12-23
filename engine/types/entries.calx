@@ -1,0 +1,502 @@
+/// The entries of the registries a server sends a player who joins, without the names an older client doesn't have.
+///
+/// A data pack made for the newest version uses what is new in it: a particle in a biome, a sound in a song, an item an
+/// enchantment is for. From 1.20.5 on a game that finds one name it doesn't know in one entry refuses all of them, and the player
+/// can't join. So each entry is gone through here once, for the client at the end of the chain. The steps change the form of the
+/// entries, and none of them has to look for names again.
+///
+/// What a client has is read from the translation keys (`words.lookup`), which every item, block, attribute and enchantment of the
+/// game has. Particles have none and are listed here. Sounds get the older one that is most like them (`types.sound`).
+module types.entries
+
+import std.nbt.{Tag}
+import types.sound.{listed_as}
+import words.lookup.{Known, find}
+
+/// The first protocol with each particle, from the first whose biomes the server sends. tests/harness/test/entries.test.js holds
+/// it against data/registries/particle.txt.
+const PARTICLES: [(i32, str); 14] = [
+    (735, "angry_villager block bubble cloud crit damage_indicator dragon_breath dripping_lava falling_lava landing_lava dripping_water falling_water dust effect elder_guardian enchanted_hit enchant end_rod entity_effect explosion_emitter explosion falling_dust firework fishing flame soul_fire_flame soul flash happy_villager composter heart instant_effect item item_slime item_snowball large_smoke lava mycelium note poof portal rain smoke sneeze spit squid_ink sweep_attack totem_of_undying underwater splash witch bubble_pop current_down bubble_column_up nautilus dolphin campfire_cosy_smoke campfire_signal_smoke dripping_honey falling_honey landing_honey falling_nectar ash crimson_spore warped_spore dripping_obsidian_tear falling_obsidian_tear landing_obsidian_tear reverse_portal white_ash"),
+    (755, "dust_color_transition vibration falling_spore_blossom spore_blossom_air small_flame snowflake dripping_dripstone_lava falling_dripstone_lava dripping_dripstone_water falling_dripstone_water glow_squid_ink glow wax_on wax_off electric_spark scrape"),
+    (757, "block_marker"),
+    (759, "sonic_boom sculk_soul sculk_charge sculk_charge_pop shriek"),
+    (763, "cherry_leaves egg_crack"),
+    (765, "gust white_smoke dust_plume trial_spawner_detection"),
+    (766, "small_gust gust_emitter_large gust_emitter_small infested item_cobweb trial_spawner_detection_ominous vault_connection dust_pillar ominous_spawning raid_omen trial_omen"),
+    (768, "trail block_crumble"),
+    (769, "pale_oak_leaves"),
+    (770, "tinted_leaves firefly"),
+    (773, "copper_fire_flame"),
+    (775, "pause_mob_growth reset_mob_growth"),
+    (776, "sulfur_bubbles noxious_gas noxious_gas_cloud geyser geyser_base geyser_poof geyser_plume sulfur_cube_goo"),
+    (777, "red_poplar_leaves orange_poplar_leaves yellow_poplar_leaves"),
+]
+
+/// The effects of an enchantment that a game works out for itself. Every other one is the server's to carry out: in
+/// `EnchantmentHelper` it takes the server's world (1.21.1, 1.21.11 and 26.3 jars). They can name anything the game has, a mob, a
+/// block or a condition, and a client has no use for them.
+const PLAYED: str = "attributes crossbow_charge_time crossbow_charging_sounds trident_sound trident_spin_attack_strength prevent_armor_change prevent_equipment_drop"
+
+/// 1.21.5, the first protocol with the slot `saddle`.
+const SADDLE_FROM: i32 = 770
+/// 1.21.11, the first protocol whose enchantments can have a power in their numbers.
+const POWERS_FROM: i32 = 774
+/// 26.3, the first protocol that writes a particle's block as `id` and `properties`.
+const BLOCK_ID_FROM: i32 = 777
+/// 1.21.2, the first protocol that takes the colour of dust as one number.
+const COLOUR_FROM: i32 = 768
+/// 1.17, the first protocol whose dust has a colour. Before, it has one number each for red, green and blue.
+const DUST_FROM: i32 = 755
+/// 1.20.5, the first protocol that keeps a particle's block and item under names of their own.
+const OPTIONS_FROM: i32 = 766
+
+/// Whether an entry of `registry` can name something of the game's that a client doesn't have.
+pub fn names_things(registry: String) -> bool {
+    for name in ["worldgen/biome", "dimension_type", "timeline", "enchantment", "jukebox_song", "instrument"] {
+        if registry == "minecraft:{name}" { return true }
+    }
+    return registry.ends_with("_sound_variant")
+}
+
+/// An entry of `registry`, in the newest form, with nothing in it that `client` doesn't know.
+pub fn known(registry: String, entry: own Tag, client: i32) -> Tag {
+    if registry == "minecraft:worldgen/biome" { return within(entry, "attributes", client, attributes) }
+    if registry == "minecraft:dimension_type" {
+        return within(within(entry, "attributes", client, attributes), "monster_spawn_light_level", client, light_level)
+    }
+    if registry == "minecraft:timeline" { return within(entry, "tracks", client, tracks) }
+    if registry == "minecraft:enchantment" { return enchantment(entry, client) }
+    if registry == "minecraft:jukebox_song" or registry == "minecraft:instrument" {
+        return within(entry, "sound_event", client, sound)
+    }
+    return if registry.ends_with("_sound_variant") { voices(entry, client) } else { entry }
+}
+
+// `entry` with what it has under `key` passed through `change`.
+fn within(entry: own Tag, key: str, client: i32, change: fn(Tag, i32) -> Tag) -> Tag {
+    var out = entry
+    if let value = out.get(String(key)) { _ = out.insert(String(key), change(value, client)) }
+    return out
+}
+
+fn plain(name: String) -> String { return name.trim_prefix("minecraft:").copy() }
+
+// Whether the client has a text for `name` under the keys that start with `prefix`.
+fn has(prefix: str, name: String, client: i32) -> bool {
+    return find("{prefix}.{plain(name)}", client) == Known.Same
+}
+
+fn has_block(name: String, client: i32) -> bool { return has("block.minecraft", name, client) }
+
+fn has_item(name: String, client: i32) -> bool { return has("item.minecraft", name, client) or has_block(name, client) }
+
+// A pack's own enchantments are among the entries themselves.
+fn has_enchantment(name: String, client: i32) -> bool {
+    return not name.starts_with("minecraft:") or has("enchantment.minecraft", name, client)
+}
+
+// The keys have an attribute's name as 1.21.2 has it. In 1.21.1 it has a word in front, which the steps put there.
+fn has_attribute(name: String, client: i32) -> bool {
+    return match find("attribute.name.{plain(name)}", client) {
+        Known.Same | Known.As { .. } => true,
+        Known.Lost | Known.Foreign => false,
+    }
+}
+
+// A sound by its name, or with it: the client's own sound, by its name if the client has it in its list. One the client has nothing
+// like is a sound that plays nothing.
+fn sound(value: Tag, client: i32) -> Tag {
+    if let name = value.as_str() {
+        let (theirs, listed) = listed_as(client, name)
+        if listed { return Tag.String(theirs) }
+        var whole = LinkedMap<String, Tag>()
+        whole.insert(String("sound_id"), Tag.String(if theirs.is_empty() { String("minecraft:intentionally_empty") } else { theirs }))
+        return Tag.Compound(whole)
+    }
+    var out = value.copy()
+    if let id = value.get(String("sound_id")) {
+        if let name = id.as_str() {
+            let (theirs, _) = listed_as(client, name)
+            if not theirs.is_empty() { _ = out.insert(String("sound_id"), Tag.String(theirs)) }
+        }
+    }
+    return out
+}
+
+// The sounds of an animal's variant, for grown ones and young ones or for all.
+fn voices(value: own Tag, client: i32) -> Tag {
+    let Tag.Compound(m) = value else return value
+    var out = LinkedMap<String, Tag>()
+    for (key, v) in m {
+        out.insert(key.copy(), if key.ends_with("_sound") { sound(v, client) } else { voices(v.copy(), client) })
+    }
+    return Tag.Compound(out)
+}
+
+// How dark it has to be for monsters, a number or how to draw one. Only the server asks. The game's own worlds draw it evenly, which
+// the steps know the older form of; the other ways are written in as many forms, and two came with 26.2 and 26.3.
+fn light_level(value: Tag, _client: i32) -> Tag {
+    let kind = value.get(String("type")) else return value.copy()
+    return if kind.as_str() == some(String("minecraft:uniform")) { value.copy() } else { Tag.Int(7) }
+}
+
+fn attributes(value: Tag, client: i32) -> Tag {
+    let Tag.Compound(m) = value.copy() else return value.copy()
+    var out = LinkedMap<String, Tag>()
+    for (name, v) in m {
+        if let fits = attribute(name, v, client) { out.insert(name.copy(), fits) }
+    }
+    return Tag.Compound(out)
+}
+
+// The value of the environment attribute `name`, as it is or as the `argument` of a `modifier`. None if nothing of it is left.
+fn attribute(name: String, value: Tag, client: i32) -> Tag? {
+    if let argument = value.get(String("argument")) {
+        let fits = attribute(name, argument, client) else return none
+        var out = value.copy()
+        _ = out.insert(String("argument"), fits)
+        return some(out)
+    }
+    if name.starts_with("minecraft:audio/") { return some(heard(value, client)) }
+    if name == "minecraft:visual/default_dripstone_particle" { return particle(value, client) }
+    if name != "minecraft:visual/ambient_particles" { return some(value.copy()) }
+    let Tag.List(all) = value.copy() else return some(value.copy())
+    var out = List<Tag>()
+    for one in all {
+        let kind = one.get(String("particle")) else continue
+        let fits = particle(kind, client) else continue
+        var kept = one.copy()
+        _ = kept.insert(String("particle"), fits)
+        out.push(kept)
+    }
+    return some(Tag.List(out))
+}
+
+// Sounds and music around the player: what is under `loop` or `sound` anywhere in it.
+fn heard(value: Tag, client: i32) -> Tag {
+    match value.copy() {
+        Tag.Compound(m) => {
+            var out = LinkedMap<String, Tag>()
+            for (key, v) in m {
+                out.insert(key.copy(), if key == "sound" or key == "loop" { sound(v, client) } else { heard(v, client) })
+            }
+            return Tag.Compound(out)
+        },
+        Tag.List(all) => {
+            var out = List<Tag>()
+            for v in all { out.push(heard(v, client)) }
+            return Tag.List(out)
+        },
+        other => return other,
+    }
+}
+
+// The attributes a timeline changes, each with its values over the day.
+fn tracks(value: Tag, client: i32) -> Tag {
+    let Tag.Compound(m) = value.copy() else return value.copy()
+    var out = LinkedMap<String, Tag>()
+    for (name, track) in m {
+        var kept = track.copy()
+        if let Tag.List(frames) = track.get(String("keyframes")) {
+            var fitting = List<Tag>()
+            for frame in frames {
+                let v = frame.get(String("value")) else continue
+                let fits = attribute(name, v, client) else continue
+                var one = frame.copy()
+                _ = one.insert(String("value"), fits)
+                fitting.push(one)
+            }
+            if fitting.is_empty() { continue }
+            _ = kept.insert(String("keyframes"), Tag.List(fitting))
+        }
+        out.insert(name.copy(), kept)
+    }
+    return Tag.Compound(out)
+}
+
+fn has_particle(name: String, client: i32) -> bool {
+    for (since, names) in PARTICLES {
+        if since > client { return false }
+        for n in names.split(" ") {
+            if n == name { return true }
+        }
+    }
+    return false
+}
+
+// A particle with its options as `client` reads them, or none if it has no such particle, or not what the particle is made of.
+fn particle(value: Tag, client: i32) -> Tag? {
+    let kind = value.get(String("type")) else return none
+    let name = kind.as_str() else return none
+    if not has_particle(plain(name), client) { return none }
+    var out = value.copy()
+    if let state = value.get(String("block_state")) {
+        if client < OPTIONS_FROM { return none }
+        let theirs = block_state(state, client) else return none
+        _ = out.insert(String("block_state"), theirs)
+    }
+    if let stack = value.get(String("item")) {
+        if client < OPTIONS_FROM { return none }
+        let id = stack.get(String("id")) ?? stack.copy()
+        let named = id.as_str() else return none
+        var one = LinkedMap<String, Tag>()
+        if not has_item(named, client) { return none }
+        one.insert(String("id"), Tag.String(named))
+        _ = out.insert(String("item"), Tag.Compound(one))
+    }
+    if client < COLOUR_FROM and plain(name).starts_with("dust") {
+        for key in ["color", "from_color", "to_color"] {
+            let Tag.Int(colour) = value.get(String(key)) else continue
+            var parts = List<Tag>()
+            for (shift, part) in [(16, "r"), (8, "g"), (0, "b")] {
+                let much = Tag.Float(f32.nearest((colour >> shift) & 0xFF) / 255.0)
+                if client < DUST_FROM { _ = out.insert(String(part), much.copy()) }
+                parts.push(much)
+            }
+            _ = out.insert(String(key), Tag.List(parts))
+        }
+    }
+    return some(out)
+}
+
+fn block_state(value: Tag, client: i32) -> Tag? {
+    let id = value.get(String("id")) ?? value.copy()
+    let name = id.as_str() else return none
+    if not has_block(name, client) { return none }
+    var out = LinkedMap<String, Tag>()
+    let new = client >= BLOCK_ID_FROM
+    out.insert(String(if new { "id" } else { "Name" }), Tag.String(name))
+    if let properties = value.get(String("properties")) {
+        out.insert(String(if new { "properties" } else { "Properties" }), properties)
+    }
+    return some(Tag.Compound(out))
+}
+
+fn enchantment(entry: own Tag, client: i32) -> Tag {
+    var out = entry
+    for (key, there) in [("supported_items", has_item), ("primary_items", has_item), ("exclusive_set", has_enchantment)] {
+        if let set = out.get(String(key)) { _ = out.insert(String(key), without_unknown(set, client, there)) }
+    }
+    if let Tag.List(slots) = out.get(String("slots")) {
+        if client < SADDLE_FROM {
+            _ = out.insert(String("slots"), Tag.List(slots.filter(|s| s.as_str() != some(String("saddle")))))
+        }
+    }
+    let Tag.Compound(effects) = out.get(String("effects")) else return out
+    var kept = LinkedMap<String, Tag>()
+    for (key, value) in effects {
+        let name = plain(key)
+        if not PLAYED.split(" ").contains(name) { continue }
+        if name == "attributes" {
+            let Tag.List(all) = value.copy() else continue
+            kept.insert(key.copy(), Tag.List(all.filter(|one| changes_known(one, client))))
+        } else if name.ends_with("_sounds") or name.ends_with("_sound") {
+            kept.insert(key.copy(), played(value, client))
+        } else if counts_alike(value, client) {
+            kept.insert(key.copy(), value.copy())
+        }
+    }
+    _ = out.insert(String("effects"), Tag.Compound(kept))
+    return out
+}
+
+// A tag, one name or a list of names, without the names the client doesn't have.
+fn without_unknown(set: Tag, client: i32, there: fn(String, i32) -> bool) -> Tag {
+    if let name = set.as_str() {
+        return if name.starts_with("#") or there(name, client) { set.copy() } else { Tag.List([]) }
+    }
+    let Tag.List(all) = set.copy() else return set.copy()
+    var out = List<Tag>()
+    for one in all {
+        if let name = one.as_str() {
+            if there(name, client) { out.push(one.copy()) }
+        }
+    }
+    return Tag.List(out)
+}
+
+fn changes_known(change: Tag, client: i32) -> bool {
+    let changed = change.get(String("attribute")) else return false
+    let name = changed.as_str() else return false
+    return has_attribute(name, client) and counts_alike(change, client)
+}
+
+// Whether the client knows every way in which `value` makes a number of a level.
+fn counts_alike(value: Tag, client: i32) -> bool {
+    if client >= POWERS_FROM { return true }
+    match value.copy() {
+        Tag.Compound(m) => {
+            for (key, v) in m {
+                if key == "type" and (v.as_str() == some(String("minecraft:exponent")) or v.as_str() == some(String("minecraft:exponential"))) { return false }
+                if not counts_alike(v, client) { return false }
+            }
+        },
+        Tag.List(all) => {
+            for v in all {
+                if not counts_alike(v, client) { return false }
+            }
+        },
+        _ => {},
+    }
+    return true
+}
+
+// A list of sounds with each written out if one is: up to 1.21.4 a list holds one kind of value.
+fn of_one_kind(sounds: own List<Tag>) -> List<Tag> {
+    if not sounds.any(|v| v.as_str() == none) { return sounds }
+    var out = List<Tag>()
+    for v in sounds {
+        if v.as_str() == none {
+            out.push(v.copy())
+            continue
+        }
+        var whole = LinkedMap<String, Tag>()
+        whole.insert(String("sound_id"), v.copy())
+        out.push(Tag.Compound(whole))
+    }
+    return out
+}
+
+// The sounds of a trident or a crossbow with the enchantment, by level: a sound, or one each for `start`, `mid` and `end`.
+fn played(value: Tag, client: i32) -> Tag {
+    match value.copy() {
+        Tag.List(all) => {
+            var out = List<Tag>()
+            for v in all { out.push(played(v, client)) }
+            return Tag.List(of_one_kind(out))
+        },
+        Tag.Compound(m) => {
+            if m.contains("sound_id") { return sound(value, client) }
+            var out = LinkedMap<String, Tag>()
+            for (key, v) in m { out.insert(key.copy(), sound(v, client)) }
+            return Tag.Compound(out)
+        },
+        _ => return sound(value, client),
+    }
+}
+
+fn text(s: str) -> Tag { return Tag.String(String(s)) }
+
+fn compound(pairs: List<(str, Tag)>) -> Tag {
+    var m = LinkedMap<String, Tag>()
+    for (key, value) in pairs { m.insert(String(key), value.copy()) }
+    return Tag.Compound(m)
+}
+
+fn snbt(registry: str, entry: Tag, client: i32) -> String {
+    return known("minecraft:{registry}", entry.copy(), client).to_snbt()
+}
+
+// A biome with these particles, as a data pack adds them to those of the world.
+fn with_particles(kinds: List<Tag>) -> Tag {
+    var all = List<Tag>()
+    for kind in kinds { all.push(compound([("particle", kind.copy())])) }
+    let added = compound([("argument", Tag.List(all)), ("modifier", text("append"))])
+    return compound([("attributes", compound([("minecraft:visual/ambient_particles", added)]))])
+}
+
+@test
+fn a_biome_loses_the_particles_the_client_lacks() {
+    let biome = with_particles([compound([("type", text("minecraft:firefly"))]), compound([("type", text("minecraft:ash"))])])
+    let both = snbt("worldgen/biome", biome, 770)
+    assert(both.contains("firefly") and both.contains("minecraft:ash"), both)
+    let one = snbt("worldgen/biome", biome, 769)
+    assert(not one.contains("firefly") and one.contains("minecraft:ash") and one.contains("append"), one)
+    assert(snbt("worldgen/biome", with_particles([compound([("type", text("minecraft:freezing"))])]), 777) == "\{attributes:\{\"minecraft:visual/ambient_particles\":\{argument:[],modifier:\"append\"\}\}\}")
+}
+
+@test
+fn a_particle_keeps_its_options_in_the_form_of_the_client() {
+    let red = with_particles([compound([("type", text("minecraft:dust")), ("color", Tag.Int(0xFF0000))])])
+    assert(snbt("worldgen/biome", red, 768).contains("color:16711680"))
+    assert(snbt("worldgen/biome", red, 767).contains("color:[1.0f,0.0f,0.0f]"), snbt("worldgen/biome", red, 767))
+    assert(snbt("worldgen/biome", red, 754).contains("r:1.0f"), snbt("worldgen/biome", red, 754))
+    let state = compound([("id", text("minecraft:oak_log")), ("properties", compound([("axis", text("x"))]))])
+    let chips = with_particles([compound([("type", text("minecraft:block")), ("block_state", state)])])
+    assert(snbt("worldgen/biome", chips, 777).contains("id:\"minecraft:oak_log\""))
+    let older = snbt("worldgen/biome", chips, 772)
+    assert(older.contains("Name:\"minecraft:oak_log\"") and older.contains("Properties:\{axis:\"x\"\}"), older)
+    let new = compound([("id", text("minecraft:snow_bricks"))])
+    let gone = snbt("worldgen/biome", with_particles([compound([("type", text("minecraft:block")), ("block_state", new)])]), 777)
+    assert(not gone.contains("block"), gone)
+    let snack = with_particles([compound([("type", text("minecraft:item")), ("item", compound([("id", text("minecraft:apple")), ("components", compound([]))]))])])
+    assert(snbt("worldgen/biome", snack, 766).contains("item:\{id:\"minecraft:apple\"\}"))
+    assert(not snbt("worldgen/biome", with_particles([compound([("type", text("minecraft:item")), ("item", compound([("id", text("minecraft:ice_ball"))]))])]), 777).contains("item"))
+}
+
+@test
+fn sounds_are_ones_the_client_has() {
+    // It has other recordings that are like them, or none, or it is a resource pack's.
+    let song = compound([("sound_event", text("minecraft:music_disc.flurry"))])
+    assert(snbt("jukebox_song", song, 777) == "\{sound_event:\"minecraft:music_disc.13\"\}", snbt("jukebox_song", song, 777))
+    let cold = compound([("sound_event", text("minecraft:entity.frostbite.ambient"))])
+    assert(snbt("instrument", cold, 777) == "\{sound_event:\{sound_id:\"minecraft:intentionally_empty\"\}\}", snbt("instrument", cold, 777))
+    let theirs = compound([("sound_event", compound([("sound_id", text("my:song")), ("range", Tag.Float(40.0))]))])
+    assert(snbt("jukebox_song", theirs, 767) == theirs.to_snbt())
+    // Among 1.21.6's files, though not in its list.
+    let lava = compound([("sound_event", text("minecraft:music_disc.lava_chicken"))])
+    assert(snbt("jukebox_song", lava, 772) == lava.to_snbt() and snbt("jukebox_song", lava, 771) == "\{sound_event:\{sound_id:\"minecraft:music_disc.lava_chicken\"\}\}", snbt("jukebox_song", lava, 771))
+    let picky = compound([("adult_sounds", compound([("step_sound", text("minecraft:entity.chicken_picky.step"))]))])
+    assert(snbt("chicken_sound_variant", picky, 777) == "\{adult_sounds:\{step_sound:\"minecraft:entity.chicken.step\"\}\}")
+    let music = compound([("minecraft:audio/background_music", compound([("default", compound([("sound", text("minecraft:music.overworld.sulfur_caves"))]))]))])
+    let calm = snbt("worldgen/biome", compound([("attributes", music)]), 775)
+    assert(calm.contains("minecraft:music.overworld.dripstone_caves"), calm)
+}
+
+@test
+fn an_enchantment_names_only_what_the_client_has() {
+    let things = Tag.List([text("minecraft:mace"), text("minecraft:ice_ball"), text("minecraft:oak_log")])
+    let entry = compound([("supported_items", things), ("primary_items", text("minecraft:ice_ball")), ("exclusive_set", Tag.List([text("minecraft:lunge"), text("my:own"), text("minecraft:sharpness")])), ("slots", Tag.List([text("saddle"), text("mainhand")]))])
+    let old = snbt("enchantment", entry, 769)
+    assert(old.contains("supported_items:[\"minecraft:mace\",\"minecraft:oak_log\"]") and old.contains("primary_items:[]"), old)
+    assert(old.contains("exclusive_set:[\"my:own\",\"minecraft:sharpness\"]") and old.contains("slots:[\"mainhand\"]"), old)
+    assert(snbt("enchantment", entry, 777).contains("saddle") and snbt("enchantment", entry, 777).contains("lunge"))
+    let by_tag = compound([("supported_items", text("#minecraft:enchantable/mace"))])
+    assert(snbt("enchantment", by_tag, 767) == by_tag.to_snbt())
+}
+
+@test
+fn an_enchantment_keeps_the_effects_a_client_works_out() {
+    let straight = compound([("type", text("minecraft:linear")), ("base", Tag.Float(1.0))])
+    let steep = compound([("type", text("minecraft:exponent")), ("base", Tag.Float(2.0)), ("power", straight.copy())])
+    let far = compound([("attribute", text("minecraft:camera_distance")), ("amount", straight.copy())])
+    let step = compound([("attribute", text("minecraft:step_height")), ("amount", straight)])
+    let size = compound([("attribute", text("minecraft:scale")), ("amount", steep.copy())])
+    let voice = compound([("sound_id", text("my:whirr"))])
+    let effects = compound([("minecraft:attributes", Tag.List([far, step, size])), ("minecraft:post_attack", Tag.List([compound([("entity", text("minecraft:frostbite"))])])), ("minecraft:prevent_armor_change", compound([])), ("minecraft:crossbow_charge_time", compound([("type", text("minecraft:add")), ("value", steep)])), ("minecraft:trident_sound", Tag.List([text("minecraft:item.trident.throw"), voice]))])
+    let entry = compound([("effects", effects)])
+    let old = snbt("enchantment", entry, 770)
+    assert(not old.contains("frostbite") and not old.contains("camera_distance") and not old.contains("exponent"), old)
+    assert(old.contains("step_height") and old.contains("prevent_armor_change"), old)
+    assert(old.contains("trident_sound\":[\{sound_id:\"minecraft:item.trident.throw\"\},\{sound_id:\"my:whirr\"\}]"), old)
+    let new = snbt("enchantment", entry, 777)
+    assert(not new.contains("frostbite") and new.contains("camera_distance") and new.contains("exponent"), new)
+}
+
+@test
+fn worlds_and_timelines_are_gone_through_too() {
+    let level = compound([("type", text("minecraft:very_biased_to_bottom")), ("max_inclusive", Tag.Int(7))])
+    assert(snbt("dimension_type", compound([("monster_spawn_light_level", level)]), 776) == "\{monster_spawn_light_level:7\}")
+    let even = compound([("monster_spawn_light_level", compound([("type", text("minecraft:uniform")), ("max_inclusive", Tag.Int(7))]))])
+    assert(snbt("dimension_type", even, 765) == even.to_snbt())
+    let drip = compound([("type", text("minecraft:freezing"))])
+    let frame = compound([("ticks", Tag.Int(0)), ("value", drip)])
+    let sky = compound([("keyframes", Tag.List([compound([("ticks", Tag.Int(0)), ("value", text("#ffffff"))])]))])
+    let day = compound([("tracks", compound([("minecraft:visual/default_dripstone_particle", compound([("keyframes", Tag.List([frame]))])), ("minecraft:visual/sky_color", sky)]))])
+    let left = snbt("timeline", day, 777)
+    assert(not left.contains("dripstone") and left.contains("#ffffff"), left)
+}
+
+@test
+fn particles_are_named_once_from_old_to_new() {
+    var seen = Set<String>()
+    var before = 0
+    for (since, names) in PARTICLES {
+        assert(since > before)
+        before = since
+        for name in names.split(" ") {
+            assert(not seen.contains(name), name)
+            seen.insert(name.copy())
+        }
+    }
+}

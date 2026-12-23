@@ -7,6 +7,7 @@ import step.{Ctx, Handler}
 import steps.s777_778.clientbound.{round_trips}
 import steps.s777_778.maps.{poi}
 import steps.s777_778.store.{Store, UNKNOWN_Y, new_store}
+import types.entries.{known, names_things}
 import types.tags.{members, restore}
 import types.text.{NEW_FORM_FROM, newest}
 import wire.{MAX_STRING, Reader, Writer}
@@ -33,7 +34,8 @@ fn is_new(registry: String) -> bool {
 }
 
 /// `registry_data`: the two new registries are dropped, and the new environment attribute is
-/// taken out of dimension types and biomes, the two registries whose entries carry attributes.
+/// taken out of dimension types and biomes, the two registries whose entries carry attributes. What the
+/// client doesn't know leaves the entries here, whatever its version (`types.entries`).
 /// Each dimension type's `min_y` is kept, to place the fire in chunk data. The texts in the others (names of
 /// enchantments, songs and trims, whole dialogs) are written for the client.
 pub struct RegistryData {}
@@ -45,9 +47,9 @@ impl Handler<Store> for RegistryData {
             return
         }
         let attributes = registry == "minecraft:dimension_type" or registry == "minecraft:worldgen/biome"
-        let chicken = registry == "minecraft:chicken_sound_variant"
-        let song = registry == "minecraft:jukebox_song"
-        if not attributes and not chicken and not song and ctx.words.client < NEW_FORM_FROM {
+        let client = ctx.words.client
+        let checked = names_things(registry)
+        if not checked and client < NEW_FORM_FROM {
             ctx.pass()
             return
         }
@@ -77,10 +79,9 @@ impl Handler<Store> for RegistryData {
             }
             if attributes {
                 strip_attribute(mut tag)
-            } else if (chicken and key == "minecraft:picky") or (song and key == "minecraft:flurry") {
-                if let data = tag.take() {
-                    tag = some(compatible_sounds(data, chicken))
-                }
+            }
+            if checked {
+                if let data = tag.take() { tag = some(known(registry, data, client)) }
             }
             write(mut out, Form.Nameless, match tag {
                 some(entry) => some(newest(entry, mut ctx.words)),
@@ -98,64 +99,6 @@ fn min_y(tag: Tag?) -> i32 {
         }
     }
     return UNKNOWN_Y
-}
-
-// A real client resolves these built-in sound references at Finish Configuration.
-// Keep the dynamic entries in place so numeric IDs and tags remain aligned.
-fn compatible_sounds(tag: own Tag, chicken: bool) -> Tag {
-    let Tag.Compound(fields) = tag else return tag
-    var top = fields
-    if chicken {
-        if let sounds = top.remove("adult_sounds") {
-            match sounds {
-                Tag.Compound(entries) => {
-                    var adult = entries
-                    for action in ["ambient", "death", "hurt", "step"] {
-                        replace_sound(mut adult, "{action}_sound", "minecraft:entity.chicken_picky.{action}", "minecraft:entity.chicken.{action}")
-                    }
-                    top.insert(String("adult_sounds"), Tag.Compound(adult))
-                },
-                other => top.insert(String("adult_sounds"), other),
-            }
-        }
-    } else {
-        replace_sound(mut top, String("sound_event"), String("minecraft:music_disc.flurry"), String("minecraft:music_disc.13"))
-    }
-    return Tag.Compound(top)
-}
-
-fn replace_sound(fields: mut LinkedMap<String, Tag>, key: own String, newer: String, older: own String) {
-    var replace = false
-    if let Tag.String(name) = fields.find(key) {
-        replace = name == newer
-    }
-    if replace {
-        fields.insert(key, Tag.String(older))
-    }
-}
-
-@test
-fn unavailable_sounds_keep_the_variant_and_song() {
-    var adult = LinkedMap<String, Tag>()
-    for action in ["ambient", "death", "hurt", "step"] {
-        adult.insert("{action}_sound", Tag.String("minecraft:entity.chicken_picky.{action}"))
-    }
-    var top = LinkedMap<String, Tag>()
-    top.insert(String("adult_sounds"), Tag.Compound(adult))
-    top.insert(String("baby_sounds"), Tag.String(String("custom:baby")))
-    let text = "{some(compatible_sounds(Tag.Compound(top), true))}"
-    for action in ["ambient", "death", "hurt", "step"] {
-        assert(text.contains("minecraft:entity.chicken.{action}"), text)
-    }
-    assert(text.contains("custom:baby") and not text.contains("chicken_picky"), text)
-    var song = LinkedMap<String, Tag>()
-    song.insert(String("sound_event"), Tag.String(String("minecraft:music_disc.flurry")))
-    let mapped = "{some(compatible_sounds(Tag.Compound(song), false))}"
-    assert(mapped.contains("minecraft:music_disc.13") and not mapped.contains("flurry"), mapped)
-    var custom = LinkedMap<String, Tag>()
-    custom.insert(String("sound_event"), Tag.String(String("custom:flurry")))
-    let unchanged = "{some(compatible_sounds(Tag.Compound(custom), false))}"
-    assert(unchanged.contains("custom:flurry"), unchanged)
 }
 
 fn strip_attribute(tag: mut Tag?) {

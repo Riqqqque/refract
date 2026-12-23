@@ -204,6 +204,9 @@ impl Picks {
         return told
     }
 
+    /// Whether `hears` has to see the server's packet `id`.
+    pub fn watches(self, id: i32) -> bool { return id == self.payload }
+
     /// Whether the server's packet `id` with `body` is the host's answer. It goes no further then, and `told` has what to do.
     pub fn hears(self, p: mut Picker, hands: Hands, dressed: bool, id: i32, body: List<u8>, told: mut Told) -> bool {
         if id != self.payload { return false }

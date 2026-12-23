@@ -71,6 +71,23 @@ export function watchParser (parser, tracked, parseProblems) {
   }
 }
 
+/**
+ * From 1.21.2 a client ends each tick with a packet and moves at most once in it; the server kicks for a second move. After a respawn
+ * mineflayer answers the teleport late and moves again at once.
+ */
+export function onePerTick (client) {
+  const write = client.write
+  let moved = false
+  client.write = function (name, params) {
+    if (name === 'tick_end') moved = false
+    else if (/^(?:position|position_look|look|flying)$/.test(name)) {
+      if (moved) return
+      moved = true
+    }
+    return write.call(this, name, params)
+  }
+}
+
 function withTimeout (promise, ms, what) {
   let t
   return Promise.race([
@@ -284,6 +301,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   client.on('state', watch)
   // Verify the announced protocol even in multiplayer runs without packet logs.
   traceClient(client, trace, report.client)
+  if (protocol >= 768) onePerTick(client)
   // A listener that throws (mineflayer decoding a chunk, say) would otherwise take the process
   // down: record it against the packet's name and carry on.
   const emit = client.emit

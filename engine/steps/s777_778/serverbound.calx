@@ -126,13 +126,14 @@ impl Handler<Store> for Move {
     }
 }
 
-/// `vehicle_move`, unchanged: where what the player steers is, and they with it.
-pub struct Ride {}
+/// `vehicle_move` (vanilla `move_vehicle`): the place of what the player steers, as `Move`. Where it looks and whether it stands on
+/// the ground come behind it.
+pub struct Steer {}
 
-impl Handler<Store> for Ride {
+impl Handler<Store> for Steer {
     fn run(ctx: mut Ctx<Store>) ! Error {
         let at = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
-        put(mut ctx.w, at)
+        put(mut ctx.w, ctx.store.obstacles.steer(at))
         ctx.r.copy_rest_to(mut ctx.w)
         ctx.store.coats.went(at)
         try lay(mut ctx)
@@ -163,15 +164,16 @@ fn put(w: mut Writer, place: Place) {
     w.f64(place.2)
 }
 
-/// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client's
-/// next move says to `obstacles`. That may be a second away, so what is near them now is shown by the place in this one.
+/// `teleport_confirm` (vanilla `accept_teleportation`), unchanged: the server has the player where it put them, which the client
+/// says behind the number of the teleport.
 pub struct Arrived {}
 
 impl Handler<Store> for Arrived {
     fn run(ctx: mut Ctx<Store>) ! Error {
-        ctx.store.obstacles.put()
         _ = try ctx.r.varint()
-        ctx.store.coats.went((try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64()))
+        let place = (try ctx.r.f64(), try ctx.r.f64(), try ctx.r.f64())
+        ctx.store.obstacles.put(some(place))
+        ctx.store.coats.went(place)
         ctx.pass()
         try lay(mut ctx)
     }
