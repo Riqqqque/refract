@@ -73,7 +73,8 @@ used here and has merged. See [Building Refract](BUILDING.md) for the builds.
   and play, but nobody hears them. Nobody can sign for them, and Refract doesn't go around the owner's setting: the
   log says once what to set (`plugin/unsigned.calx`). Chat of 1.19.3 through 1.21.11 keeps its signature through every step.
   `check-online.mjs --secure-chat` tests both, and `--any-chat` the same with the setting off: Calcite still takes the chat sessions of newer players then
-  and passes their signatures on. Servers with `online-mode=false`, such as those behind a proxy, aren't affected.
+  and passes their signatures on. Servers with `online-mode=false` aren't affected. One behind Velocity that kept `online-mode=true` is: Calcite
+  leaves the accounts to the proxy then, and still asks for signed chat.
 - [Calcite #1340](https://github.com/ellipog/calcite/pull/1340) adds an opt-in notification
   for translators that own login. Refract still uses host authentication. The callback
   alone cannot make a legacy client answer a modern challenge.

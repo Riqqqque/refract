@@ -68,6 +68,8 @@ pub struct Store {
     pub entities: Map<i32, i32>
     /// Experience orbs spawned and not shown yet, until their value arrives in `entity_metadata`.
     pub orbs: Map<i32, Orb>
+    /// The first speed (three i16s) of dropped items that haven't been told what they are yet, by their `entity_metadata`.
+    pub items: Map<i32, List<u8>>
     /// Entities with a saddle in their saddle slot (`set_equipment` slot 7).
     pub saddled: Map<i32, bool>
     /// The last flags byte (metadata entry 17) of each horse-like entity, without the saddle bit.
@@ -104,7 +106,7 @@ pub fn new_store() -> Store {
         types.push(if id < BLOCK_ENTITY_TYPES_769 { id } else { -1 })
     }
     lower.block_entities = some(IdMap { map: types, dst_len: usize.wrap(BLOCK_ENTITY_TYPES_769) })
-    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, Orb>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
+    return Store { down: Items.new(lower)!, up: Items.new(Ids.between(769, 770)!)!, entities: Map<i32, i32>(), orbs: Map<i32, Orb>(), items: Map<i32, List<u8>>(), saddled: Map<i32, bool>(), horse_flags: Map<i32, u8>(), cats: none, frogs: none, dimensions: List<i32>(), sections: -1 }
 }
 
 /// Whether 1.21.4's client has to be told the first speed of a new entity of type `kind`. A client

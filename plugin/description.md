@@ -18,7 +18,7 @@ What an older game doesn't know is shown as the closest thing it has, under its 
 
 ## Newer textures on older clients
 
-With a small resource pack, players on 1.14 and newer see every newer item as itself, and some to many of the newer blocks. On 1.9 to 1.13.2 it is most items that aren't blocks. The server gets the textures from Mojang on its first start and hands the packs out itself, with nothing for you to set up. [More about it](https://github.com/TrygveDev/refract/blob/main/plugin/README.md#newer-textures).
+With a small resource pack, players on 1.14 and newer see every newer item as itself, and some to many of the newer blocks. On 1.9 to 1.13.2 it is nearly every newer item, but a block or food is an older one while the player holds it. The server gets the textures from Mojang on its first start and hands the packs out itself, with nothing for you to set up. [More about it](https://github.com/TrygveDev/refract/blob/main/plugin/README.md#newer-textures).
 
 **Players on 1.8 turn it on themselves**, because of a bug in Minecraft 1.8's own client (1.8.7 to 1.8.9, fixed by Mojang in 1.9). The game crashes when a player accepts any server's resource pack and has no folder named `server-resource-packs` in the game folder. A message in the chat explains how to make that folder and lets each player choose. You can turn the message off.
 

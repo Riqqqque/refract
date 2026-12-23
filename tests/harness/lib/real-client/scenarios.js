@@ -3,11 +3,15 @@
 import { showEntities } from './entities.js'
 import { clickAll } from './clicks.js'
 import { showGallery } from './gallery.js'
+import { hears, playSounds } from './heard.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
 import { tour } from './tour.js'
 
-/** Looks around, says something, walks a little and stays for a minute. */
-export async function join (t, { stayMs = 60000 } = {}) {
+/**
+ * Looks around, says something, walks a little and stays for a while. A server sends a keep-alive every 15 seconds, and throws out
+ * who hasn't answered one by the next. A client leaves when nothing has come for 30. So 35 seconds see both.
+ */
+export async function join (t, { stayMs = 35000 } = {}) {
   await t.check('stand in the world', async () => {
     await t.stand([0.5, 0, 0.5], [6, 0, 6])
     await t.sleep(2000)
@@ -236,11 +240,11 @@ async function showItems (t, items, names) {
 }
 
 /**
- * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, clicks, blocks, on, items, names, steps, shots }`,
+ * A scene somebody asked for. `scene` is `{ world, own, commands, gallery, clicks, blocks, on, items, names, sounds, steps, shots }`,
  * each part optional and played in that order. See docs/dev/REAL_CLIENTS.md.
  */
 export function sceneFrom (scene) {
-  const known = ['world', 'beside', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'steps', 'shots']
+  const known = ['world', 'beside', 'operator', 'subtitles', 'own', 'commands', 'gallery', 'clicks', 'entities', 'blocks', 'on', 'items', 'names', 'sounds', 'steps', 'shots']
   const odd = Object.keys(scene).filter(k => !known.includes(k))
   if (odd.length) throw new Error(`a scene has no ${odd.join(', ')}; it has ${known.join(', ')}`)
   const before = (scene.commands ?? []).map(command => ({ command }))
@@ -253,6 +257,7 @@ export function sceneFrom (scene) {
     if (scene.entities) await showEntities(t, scene.entities)
     if (scene.blocks) await showBlocks(t, scene.blocks, scene.on ?? 'grass_block')
     if (scene.items) await showItems(t, scene.items, scene.names)
+    if (scene.sounds) await playSounds(t, scene.sounds)
     await play(t, steps)
   }
 }
@@ -262,14 +267,18 @@ const BUTTONS = { left: 1, right: 3 }
 /** Plays steps one after another. The first key of a step says what it does. */
 async function play (t, steps) {
   const { display, client, server } = t
+  // Where in the client's log the last thing was done that can make a sound.
+  let from = 0
   for (const [i, step] of steps.entries()) {
     const [kind] = Object.keys(step)
+    if (!['wait', 'shot', 'hears'].includes(kind)) from = client.lines.length
     await t.check(`step ${i + 1}: ${JSON.stringify(step).slice(0, 120)}`, async (notes) => {
       switch (kind) {
         case 'command': server.command(step.command.replaceAll('{player}', t.name)); await t.sleep(100); break
         case 'stand': await t.stand(step.stand, step.look); break
         case 'wait': await t.sleep(step.wait); break
         case 'shot': t.shot(step.shot); break
+        case 'hears': notes.heard = await hears(t, step.hears, from, step.within); break
         case 'key': display.key(step.key); await t.sleep(300); break
         case 'hold': display.keyDown(step.hold); await t.sleep(step.ms); display.keyUp(step.hold); break
         case 'press': (BUTTONS[step.press] ? display.buttonDown(BUTTONS[step.press]) : display.keyDown(step.press)); break

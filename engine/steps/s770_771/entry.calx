@@ -5,8 +5,8 @@
 /// Unknown packets: a packet the step doesn't name is forwarded as it is when both sides have a
 /// packet of that name (the engine's default), and unhandled otherwise. Every packet 1.21.6's
 /// server can send and 1.21.5's client can send is covered (`covers_every_packet`). The packets
-/// 1.21.5 has no counterpart for are dialogs (`show_dialog`, `clear_dialog`) and the locator bar
-/// (`tracked_waypoint`); they only inform the client, so they are dropped.
+/// 1.21.5 has no counterpart for are dialogs (`show_dialog`, `clear_dialog`), which are asked in the
+/// chat (`dialogs`), and the locator bar (`tracked_waypoint`), which only informs the client and is dropped.
 ///
 /// Registry IDs are mapped in every packet that carries them: block states, blocks, items,
 /// entity types, attributes, sounds, jukebox songs, statistics and command argument types.
@@ -18,6 +18,7 @@ import state.{Bound, Dir, State}
 import step.{Step, Table}
 import steps.s770_771.clientbound.{Advancements, BlockAction, BlockChange, Chunk, ContainerContent, ContainerSetSlot, EntityMetadata, Explode, LevelEvent, LevelParticles, MerchantOffers, MultiBlockChange, PlaceGhostRecipe, RecipeBookAdd, RemoveEntities, SetCursorItem, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, Statistics, StepBy, StopSound, SyncEntityPosition, UpdateAttributes, UpdateRecipes}
 import steps.s770_771.commands.{Commands}
+import steps.s770_771.dialogs.{Answer, ClearDialog, Links, ShowDialog, StartConfiguration}
 import steps.s770_771.registries.{RegistryData, UpdateTags}
 import steps.s770_771.serverbound.{ContainerClick, PlayerCommand, SetCreativeModeSlot}
 import steps.s770_771.store.{Store, new_store}
@@ -37,9 +38,14 @@ pub fn step() -> Step {
     t.discard(down, config, cb, "clear_dialog")
 
     // Clientbound play: packets 1.21.5 doesn't have.
-    t.discard(down, play, cb, "show_dialog")
-    t.discard(down, play, cb, "clear_dialog")
+    t.custom<ShowDialog>(down, play, cb, "show_dialog")
+    t.custom<ClearDialog>(down, play, cb, "clear_dialog")
     t.discard(down, play, cb, "tracked_waypoint")
+
+    // Clientbound: what a dialog needs besides.
+    t.custom<Links>(down, config, cb, "server_links")
+    t.custom<Links>(down, play, cb, "server_links")
+    t.custom<StartConfiguration>(down, play, cb, "start_configuration")
 
     // Clientbound play: entities, whose type this step keeps.
     t.rewrite<SpawnEntity>(down, play, cb, "spawn_entity")
@@ -76,6 +82,8 @@ pub fn step() -> Step {
     t.rewrite<PlaceGhostRecipe>(down, play, cb, "craft_recipe_response")
 
     // Serverbound play.
+    t.custom<Answer>(down, play, sb, "chat_command")
+    t.custom<Answer>(down, play, sb, "chat_command_signed")
     t.custom<PlayerCommand>(down, play, sb, "entity_action")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")

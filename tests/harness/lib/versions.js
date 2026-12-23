@@ -90,6 +90,8 @@ const CORRECTIONS = [
     for (const f of step[1]) if (f.type === 'vec3f') f.type = 'vec3f64'
     for (const name of ['yaw', 'pitch']) field(step, name).type = 'i8'
   }],
+  // The bot stopped sending anything at the first checksum above 127.
+  [774, 774, (types, play, says) => { field(says.packet_chat_command_signed, 'checksum').type = 'u8' }],
   [773, 779, types => { field(parts(types).bees, 'bees').type[1].type[1].unshift({ name: 'entityType', type: 'varint' }) }],
   [775, 779, types => { for (const name of ['damage_resistant', 'provides_banner_patterns']) parts(types)[name] = 'IDSet' }],
   [775, 779, types => { field(parts(types).blocks_attacks, 'bypassedBy').type = ['option', 'IDSet'] }],
@@ -100,7 +102,7 @@ const CORRECTIONS = [
 ]
 
 function correct (protocol, json) {
-  for (const [first, last, mend] of CORRECTIONS) if (protocol >= first && protocol <= last) mend(json.types, json.play.toClient.types)
+  for (const [first, last, mend] of CORRECTIONS) if (protocol >= first && protocol <= last) mend(json.types, json.play.toClient.types, json.play.toServer.types)
 }
 // The bots read minecraft-data's own objects.
 for (const version of ['1.17.1', '1.18.1', '1.18.2', '1.19', '1.19.2', '1.19.3', '1.19.4', '1.20.1', '1.20.2', '1.20.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.8', '1.21.9', '1.21.11', '26.1']) {

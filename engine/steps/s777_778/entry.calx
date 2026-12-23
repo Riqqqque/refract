@@ -16,12 +16,12 @@ module steps.s777_778.entry
 
 import state.{Bound, Dir, State}
 import step.{Step, Table}
-import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
+import steps.s777_778.clientbound.{ActionsDone, AddEntityMotion, AddTransientBlock, Advancements, AwardStats, BlockAction, BlockChange, BlockEntityData, Chunk, ChunkBiomes, ContainerContent, ContainerSetSlot, DebugBlockValue, DebugChunkValue, DebugEntityValue, DebugEvent, EntityMetadata, Explode, LevelEvent, LevelParticles, Login, MerchantOffers, MoveEntityPos, MoveEntityPosRot, MultiBlockChange, OpenScreen, PlaceGhostRecipe, PlayerChat, RecipeBookAdd, RemoveEntities, RemoveMobEffect, Respawn, SetCursorItem, SetData, SetEquipment, SetHeldSlot, SetPlayerInventory, Sound, SoundEntity, SpawnEntity, SyncEntityPosition, Teams, Transfer, UnloadChunk, UpdateMobEffect, UpdateRecipes}
 import steps.s777_778.commands.{Commands}
 import steps.s777_778.login.{LoginFinished, ProxyLogin}
 import steps.s777_778.packs.{Answer, Click, Offer, OtherPack, PackGone, Told}
 import steps.s777_778.registries.{RegistryData, UpdateTags}
-import steps.s777_778.serverbound.{Arrived, ContainerClick, Move, PlayerAction, SetCreativeModeSlot, Stay, UseItemOn}
+import steps.s777_778.serverbound.{Arrived, ContainerClick, ContainerClose, Move, PlayerAction, SetCarriedItem, SetCreativeModeSlot, Stay, UseItemOn}
 import steps.s777_778.store.{Store, new_store, serve}
 import types.text.{NEW_FORM_FROM}
 import types.text_packets.{OneText, ShowDialog, texts}
@@ -82,6 +82,7 @@ pub fn step() -> Step {
     t.rewrite<ContainerSetSlot>(down, play, cb, "set_slot")
     t.rewrite<SetCursorItem>(down, play, cb, "set_cursor_item")
     t.rewrite<SetPlayerInventory>(down, play, cb, "set_player_inventory")
+    t.custom<SetHeldSlot>(down, play, cb, "held_item_slot")
     t.rewrite<SetEquipment>(down, play, cb, "entity_equipment")
     t.rewrite<MerchantOffers>(down, play, cb, "trade_list")
     t.rewrite<Advancements>(down, play, cb, "advancements")
@@ -124,6 +125,8 @@ pub fn step() -> Step {
     t.rewrite<UseItemOn>(down, play, sb, "block_place")
     t.rewrite<SetCreativeModeSlot>(down, play, sb, "set_creative_slot")
     t.rewrite<ContainerClick>(down, play, sb, "window_click")
+    t.custom<SetCarriedItem>(down, play, sb, "held_item_slot")
+    t.custom<ContainerClose>(down, play, sb, "close_window")
     t.rewrite<Move>(down, play, sb, "position")
     t.rewrite<Move>(down, play, sb, "position_look")
     t.custom<Stay>(down, play, sb, "look")

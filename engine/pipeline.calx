@@ -81,7 +81,7 @@ import version.{CONFIGURATION_FROM, describe, index_in, path, step_name}
 import types.parts.{Parts}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
-import wire.{NO_LIMIT, Position, Reader, WireError, Writer}
+import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
 
 /// What a translator does about packets its chain doesn't handle.
 pub enum Mode {
@@ -211,6 +211,8 @@ struct Routes {
     // For each table, by the ID a packet enters with: the ID it leaves with, or -1 if it can't
     // just be forwarded.
     fast: List<List<i32>>
+    // For each table: where a packet that is at a node next meets something that happens to it.
+    legs: List<Legs>
     // The mobs the client only has stand-ins for, if there are any.
     stand_ins: StandIns?
     // The packets with the player's stacks, if the client can't keep all of one (`whole`).
@@ -278,6 +280,61 @@ fn build_fast(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<
         }
     }
     return fast
+}
+
+// For one table, where a packet with an ID at a node is the next time something happens to it: a step that changes it or drops
+// it, a trigger, or the chain's end. A chain has up to fifty steps, and most of them leave most packets alone. Going past those
+// one by one reads each step's own table, and with many players on a server none of that is still in the processor's cache.
+struct Legs {
+    // By node: where its packets begin in `to`, and at the end how long `to` is.
+    rows: List<i32>
+    // The node times 65536 and the ID there.
+    to: List<i32>
+}
+
+impl Legs {
+    // The node and the ID there, or none for an ID the node doesn't have.
+    fn next(self, node: usize, id: i32) -> (usize, i32)? {
+        let row = self.rows[node]
+        if id < 0 or id >= self.rows[node + 1usize] - row { return none }
+        let leg = self.to[usize.wrap(row + id)]
+        return some((usize.wrap(leg >> 16), leg & 0xFFFF))
+    }
+}
+
+fn build_legs(nodes: List<Shared<Node>>, steps: List<Shared<StepHops>>) -> List<Legs> {
+    var all = List<Legs>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let t = table_index(state, bound)
+            let clientbound = bound == Bound.Clientbound
+            var rows = List<i32>()
+            var size = 0
+            for node in nodes {
+                rows.push(size)
+                size += i32.wrap(node.value.names[t].len())
+            }
+            rows.push(size)
+            var to: List<i32> = [0; usize.wrap(size)]
+            // From the end the packets leave at, so that where the next node leads is known.
+            for i in 0usize..nodes.len() {
+                let node = if clientbound { i } else { nodes.len() - 1usize - i }
+                let next = if i == 0usize { node } else if clientbound { node - 1usize } else { node + 1usize }
+                let row = usize.wrap(rows[node])
+                for id in 0usize..nodes[node].value.names[t].len() {
+                    to[row + id] = i32.wrap((node << 16) | id)
+                    if i == 0usize or nodes[node].value.triggers[t][id] != Trigger.None { continue }
+                    let k = if clientbound { next } else { node }
+                    let far = steps[k].value.tables[t][id].dest_id
+                    if far >= 0 and is_forward(steps[k].value.tables[t][id].action) {
+                        to[row + id] = to[usize.wrap(rows[next] + far)]
+                    }
+                }
+            }
+            all.push(Legs { rows: rows, to: to })
+        }
+    }
+    return all
 }
 
 /// Why a translator couldn't be made.
@@ -556,7 +613,8 @@ impl Atlas {
                 fast[play][usize.wrap(id)] = -1
             }
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
+        let legs = build_legs(nodes, steps)
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, steady: steadied, checksums: summed, sounds: sounds, mounts: ridden, in_stages: in_stages, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -965,7 +1023,7 @@ impl Translator {
 
     fn route(mut self, way: Bound, id: i32, body: List<u8>, out: mut Output) -> Routed {
         if let far = self.begin_packet(way, id, mut out) { return Routed.Forward(far) }
-        var copy = self.buffer()
+        var copy = self.room(body.len())
         copy.extend(body)
         self.translate_body(way, id, copy, mut out)
         return Routed.Translated
@@ -1112,6 +1170,16 @@ impl Translator {
             self.send_all(told.after, mut out)
             if let at = told.ask { out.digs.push(at) }
         }
+        self.dig_on(digs, mut out)
+    }
+
+    // Has the server dig on at a block the client has broken at one click.
+    fn dig_on(mut self, digs: DigSpeeds, out: mut Output) {
+        let done = digs.rest(mut self.digger)
+        self.send_all(done, mut out)
+        let next = digs.turn(mut self.digger)
+        for body in next.digs { out.push(Bound.Serverbound, digs.dig, body) }
+        self.send_all(next.shown, mut out)
     }
 
     // Looks for clicks on mobs among the packets that go to the server, and gives the client back what its
@@ -1126,7 +1194,7 @@ impl Translator {
             let packet = out.to_server[i]
             var r = Reader.new(out.body(packet))
             // One that can't be read is the server's to refuse.
-            let ok(told) = clicks.follow(mut self.hands, packet.id, mut r) else continue
+            let ok(told) = clicks.follow(mut self.hands, self.known, packet.id, mut r) else continue
             for p in told {
                 self.hops_left = MAX_HOPS
                 self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
@@ -1391,9 +1459,7 @@ impl Translator {
         }
         self.send_all(told.after, mut out)
         if let at = told.ask { out.digs.push(at) }
-        if let finish = told.finish {
-            if self.server_state(Bound.Serverbound) == State.Play { out.push(Bound.Serverbound, digs.dig, finish) }
-        }
+        if self.server_state(Bound.Serverbound) == State.Play { self.dig_on(digs, mut out) }
     }
 
     // Tells the host when the server has to move what the player rides. Gives the body back.
@@ -1506,8 +1572,16 @@ impl Translator {
         return List<u8>()
     }
 
+    // The same with room for what `n` bytes become. A large one is made for its packet and goes back to the heap after it.
+    fn room(mut self, n: usize) -> List<u8> {
+        if n < LARGE {
+            return self.buffer()
+        }
+        return roomy(n)
+    }
+
     fn recycle(mut self, buffer: own List<u8>) {
-        if self.pool.len() < 16usize {
+        if self.pool.len() < 16usize and buffer.capacity() < LARGE {
             var b = buffer
             b.clear()
             self.pool.push(b)
@@ -1627,6 +1701,17 @@ impl Translator {
         loop {
             let state = self.session.state(node, way)
             let t = table_index(state, way)
+            // While all of the chain is in one state, the nodes where nothing happens can be passed over. Each still counts.
+            if self.session.aligned(way) {
+                if let (there, as_id) = self.routes.value.legs[t].next(node, id) {
+                    let past = i32.wrap(if clientbound { node - there } else { there - node })
+                    if past < self.hops_left {
+                        self.hops_left -= past
+                        node = there
+                        id = as_id
+                    }
+                }
+            }
             if id < 0 or usize.wrap(id) >= self.routes.value.nodes[node].value.names[t].len() {
                 let protocol = self.routes.value.nodes[node].value.protocol
                 self.problem(mut out, ProblemKind.UnknownPacket, String(""), node, way, state, id, "protocol {protocol} has no {bound_name(way)} packet with ID {id} in state {state_name(state)}")
@@ -1759,7 +1844,8 @@ impl Translator {
         let lo_node = if client_side(dir) == Side.Lo { k } else { k + 1usize }
         let hi_node = if client_side(dir) == Side.Lo { k + 1usize } else { k }
         let call = Call { handler: hop.handler, lo: self.routes.value.steps[k].value.lo, hi: self.routes.value.steps[k].value.hi, dir: dir, bound: way, state: state, lo_serverbound: self.session.state(lo_node, Bound.Serverbound), lo_clientbound: self.session.state(lo_node, Bound.Clientbound), hi_serverbound: self.session.state(hi_node, Bound.Serverbound), hi_clientbound: self.session.state(hi_node, Bound.Clientbound), diagnose: self.diagnosing }
-        let io = self.session.run(k, Io { call: call, r: Reader.within(body, work), w: Writer.on(self.buffer()), effects: [], bytes: self.buffer(), fault: none })
+        let out_buffer = if hop.action == Action.Custom { self.buffer() } else { self.room(body.len()) }
+        let io = self.session.run(k, Io { call: call, r: Reader.within(body, work), w: Writer.on(out_buffer), effects: [], bytes: self.buffer(), fault: none })
         self.stats.handlers += 1
         if way == Bound.Serverbound {
             self.work_left = io.r.work_left()
@@ -1852,7 +1938,7 @@ impl Translator {
                     if far < 0 {
                         self.unknown_name(mut out, k, node, next, way, state, id)
                     } else {
-                        var copy = self.buffer()
+                        var copy = self.room(original.len())
                         copy.extend(original)
                         self.deliver(next, way, far, copy, depth + 1, mut out)
                     }
@@ -1901,10 +1987,8 @@ impl Translator {
     // Sends a packet a handler asked for, starting at node `node`, which is the side of the
     // handler's step the packet is headed for.
     fn send(mut self, node: usize, way: Bound, name: str, bytes: List<u8>, start: usize, end: usize, depth: i32, out: mut Output) {
-        var copy = self.buffer()
-        for i in start..end {
-            copy.push(bytes[i])
-        }
+        var copy = self.room(end - start)
+        copy.extend(bytes[start..end])
         self.send_owned(node, way, name, copy, depth, mut out)
     }
 

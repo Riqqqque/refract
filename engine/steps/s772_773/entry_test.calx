@@ -259,6 +259,38 @@ fn player_metadata_goes_back_to_its_old_places() {
 }
 
 @test
+fn a_copper_golem_is_a_small_iron_golem() {
+    var t = translator(State.Play)
+    // Entity 9, a copper golem (27): an iron golem (68) of 0.363 (attribute 25) with 12 health (19).
+    var w = Writer.new()
+    w.varint(9)
+    w.raw(from_hex(NO_UUID))
+    w.varint(27)
+    w.raw(from_hex("000000000000000000000000000000000000000000000000"))
+    w.u8(0)
+    w.raw(from_hex("00000000"))
+    let got = down(mut t, "spawn_entity", w)
+    assert(got[0] == "{cb("spawn_entity")}:09{NO_UUID}4400000000000000000000000000000000000000000000000000000000000000000000", "{got}")
+    let attributes = cb("entity_update_attributes")
+    assert(got[1] == "{attributes}:0901193fd73b645a1cac0800", "{got}")
+    // An iron golem with 12 of 100 health is full of cracks.
+    assert(got.any(|p| p == "{attributes}:090113402800000000000000"), "{got}")
+    // Twice as large on the server is twice as large here.
+    var a = Writer.new()
+    a.varint(9)
+    a.varint(1)
+    a.varint(25)
+    a.f64(2.0)
+    a.varint(0)
+    assert(down(mut t, "entity_update_attributes", a) == ["{attributes}:0901193fe73b645a1cac0800"])
+    // A golem's own entries (16, 17) go.
+    var m = Writer.new()
+    m.varint(9)
+    m.raw(from_hex("000000102101112001ff"))
+    assert(down(mut t, "entity_metadata", m) == ["{cb("entity_metadata")}:09000000ff"])
+}
+
+@test
 fn a_mannequin_keeps_only_what_an_armor_stand_shares() {
     var t = translator(State.Play)
     // Entity 9, a mannequin (82), shown as an armor stand (5).

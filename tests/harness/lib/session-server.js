@@ -12,13 +12,27 @@ export function profileFor (name) {
 }
 
 /**
- * Starts the server on 127.0.0.1:`port`. `refuse` names players it answers 204 for (vanilla's
- * "didn't join"). Every request is kept in `requests`: path, username and serverId.
+ * Starts the server on 127.0.0.1:`port`. With `keys` (chat-keys.js), Calcite takes its key for players' chat keys from here, when it
+ * is started with `args`. `refuse` names players it answers 204 for (vanilla's
+ * "didn't join"), and `profile` gives the profile of any other. Every request is kept in `requests`: path, username and
+ * serverId.
  */
-export function startSessionServer ({ port, refuse = [] }) {
+export function startSessionServer ({ port, refuse = [], profile = profileFor, keys }) {
   const requests = []
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1')
+    const json = body => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+    if (keys && url.pathname === '/keys') return json({ profilePropertyKeys: [], playerCertificateKeys: [{ publicKey: keys.publicKey }] })
+    if (keys && url.pathname === '/discovery') {
+      return json({
+        environment: 'test',
+        discovery: {
+          session: { endpoints: { verify: { uri: `http://127.0.0.1:${port}/session/minecraft/hasJoined` } } },
+          authentication: { endpoints: { getPublicKeys: { uri: `http://127.0.0.1:${port}/keys`, validUris: [] } } },
+          player: null
+        }
+      })
+    }
     const username = url.searchParams.get('username')
     const serverId = url.searchParams.get('serverId')
     requests.push({ path: url.pathname, username, serverId })
@@ -30,13 +44,14 @@ export function startSessionServer ({ port, refuse = [] }) {
       res.writeHead(204).end()
       return
     }
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(profileFor(username)))
+    json(profile(username))
   })
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => {
       resolve({
         url: `http://127.0.0.1:${port}/session/minecraft/hasJoined`,
+        args: [`-Dminecraft.api.discovery.host=http://127.0.0.1:${port}/discovery`],
         requests,
         close: () => new Promise((r) => server.close(() => r()))
       })

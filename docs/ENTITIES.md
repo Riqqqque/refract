@@ -19,9 +19,9 @@ if neither its width nor its height is more than 35 % off, so that aiming and hi
 
 | Client | Itself | Stand-in of its size | Stand-in of another size | Not shown |
 |---|---|---|---|---|
-| 1.8 to 1.8.9 | 71 | 68 | 24 | 0 |
-| 1.9 to 1.9.4 | 82 | 61 | 20 | 0 |
-| 1.10 to 1.10.2 | 85 | 62 | 16 | 0 |
+| 1.8 to 1.8.9 | 71 | 69 | 23 | 0 |
+| 1.9 to 1.9.4 | 82 | 62 | 19 | 0 |
+| 1.10 to 1.10.2 | 85 | 63 | 15 | 0 |
 | 1.11 to 1.11.2 | 91 | 61 | 11 | 0 |
 | 1.12 to 1.12.2 | 93 | 59 | 11 | 0 |
 | 1.13 to 1.13.2 | 102 | 54 | 7 | 0 |
@@ -71,8 +71,8 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Cherry Boat | 1.38 × 0.56 | 1.19.4 | Oak Boat (1.8 to 1.19.3) | yes |
 | Cherry Boat with Chest | 1.38 × 0.56 | 1.19.4 | Oak Boat (1.8 to 1.18.2); Oak Boat with Chest (1.19 to 1.19.3) | yes |
 | Cod | 0.5 × 0.3 | 1.13 | Silverfish (1.8 to 1.12.2) | yes |
-| Copper Golem | 0.49 × 0.98 | 1.21.9 | Bat (1.8 to 1.10.2); Vex (1.11 to 1.21.8) | yes |
-| Creaking | 0.9 × 2.7 | 1.21.2 | Skeleton, **0.6 × 1.95** (1.8 to 1.8.9); Skeleton, **0.6 × 1.99** (1.9 to 1.10.2); Wither Skeleton (1.11 to 1.21.1) | yes |
+| Copper Golem | 0.49 × 0.98 | 1.21.9 | Bat (1.8 to 1.10.2); Vex (1.11 to 1.20.4); Iron Golem (1.20.5 to 1.21.8) | yes |
+| Creaking | 0.9 × 2.7 | 1.21.2 | Skeleton (1.8 to 1.10.2); Wither Skeleton (1.11 to 1.21.1) | yes |
 | Cushion | 1 × 0.25 | 26.3 | a Falling Block of a carpet in its color, a quarter as high and clicked a whole block high, with an invisible seat (1.8 to 1.19.3); a Block Display of a carpet in its color, four times as high as a carpet (1.19.4 to 26.2) |  |
 | Dark Oak Boat | 1.38 × 0.56 | 1.9 | Oak Boat (1.8 to 1.8.9) |  |
 | Dark Oak Boat with Chest | 1.38 × 0.56 | 1.19 | Oak Boat (1.8 to 1.18.2) | yes |
@@ -121,7 +121,7 @@ bold. **Name** says whether the player reads the real name when they aim at it, 
 | Pufferfish | 0.7 × 0.7 | 1.13 | Squid, **0.95 × 0.95** (1.8 to 1.8.9); Squid (1.9 to 1.12.2) | yes |
 | Ravager | 1.95 × 2.2 | 1.14 | Iron Golem, **1.4 × 2.9** (1.8 to 1.8.9); Iron Golem, **1.4 × 2.7** (1.9 to 1.13.2) | yes |
 | Salmon | 0.7 × 0.4 | 1.13 | Silverfish, **0.4 × 0.3** (1.8 to 1.12.2) | yes |
-| Shulker | 1 × 1 | 1.9 | Pig (1.8 to 1.8.9) | yes |
+| Shulker | 1 × 1 | 1.9 | Magma Cube (1.8 to 1.8.9) | yes |
 | Shulker Bullet | 0.31 × 0.31 | 1.9 | Snowball (1.8 to 1.8.9) |  |
 | Sniffer | 1.9 × 1.75 | 1.19.4 | Cow, **0.9 × 1.3** (1.8 to 1.8.9); Cow, **0.9 × 1.4** (1.9 to 1.9.4); Polar Bear, **1.3 × 1.4** (1.10 to 1.13.2); Polar Bear, **1.4 × 1.4** (1.14 to 1.19.3) | yes |
 | Spectral Arrow | 0.5 × 0.5 | 1.9 | Arrow (1.8 to 1.8.9) |  |
@@ -204,7 +204,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 |---|---|
 | Acacia Boat | shaking over bubbles (1.8 to 1.8.9) |
 | Acacia Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
-| Allay | dancing, what it holds (1.8 to 1.18.2) |
+| Allay | dancing (1.8 to 1.18.2); what it holds (1.8 to 1.10.2) |
 | Area Effect Cloud | size, particle (1.8 to 1.8.9) |
 | Armadillo | rolling up (1.8 to 1.20.4) |
 | Axolotl | baby, colour, playing dead (1.8 to 1.16.5) |
@@ -219,7 +219,7 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Camel Husk | dash, sitting (1.8 to 1.19.2) |
 | Cherry Boat | shaking over bubbles (1.8 to 1.12.2) |
 | Cherry Boat with Chest | shaking over bubbles (1.8 to 1.12.2) |
-| Copper Golem | weathering, handling items, what it holds (1.8 to 1.21.8) |
+| Copper Golem | weathering, handling items (1.8 to 1.21.8); what it holds (1.8 to 1.10.2, 1.20.5 to 1.21.8) |
 | Creaking | glowing eyes, falling apart (1.8 to 1.21.1) |
 | Cushion | three quarters of its height (1.8 to 1.19.3) |
 | Dark Oak Boat | shaking over bubbles (1.8 to 1.8.9) |
@@ -227,8 +227,8 @@ These are themselves, but their game is older than the look or the behaviour, so
 | Dolphin | baby (1.8 to 1.12.2) |
 | Drowned | shaking before it is a drowned, shaking before it is a frostbite (1.8 to 1.12.2) |
 | Evoker | celebrating, casting (1.8 to 1.10.2) |
-| Fox | colour, sitting, sleeping and pouncing, what it holds (1.8 to 1.13.2) |
-| Frog | baby, colour, tongue (1.8 to 1.18.2) |
+| Fox | colour, what it holds (1.8 to 1.13.2) |
+| Frog | baby, tongue (1.8 to 1.18.2) |
 | Frostbite | shaking before it is a drowned (1.8 to 1.12.2); shaking before it is a frostbite (1.8 to 26.3) |
 | Glow Squid | baby, going dark when hit (1.8 to 1.16.5) |
 | Goat | missing horn (1.8 to 1.16.5) |

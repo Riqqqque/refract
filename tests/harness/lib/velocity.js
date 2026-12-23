@@ -34,19 +34,20 @@ export async function velocityJar () {
   return file
 }
 
-/** The settings that differ from Velocity's own, all on 127.0.0.1 and in offline mode, as the bots
- * have no accounts and no keys from Mojang. */
-export function velocityConfig ({ port, backendPort, forwarding }) {
+/** The settings that differ from Velocity's own, all on 127.0.0.1. `servers` are the names and ports of the servers behind it,
+ * and a player comes to the first. The bots have no accounts and no keys from Mojang, so it is in offline mode, or in
+ * online mode with a session service of our own. */
+export function velocityConfig ({ port, servers, forwarding, onlineMode = false }) {
   return `config-version = "2.9"
 bind = "127.0.0.1:${port}"
-online-mode = false
+online-mode = ${onlineMode}
 force-key-authentication = false
 player-info-forwarding-mode = "${forwarding}"
 forwarding-secret-file = "forwarding.secret"
 
 [servers]
-calcite = "127.0.0.1:${backendPort}"
-try = ["calcite"]
+${Object.entries(servers).map(([name, at]) => `${name} = "127.0.0.1:${at}"`).join('\n')}
+try = ["${Object.keys(servers)[0]}"]
 
 [forced-hosts]
 
@@ -59,18 +60,19 @@ port = ${port}
 `
 }
 
-/** Starts Velocity in a throwaway folder. `forwarding` is `modern`, `legacy` or `none`. */
-export async function startVelocity ({ port, backendPort, secret, forwarding = 'modern', java = process.env.REFRACT_JAVA || 'java', copyLogTo }) {
+/** Starts Velocity in a throwaway folder. `forwarding` is `modern`, `legacy` or `none`. With `sessionServer`, the address
+ * of a stand-in for Mojang's session service, it is in online mode and asks that one who a player is. */
+export async function startVelocity ({ port, backendPort, servers = { calcite: backendPort }, sessionServer, secret, forwarding = 'modern', java = process.env.REFRACT_JAVA || 'java', copyLogTo }) {
   const jar = await velocityJar()
   await assertFree([port])
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-velocity-'))
-  fs.writeFileSync(path.join(dir, 'velocity.toml'), velocityConfig({ port, backendPort, forwarding }))
+  fs.writeFileSync(path.join(dir, 'velocity.toml'), velocityConfig({ port, servers, forwarding, onlineMode: Boolean(sessionServer) }))
   fs.writeFileSync(path.join(dir, 'forwarding.secret'), secret)
   // Velocity counts its installations through bStats unless this says no.
   fs.mkdirSync(path.join(dir, 'plugins', 'bStats'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'plugins', 'bStats', 'config.txt'), 'enabled=false\nserver-uuid=00000000-0000-0000-0000-000000000000\nlog-errors=false\n')
   const logFile = path.join(dir, 'harness-velocity.log')
-  const proc = startProcess(java, ['-Xms64M', '-Xmx384M', '-jar', jar], { cwd: dir, logFile, label: 'velocity' })
+  const proc = startProcess(java, ['-Xms64M', '-Xmx384M', ...(sessionServer ? [`-Dmojang.sessionserver=${sessionServer}`] : []), '-jar', jar], { cwd: dir, logFile, label: 'velocity' })
   let stopping = null
   const stop = () => {
     stopping ??= (async () => {

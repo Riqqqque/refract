@@ -20,9 +20,10 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 248 of the 713 blocks it lacks as themselves, 1.14.4 240 of 635,
-  1.16.5 207 of 548, 1.18.2 160 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and the games before
-  1.13 about 50 of 900, because they have few states to spare. *Measured.* Which blocks, and why not the others, is in
+- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, 1.14.4 242 of 635,
+  1.16.5 208 of 548, 1.18.2 161 of 413, 1.20.1 114 of 308, 1.21.1 71 of 251, 1.21.11 44 of 145, 26.3 16 of 25, and the games before
+  1.13 between 50 and 60 of 900, because they have few states to spare. Up to 1.13.2 none is left that anything newer could use
+  ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
   [BLOCK_LOOKS](../BLOCK_LOOKS.md).
 - **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
   block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
@@ -30,8 +31,6 @@ Take an entry out in the pull request that fixes it, and add what you find. What
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
 - **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
-- **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
-  front is the proxy's.
 - **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
   Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
 - **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
@@ -48,7 +47,8 @@ packets. What is left:
   a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
 - **A brush makes a mooshroom vanish** for the player who clicks it, up to 1.12.2: the game shears it, and takes the mooshroom away
   before the server has made a cow of it. It is back when the player has been away. *Seen in Mojang's own client.* Everything else a stand-in does
-  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed.
+  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed. So is what anything does to a mob
+  that is shown as another, but for the hearts 1.8 shows for half a minute over a strider fed wheat.
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
 - **A rare newer item has a colored name in the list on a closed box** on 1.20.5 to 1.21.11, where the game writes them all in one
   color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.
@@ -66,16 +66,14 @@ packets. What is left:
 
 ### Blocks
 
-- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
-  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
-  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
-  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
     torch. One click is enough, where 26.4.1 wants the button held, and the server is through on its own time. *Measured* with bots (`one-click`).
-    Until then a block that takes it more than 1.5 seconds is in sight again, and flickers for a player who holds the button. To want the
-    button held, the engine would have to tell one click from a held button, which clicks again every six ticks once the block is back.
+    Until then a block that takes it more than 1.5 seconds is in sight again, and a player who holds the button digs it as on 26.4.1 (*seen* in Mojang's own
+    1.8.9, 1.12.2, 1.16.5, 1.19.2, 1.20.4 and 1.21.1, scene `button-held.json`). What
+    goes as something without any hardness, such as a lantern as a torch, flickers. To want the button held, the engine would have to
+    tell one click from a held button, which clicks again every six ticks once the block is back.
     No speed helps against a hardness of 0, only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
     pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
@@ -166,7 +164,7 @@ out. All *read in the client's files* unless it says otherwise.
 - **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
   `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
   with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
-- **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
+- **Mojang's own client behind a Velocity** is not tried, and neither is a real account. Bots on every version from 1.13 are, with a login service of ours
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.

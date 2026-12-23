@@ -185,11 +185,64 @@ fn a_sheep_gets_its_color_and_a_pig_its_saddle_again() ! Error {
         assert(bare.len() == 2usize and put_on.len() == 1usize and saddled.len() == 2usize)
         assert(saddled[1] == put_on[0] and bare[1] != saddled[1], "{client}: {bare} {put_on} {saddled}")
     }
+    // A goat is a sheep that no dye colors.
+    for (client, plain) in [(47, "10007f"), (340, "0d0000ff"), (404, "0d0000ff"), (498, "0f0000ff"), (578, "100000ff")] {
+        var t = try session(client)
+        spawn(mut t, client, "goat")
+        let given = give(mut t, client, 0, old_item("orange_dye"), 5)
+        let again = click(mut t, client, 0)
+        assert(again.len() == 2usize and again[0] == given[0], "{client}: {again}")
+        assert(again[1].starts_with("entity_metadata") and again[1].ends_with(plain), "{client}: {again}")
+    }
     // From 1.16 on the game leaves the sheep alone.
     var t = try session(754)
     spawn(mut t, 754, "sheep")
     let given = give(mut t, 754, 0, candle, 2)
     assert(click(mut t, 754, 0) == given)
+}
+
+@test
+fn a_mob_shown_as_another_takes_nothing() ! Error {
+    // Wheat for a strider or a camel that is a cow or a horse, a bone for a fox that is a wolf, and fish for an armadillo that is an ocelot.
+    for (client, mob, item, itself) in [(47, "strider", "wheat", "cow"), (340, "fox", "bone", "wolf"), (404, "fox", "bone", "wolf"), (578, "strider", "bucket", "cow"), (754, "goat", "shears", "sheep"), (758, "camel", "wheat", "horse"), (765, "armadillo", "cod", "ocelot")] {
+        var t = try session(client)
+        let it = old_item(item)
+        let given = give(mut t, client, 2, it, 5)
+        select(mut t, client, 2)
+        spawn(mut t, client, mob)
+        let again = click(mut t, client, 0)
+        assert(again == given, "{client}: {given} but {again}")
+        // The game does right by its own mobs.
+        spawn(mut t, client, itself)
+        assert(click(mut t, client, 0).is_empty(), "{client}")
+    }
+    // A plain stack that the player has just put into the hotbar.
+    var t = try session(769)
+    let wheat = old_item("wheat")
+    spawn(mut t, 769, "nautilus")
+    let given = give(mut t, 769, 1, wheat, 5)
+    _ = give(mut t, 769, 1, wheat, 0)
+    var w = Writer.new()
+    w.varint(0)
+    w.varint(0)
+    w.i16(37)
+    w.u8(0)
+    w.varint(0)
+    w.varint(1)
+    w.i16(37)
+    w.varint(5)
+    w.varint(old_item_on("wheat", 769))
+    w.varint(0)
+    w.varint(0)
+    w.varint(0)
+    _ = up(mut t, 769, "window_click", w)
+    select(mut t, 769, 1)
+    assert(click(mut t, 769, 0) == given)
+}
+
+// A client's number of an item it has.
+fn old_item_on(name: str, client: i32) -> i32 {
+    return load().compose(load().chain(SERVER, client)!, Registry.Item)!.get(old_item(name))!
 }
 
 // The server's number of an item every client has.

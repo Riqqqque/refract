@@ -37,10 +37,12 @@ const COMPONENTS_FROM: i32 = 393
 
 /// What a player rides and its kind's most health (`createAttributes` of the 26.4.1 jar), and the first
 /// client protocol whose own game has it so. The horses are of a horse's kind up to 1.10.2, and a zombie
-/// horse had 15 up to 1.21.10 (the jars). The others are stand-ins before that protocol.
-const HEALTHS: [(str, f64, i32); 8] = [
+/// horse had 15 up to 1.21.10 (the jars). The others are stand-ins before that protocol. Nobody rides a copper golem,
+/// but an iron golem has cracks when it has little of its health left (`Crackiness.GOLEM`, 1.21.8 jar), and 12 of 100 is little.
+const HEALTHS: [(str, f64, i32); 9] = [
     ("camel", 32.0, 761),
     ("camel_husk", 32.0, 774),
+    ("copper_golem", 12.0, 773),
     ("happy_ghast", 20.0, 771),
     ("nautilus", 15.0, 774),
     ("skeleton_horse", 15.0, 315),

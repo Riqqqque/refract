@@ -37,6 +37,9 @@ export function outcome (reports, most = 30) {
   const clients = staged ? protocols.map(p => joined(all.filter(c => (c.protocol ?? c.client) === p), names)) : all
   const ok = reports.length > 0 && reports.every(r => r.ok)
   const lines = []
+  // online.js counts checks and names those that failed.
+  const counted = reports.filter(r => typeof r.passed === 'number')
+  for (const line of counted.flatMap(r => r.failed ?? [])) lines.push(String(line).slice(0, 300))
   if (staged) {
     const { problems, stale } = overview(clients)
     // Every stage that fails is played a second time, with the trace. One that passes then may be a rare fault or a busy machine.
@@ -59,6 +62,6 @@ export function outcome (reports, most = 30) {
   const of = (status) => stages.filter(s => s.status === status).length
   const again = clients.flatMap(c => (staged && c.traced?.stages) || []).filter(s => s.status === 'pass').length
   const known = stages.filter(s => ['known', 'unseen', 'fixed'].includes(s.status)).length
-  const counts = [`${protocols.length} version${protocols.length === 1 ? '' : 's'}`, stages.length && `${of('pass')} stage${of('pass') === 1 ? '' : 's'} passed`, of('fail') && `${of('fail')} failed${again ? `, ${again} of them only the first time` : ''}`, of('skipped') && `${of('skipped')} skipped`, known && `${known} with a known fault`]
+  const counts = [all.length && `${protocols.length} version${protocols.length === 1 ? '' : 's'}`, counted.length && `${counted.reduce((sum, r) => sum + r.passed, 0)} checks passed`, stages.length && `${of('pass')} stage${of('pass') === 1 ? '' : 's'} passed`, of('fail') && `${of('fail')} failed${again ? `, ${again} of them only the first time` : ''}`, of('skipped') && `${of('skipped')} skipped`, known && `${known} with a known fault`]
   return { ok, lines: cut, counts: counts.filter(Boolean).join(', ') }
 }

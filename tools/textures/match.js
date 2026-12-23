@@ -30,13 +30,16 @@ export const draws = carrier => about(carrier.block, carrier.facts).draws
 
 // How fast a tool digs: of stone, of iron, and a good one of diamond with a spell on it.
 const SPEEDS = [4, 6, 18]
-// The best there is, of netherite with every spell, by itself and with a beacon near.
-const BEST = [35, 49]
 
-// The first protocol whose client asks the server about each dig and puts back what it wasn't granted. A
-// block that breaks at a touch is asked for once, without a finish, so if the real one takes longer it never
-// breaks. For older clients the engine sends the finish (engine/steps/s758_759/digs.calx).
+// The first protocol whose client asks the server about each dig and puts back what it wasn't granted. A block that
+// breaks at a touch comes back until the server is through, which the engine has told it to be on its own time
+// (`clicked` in engine/dig_speed.calx). Older clients are shown it again only if that takes long.
 export const ASKS = 759
+
+// How many ticks a block may flicker like that, by hand or with a tool that is meant for it, of netherite with every spell
+// and with a beacon near as well.
+const FLICKERS = 20
+const BEST = [35, 49]
 
 // Ticks to dig a state with `tool`, or by hand without one. One that takes less than a tick breaks at a touch.
 function ticks (is, facts, tool, speed) {
@@ -53,8 +56,7 @@ function pace (real, facts, is, by, protocol, slowly) {
   if (real.hard < 0 || is.hard < 0) return real.hard === is.hard ? 0 : 3
   const tool = facts.dug[0]
   if (protocol >= ASKS && real.hard > 0) {
-    const all = ['pickaxe', 'axe', 'shovel', 'hoe', null]
-    if (all.some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > 1))) return 'quick'
+    if ([...facts.dug, null].some(t => [...SPEEDS, ...BEST].some(speed => ticks(is, by, t, speed) <= 1 && ticks(real, facts, t, speed) > FLICKERS))) return 'quick'
   }
   // By hand as well what is dug by hand.
   let slow = true
@@ -113,6 +115,23 @@ function hidden (outline, side) {
 
 /** How often a click on a look may go past its carrier. */
 export const PAST = 0.5
+// A button is there to be clicked, and the wall beside it opens no door.
+export const PRESSED = 0.15
+
+// Why `look` can't go on `carrier` by the space the two take, or nothing. It is the same for all carriers of one likeness.
+const likeness = c => [c.is.key, draws(c), !!c.only, about(c.block, c.facts).type === 'FireBlock'].join()
+function unlike (block, look, carrier, now, protocol) {
+  const how = way(look, carrier, protocol)
+  if (how !== 'whole' && how !== 'pieces') return how
+  const [real, is] = [look.is, carrier.is]
+  // Where the server has something and the client nothing, a step ends with a jerk back.
+  const [bump, before] = [apart(real.collision, is.collision), apart(real.collision, now.is.collision)]
+  if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
+  // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
+  // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
+  const past = missed(atRest(real), atRest(is))
+  if (past > (about(block.name, block.facts).type === 'ButtonBlock' ? PRESSED : PAST) && about(carrier.block, carrier.facts).type !== 'FireBlock') return 'shape'
+}
 
 /**
  * What it costs to show `look` of `block` on `carrier`, or the reason (a key of WHY) why it can't be.
@@ -123,20 +142,13 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   const { is, facts } = carrier
   const real = look.is
   const [mine, its] = [about(block.name, block.facts), about(carrier.block, facts)]
-  const how = way(look, carrier, protocol)
-  if (how !== 'whole' && how !== 'pieces') return how
+  const no = unlike(block, look, carrier, now, protocol)
+  if (no) return no
   if (carrier.only && !(mine.type === its.type && Object.entries(carrier.props).every(([k, v]) => carrier.free?.includes(k) || (look.props[k] ?? v) === v))) return 'shape'
   if (carrier.wet !== look.wet && carrier.wet !== now.wet) return 'shape'
-  // Where the server has something and the client nothing, a step ends with a jerk back.
-  const [bump, before] = [apart(real.collision, is.collision), apart(real.collision, now.is.collision)]
-  if (bump[0] > before[0] + 1e-6 || bump[1] > Math.max(before[1], 0.05) + 1e-6) return 'shape'
   // What the biome colors can't go on what is colored by something else.
   const tint = look.shape.tinted ? mine.tint : null
   if (tint && tint !== its.tint && (its.tint || tint === 'own')) return 'shape'
-  // A player clicks what they see. What goes past the carrier hits the block behind it, and digs that. How the stand-in
-  // does is no excuse, because that one looks like what it is. But for fire: up to 1.15.2 no game aims at one.
-  const past = missed(atRest(real), atRest(is))
-  if (past > PAST && its.type !== 'FireBlock') return 'shape'
   if (mine.climbs !== its.climbs) return 'shape'
   if (facts.friction !== block.facts.friction && now.facts.friction === block.facts.friction) return 'shape'
   // Redstone ore that is lit gives 9, and nobody lights a room with it.
@@ -151,12 +163,12 @@ export function cost (block, look, carrier, now, protocol, slowly = false) {
   if (carrier.by === 'two slabs') sum += 0.25
   if (carrier.turns) sum += 0.1
   if (is.moved) sum += real.moved ? 0 : 3
-  sum += 4 * Math.min(1, past + apart(real.outline, is.outline)[1]) + 8 * volume(bump)
+  sum += 4 * Math.min(1, missed(atRest(real), atRest(is)) + apart(real.outline, is.outline)[1]) + 8 * volume(apart(real.collision, is.collision))
   // One color in every biome.
   if (tint && !its.tint) sum += 0.5
   sum += Math.abs(real.light - is.light) / 15
   // More to draw than a model has.
-  if (how === 'pieces') sum += 0.3
+  if (way(look, carrier, protocol) === 'pieces') sum += 0.3
   // Leaves and the like are few, and the only ones for what light gets through.
   if (!is.solid && look.opaque) sum += 2.5
   return sum > MOST ? 'shape' : sum
@@ -213,7 +225,14 @@ export function match (blocks, spare, now, protocol) {
     if (!free.has(kind)) free.set(kind, [])
     free.get(kind).push(c)
   }
-  const kinds = [...free].map(([kind, list]) => [kind, list[0]])
+  // Those kinds by likeness, so that what a look can't go on is asked once for all that are alike.
+  const kinds = new Map()
+  let at = 0
+  for (const [kind, [one]] of free) {
+    const alike = likeness(one)
+    if (!kinds.has(alike)) kinds.set(alike, [])
+    kinds.get(alike).push({ kind, one, at: at++ })
+  }
   const shared = new Map()
   const [shown, left, later] = [[], [], []]
   const give = (block, last) => {
@@ -255,12 +274,19 @@ function choose (block, kinds, free, shared, now, protocol, slowly) {
     const state = now(look)
     const fits = []
     const said = new Set()
-    for (const [kind, one] of kinds) {
-      const sum = cost(block, look, one, state, protocol, slowly)
-      if (typeof sum === 'number') fits.push({ kind, one, cost: sum })
-      else said.add(sum)
+    for (const all of kinds.values()) {
+      const no = unlike(block, look, all[0].one, state, protocol)
+      if (no) {
+        said.add(no)
+        continue
+      }
+      for (const { kind, one, at } of all) {
+        const sum = cost(block, look, one, state, protocol, slowly)
+        if (typeof sum === 'number') fits.push({ kind, one, at, cost: sum })
+        else said.add(sum)
+      }
     }
-    fits.sort((a, b) => a.cost - b.cost)
+    fits.sort((a, b) => a.cost - b.cost || a.at - b.at)
     const known = new Map(fits.map(o => [o.kind, o.cost]))
     const both = [...shared.get(sameness(look)) ?? []].filter(c => known.has(kindOf(c)))
     return { look, said, known, fits: fits.filter(o => free.get(o.kind).length), both }

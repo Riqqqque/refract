@@ -253,7 +253,7 @@ pub fn chunk(store: Store, r: mut Reader, w: mut Writer) ! Error {
     }
     let size = try r.count(MAX_LIST * 8usize)
     var data = Reader.new(try r.bytes(size))
-    var out = Writer.new()
+    var out = Writer.room(size)
     var kept = 0
     var gone = Writer.new()
     for k in 0..(store.sections) {

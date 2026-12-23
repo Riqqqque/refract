@@ -1,6 +1,6 @@
 // Models of our own for the few items a game draws by code, for older games without that code:
-// copper chests, golem statues, the piglin head, the decorated pot and the straw bed. They are put
-// together of boxes, and show the newest client's own textures for them.
+// copper chests, golem statues, shulker boxes, the conduit, the piglin head, the decorated pot and the straw bed.
+// They are put together of boxes, and show the newest client's own textures for them.
 import { bare, copy, resolve, SINCE, text } from './files.js'
 
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
@@ -75,6 +75,32 @@ const BUILD = {
       box('all', 64, [0, 0], [1, 9, 1], [14, 5, 14]),
       box('all', 64, [0, 0], [7, 7, 15], [2, 4, 1])
     ],
+    display: display(0.625, 0.25)
+  },
+  // Up to 1.12.2 a picture has to be square, which the one the game draws a conduit with isn't. The one for the pieces it
+  // breaks in has four of the six sides, so the other two are as those across from them.
+  conduit: {
+    textures: () => ({ all: 'block/conduit' }),
+    elements: () => {
+      const [across, along] = [[8, 14, 2, 8], [14, 14, 8, 8]]
+      const uv = { down: [2, 2, 8, 8], up: [8, 8, 14, 2], north: across, south: across, west: along, east: along }
+      return [{ from: [5, 5, 5], to: [11, 11, 11], faces: Object.fromEntries(SIDES.map(s => [s, { uv: uv[s], texture: '#all' }])) }]
+    },
+    display: {
+      gui: { rotation: [30, 45, 0], translation: [0, 0, 0], scale: [1, 1, 1] },
+      ground: { translation: [0, 3, 0], scale: [0.5, 0.5, 0.5] },
+      fixed: { rotation: [0, 180, 0], translation: [0, 0, 0], scale: [1, 1, 1] },
+      thirdperson_righthand: { rotation: [75, 315, 0], translation: [0, 2.5, 0], scale: [0.5, 0.5, 0.5] },
+      firstperson_righthand: { rotation: [0, 315, 0], translation: [0, 0, 0], scale: [0.8, 0.8, 0.8] }
+    }
+  },
+  // The lid reaches down over the box, and the game draws the box on it.
+  shulker_box: {
+    textures: model => ({ all: `entity/shulker/${bare(model.texture)}` }),
+    elements: () => moved([8, 24, 8], [
+      box('all', 64, [0, 0], [-8, 8, -8], [16, 12, 16], { turned: true }),
+      box('all', 64, [0, 28], [-8, 16, -8], [16, 8, 16], { turned: true, grow: 0.01 })
+    ]),
     display: display(0.625, 0.25)
   },
   copper_golem_statue: {

@@ -9,7 +9,7 @@ import { embedded, stale } from './build.js'
 import { CLIENTS, meta } from './clients.js'
 import { items } from './data.js'
 import { Files } from './files.js'
-import { staysFor } from './items.js'
+import { dressWorn, restsFor, staysFor } from './items.js'
 import { sources } from './kept.js'
 import { faults } from './verify.js'
 import { lackedWorn, runs } from './version.js'
@@ -54,16 +54,21 @@ test('every item a game from 1.14 on lacks has a look', () => {
   for (const p of made.packs.filter(p => p.protocols[0] >= 477)) assert.equal(p.items, p.missingItems, p.version)
 })
 
-test('from 1.9 to 1.13.2 an item has a look unless its stand-in does more in the hand than a sword', () => {
-  const goes = (name, base) => !staysFor({ name, base }, items)
+test('from 1.9 to 1.13.2 an item is its stand-in in the hand if that one does more there than a sword', () => {
+  const rests = (name, base) => restsFor({ name, base }, items)
   // Not a block, or shown as something that isn't one.
-  for (const [name, base] of [['copper_ingot', 'iron_ingot'], ['lantern', 'glowstone_dust'], ['white_cushion', 'white_carpet'], ['blue_egg', 'egg'], ['bee_spawn_egg', 'pig_spawn_egg'], ['music_disc_pigstep', 'music_disc_cat']]) assert.ok(goes(name, base), name)
-  // Put down at once, eaten, drunk, a map to look at, a rest between two, what goes in a loom, and a boat.
-  for (const [name, base] of [['deepslate', 'stone'], ['lantern', 'torch'], ['sweet_berries', 'apple'], ['honey_bottle', 'potion'], ['jungle_pyramid_map', 'filled_map'], ['wind_charge', 'experience_bottle'], ['blue_dye', 'lapis_lazuli'], ['creeper_banner_pattern', 'paper'], ['cherry_boat', 'oak_boat']]) assert.ok(!goes(name, base), name)
+  for (const [name, base] of [['copper_ingot', 'iron_ingot'], ['lantern', 'glowstone_dust'], ['white_cushion', 'white_carpet'], ['blue_egg', 'egg'], ['bee_spawn_egg', 'pig_spawn_egg'], ['music_disc_pigstep', 'music_disc_cat']]) assert.equal(rests(name, base), undefined, name)
+  // Put down at once, eaten, drunk, a rest between two, what goes in a loom, and a boat.
+  for (const [name, base] of [['deepslate', 'stone'], ['lantern', 'torch'], ['sweet_berries', 'apple'], ['honey_bottle', 'potion'], ['wind_charge', 'experience_bottle'], ['blue_dye', 'lapis_lazuli'], ['creeper_banner_pattern', 'paper'], ['cherry_boat', 'oak_boat']]) assert.ok(rests(name, base), name)
+  // The game shows more of these than a picture. A box is just a block before there were any.
+  assert.deepEqual([['jungle_pyramid_map', 'filled_map'], ['shulker_box', 'purple_shulker_box'], ['shulker_box', 'trapped_chest'], ['deepslate', 'stone']].map(([name, base]) => staysFor({ name, base })), ['map', 'box', undefined, undefined])
+})
+
+test('from 1.9 to 1.13.2 every other item a game lacks has a look', () => {
   const all = CLIENTS.filter(c => c.protocols[0] > 47 && c.protocols[0] < 477)
   const packs = made.packs.filter(p => p.protocols[0] > 47 && p.protocols[0] < 477)
   assert.deepEqual(packs.map(p => p.version), all.map(c => c.version))
-  const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i, items)).map(i => i.name)
+  const looks = protocol => lackedWorn(protocol).filter(i => !staysFor(i)).map(i => i.name)
   for (const { version, protocols, items: count } of packs) {
     const has = looks(protocols.at(-1))
     // Before 1.13 up to six blocks go as a stone with a silverfish in it.
@@ -209,6 +214,20 @@ test('what is made of a model that has changed shape since gets the newer one', 
   assert.deepEqual([...files.files.keys()].sort(), ['assets/minecraft/models/block/a.json', 'assets/minecraft/models/block/b.json', 'assets/refract/models/block/bed.json'])
   assert.match(JSON.stringify(files.files.get('assets/minecraft/models/block/a.json').edits), /refract:block\/bed/)
   assert.equal(files.files.get('assets/minecraft/models/block/b.json').kind, 1)
+})
+
+test('up to 1.12.2 an item whose model has the name of another one there gets the newer one', () => {
+  const stairs = side => ({ elements: [{ from: [0, 0, 0], to: [16, 8, 16], faces: {} }], textures: { side } })
+  const both = files => ({ ...jar(files), version: 'test' })
+  const newest = both({ 'block/stone_stairs': stairs('minecraft:block/stone') })
+  const definition = { model: { type: 'minecraft:model', model: 'minecraft:block/stone_stairs' } }
+  newest.json = (json => f => f.startsWith('items/') ? definition : json(f))(newest.json)
+  const files = new Files(newest, both({ 'block/stone_stairs': stairs('blocks/cobblestone'), 'item/diamond_pickaxe': {} }), 340)
+  files.texture = () => {}
+  const { id } = items.get('stone_stairs')
+  dressWorn(files, [{ name: 'stone_stairs', id, base: 'cobblestone_stairs' }], name => name, () => 1561, items)
+  assert.match(JSON.stringify(files.files.get('assets/minecraft/models/item/diamond_pickaxe.json')), /refract:block\/stone_stairs/)
+  assert.ok(files.files.has('assets/refract/models/block/stone_stairs.json'))
 })
 
 test('runs and pairs say the same', () => {

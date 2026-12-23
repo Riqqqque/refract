@@ -32,6 +32,8 @@ export function games (jars, libraries) {
       return new Promise((resolve, reject) => {
         // Its log files go to the folder it starts in.
         const child = spawn('java', ['-Xmx1g', '-cp', classPath, path.join(here, 'java', program), fs.existsSync(mappings) ? mappings : '-', ...more], { cwd: fs.mkdtempSync(path.join(os.tmpdir(), 'texts-')) })
+        // Whoever else works on this machine goes first.
+        if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
         let out = '', err = ''
         child.stdout.on('data', d => { out += d })
         child.stderr.on('data', d => { err += d })

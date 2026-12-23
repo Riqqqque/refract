@@ -6,11 +6,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { BRIEF, half, writeWhole } from '../places.js'
+import { half, writeWhole } from '../places.js'
+import { BRIEF, classes } from './java.mjs'
 import { clientOf } from './mojang.mjs'
 
-const PROGRAM = fileURLToPath(new URL('./OldLooks.java', import.meta.url))
 const LAYERS = { Solid: 'solid', 'Mipped Cutout': 'cutout', Cutout: 'cutout', Translucent: 'translucent' }
 const [folder, old, ...asked] = process.argv.slice(2).map((a, i) => i < 2 ? path.resolve(a) : a)
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -18,7 +17,7 @@ const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
 for (const version of asked.length ? asked : ['1.8.9', '1.9.4', '1.10.2', '1.11.2', '1.12.2']) {
   const { jars } = await clientOf(version)
   const drawn = half(path.join(folder, `${version}-looks.json`))
-  execFileSync('java', [...BRIEF, '-Xmx700m', PROGRAM, drawn, ...jars], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
+  execFileSync('java', [...BRIEF, '-Xmx700m', '-cp', classes(), 'OldLooks', drawn, ...jars], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'] })
   const looks = read(drawn)
   fs.rmSync(drawn)
   const { blocks, shapes } = read(path.join(old, `${version}.json`))

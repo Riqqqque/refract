@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { startProcess } from '../proc.js'
+import { logSounds } from './heard.js'
 import { offlineUuid, startLine } from './mojang.js'
 
 export const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
@@ -59,9 +60,9 @@ export function serverList (name, address) {
 
 /**
  * Starts the client `installed` describes and lets it join `server` ("host", "port") by itself.
- * Returns a handle with its log lines and the player's hands.
+ * Returns a handle with its log lines and the player's hands. With `sounds` its log says what it plays (heard.js).
  */
-export function startClient (installed, { display, dir, logFile, name, server, account, options = {}, memory = '2G' }) {
+export function startClient (installed, { display, dir, logFile, name, server, account, options = {}, memory = '2G', sounds = false }) {
   // 1.17, told to join at start, draws the connect screen before it has the shaders for it and
   // crashes, on Mojang's server too. It joins through its menu, as a player does.
   const byMenu = installed.values.version_name === '1.17'
@@ -75,8 +76,11 @@ export function startClient (installed, { display, dir, logFile, name, server, a
   const nobody = 'http://127.0.0.1:9'
   const jvm = [
     `-Xmx${memory}`,
+    // Java's second compiler makes better code, but takes the processors that also draw for it. The game starts sooner without.
+    '-XX:TieredStopAtLevel=1',
     ...['auth', 'account', 'session', 'services', 'profiles'].map(s => `-Dminecraft.api.${s}.host=${account && ['session', 'services'].includes(s) ? account.origin : nobody}`),
-    '-Dminecraft.api.env=custom'
+    '-Dminecraft.api.env=custom',
+    ...(sounds ? [logSounds(dir)] : [])
   ]
   // 26.1 and newer ignore those addresses and have a switch for playing without an account. From
   // 26.2 they try Vulkan first, which Mesa's software driver does not satisfy.
@@ -128,6 +132,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
     proc,
     game,
     name,
+    version: installed.values.version_name,
     startLine: line,
     /** Multiplayer, Direct Connection, Join Server, for a client that was not told to join at start. */
     async joinByMenu () {
@@ -154,7 +159,7 @@ export function startClient (installed, { display, dir, logFile, name, server, a
         if (hit) return hit
         if (!proc.alive()) throw new Error(`the client ended while waiting for ${re}`)
         if (Date.now() > deadline) throw new Error(`no ${re} in the client's log within ${timeoutMs} ms`)
-        await sleep(100)
+        await sleep(25)
       }
     },
     focus () {

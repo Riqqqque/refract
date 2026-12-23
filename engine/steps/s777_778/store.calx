@@ -2,6 +2,7 @@
 module steps.s777_778.store
 
 import steps.s777_778.bundles.{NOTHING}
+import steps.s777_778.hand.{Hand}
 import steps.s777_778.items.{Items}
 import steps.s777_778.looks.{Look}
 import steps.s777_778.obstacles.{Obstacles}
@@ -47,6 +48,8 @@ pub struct Store {
     pub held: u8 = NOTHING
     /// Refract's resource pack for this client (`packs`).
     pub look: Look = Look {}
+    /// What the player holds, for a client whose pack can't show all of it there.
+    pub hand: Hand = Hand {}
 }
 
 pub fn new_store() -> Store {
@@ -60,6 +63,7 @@ pub fn new_store() -> Store {
 /// Tells the storage which client it is for, whose texts the codecs write.
 pub fn serve(store: mut Store, client: i32) {
     store.down.maps.ids.client = client
+    store.hand.serve(client)
     store.obstacles.serve(client)
 }
 
@@ -69,6 +73,7 @@ impl Store {
         self.dimension = dimension
         self.fires.clear()
         self.punched.clear()
+        self.hand.start()
         self.obstacles.clear()
     }
 

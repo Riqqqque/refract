@@ -28,7 +28,7 @@ Calx is a new language. You have not seen it before, so do not guess its syntax.
   protocol codec is written in Calx.
 - **`node tests/harness/bin/check.js` after every change and before every push.** It runs what your change can have
   broken, the nearest first, and nothing that has passed on the same contents before, here or in another worktree
-  ([how](TESTING.md#while-you-work)). For one file by hand: `calx check <file>`, `calx test <file>` for its `@test` functions, and `calx fmt <folder>`.
+  ([how](TESTING.md#while-you-work)). When it would take long, `--seconds 40` begins the nearest and leaves the rest to `ci`. For one file by hand: `calx check <file>`, `calx test <file>` for its `@test` functions, and `calx fmt <folder>`.
 - **`node tests/harness/bin/bots.js --clients eras` for a round of bots**, on any versions and stages, here or on GitHub, with a short answer ([how](TESTING.md#a-round-of-bots)). Write no loop of your own over versions: it plays them all at once.
 - **`node tests/harness/bin/wait.js` in the background to wait for GitHub.** It ends at the first red job and says why ([how](TESTING.md#waiting-for-github)).
 - Read [CALX.md](CALX.md) first: the field guide to Calx for this project, with the compiler's errors,
@@ -106,7 +106,8 @@ Every task ends in one pull request against `main` on GitHub.
    lines, "Generated with" lines, session links or any other tool attribution to commits, pull
    request titles or bodies. Do not change `user.name` or `user.email`.
 4. Before opening the pull request: `git fetch origin && git rebase origin/main`, then
-   `node tests/harness/bin/check.js`, which runs all that your branch can have broken.
+   `node tests/harness/bin/check.js`, which runs what your branch can have broken. When that reaches many
+   versions it sweeps one of each kind, and says who does the others.
 5. Open the pull request with a body that says what it adds, how it was verified (in the words
    above) and what is left.
    `node tests/harness/bin/wait.js` tells you when `ci` is done, or why it is red.

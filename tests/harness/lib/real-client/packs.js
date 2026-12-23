@@ -182,7 +182,7 @@ function zip (files) {
 /**
  * A pack a server owner could have, of our own making: a diamond is all pink in it, so a picture shows
  * at once whether the game has it. Older games keep the pictures of items in a folder of another name.
- * The items and blocks in `changes` look like that diamond too.
+ * The items and blocks in `changes` look like that diamond too, and `changes.sounds` has a recording for each sound (heard.js).
  */
 export function ownPack (version, changes = {}) {
   const client = CLIENTS.find(c => c.protocols.includes(toProtocol(version)))
@@ -201,6 +201,9 @@ export function ownPack (version, changes = {}) {
     // From 1.21.11 on a block can't have an item's picture.
     ...(changes.blocks?.length ? [[`assets/minecraft/textures/${blocks}/own.png`, pink], ['assets/minecraft/models/block/own.json', json({ parent: 'minecraft:block/cube_all', textures: { all: `minecraft:${blocks}/own` } })]] : []),
     ...(changes.blocks ?? []).map(block => [`assets/minecraft/blockstates/${block}.json`, json({ variants: { [only]: { model: own } } })]),
+    // Sounds of a name of its own, as servers have them: `own:block.deepslate.step`.
+    ...(changes.sounds ? [['assets/own/sounds.json', json(Object.fromEntries([...changes.sounds].map(([sound, { file }]) => [sound, { sounds: [`own:${file}`] }])))]] : []),
+    ...[...changes.sounds?.values() ?? []].map(({ file, bytes }) => [`assets/own/sounds/${file}.ogg`, bytes]),
     // Many small ones, as a pack with items of its own has them.
     ...Array.from({ length: changes.files ?? 0 }, (_, i) => i % 2
       ? [`assets/minecraft/models/item/custom/weapon_${i}.json`, json({ parent: flat, textures: { layer0: `own:item/weapon_${i}` } })]

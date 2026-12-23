@@ -1,47 +1,15 @@
 // What every client hears for every sound of the newest version, for docs/SOUNDS.md and its check.
 
 import { spawn } from 'node:child_process'
-import fs from 'node:fs'
-import path from 'node:path'
-import { load } from '../../../tools/registries/lists.mjs'
+import { filed, sameAs, soundsOf } from '../../../tools/registries/same.mjs'
 import { encodeVarInt, frame, readVarInt, splitFrames } from './framing.js'
-import { repoRoot } from './paths.js'
 import { packetTable, parsePacket } from './protocol.js'
 import { played } from './survival/stages/sounds.js'
 import { loadVersion, PROTOCOLS } from './versions.js'
 import { eachClient } from './workers.js'
 
 export const NEWEST = PROTOCOLS.at(-1)
-const lists = load('sound')
-/** The sounds of a version by number. 1.8 numbers none. */
-export const soundsOf = protocol => lists.get(protocol)?.list ?? []
-
-// From the rules of tools/datagen: which older name stands for the same recordings, by the newer protocol of the step, and
-// what a client has among its files without a number for it.
-const alike = new Map(PROTOCOLS.map(p => [p, new Map()]))
-const files = new Map(PROTOCOLS.map(p => [p, new Map()]))
-for (const file of ['recordings.txt', 'renames.txt']) {
-  for (const line of fs.readFileSync(path.join(repoRoot(), 'tools', 'datagen', 'mappings', file), 'utf8').split('\n')) {
-    const [kind, where, ...rest] = line.replace(/(#|--).*/, '').trim().split(/\s+/)
-    const newer = Number(where?.split('_')[1])
-    if (kind === 'recording') alike.get(newer).set(rest[0], rest[2])
-    if (kind === 'rename' && rest[0].split(',').includes('sound')) alike.get(newer).set(rest[2], rest[1])
-    if (kind === 'named') files.get(Number(where)).set(rest[0], rest[2])
-  }
-}
-
-/** What the game of `protocol` calls the recordings of `sound`, or null if it lacks them. */
-export function sameAs (sound, protocol) {
-  if (files.get(protocol).has(sound)) return files.get(protocol).get(sound)
-  let name = sound
-  for (let k = PROTOCOLS.length - 1; PROTOCOLS[k] > protocol; k--) {
-    const older = soundsOf(PROTOCOLS[k - 1])
-    if (older.includes(name)) continue
-    name = alike.get(PROTOCOLS[k]).get(name)
-    if (!older.includes(name)) return null
-  }
-  return name
-}
+export { sameAs, soundsOf }
 
 /** What came out for each packet that went in, by its place; see "Both ways" in tools/xlate/README.md. */
 async function through (xlate, protocol, input) {
@@ -89,7 +57,7 @@ export function faults (protocol, rows) {
   const out = []
   // 1.8's names are its step's own, and no list says which ones the game has.
   if (protocol === PROTOCOLS[0]) return rows.filter(r => r.heard === 'gui.button.press' && r.sound !== 'ui.button.click').map(r => `${protocol} ${r.sound}: the click of a button`)
-  const known = new Set([...soundsOf(protocol), ...files.get(protocol).values()])
+  const known = new Set([...soundsOf(protocol), ...filed(protocol).values()])
   for (const { sound, heard, same } of rows) {
     const own = sameAs(sound, protocol)
     if (own && !same && !silent(own)) out.push(`${protocol} ${sound}: ${heard ?? 'nothing'}, though the client has it as ${own}`)

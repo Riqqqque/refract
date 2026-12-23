@@ -30,7 +30,7 @@ jobs:
       file_run: ""
       at_once: "26"
       per_machine: "2"
-      bots: online.js; online.js --secure-chat; online.js --any-chat; refract-e2e.js --at-once 4
+      bots: online.js --every-way; refract-e2e.js --at-once 4
 
   checks:
     name: Checks

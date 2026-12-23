@@ -15,17 +15,25 @@
 ///   dialog ID has a `:`, which a word can't hold), with the server asked for suggestions
 ///   (inferred: the client then accepts any text, and the server still checks it).
 ///
+/// The tree gets one command more, `/refract answer <text>`, which a player writes in when a dialog asks
+/// for a text (`dialogs`). Without it the game shows the line in red, as a mistake.
+///
 /// Properties are the same on both sides for every other parser (minecraft-data
 /// `command_node` of both versions), so they are copied.
 module steps.s770_771.commands
 
 import step.{Ctx, Handler}
+import steps.s770_771.form.{COMMAND}
 import steps.s770_771.store.{Store}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
 const MAX_NODES: usize = 1048576
 const MAX_CHILDREN: usize = 65536
 
+const ROOT: u8 = 0
+const LITERAL: u8 = 1
+const ARGUMENT: u8 = 2
+const EXECUTABLE: u8 = 0x04
 const SUGGESTS: u8 = 0x10
 const RESTRICTED: u8 = 0x20
 const ASK_SERVER: str = "minecraft:ask_server"
@@ -37,6 +45,8 @@ const HEX_COLOR: i32 = 17
 const DIALOG: i32 = 55
 const UUID: i32 = 56
 const STRING_770: i32 = 5
+/// A string that is the rest of the line.
+const GREEDY: i32 = 2
 
 // 1.21.6 parser `id` in 1.21.5, or -1 for the two that become strings.
 fn parser(id: i32) -> i32 ! Error {
@@ -81,37 +91,51 @@ fn bounds(size: usize, r: mut Reader, w: mut Writer) ! Error {
     }
 }
 
-/// Copies a 1.21.6 command tree to 1.21.5's form.
+/// Copies a 1.21.6 command tree to 1.21.5's form, with `COMMAND` behind it.
 pub fn tree(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
     let n = try r.count(MAX_NODES)
-    w.varint(i32.wrap(n))
+    let ours = COMMAND.split(" ")
+    w.varint(i32.wrap(n + ours.len() + 1usize))
     for _ in 0usize..n {
-        try node(names, mut r, mut w)
+        try node(names, i32.wrap(n), mut r, mut w)
     }
+    for (i, word) in ours.enumerate() {
+        w.u8(LITERAL)
+        w.varint(1)
+        w.varint(i32.wrap(n + i) + 1)
+        w.string(word, MAX_STRING)
+    }
+    w.u8(ARGUMENT | EXECUTABLE)
+    w.varint(0)
+    w.string(String("answer"), MAX_STRING)
+    w.varint(STRING_770)
+    w.varint(GREEDY)
     w.varint(try r.varint())
 }
 
-fn node(names: List<String>, r: mut Reader, w: mut Writer) ! Error {
+// One node. The root, of which there is one, gets `extra` as a child too.
+fn node(names: List<String>, extra: i32, r: mut Reader, w: mut Writer) ! Error {
     var flags = (try r.u8()) & ~RESTRICTED
+    let kind = flags & 0x03
     var body = Writer.new()
     let children = try r.count(MAX_CHILDREN)
-    body.varint(i32.wrap(children))
+    body.varint(i32.wrap(children) + (if kind == ROOT { 1 } else { 0 }))
     for _ in 0usize..children {
         body.varint(try r.varint())
     }
+    if kind == ROOT { body.varint(extra) }
     if (flags & 0x08) != 0 {
         body.varint(try r.varint())
     }
-    let kind = flags & 0x03
-    if kind == 1 or kind == 2 {
+    if kind == LITERAL or kind == ARGUMENT {
         body.string(try r.string(MAX_STRING), MAX_STRING)
     }
-    if kind == 2 {
+    if kind == ARGUMENT {
         let id = try r.varint()
         let to = try parser(id)
         if to < 0 {
             body.varint(STRING_770)
-            body.varint(if children == 0usize { 2 } else { 0 })
+            body.varint(if children == 0usize { GREEDY } else { 0 })
             if (flags & SUGGESTS) != 0 {
                 body.string(try r.string(MAX_STRING), MAX_STRING)
             } else {
@@ -146,7 +170,11 @@ fn run(hex: String) -> String ! Error {
     if r.left() != 0usize {
         fail "{r.left()} bytes left"
     }
-    return to_hex(w.into_bytes())
+    // Without the three nodes that are ours, which `a_question_can_be_answered_in_the_tree` looks at.
+    let whole = to_hex(w.into_bytes())
+    let ours = "010102{text("refract")}010103{text("answer")}0600{text("answer")}0502"
+    assert(whole.starts_with("04") and whole.contains(ours), whole)
+    return "01{whole.trim_prefix("04").replace(ours, "")}"
 }
 
 // One node of `flags` with `children` children (index 0), named "a", then `rest`; root index 0.
@@ -192,4 +220,14 @@ fn hex_color_and_dialog_become_strings_the_server_checks() ! Error {
 fn the_restricted_flag_is_cleared() ! Error {
     // A literal (1) with 0x20 set.
     assert((try run(String("01 21 00 0161 00"))) == "010100016100")
+}
+
+@test
+fn a_question_can_be_answered_in_the_tree() ! Error {
+    // A root (0) whose one child, "a" (1), can be run.
+    var r = Reader.new(from_hex("02 00 01 01 05 00 0161 00".replace(" ", "")))
+    var w = Writer.new()
+    try tree(PARSERS_771.split(" "), mut r, mut w)
+    let ours = "010103{text("refract")} 010104{text("answer")} 0600{text("answer")}0502"
+    assert(to_hex(w.into_bytes()) == "05 00020102 05000161 {ours} 00".replace(" ", ""))
 }

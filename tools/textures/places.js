@@ -25,13 +25,7 @@ export const OUT = path.join(ROOT, 'build/textures')
 /** minecraft-data's repository, or the copy of it the test harness has. */
 export const MINECRAFT_DATA = [path.join(REF, 'minecraft-data'), path.join(ROOT, 'tests/harness/node_modules/minecraft-data/minecraft-data')].find(f => fs.existsSync(f)) ?? path.join(REF, 'minecraft-data')
 
-/**
- * What Java is told for a program of a few seconds: to make do with quick code, since it is over before better code
- * would pay, and not to clear up on several threads, since several games are asked at once.
- */
-export const BRIEF = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC']
-
-/** A name beside `file` to write it under before `put`: others may be reading it, and see all of it or none. */
+/** A name beside a file or folder to write it under before `put`: others may be reading it, and see all of it or none. */
 export function half (file) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   return `${file}.${process.pid}.${Math.random().toString(36).slice(2)}`
@@ -42,8 +36,8 @@ export function put (from, file) {
   try {
     fs.renameSync(from, file)
   } catch (e) {
-    // Windows doesn't put a file in the place of one that is open. Whoever has it open wrote the same.
-    fs.rmSync(from, { force: true })
+    // Windows doesn't put a file in the place of one that is open, and nobody a folder in the place of another. Whoever has it open wrote the same.
+    fs.rmSync(from, { force: true, recursive: true })
     if (!fs.existsSync(file)) throw e
   }
 }
