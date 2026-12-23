@@ -286,8 +286,8 @@ fn sounds_and_blocks_take_1_19_3_ids() {
     assert(down(mut t, "sound_effect", "{varint(509)}{rest}") == [cb("sound_effect", "{varint(466)}{rest}")])
     // `intentionally_empty` (837 + 1) isn't played.
     assert(down(mut t, "sound_effect", "{varint(838)}{rest}").len() == 0usize)
-    // cherry_log[axis=y] (142) falls back to birch_log[axis=y] (126).
-    assert(down(mut t, "block_change", "0000000000000000{varint(142)}") == [cb("block_change", "0000000000000000{varint(126)}")])
+    // cherry_log[axis=y] (142) falls back to dark_oak_log[axis=y] (135), which is as dark.
+    assert(down(mut t, "block_change", "0000000000000000{varint(142)}") == [cb("block_change", "0000000000000000{varint(135)}")])
 }
 
 @test

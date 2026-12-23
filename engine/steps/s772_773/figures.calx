@@ -1,0 +1,313 @@
+/// A mannequin, which 1.21.9 brought, is a player for the clients before it: a figure with a skin, layers, a main hand
+/// and a pose, which is how a server shows somebody who isn't there.
+///
+/// An older game only puts up a player it has an entry for in its list of players, and takes the skin from there. So the
+/// entry comes first, made of the profile in the mannequin's data. That is why the mannequin waits for its data, which a
+/// server sends right behind it. The entry is one that stays out of the list the player sees, which a game before 1.19.3
+/// doesn't have: `s760_761.players` lets it have the entry only while it needs it.
+///
+/// A player's name is that of its entry and always shows. A mannequin has none, or shows its custom name. So the entry's name is
+/// colour codes alone, which draw nothing, and the figure is in a team of its own that has the custom name as its prefix,
+/// or shows no name.
+///
+/// What an older game can't show: the line below the name, a name that only shows when the player aims at the figure, a skin
+/// that isn't signed by Mojang, and one the server only knows by the name of its owner, which a newer game looks up by itself. A skin
+/// that changes while the player is there stays the old one.
+module steps.s772_773.figures
+
+import nbt.tag.{Form, write}
+import std.nbt.{Tag}
+import step.{Ctx}
+import steps.s772_773.store.{Coming, Figure, MANNEQUIN, Store, metadata_index}
+import types.metadata
+import wire.{MAX_STRING, Reader, Writer}
+
+/// 1.21.8's type for a player (registry report).
+const PLAYER_772: i32 = 149
+
+/// The first client (1.14) that has poses. One before it has a bit in an entity's flags for some.
+const POSES: i32 = 477
+
+/// Entries of a mannequin's data: the flags, the custom name, whether it always shows and the pose, which every entity has, and the profile.
+const FLAGS: u8 = 0
+const NAME: u8 = 2
+const NAME_SHOWS: u8 = 3
+const POSE: u8 = 6
+const PROFILE: u8 = 17
+
+/// `Pose.CROUCHING` and `Pose.FALL_FLYING`, and the bits of the flags for them (`Entity.FLAG_CROUCHING` and `FLAG_FALL_FLYING`), 26.4.1 jar.
+const CROUCHING: i32 = 5
+const GLIDING: i32 = 1
+const CROUCHES: u8 = 0x02
+const GLIDES: u8 = 0x80
+
+/// What `player_info` does: add a player, with the game mode, whether they are listed, and the latency.
+const ADDS: u8 = 0x1D
+
+/// Modes of `teams`, its options, and the colour that is none (`ChatFormatting.RESET`).
+const CREATE: u8 = 0
+const REMOVE: u8 = 1
+const UPDATE: u8 = 2
+const ALWAYS: i32 = 0
+const NEVER: i32 = 1
+const NO_COLOUR: i32 = 21
+
+const MAX_LIST: usize = 1048576
+
+/// What a mannequin's data says of it, less what is the same for every living thing.
+struct Said {
+    name: List<u8>? = none
+    shows: bool? = none
+    flags: u8? = none
+    pose: i32? = none
+    /// The properties of the profile, as an entry has them.
+    properties: List<u8>? = none
+    /// The rest, for the player it is shown as.
+    rest: List<u8> = []
+}
+
+/// The name of figure `id` in the list of players and in its team: 16 characters that draw nothing.
+fn label(id: i32) -> String {
+    let digits = "0123456789abcdef"
+    var out = String()
+    for i in 0..8 {
+        let at = usize.wrap((id >> (28 - 4 * i)) & 15)
+        out.push_str("§{digits[at..at + 1usize]}")
+    }
+    return out
+}
+
+// The names of these teams start as `s340_393.sidebar.FIGURES` says.
+fn team(id: i32) -> String { return "rf.{id}" }
+
+/// Mannequin `id` has come. Its data is next.
+pub fn come(ctx: mut Ctx<Store>, id: i32, uuid: own List<u8>, spawn: own List<u8>) {
+    ctx.store.figures.waiting = some(Coming { id: id, uuid: uuid, spawn: spawn })
+}
+
+/// 1.21.8's type for a mannequin.
+pub fn shown_as() -> i32 { return PLAYER_772 }
+
+/// The one that waits for its data comes without: the server has gone on to something else.
+pub fn go_on(ctx: mut Ctx<Store>) {
+    let waiting = ctx.store.figures.waiting.take() else return
+    appear(mut ctx, waiting, Said {})
+}
+
+/// The data of mannequin `id`, which `ctx.r` is at.
+pub fn tell(ctx: mut Ctx<Store>, id: i32) ! Error {
+    let said = try read_said(mut ctx)
+    let (rest, given, pose) = (said.rest.copy(), said.flags, said.pose)
+    let first = if let waiting = ctx.store.figures.waiting { waiting.id == id } else { false }
+    if first {
+        let waiting = ctx.store.figures.waiting.take() else return
+        appear(mut ctx, waiting, said)
+    } else {
+        rename(mut ctx, id, said)
+    }
+    let flags = flagged(mut ctx, id, given, pose)
+    if rest.is_empty() and flags == none { return }
+    var w = Writer.new()
+    w.varint(id)
+    if let bits = flags {
+        w.u8(FLAGS)
+        // A byte.
+        w.varint(0)
+        w.u8(bits)
+    }
+    w.raw(rest)
+    w.u8(metadata.END)
+    ctx.to_client("entity_metadata", w)
+}
+
+/// The flags of figure `id` for a client without poses, if they or its pose are new. A server sets a pose alone, as a command does.
+fn flagged(ctx: mut Ctx<Store>, id: i32, given: u8?, pose: i32?) -> u8? {
+    if given == none and pose == none { return none }
+    let figure = mut ctx.store.figures.known.find(id) else return given
+    figure.flags = given ?? figure.flags
+    figure.pose = pose ?? figure.pose
+    if ctx.words.client >= POSES { return given }
+    return some(figure.flags | (if figure.pose == CROUCHING { CROUCHES } else if figure.pose == GLIDING { GLIDES } else { 0 }))
+}
+
+/// These entities are gone.
+pub fn leave(ctx: mut Ctx<Store>, ids: List<i32>) {
+    let waits = if let waiting = ctx.store.figures.waiting { ids.contains(waiting.id) } else { false }
+    if waits { ctx.store.figures.waiting = none }
+    forget(mut ctx, ids, true)
+}
+
+/// The client is in another world, where none of them are. A new game has no teams either.
+pub fn clear(ctx: mut Ctx<Store>, teams: bool) {
+    ctx.store.figures.waiting = none
+    var ids: List<i32> = []
+    for (id, _) in ctx.store.figures.known { ids.push(id) }
+    forget(mut ctx, ids, teams)
+}
+
+fn forget(ctx: mut Ctx<Store>, ids: List<i32>, teams: bool) {
+    for id in ids {
+        let figure = ctx.store.figures.known.remove(id) else continue
+        if teams {
+            var w = Writer.new()
+            w.string(team(id), MAX_STRING)
+            w.u8(REMOVE)
+            ctx.to_client("teams", w)
+        }
+        unlist(mut ctx, figure.uuid)
+    }
+}
+
+fn appear(ctx: mut Ctx<Store>, it: own Coming, said: Said) {
+    // One the server puts up again without taking it away.
+    forget(mut ctx, [it.id], true)
+    var entry = Writer.new()
+    entry.raw(it.uuid)
+    entry.string(label(it.id), 16)
+    if let its = said.properties { entry.raw(its) } else { entry.varint(0) }
+    // Survival, not in the list, no latency.
+    entry.varint(0)
+    entry.bool(false)
+    entry.varint(0)
+    list(mut ctx, entry.into_bytes())
+    let name: List<u8> = if let its = said.name { its.copy() } else { [] }
+    let shows = said.shows ?? false
+    tell_team(mut ctx, it.id, CREATE, name, shows)
+    var w = Writer.new()
+    w.raw(it.spawn)
+    ctx.to_client("spawn_entity", w)
+    ctx.store.figures.known.insert(it.id, Figure { uuid: it.uuid, name: name, shows: shows })
+}
+
+fn rename(ctx: mut Ctx<Store>, id: i32, said: Said) {
+    if said.name == none and said.shows == none { return }
+    var name: List<u8> = []
+    var shows = false
+    if let figure = mut ctx.store.figures.known.find(id) {
+        if let new = said.name { figure.name = new.copy() }
+        if let new = said.shows { figure.shows = new }
+        name = figure.name.copy()
+        shows = figure.shows
+    } else {
+        return
+    }
+    tell_team(mut ctx, id, UPDATE, name, shows)
+}
+
+// The entry of one player.
+fn list(ctx: mut Ctx<Store>, entry: List<u8>) {
+    var w = Writer.new()
+    w.u8(ADDS)
+    w.varint(1)
+    w.raw(entry)
+    ctx.to_client("player_info", w)
+}
+
+fn unlist(ctx: mut Ctx<Store>, uuid: List<u8>) {
+    var w = Writer.new()
+    w.varint(1)
+    w.raw(uuid)
+    ctx.to_client("player_remove", w)
+}
+
+fn tell_team(ctx: mut Ctx<Store>, id: i32, mode: u8, name: List<u8>, shows: bool) {
+    var w = Writer.new()
+    w.string(team(id), MAX_STRING)
+    w.u8(mode)
+    text(mut w, "")
+    w.u8(0)
+    w.varint(if shows { ALWAYS } else { NEVER })
+    w.varint(ALWAYS)
+    w.varint(NO_COLOUR)
+    if not shows {
+        text(mut w, "")
+    } else if name.is_empty() {
+        text(mut w, "Mannequin")
+    } else {
+        w.raw(name)
+    }
+    text(mut w, "")
+    if mode == CREATE {
+        w.varint(1)
+        w.string(label(id), 16)
+    }
+    ctx.to_client("teams", w)
+}
+
+fn text(w: mut Writer, words: str) {
+    write(mut w, Form.Nameless, some(Tag.String(String(words))))
+}
+
+// The entries `ctx.r` is at.
+fn read_said(ctx: mut Ctx<Store>) -> Said ! Error {
+    var said = Said {}
+    var rest = Writer.new()
+    loop {
+        let entry = try metadata.next(mut ctx.r) else break
+        var value = Writer.new()
+        try metadata.value(ctx.store.down, entry.serializer, mut ctx.r, mut value)
+        let bytes = value.into_bytes()
+        match entry.index {
+            FLAGS => {
+                said.flags = some(bytes[0usize])
+                continue
+            },
+            POSE => {
+                var pose = Reader.new(bytes.copy())
+                said.pose = some(try pose.varint())
+            },
+            NAME => {
+                // Whether there is one, then the text.
+                said.name = some(if bytes[0usize] == 0 { [] } else { bytes[1usize..].copy() })
+                continue
+            },
+            NAME_SHOWS => {
+                said.shows = some(bytes[0usize] != 0)
+                continue
+            },
+            PROFILE => {
+                said.properties = some(try properties(bytes))
+                continue
+            },
+            _ => {},
+        }
+        let index = metadata_index(MANNEQUIN, entry.index)
+        let serializer = try metadata.serializer(773, 772, entry.serializer)
+        if index < 0 or serializer == none { continue }
+        rest.u8(u8.wrap(index))
+        rest.varint(serializer ?? 0)
+        rest.raw(bytes)
+    }
+    said.rest = rest.into_bytes()
+    return said
+}
+
+// The properties of a `ResolvableProfile` (`types.item.profile`): of a whole profile, a UUID, a name and them, or of a
+// partial one, where the name and the UUID can be missing. A player's entry has them in the same form.
+fn properties(profile: own List<u8>) -> List<u8> ! Error {
+    var r = Reader.new(profile)
+    if try r.present() {
+        try r.skip(16usize)
+        _ = try r.string(MAX_STRING)
+    } else {
+        if try r.present() { _ = try r.string(MAX_STRING) }
+        if try r.present() { try r.skip(16usize) }
+    }
+    var w = Writer.new()
+    let n = try r.count(MAX_LIST)
+    w.varint(i32.wrap(n))
+    for _ in 0usize..n {
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        w.string(try r.string(MAX_STRING), MAX_STRING)
+        let signed = try r.present()
+        w.present(signed)
+        if signed { w.string(try r.string(MAX_STRING), MAX_STRING) }
+    }
+    return w.into_bytes()
+}
+
+@test
+fn every_figure_has_a_name_of_its_own_that_draws_nothing() {
+    assert(label(0x3E8) == "§0§0§0§0§0§3§e§8" and label(0x3E8).utf16_len() == 16usize)
+    assert(label(1) != label(16) and team(2147483647).len() <= 16usize)
+}

@@ -13,6 +13,7 @@ import commands from './commands.js'
 import question from './question.js'
 import kick from './kick.js'
 import teleport from './teleport.js'
+import teleportKinds from './teleport-kinds.js'
 import substitute from './substitute.js'
 import window from './window.js'
 import use from './use.js'
@@ -22,6 +23,7 @@ import shield from './shield.js'
 import missiles from './missiles.js'
 import swing from './swing.js'
 import mobNames from './mob-names.js'
+import mannequin from './mannequin.js'
 import mobLooks from './mob-looks.js'
 import floatingText from './floating-text.js'
 import riders from './riders.js'
@@ -35,6 +37,10 @@ import effects from './effects.js'
 import vitals from './vitals.js'
 import worlds from './worlds.js'
 import ownWorlds from './own-worlds.js'
+import modes from './modes.js'
+import elytra from './elytra.js'
+import bed from './bed.js'
+import otherPlayer from './other-player.js'
 import guesses from './guesses.js'
 import crossing from './crossing.js'
 import scoreboard from './scoreboard.js'
@@ -45,6 +51,7 @@ import buckets from './buckets.js'
 import stonecutter from './stonecutter.js'
 import newBlocks from './new-blocks.js'
 import blockLooks from './block-looks.js'
+import blockDisplays from './block-displays.js'
 import stand from './stand.js'
 import steerThrough from './steer-through.js'
 import walkThrough from './walk-through.js'
@@ -62,6 +69,7 @@ import riding from './riding.js'
 import mounts from './mounts.js'
 import longRide from './long-ride.js'
 import husbandry from './husbandry.js'
+import thereAndBack from './there-and-back.js'
 import lectern from './lectern.js'
 import workshop from './workshop.js'
 import smithing from './smithing.js'
@@ -72,6 +80,7 @@ import bundle from './bundle.js'
 import shelves from './shelves.js'
 import usedOnce from './used-once.js'
 import stacks from './stacks.js'
+import hidden from './hidden.js'
 import holding from './holding.js'
 import creative from './creative.js'
 import pickBlock from './pick-block.js'
@@ -87,7 +96,7 @@ import hoard from './hoard.js'
 export const STAGES = [
   dig,
   newBlocks,
-  blockLooks,
+  blockLooks, blockDisplays,
   stand,
   walkThrough, steerThrough,
   oneClick,
@@ -97,7 +106,7 @@ export const STAGES = [
   names,
   place,
   fire,
-  teleport,
+  teleport, teleportKinds,
   text,
   newerTexts,
   kick,
@@ -113,7 +122,7 @@ export const STAGES = [
   sneak,
   effects,
   vitals,
-  worlds,
+  worlds, modes, elytra, bed, otherPlayer,
   ownWorlds,
   fight,
   blows,
@@ -122,6 +131,7 @@ export const STAGES = [
   swing,
   mobNames,
   mobLooks,
+  mannequin, hidden,
   floatingText,
   riders,
   displays,
@@ -146,6 +156,7 @@ export const STAGES = [
   mounts,
   longRide,
   husbandry,
+  thereAndBack,
   lectern,
   workshop,
   smithing,

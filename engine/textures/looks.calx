@@ -12,6 +12,8 @@
 ///           times 4, plus 1 if it is only carried by that item and 2 if it isn't in the hand, and how many uses it has
 ///   bases:  only there: item, uses, items that go as it, and how many of them wear out
 ///   states: first since, count, target, step
+///   coats:  items: the ones they go as; patterns: count of states, and for each of those its count of models and their
+///           numbers among the block's times 8, plus which side of the block it is shown from (`Model`); blocks: first state since, pattern, first model, which of the items
 /// names: item since, text name in the game's registry or nothing, text English name or nothing, how rare it is,
 ///   slot it is worn in or 0, and with a slot: text what it looks like there
 /// ```
@@ -53,6 +55,87 @@ pub struct Run {
     pub target: i32
     pub step: i32
 }
+
+/// What newer blocks look like that no block state of the client is free for: models that displays draw over the
+/// stand-in (`steps.s777_778.coats`).
+pub struct Coats {
+    /// The items the displays show, by their IDs.
+    pub items: List<i32>
+    /// For each state of a block its models, by their place among those of the block. All stairs have the same.
+    patterns: List<List<List<i32>>>
+    blocks: List<Coat>
+}
+
+struct Coat {
+    first: i32
+    pattern: usize
+    model: i32
+    item: usize
+}
+
+impl Coats {
+    pub fn none_at_all() -> Coats { return Coats { items: [], patterns: [], blocks: [] } }
+
+    pub fn is_empty(self) -> bool { return self.blocks.is_empty() }
+
+    /// What lies over block state `state`: which of `items`, and the models. None if nothing does.
+    pub fn of(self, state: i32) -> (usize, List<Model>)? {
+        let (block, at) = self.find(state) else return none
+        let (pattern, first, item) = (self.blocks[block].pattern, self.blocks[block].model, self.blocks[block].item)
+        if self.patterns[pattern][at].is_empty() { return none }
+        return some((item, self.patterns[pattern][at].map(|n| Model { number: COAT_BASE + first + (n >> 3), side: n & 7 })))
+    }
+
+    /// How many models lie over `state`, without looking at them: 0 for nearly every one.
+    pub fn count(self, state: i32) -> i32 {
+        let (block, at) = self.find(state) else return 0
+        return i32.wrap(self.patterns[self.blocks[block].pattern][at].len())
+    }
+
+    /// The sides the models over `state` are shown from, a bit for each, over 3 bits of how many are shown from its own place.
+    pub fn sides(self, state: i32) -> i32 {
+        let (block, at) = self.find(state) else return 0
+        var out = 0
+        for n in self.patterns[self.blocks[block].pattern][at] { if n & 7 == 0 { out += 1 } else { out = out | (4 << (n & 7)) } }
+        return out
+    }
+
+    // Which of the blocks `state` is one of, and which state of it.
+    fn find(self, state: i32) -> (usize, usize)? {
+        var (low, high) = (0usize, self.blocks.len())
+        while low < high {
+            let mid = (low + high) / 2
+            if self.blocks[mid].first <= state { low = mid + 1 } else { high = mid }
+        }
+        if low == 0 { return none }
+        let at = usize.wrap(state - self.blocks[low - 1].first)
+        return if at < self.patterns[self.blocks[low - 1].pattern].len() { some((low - 1, at)) } else { none }
+    }
+
+    /// Without those whose numbers a client can't get at. `hidden` has them as `textures.theirs` counts: from `MODEL_BASE`.
+    pub fn without(self, hidden: List<i32>) -> Coats {
+        if hidden.is_empty() or self.is_empty() { return self.copy() }
+        let past = hidden.filter(|n| n >= COAT_BASE - MODEL_BASE)
+        // An item's numbers are all in one file, so those of a block are there or are not.
+        let left = self.blocks.filter(|b| not past.contains(COAT_BASE - MODEL_BASE + b.model))
+        return Coats { items: self.items.copy(), patterns: self.patterns.copy(), blocks: left }
+    }
+
+    /// The states that have some, as the first and the count of each block.
+    pub fn runs(self) -> List<(i32, i32)> { return self.blocks.map(|b| (b.first, i32.wrap(self.patterns[b.pattern].len()))) }
+}
+
+/// One model of a coat.
+pub struct Model {
+    /// Its number in `custom_model_data`.
+    pub number: i32
+    /// 0 for one that is as bright as the block's own place. One that fills a side of the block is as bright as the place beside it:
+    /// 1 to 6 for the one below, above, and to the north, south, west and east.
+    pub side: i32
+}
+
+/// The number of the model of a coat is this plus its place among those of its pack.
+pub const COAT_BASE: i32 = 14100000
 
 /// An item with a look.
 pub struct Item {
@@ -125,6 +208,7 @@ pub struct Looks {
     /// In the order of their IDs.
     pub items: List<Item>
     pub states: List<Run>
+    pub coats: Coats
     /// What the items go as, where they are told apart by wear.
     pub worn: List<Base>
     /// Whether the client changes some of what these states go as by itself, see `turns`.
@@ -136,7 +220,7 @@ pub struct Looks {
     pub bases: u32
 }
 
-const FORMAT: u8 = 5
+const FORMAT: u8 = 6
 const MOST: usize = 65536
 
 // The data is generated, and a test reads it all, so a fault in it is a build fault and panics.
@@ -241,7 +325,7 @@ fn looks_of(protocol: i32) -> Looks ! WireError {
         }
         r.seek(next)
     }
-    return Looks { how: How.Swap, items: [], states: [], worn: [], turns: false, trims: false, bases: 0 }
+    return Looks { how: How.Swap, items: [], states: [], coats: Coats.none_at_all(), worn: [], turns: false, trims: false, bases: 0 }
 }
 
 fn body(r: mut Reader, names: usize) -> Looks ! WireError {
@@ -297,7 +381,28 @@ fn body(r: mut Reader, names: usize) -> Looks ! WireError {
         first += try r.varint()
         states.push(Run { first: first, count: try r.varint(), target: try r.varint(), step: try r.varint() })
     }
-    return Looks { how: how, items: items, states: states, worn: worn, turns: turning > 0usize, trims: false, bases: bases }
+    let coats = try coats_in(mut r)
+    return Looks { how: how, items: items, states: states, coats: coats, worn: worn, turns: turning > 0usize, trims: false, bases: bases }
+}
+
+fn coats_in(r: mut Reader) -> Coats ! WireError {
+    var out = Coats.none_at_all()
+    for _ in 0usize..(try r.count(MOST)) { out.items.push(try r.varint()) }
+    for _ in 0usize..(try r.count(MOST)) {
+        var states = List<List<i32>>()
+        for _ in 0usize..(try r.count(MOST)) {
+            var models = List<i32>()
+            for _ in 0usize..(try r.count(MOST)) { models.push(try r.varint()) }
+            states.push(models)
+        }
+        out.patterns.push(states)
+    }
+    var first = 0
+    for _ in 0usize..(try r.count(MOST)) {
+        first += try r.varint()
+        out.blocks.push(Coat { first: first, pattern: usize.wrap(try r.varint()), model: try r.varint(), item: usize.wrap(try r.varint()) })
+    }
+    return out
 }
 
 @test

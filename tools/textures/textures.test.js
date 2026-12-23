@@ -119,12 +119,13 @@ test('the page about blocks has the counts of the packs', () => {
   assert.ok(packs.length)
   assert.deepEqual(packs.map(p => p.version), CLIENTS.filter(c => c.blocks).map(c => c.version))
   for (const [i, { version, blocks: b }] of packs.entries()) {
-    const [name, missing, shown, ...rest] = rows[i]
+    const [name, missing, shown, displays, ...rest] = rows[i]
     assert.ok(name.endsWith(version), `${name} is ${version}`)
     assert.deepEqual([Number(missing), shown, rest.at(-1)], [b.missing, `**${b.shown}**`, `${b.used} of ${b.spare}`])
     const left = Object.values(b.left).reduce((n, m) => n + m, 0)
     assert.equal(rest.slice(0, -1).reduce((n, c) => n + Number(c), 0), left)
-    assert.equal(b.shown + left, b.missing)
+    assert.equal(displays, b.coats ? `**${b.coats}**` : '')
+    assert.equal(b.shown + b.coats + left, b.missing)
   }
 })
 

@@ -312,7 +312,16 @@ fn a_mob_that_was_kept_back_still_gets_its_name() {
         w.raw([0; 5])
         assert(rig.server("spawn_entity", w).is_empty())
         _ = rig.server("chunk_batch_start", Writer.new())
-        assert(rig.answer(LOADED) == ["spawn_entity_living", "entity_metadata"], "{client}: {rig.names().join(" ")}")
+        var got = rig.answer(LOADED)
+        if client < 477 {
+            // It still waits for its chunk (`early`), of which only the start is read here.
+            assert(got.is_empty(), "{client}: {got.join(" ")}")
+            var chunk = Writer.new()
+            chunk.i32(0)
+            chunk.i32(0)
+            got = rig.server("map_chunk", chunk)
+        }
+        assert(got.len() >= 2usize and got[got.len() - 2usize..] == ["spawn_entity_living", "entity_metadata"], "{client}: {got.join(" ")}")
     }
 }
 
@@ -1457,6 +1466,83 @@ fn copper_armor_with_a_trim_of_its_own_keeps_that() ! Error {
     }
 }
 
+// On somebody else copper armor is leather dyed like it where the pack doesn't show it (`steps.s777_778.armor`): with a trim of
+// its own up to 1.21.1. From 1.21.2 on the stack names the picture of its armor beside any trim.
+@test
+fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
+    for client in [762, 763, 765, 767, 768, 772] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        for trimmed in [false, true] {
+            var w = Writer.new()
+            // Somebody's chest.
+            w.varint(78)
+            w.u8(4)
+            for v in [1, COPPER_CHESTPLATE, if trimmed { 1 } else { 0 }, 0] { w.varint(v) }
+            if trimmed { w.raw(from_hex("3b0201")) }
+            rig.out = Output.new()
+            _ = rig.server("entity_equipment", w)
+            assert(rig.out.problems.is_empty() and rig.out.to_client.len() == 1usize, "{client}")
+            let sent = to_hex(rig.out.body(rig.out.to_client[0]))
+            let shown = client >= 768 or (client >= 763 and not trimmed)
+            assert(sent.contains("ff875f") != shown, "{client}, {trimmed}: {sent}")
+            assert(sent.contains(COPPER_TRIM) == (shown and client < 768) and sent.contains(hex_text("minecraft:copper")) == (client >= 768), "{client}, {trimmed}: {sent}")
+        }
+    }
+}
+
+/// `horse` among the entity types of 26.4 (registry report).
+const HORSE: i32 = 68
+
+// What a client gets when a horse is given `item`, or nothing for 0, with these settings.
+fn on_a_horse(client: i32, settings: str, item: i32) -> String ! Error {
+    var rig = Rig.new(client, settings)
+    rig.login()
+    if settings == ON {
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+    }
+    var horse = Writer.new()
+    horse.varint(78)
+    for _ in 0..2 { horse.i64(0) }
+    horse.varint(HORSE)
+    for _ in 0..3 { horse.f64(0.0) }
+    // The speed, the three angles and the data.
+    for _ in 0..5 { horse.u8(0) }
+    _ = rig.server("spawn_entity", horse)
+    // It waits for its chunk (`early`).
+    var chunk = Writer.new()
+    for _ in 0..2 { chunk.i32(0) }
+    _ = rig.server("map_chunk", chunk)
+    var w = Writer.new()
+    w.varint(78)
+    // Its body.
+    w.u8(6)
+    for v in if item == 0 { [0].to_list() } else { [1, item, 0, 0].to_list() } { w.varint(v) }
+    rig.out = Output.new()
+    _ = rig.server("entity_equipment", w)
+    assert(rig.out.problems.is_empty(), "{client} {item}")
+    var got = String()
+    for p in rig.out.to_client { got.push_str("{p.id}:{to_hex(rig.out.body(p))} ") }
+    return got
+}
+
+// Before 1.14 a horse's armor is a number that only the game's own armor for one has, so what the pack has for newer armor stays out of it. On
+// 1.8 it has nothing for items.
+@test
+fn a_horse_keeps_its_armor_where_that_is_a_number() ! Error {
+    for client in protocols().filter(|p| p > 47 and p < 477) {
+        let bare = try on_a_horse(client, ON, 0)
+        // Copper, netherite and leather.
+        for item in [1431, 1435, 1436] {
+            let got = try on_a_horse(client, ON, item)
+            assert(got != "" and got != bare and got == try on_a_horse(client, OFF, item), "{client} {item}: {got}, bare {bare}")
+        }
+    }
+}
+
 // One pack has one list of the pictures of trims, and where that is the server's nobody finds Refract's.
 @test
 fn copper_armor_is_iron_where_the_servers_pack_has_trims_of_its_own() ! Error {
@@ -1739,4 +1825,74 @@ fn each_pack(from: usize) ! Error {
             try every_item_there_and_back(pack.protocols[0])
         }
     }
+}
+
+// A block at 1, 70, 1 next to the player, and what the client gets for it now and with the packets after it: names and bodies.
+fn laid_with(rig: mut Rig, state: i32) -> List<(String, List<u8>)> ! Error {
+    var got = List<(String, List<u8>)>()
+    _ = rig.block(state)
+    for _ in 0..6 {
+        for (i, name) in rig.names().enumerate() { got.push((name.copy(), rig.out.body(rig.out.to_client[i]))) }
+        assert(rig.out.problems.is_empty(), "{rig.client}: {rig.out.problems.map(|p| p.message.copy()).join(" ")}")
+        var alive = Writer.new()
+        alive.i64(5)
+        _ = rig.server("keep_alive", alive)
+    }
+    return got.filter(|p| p.0 != "keep_alive")
+}
+
+@test
+fn a_newer_block_no_state_is_left_for_gets_a_display_over_its_stand_in() ! Error {
+    var seen = 0usize
+    for pack in packs() {
+        for client in pack.protocols {
+            let looks = looks_for(client)
+            // Displays are there from 1.19.4 on.
+            assert(client >= 762 or looks.coats.is_empty())
+            if looks.coats.is_empty() { continue }
+            seen += 1
+            let plain = below(client, Registry.BlockState)
+            var rig = Rig.new(client, ON)
+            rig.login()
+            _ = rig.server("chunk_batch_start", Writer.new())
+            _ = rig.answer(LOADED)
+            var at = Writer.new()
+            for v in [2.5, 70.0, 1.5] { at.f64(v) }
+            at.u8(1)
+            assert(rig.does("position", at).is_empty())
+            for (first, count) in looks.coats.runs() {
+                // One state of each is enough, and all of them have models but two slabs on each other.
+                var found = -1
+                for state in first..first + count { if found == -1 and looks.coats.count(state) > 0 { found = state } }
+                assert(found != -1, "{client}: {first} has no coat")
+                let got = try laid_with(mut rig, found)
+                assert(got[0].0 == "block_change" and got[0].1.len() > 8usize)
+                var r = Reader.new(got[0].1.copy())
+                _ = try r.position(client)
+                assert((try r.varint()) == plain[usize.wrap(found)], "{client}: {found} isn't its stand-in")
+                let spawned = got.filter(|p| p.0 == "spawn_entity").len()
+                assert(spawned > 0usize and spawned <= usize.wrap(looks.coats.count(found)), "{client}: {found} has {spawned} displays")
+                let (_, models) = looks.coats.of(found)!
+                var marks = 0usize
+                for model in models {
+                    var mark = Writer.new()
+                    if client < 766 {
+                        // TAG_Int CustomModelData.
+                        mark.raw(String("CustomModelData").to_bytes())
+                        mark.i32(model.number)
+                    } else if client < 769 {
+                        mark.varint(model.number)
+                    } else {
+                        mark.f32(f32.nearest(model.number))
+                    }
+                    let hex = to_hex(mark.into_bytes())
+                    if got.any(|p| p.0 == "entity_metadata" and to_hex(p.1).contains(hex)) { marks += 1 }
+                }
+                assert(marks == spawned, "{client}: {marks} of {spawned} displays of {found} name their model")
+                let gone = (try laid_with(mut rig, 1)).map(|p| p.0.copy())
+                assert(gone.contains(String("entity_destroy")) and not gone.contains(String("spawn_entity")), "{client}: {gone.join(" ")}")
+            }
+        }
+    }
+    assert(seen >= 16usize, "{seen} versions have displays")
 }

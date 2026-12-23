@@ -2,7 +2,8 @@
 module steps.s047_107.entities
 
 import state.{Bound, Dir, State}
-import step.{Ctx, Handler, Table}
+import session.{Seen}
+import step.{Ctx, Handler, Quick, Table}
 import steps.s047_107.metadata.{convert}
 import steps.s047_107.store.{Entity, Store, packed}
 import wire.{Reader, Writer, degrees_to_angle, from_hex, to_hex}
@@ -260,19 +261,43 @@ fn absolute(ctx: mut Ctx<Store>, id: i32, entity: Entity, ground: bool) {
     ctx.to_client("entity_teleport", w)
 }
 
+// Where the move in `r` takes an entity.
+fn stepped(before: Entity, r: mut Reader, look: bool) -> Entity ! Error {
+    var entity = before
+    entity.x += i64(try r.i16())
+    entity.y += i64(try r.i16())
+    entity.z += i64(try r.i16())
+    if look {
+        entity.yaw = try r.u8()
+        entity.pitch = try r.u8()
+    }
+    return entity
+}
+
+// The move of an entity that is known, when a relative one can hold it.
+fn small_move(store: mut Store, r: mut Reader, w: mut Writer, look: bool) -> Seen ! Error {
+    let id = try r.varint()
+    let before = store.entities.get(id) else return Seen.Full
+    let after = try stepped(before, mut r, look)
+    let ground = try r.bool()
+    if tied(before, after) or not near(before, after) { return Seen.Full }
+    store.entities.insert(id, after)
+    w.varint(id)
+    for delta in moved(before, after) { w.i8(i8.wrap(delta)) }
+    if look {
+        w.u8(heading(after))
+        w.u8(after.pitch)
+    }
+    w.bool(ground)
+    return Seen.Written
+}
+
 // A move larger than a signed byte uses the known endpoint.
 fn movement(ctx: mut Ctx<Store>, look: bool) ! Error {
     let id = try ctx.r.varint()
     let known = ctx.store.entities.get(id)
-    var entity = known ?? Entity { kind: -100 }
-    let before = entity
-    entity.x += i64(try ctx.r.i16())
-    entity.y += i64(try ctx.r.i16())
-    entity.z += i64(try ctx.r.i16())
-    if look {
-        entity.yaw = try ctx.r.u8()
-        entity.pitch = try ctx.r.u8()
-    }
+    let before = known ?? Entity { kind: -100 }
+    let entity = try stepped(before, mut ctx.r, look)
     let ground = try ctx.r.bool()
     if known != none {
         ctx.store.entities.insert(id, entity)
@@ -306,10 +331,18 @@ impl Handler<Store> for Move {
     fn run(ctx: mut Ctx<Store>) ! Error { try movement(mut ctx, false) }
 }
 
+impl Quick<Store> for Move {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error { return try small_move(mut store, mut r, mut w, false) }
+}
+
 struct MoveLook {}
 
 impl Handler<Store> for MoveLook {
     fn run(ctx: mut Ctx<Store>) ! Error { try movement(mut ctx, true) }
+}
+
+impl Quick<Store> for MoveLook {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error { return try small_move(mut store, mut r, mut w, true) }
 }
 
 struct Look {}
@@ -420,7 +453,9 @@ pub fn register(t: mut Table<Store>) {
     t.custom<Destroy>(Dir.Down, State.Play, Bound.Clientbound, "entity_destroy")
     t.custom<Teleport>(Dir.Down, State.Play, Bound.Clientbound, "entity_teleport")
     t.custom<Move>(Dir.Down, State.Play, Bound.Clientbound, "rel_entity_move")
+    t.quick<Move>(Dir.Down, State.Play, Bound.Clientbound, "rel_entity_move")
     t.custom<MoveLook>(Dir.Down, State.Play, Bound.Clientbound, "entity_move_look")
+    t.quick<MoveLook>(Dir.Down, State.Play, Bound.Clientbound, "entity_move_look")
     t.custom<Look>(Dir.Down, State.Play, Bound.Clientbound, "entity_look")
     t.rewrite<Leash>(Dir.Down, State.Play, Bound.Clientbound, "attach_entity")
     t.custom<Passengers>(Dir.Down, State.Play, Bound.Clientbound, "set_passengers")

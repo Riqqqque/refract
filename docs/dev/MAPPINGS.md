@@ -149,11 +149,14 @@ What to look for in a stand-in, in this order:
 
 1. **It keeps the shape and where it points**: stairs for stairs, with their half and facing. An item stays in
    the same slot, and a block stays a block.
-2. **It is dug with the same tool in about the same time.** A client that thinks a block takes longer has to be
-   waited for: stone stairs shown as oak ones take a pickaxe ten times too long. The other way round is
-   milder, because the server finishes a dig that ends too early by itself.
-3. **It is the material its whole block is shown as**, so that a wall and its stairs go together. Where that
-   has no such shape (concrete, wool), the nearest colour.
+2. **It has the same color.** The packs give stairs, slabs, walls and doors no look of their own, so there everybody sees the
+   stand-in, and of the other blocks those players do who have no pack. A wall in the wrong color is seen all the time, a wrong
+   pattern hardly. `node tools/blocks/colors.mjs` says how far each stand-in is off, and what would be closer on all the versions it goes for.
+   One choice goes for every version below the one that lacks the block, because each step passes on what the one above it made.
+3. **It is the material its whole block is shown as**, so that a wall and its stairs go together, unless that costs much color.
+
+How it is dug counts for little since `engine/dig_speed.calx` gives the client the server's speed: warped stairs go as dark prismarine ones, which
+have their color, and still go away as fast as wood does. It matters for blocks that break at one click, which no speed slows down.
 4. **It says what the block says.** A candle that is out goes as a redstone torch that is out, and one that burns as a torch. What nobody
    sees goes as air: a `light` block as a torch filled a builder's hall with torches.
 
@@ -262,6 +265,19 @@ Each step marks for itself, so a stack may carry several. Only the first adds a 
 mark is added: what a trade costs from 1.20.5 and slot displays that hold only an item, since neither
 has room for components. From 1.21.5 a click carries hashes of the client's stacks and is not
 restored: the server compares them with its own and sends the slot again if they differ.
+
+### Enchantments a game lacks
+
+A game says nothing of an enchantment it doesn't know: a book of Density was blank on 1.20.4. So `steps/s777_778/unseen.calx`
+writes those as lines above the item's own lore, as the newest game writes them: gray, a curse red, not slanted, the level left out
+if there is only one. It knows from the client's version which of the game's own it has. A data pack's reach clients from 1.21 on,
+which get the server's list, and are lines on the older ones. What the server hides (`tooltip_display`) stays hidden.
+
+An item with none that the game knows also gets `enchantment_glint_override`. Up to 1.20.4 that is an entry in the item's list of
+enchantments that names none, and up to 1.12.2 one with the number -1, since there an entry without a number is Protection.
+
+`Refract|unseen` in the item's own data is the number of lines, plus 1024 if the glint is ours. When a creative player hands the
+stack back, `unshow` takes them off by it.
 
 ### Creative stacks
 

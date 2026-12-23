@@ -7,14 +7,16 @@ const EYES = 1.62
 /** How far the game sees from top to bottom, in degrees, as it comes. */
 const VIEW = 70
 
-/** Reads a PNG of 8 bits a channel or less: { width, height, at }, three bytes a pixel. */
+/** Reads a PNG of 8 bits a channel or less: { width, height, at, clear }, three bytes a pixel, and which pixels are quite see-through. */
 export function readPng (png) {
   const [width, height, depth, kind] = [png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]]
   if (depth > 8 && depth !== 16) throw new Error(`a PNG of ${depth} bits`)
   const data = []
   let palette = null
+  let alphas = null
   for (let at = 8; at < png.length;) {
     const [length, type] = [png.readUInt32BE(at), png.toString('latin1', at + 4, at + 8)]
+    if (type === 'tRNS' && palette) alphas = png.subarray(at + 8, at + 8 + length)
     if (type === 'PLTE') palette = png.subarray(at + 8, at + 8 + length)
     if (type === 'IDAT') data.push(png.subarray(at + 8, at + 8 + length))
     at += length + 12
@@ -24,6 +26,7 @@ export function readPng (png) {
   const row = Math.ceil(width * channels * depth / 8)
   const step = Math.max(1, channels * depth >> 3)
   const out = Buffer.alloc(width * height * 3)
+  const clear = new Uint8Array(width * height)
   let last = Buffer.alloc(row)
   for (let y = 0; y < height; y++) {
     const from = y * (row + 1)
@@ -36,13 +39,14 @@ export function readPng (png) {
     }
     for (let x = 0; x < width; x++) {
       const value = n => depth === 16 ? line[(x * channels + n) * 2] : depth === 8 ? line[x * channels + n] : line[x * depth >> 3] >> (8 - depth - (x * depth & 7)) & ((1 << depth) - 1)
+      if (alphas ? alphas[value(0)] === 0 : kind > 3 && value(channels - 1) === 0) clear[y * width + x] = 1
       for (let n = 0; n < 3; n++) {
         out[(y * width + x) * 3 + n] = palette ? palette[value(0) * 3 + n] : channels < 3 ? value(0) * (depth < 8 ? 255 / ((1 << depth) - 1) : 1) : value(n)
       }
     }
     last = line
   }
-  return { width, height, at: out }
+  return { width, height, at: out, clear }
 }
 
 /** The pixels in a part of a picture, as one text: equal pixels, equal text. */

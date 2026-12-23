@@ -14,7 +14,7 @@ import refract.steps.s777_778.packs.{ready_message}
 import refract.state.{Bound, State}
 import refract.step.{NO_MEMORY}
 import refract.version.{CONFIGURATION_FROM}
-import refract.wire.{Reader}
+import refract.wire.{Reader, Uuid}
 import refract.textures.gathering
 import std.nbt.{Tag}
 import textures
@@ -25,6 +25,12 @@ import translate.{Handshake, NEW, hello, legacy_login, read_handshake, status_fo
 import unsigned
 
 const CURRENT: Connection = Connection { raw: 0x0900000000000000 }
+
+/// The SDK's `TRANSLATE_FLAG_RESUME`, plugin API 1.20: this connection can be taken up again in the
+/// game, with nothing known of it but its handshake. Calcite then keeps the player through a hot
+/// restart, shows the new process's plugin the handshake again and has the client configured again.
+/// Written out until the pinned SDK has it.
+const RESUME: u32 = 16
 
 @export_c("calcite_v1_on_load")
 fn load(ctx: u64) -> i32 {
@@ -115,17 +121,27 @@ fn claim(net: NetCtx) ! AbiError {
     if not translates(h.protocol) or h.intention < 1 or h.intention > 3 { return }
     try net.handshake_replace(write_handshake(Handshake { protocol: NEW, host: h.host, port: h.port, intention: h.intention }))
     var legacy = legacy_login(h.protocol, h.intention)
-    if legacy {
-        if let err(e) = net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP | TRANSLATE_FLAG_LEGACY_LOGIN) {
-            // A heap-only host rejects unknown flags before claiming the connection.
-            // Keep offline support there and explicitly refuse any incompatible challenge.
-            if e.code != STATUS_BAD_ARGUMENT { fail e }
-            legacy = false
-        }
+    let extra = if legacy { TRANSLATE_FLAG_LEGACY_LOGIN } else { 0u32 }
+    // A host rejects a flag it doesn't know before claiming the connection. Without RESUME its
+    // players join again after a restart.
+    if not try claimed(net, h.protocol, extra | RESUME) and not try claimed(net, h.protocol, extra) {
+        // A heap-only host. Keep offline support there and explicitly refuse any incompatible
+        // challenge.
+        legacy = false
+        try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP)
     }
-    if not legacy { try net.connection_translate(CURRENT, h.protocol, TRANSLATE_FLAG_CONNECTION_HEAP) }
     // Hand off the protocol to the first frame. Clear the buffer once consumed.
     try net.connection_state_write(CURRENT, [u8.wrap(h.protocol >> 8), u8.wrap(h.protocol), if legacy { 1u8 } else { 0u8 }])
+}
+
+// Claims the connection with `flags` besides the one heap for each. False if the host doesn't know
+// one of them.
+fn claimed(net: NetCtx, protocol: i32, flags: u32) -> bool ! AbiError {
+    if let err(e) = net.connection_translate(CURRENT, protocol, TRANSLATE_FLAG_CONNECTION_HEAP | flags) {
+        if e.code != STATUS_BAD_ARGUMENT { fail e }
+        return false
+    }
+    return true
 }
 
 struct Session {
@@ -138,6 +154,8 @@ struct Session {
     // Read from config.toml on the connection's first frame, and handed to the translator.
     settings: Settings? = none
     player: String = "?"
+    // Whom Calcite let in, for a client that reads its own entry in the list of players.
+    me: Uuid? = none
     debug: Debug = Debug {}
     // Every problem the translator reported.
     problems: u64 = 0
@@ -159,6 +177,13 @@ impl ConnectionFrames for Session {
         if let err(e) = self.dispatch(net, u32.wrap(target & 255), direction, u32.wrap(target >> 16)) { return e.code }
         return STATUS_OK
     }
+}
+
+// Who plays on this connection, or none if the host can't tell.
+fn playing(net: NetCtx) -> Uuid? {
+    let ok(player) = net.connection_player(CURRENT) else return none
+    let ok(who) = net.player_uuid(player) else return none
+    return some(Uuid { most: i64.wrap(who.most), least: i64.wrap(who.least) })
 }
 
 fn invalid() -> AbiError { return AbiError { code: STATUS_BAD_ARGUMENT } }
@@ -203,13 +228,25 @@ impl Session {
             textures.find(net, CURRENT, self.protocol, mut settings)
             sounds.find(net, CURRENT, self.protocol, mut settings)
             settings.joined = joined.for_client(net, CURRENT, self.protocol, settings)
+            if state == PROTOCOL_STATE_PLAY {
+                // One who was here before a restart said no name to this process, and no login told who they are.
+                self.debug = Debug.of(settings, self.player)
+                self.me = playing(net)
+            }
+            settings.me = self.me
             t.configure(settings)
             if self.debug.on { t.diagnose() }
-            t.set_state(State.Configuration)
-            for (node, protocol) in t.chain().enumerate() {
-                if protocol < CONFIGURATION_FROM {
-                    t.set_node_state(node, Bound.Serverbound, State.Play)
-                    t.set_node_state(node, Bound.Clientbound, State.Play)
+            if state == PROTOCOL_STATE_PLAY {
+                // No login came before this: the player was here before the server restarted, and is
+                // still in the game. Calcite asks the client back to configuration next.
+                t.set_state(State.Play)
+            } else {
+                t.set_state(State.Configuration)
+                for (node, protocol) in t.chain().enumerate() {
+                    if protocol < CONFIGURATION_FROM {
+                        t.set_node_state(node, Bound.Serverbound, State.Play)
+                        t.set_node_state(node, Bound.Clientbound, State.Play)
+                    }
                 }
             }
             self.translator = some(t)
@@ -257,7 +294,7 @@ impl Session {
         }
     }
 
-    fn login(self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
+    fn login(mut self, net: NetCtx, direction: u32, packet: u32) ! AbiError {
         if direction == DIRECTION_SERVERBOUND {
             if packet == 0 and self.protocol < CONFIGURATION_FROM {
                 let ok(converted) = hello(self.protocol, try net.packet_read()) else fail invalid()
@@ -284,7 +321,11 @@ impl Session {
             let ok(threshold) = r.varint() else fail invalid()
             try net.connection_set_compression(CURRENT, threshold)
         } else if packet == 2 {
-            let ok(converted) = success(self.protocol, try net.packet_read()) else fail invalid()
+            let body = try net.packet_read()
+            var r = Reader.new(body.copy())
+            let ok(id) = r.uuid() else fail invalid()
+            self.me = some(id)
+            let ok(converted) = success(self.protocol, body) else fail invalid()
             try net.frame_replace(2, converted)
             if self.protocol < CONFIGURATION_FROM {
                 try net.frame_emit(CURRENT, DIRECTION_SERVERBOUND, 3, [])

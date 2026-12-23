@@ -5,7 +5,7 @@ name: calcite
 description: A Calcite server at calcite-bin/, from the cache when it is there
 inputs:
   release:
-    description: A public release, such as nightly-2026-12-22 (empty to build a commit)
+    description: A public release, such as nightly-2026-12-23 (empty to build a commit)
     default: ""
   commit:
     description: The commit to build when no release is named. Linux only

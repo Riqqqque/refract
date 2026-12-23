@@ -8,6 +8,8 @@
     { "command": "setblock 7 -59 3 minecraft:amethyst_block" },
     { "command": "setblock 2 -60 1 minecraft:leaf_litter[facing=south,segment_amount=3]" },
     { "command": "setblock 4 -60 1 minecraft:chest" },
+    { "command": "setblock 6 -60 1 minecraft:red_concrete_stairs[facing=south]" },
+    { "command": "setblock 0 -60 2 minecraft:sulfur_brick_wall" },
     { "command": "item replace entity {player} hotbar.0 with minecraft:amethyst_shard 3" },
     { "command": "item replace entity {player} hotbar.1 with minecraft:copper_sword" },
     { "command": "item replace entity {player} hotbar.2 with minecraft:deepslate 5" },

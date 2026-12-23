@@ -20,7 +20,7 @@ import { connects, errors, inWords, newTroubles, rawKeys, troubles, withoutLateI
 import { install } from '../lib/real-client/mojang.js'
 import { ANSWERS, BY_CHAT, COPIED, DROPPED, JOINED, OFFERED_LATE, OWN_SENT, READY, SAYS_IT_FAILED, SOUNDS_MADE, THINKS_MS, answerPack, expected, itemsOf, newerSounds, ownFiles, ownPack, putInByHand, serveOwn } from '../lib/real-client/packs.js'
 import { onlineChat, startAccount, takesAccount, takesChatKey } from '../lib/real-client/account.js'
-import { fromMiddle, loading, makePlayer } from '../lib/real-client/player.js'
+import { fromMiddle, loading, makePlayer, meanOf } from '../lib/real-client/player.js'
 import { SCENARIOS, sceneFrom } from '../lib/real-client/scenarios.js'
 import { calciteServer, freshServer, vanillaServer, worldOf } from '../lib/real-client/server.js'
 import { MOST, NAMES, meeting, shared, together } from '../lib/real-client/several.js'
@@ -41,6 +41,8 @@ scenarios. Linux only. Writes logs, screenshots, report.json and summary.md to -
                         1.21.11, but for 1.19.3 and 1.19.4.
                         Or velocity, alone: two servers behind a Velocity, with the pack accepted. The player goes
                         from one to the other and back. From 1.13.2
+                        Or restart, alone and with --no-control: the server restarts twice under the player, who
+                        stays on. Takes a Calcite that hands on players a plugin translates for
                         Or together, alone: --version is then several, separated by commas, on one server, and
                         their players leave it and join it again in the same second
   --no-control          skip the first run, on Mojang's own server of that version without
@@ -128,8 +130,21 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     // Another player may have been there. What is said of the client begins here.
     const before = server.lines.length
     log(`starting the client on ${installed.java.name}`)
-    // The client gives up on a silent server after 30 seconds, so the gate opens before that.
-    const open = async () => { await client.waitFor(LOADED, 25000).catch(() => {}); await sleep(1000) }
+    // The client gives up on a silent server after 30 seconds, and one that is let in before it has loaded crashes or can't be
+    // asked anything. So on a machine that takes longer it starts again without a server, and joins by its menu when it has loaded.
+    let starting = false
+    const covered = () => loading(meanOf(display.part(2, 2, 8, 8)))
+    const open = async () => {
+      const loaded = await client.waitFor(LOADED, 25000).then(() => true, () => false)
+      if (loaded || !client.alive()) return await sleep(1000)
+      log('the game has not loaded after 25 s, so it starts again and joins by its menu')
+      starting = true
+      await client.proc.stop(5000)
+      gate.hangUp()
+      start({ byMenu: true })
+      starting = false
+      await client.joinByMenu(() => within(30000, () => !covered())).catch(e => log(`it could not join by its menu: ${e.message}`))
+    }
     gate = await startGate({ port: port + 1, to, latencyMs, open, losePacks: pack?.answer === 'broken' })
     // 1.8.7 to 1.8.9 crash on their first server pack if this folder is missing (docs/dev/LEGACY_TEXTURES.md).
     const game = path.join(work, `client-${kind}`, 'game')
@@ -146,7 +161,11 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     }
     if (usesList) writeList()
     const byHand = pack?.answer === 'by-hand' ? await putInByHand({ version, port, game }) : {}
-    client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name, server: { host: '127.0.0.1', port: gate.port }, account: account?.client, options: { ...options, ...byHand }, sounds: Boolean(ears) })
+    const start = (more) => {
+      report.starts = (report.starts ?? 0) + 1
+      client = startClient(installed, { display, dir: path.join(work, `client-${kind}`), logFile: clientLog, name, server: { host: '127.0.0.1', port: gate.port }, account: account?.client, options: { ...options, ...byHand }, sounds: Boolean(ears), ...more })
+    }
+    start()
     await client.joinByMenu()
     const picture = (name) => { display.shot(path.join(out, 'shots', name)); report.shots.push(name) }
     let questions = 0
@@ -158,6 +177,8 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       loadedAt = client.lines.findIndex((l, i) => i >= from && LOADED.test(l)) + 1
     }
     const reply = async (thinksMs = 2000) => {
+      // Nobody can answer under the screen the game loads its own things behind, which goes away slowly on a slow machine.
+      await within(10000, () => !covered())
       await sleep(thinksMs)
       client.focus()
       questions++
@@ -196,7 +217,7 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
     let since = { client: 0, server: 0 }
     const gaveUp = () => client.lines.slice(since.client).find(l => REFUSED.test(l)) ?? server.lines.slice(since.server).find(l => left.test(l))
     while (!server.lines.some(l => joined.test(l))) {
-      if (!client.alive()) throw new Error('the client ended before it joined')
+      if (!client.alive() && !starting) throw new Error('the client ended before it joined')
       if (gaveUp()) throw new Error(`the client did not get in: ${gaveUp().slice(0, 400)}`)
       if (Date.now() - began > 300000) throw new Error('the client did not join within 5 minutes')
       await sleep(200)
@@ -320,6 +341,26 @@ async function session ({ installed, version, kind, options = {}, scenarios, out
       await server.waitFor(joined, 40000, from)
       const took = Date.now() - asked
       await hears()
+      player.worldChanged()
+      await player.seesGame()
+      await sleep(1500)
+      return took
+    }
+    // On while the server goes on in a new process. Gives back how long the player was away from the game, in ms.
+    player.throughRestart = async () => {
+      const from = server.lines.length
+      since = { client: client.lines.length, server: from }
+      server.command('restart')
+      const asked = Date.now()
+      await server.waitFor(/Took over \d+ players?/, 60000, from)
+      const back = hears().then(() => true)
+      // Some games ask again about the pack they have.
+      if (!await Promise.race([back, sleep(10000)]) && pack) {
+        picture(`00-question-after-the-restart-${from}.png`)
+        await answerPack({ client, display, version, answer: 'yes' })
+      }
+      await back
+      const took = Date.now() - asked
       player.worldChanged()
       await player.seesGame()
       await sleep(1500)
@@ -480,6 +521,7 @@ run(async () => {
   if (!untouched && values.scenario.split(',').some(s => s.trim() === 'tour')) throw new Error('the tour goes alone: it is about a server with nothing set up')
   if (untouched && (values.settings || values.pack)) throw new Error('the tour takes no --settings and no --pack')
   if (values.budget && !untouched) throw new Error('--budget is for the tour')
+  if (values.scenario.split(',').some(s => s.trim() === 'restart') && (values.scenario.trim() !== 'restart' || !values['no-control'])) throw new Error("restart goes alone and with --no-control: Mojang's own server has no such command")
   const behindVelocity = values.scenario.trim() === 'velocity'
   if (!behindVelocity && values.scenario.split(',').some(s => s.trim() === 'velocity')) throw new Error('velocity goes alone: it is about two servers behind a proxy')
   if (behindVelocity && toProtocol(version) < 393) throw new Error('Velocity itself turns away players before 1.13')

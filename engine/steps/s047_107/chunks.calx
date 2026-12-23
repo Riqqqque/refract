@@ -271,7 +271,7 @@ fn spanning_values_light_order_and_biomes_survive_nonadjacent_sections() ! Error
         let low = try out.u8()
         let high = try out.u8()
         let wool = (i % 2 == 0) == (i < 4096)
-        assert((i32(low) | (i32(high) << 8)) == (if wool { 574 } else { 1936 }))
+        assert((i32(low) | (i32(high) << 8)) == (if wool { 574 } else { 159 * 16 + 2 }))
     }
     for byte in [5u8, 13u8, 6u8, 14u8] {
         assert((try out.bytes(2048usize)) == [byte; 2048])
