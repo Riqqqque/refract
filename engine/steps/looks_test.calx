@@ -1248,6 +1248,33 @@ fn copper_armor_with_a_trim_of_its_own_keeps_that() ! Error {
     }
 }
 
+// On somebody else copper armor is leather dyed like it where the pack doesn't show it (`steps.s777_778.copper`): with a trim of
+// its own up to 1.21.1. From 1.21.2 on the stack names the picture of its armor beside any trim.
+@test
+fn copper_armor_on_somebody_goes_by_what_the_pack_shows() ! Error {
+    for client in [762, 763, 765, 767, 768, 772] {
+        var rig = Rig.new(client, ON)
+        rig.login()
+        _ = rig.server("chunk_batch_start", Writer.new())
+        assert(rig.answer(LOADED).is_empty())
+        for trimmed in [false, true] {
+            var w = Writer.new()
+            // Somebody's chest.
+            w.varint(78)
+            w.u8(4)
+            for v in [1, COPPER_CHESTPLATE, if trimmed { 1 } else { 0 }, 0] { w.varint(v) }
+            if trimmed { w.raw(from_hex("3b0201")) }
+            rig.out = Output.new()
+            _ = rig.server("entity_equipment", w)
+            assert(rig.out.problems.is_empty() and rig.out.to_client.len() == 1usize, "{client}")
+            let sent = to_hex(rig.out.body(rig.out.to_client[0]))
+            let shown = client >= 768 or (client >= 763 and not trimmed)
+            assert(sent.contains("ff875f") != shown, "{client}, {trimmed}: {sent}")
+            assert(sent.contains(COPPER_TRIM) == (shown and client < 768) and sent.contains(hex_text("minecraft:copper")) == (client >= 768), "{client}, {trimmed}: {sent}")
+        }
+    }
+}
+
 // One pack has one list of the pictures of trims, and where that is the server's nobody finds Refract's.
 @test
 fn copper_armor_is_iron_where_the_servers_pack_has_trims_of_its_own() ! Error {

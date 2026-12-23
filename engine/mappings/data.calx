@@ -4,7 +4,7 @@
 /// the format; `lookup.calx` reads it.
 module mappings.data
 
-pub const BYTES: [u8; 72648] = embed("mappings.bin")
+pub const BYTES: [u8; 72651] = embed("mappings.bin")
 
 pub const BODY_START: usize = 9560
 

@@ -95,6 +95,7 @@ engine/                 Calx package `refract`. The translation engine. No I/O, 
   dig_speed.calx        The server's digging speed for blocks a client only has a stand-in for.
   spyglass.calx         The narrow view through a spyglass, for a client that has none.
   world_events.calx     The sound, the smoke and the sparks of what happens in the world and an older game has no word for, and what a block sounds like that breaks (gen/breaks.calx).
+  explosions.calx       The sound, the cloud and the smoke of an explosion, for a game that shows them all alike.
   mob_clicks.calx       What an older game does by itself to a stand-in and a mob it is used on, put right.
   early.calx            Keeps a mob back until a client up to 1.13.2 has the chunk it is in.
   steady.calx           Keeps back the answer to a click if a client up to 1.16.5 shows just that already.

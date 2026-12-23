@@ -1334,6 +1334,10 @@ A block that breaks is such an event too. The check breaks the first and the las
 block's own sound and pieces of the very block the event would have shown, and who doesn't must get the event. `tests/harness/scenes/broken-blocks.json` with `pack=sounds` breaks five of them
 in Mojang's own game, the first one by the event, to compare the pieces.
 
+Up to 1.20.2 a game shows one cloud for every explosion and plays one sound, or none up to 1.14.4, and up to 1.21.8 it doesn't know the smoke of the blocks. `engine/explosions.calx` tells it all three. The
+check lets TNT, a small explosion, wind charges, a mace and a silent explosion go off for every client, with the pack and without. It fails unless each hears and sees what it does for that sound and that
+particle alone, with as much smoke as there were blocks (`tests/harness/lib/explosions.js`). `tests/harness/scenes/explosions-heard.json` with `pack=sounds` has five of them in Mojang's own game.
+
 This is a schema check. Nobody has listened to every stand-in.
 
 What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)

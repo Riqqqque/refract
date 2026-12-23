@@ -38,11 +38,12 @@ module steps.s777_778.items
 
 import nbt.tag.{Form, copy}
 import steps.s777_778.bundles.{NOTHING, kind_of}
+import steps.s777_778.copper.{DYED_COLOR, dye, leather_for}
 import steps.s777_778.looks.{ItemLooks}
 import steps.s777_778.maps.{DISPENSE_BEHAVIOR, Maps, SILENT_777}
 import types.hashed.{Hashed}
 import types.parts.{Parts}
-import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
+import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch, TRIM_778}
 import types.substitute.{checked}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
 
@@ -121,6 +122,34 @@ impl Items {
     /// a hand (`hand`).
     pub fn slot(self, r: mut Reader, w: mut Writer, named: bool = true, held: bool = false) ! Error {
         try self.slot_at(mut r, mut w, 0, named, held)
+    }
+
+    /// A stack that somebody has on or in their hand (`set_equipment`): as `slot`, but for copper armor that a client of protocol `client`
+    /// would see as iron (`copper`).
+    pub fn on_somebody(self, r: mut Reader, w: mut Writer, client: i32) ! Error {
+        let count = try r.varint()
+        if count <= 0 {
+            w.varint(0)
+            return
+        }
+        w.varint(count)
+        var item = try r.varint()
+        var patch = try self.patch(mut r, 0)
+        // One that says itself what it looks like, from 1.21.2 on, looks like that.
+        if let leather = leather_for(item, client) {
+            if not patch.says(EQUIPPABLE) and not self.shows_worn(item, patch) {
+                patch.add(DYED_COLOR, (try self.maps.component(DYED_COLOR)) ?? DYED_COLOR, dye())
+                item = leather
+            }
+        }
+        w.varint(try self.stand_in(item, mut patch, true))
+        patch.write(mut w)
+    }
+
+    // Whether Refract's pack shows `item` on somebody. As a trim it does only if the stack has none of its own.
+    fn shows_worn(self, item: i32, patch: Patch) -> bool {
+        let looks = self.looks else return false
+        return looks.dressed(item) != none and not (looks.trims and patch.says(TRIM_778))
     }
 
     /// Whether item `item` is another one in the player's hand than everywhere else.

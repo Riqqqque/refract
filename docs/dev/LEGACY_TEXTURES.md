@@ -418,7 +418,7 @@ The game colors some items by itself, such as leaves and spawn eggs, and draws o
 shields. Where the stand-in is one of those, the item goes as another one, under its own name.
 
 What armor looks like on a player or a horse is another matter: the game goes by the item, so copper armor is iron armor as
-soon as someone puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
+soon as the player puts it on. From 1.21.2 a stack can say it itself, in `equippable`, by the name of a file that lists a
 picture for each layer. The pack has the newest game's files for copper (up to 1.21.8) and for the horse's layer of
 netherite (up to 1.21.10), with only the layers the game knows, because it drops a file with one it doesn't. The stand-in
 says `minecraft:copper`, and that comes off again too. Whatever else a server gives that look by name gets it as well. The
@@ -434,7 +434,11 @@ the stack, and 1.20 to 1.20.4 in its NBT. It comes off again when a creative pla
 - on 1.20 to 1.20.2, with a pack of the server's own that has trims too. The game has one list of their pictures
   (`atlases/armor_trims.json`), two packs in one have one, and that is the server's.
 
-Up to 1.19.4 copper armor is always iron armor when worn.
+Others are easier, because `set_equipment` is for their picture alone. Wherever the pack doesn't show copper armor on them, or there is no pack, they wear leather armor dyed
+like copper ([`copper.calx`](../../engine/steps/s777_778/copper.calx)): it has the same shape, and only its straps stay brown. That is so on every version up to 1.19.4, for the
+first two of those three on 1.20 to 1.21.1, and for a horse from 1.14 on, which had no leather armor before.
+
+What the player has on is in their inventory, and up to 1.19.4 it is always iron armor there, in the window and from behind.
 
 **Blocks.** A tool finds which block goes on which carrier (section 3).
 

@@ -311,7 +311,7 @@ impl Handler<Store> for LevelParticles {
 
 /// The sounds of the game's own explosions, by their 1.20.6 numbers. 1.20.3 and 1.20.4 read the sound of an explosion as a
 /// name, never as a number (`ClientboundExplodePacket` of the 1.20.4 jar), and have the recordings of the last two under
-/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
+/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older get no explosion at all (`explosions`).
 const BLASTS: [(i32, str); 3] = [(576, "minecraft:entity.generic.explode"), (198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
 /// The game's name for no sound at all.
 const SILENCE: str = "minecraft:intentionally_empty"

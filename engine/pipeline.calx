@@ -66,6 +66,7 @@ import checksums.{Checksums, Sent as Summed, checksums}
 import diag.{Diagnostics, Loss}
 import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
 import early.{Arrivals, Early, MAX_PACKETS, early}
+import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
@@ -266,6 +267,8 @@ struct Routes {
     sounds: SoundNames?
     // What the client's game doesn't know of what happens in the world, or none if it knows it all.
     events: WorldEvents?
+    // What it shows its own way of an explosion, or none if it shows all of it as the newest game does.
+    blasts: Explosions?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
@@ -643,6 +646,10 @@ impl Atlas {
         if let e = events {
             if e.event >= 0 { fast[play][usize.wrap(e.event)] = -1 }
         }
+        let blasts = explosions(client, server, nodes[top].value.names[play])
+        if let b = blasts {
+            if b.explosion >= 0 { fast[play][usize.wrap(b.explosion)] = -1 }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -707,6 +714,7 @@ impl Atlas {
             var looks = in_stages.contains(id)
             if let s = sounds { looks = looks or s.watched().contains(id) }
             if let e = events { looks = looks or id == e.event }
+            if let b = blasts { looks = looks or id == b.explosion }
             if let c = clicks { looks = looks or c.watched().contains(id) }
             if let p = stacks { looks = looks or p.carries(id) }
             if let m = ridden { looks = looks or m.watches(id) }
@@ -718,7 +726,7 @@ impl Atlas {
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1475,9 +1483,13 @@ impl Translator {
         }
     }
 
-    // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know.
+    // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know, or an explosion it would
+    // show its own way.
     fn tell_event(mut self, id: i32, body: List<u8>) -> List<Sent>? {
         let routes = self.routes.copy()
+        if let blasts = routes.value.blasts {
+            if id == blasts.explosion { return blasts.instead(body, mut self.chance) }
+        }
         let events = routes.value.events else return none
         if id != events.event { return none }
         return events.instead(body, mut self.chance, newer: self.newer)
