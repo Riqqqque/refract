@@ -143,7 +143,10 @@ function madeTable (p) {
       body.varint(f.more?.length ?? 0)
       for (const file of f.more ?? []) place(body, p.raw.get(file))
     }
-    if (f.kind === 6) body.varint(f.how).varint(f.turn).varint(f.grow).varint(f.without)
+    if (f.kind === 6) {
+      body.varint(f.how).varint(f.turn).varint(f.grow).varint(f.without).varint(f.more?.length ?? 0)
+      for (const [i, file] of (f.more ?? []).entries()) place(body, p.raw.get(file)).varint(f.turns[i][0]).varint(f.turns[i][1])
+    }
     out.varint(body.length).raw(body.done())
   }
   return out

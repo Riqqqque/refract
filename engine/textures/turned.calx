@@ -10,8 +10,18 @@ import textures.cutout.{SIDES, along, corner, elements_of, list, locked, numbers
 /// quarters its picture turns clockwise first, which is what "uvlock" does. What lies on a side of the block that `without` has a bit for, in the
 /// same order but once it is turned, is left out.
 pub fn turn_model(source: List<u8>, how: u32, turn: usize, grow: f64, without: u32) -> List<u8> ! String {
+    return try turn_models([(source.copy(), how, turn)], grow, without)
+}
+
+/// Several models as one, such as a fence's post and its arms, each a source with its `how` and `turn`.
+pub fn turn_models(all: List<(List<u8>, u32, usize)>, grow: f64, without: u32) -> List<u8> ! String {
     var out = String("")
     var particle = String("")
+    for (source, how, turn) in all { try add_turned(source, how, turn, grow, without, mut out, mut particle) }
+    return "\{\"textures\":\{\"particle\":\"{particle}\"\},\"elements\":[{out}]\}\n".to_bytes()
+}
+
+fn add_turned(source: List<u8>, how: u32, turn: usize, grow: f64, without: u32, out: mut String, particle: mut String) ! String {
     for e in try elements_of(source) {
         let (from, to) = (try corner(e, "from"), try corner(e, "to"))
         let (one, other) = (turned(from, turn, 8.0), turned(to, turn, 8.0))
@@ -50,7 +60,6 @@ pub fn turn_model(source: List<u8>, how: u32, turn: usize, grow: f64, without: u
         if not ((e.get("shade") ?? Json.Null).as_bool() ?? true) { out.push_str(",\"shade\":false") }
         out.push_str(",\"faces\":\{{shown}\}\}")
     }
-    return "\{\"textures\":\{\"particle\":\"{particle}\"\},\"elements\":[{out}]\}\n".to_bytes()
 }
 
 // A point turned around the one that has `middle` three times.
@@ -146,6 +155,14 @@ fn what_leans_leans_the_same_way_once_it_is_turned() {
 fn it_is_larger_on_every_side() {
     let out = String.from_utf8(turn_model("\{\"elements\":[\{\"from\":[0,0,4],\"to\":[16,8,4],\"faces\":\{\"south\":\{\"texture\":\"#b\"\}\}\}]\}".to_bytes(), 0, 0, 0.02, 0)!)!
     assert(out == "\{\"textures\":\{\"particle\":\"#b\"\},\"elements\":[\{\"from\":[-0.02,-0.02,3.98],\"to\":[16.02,8.02,4.02],\"faces\":\{\"south\":\{\"uv\":[0,8,16,16],\"texture\":\"#b\"\}\}\}]\}\n", out)
+}
+
+@test
+fn several_models_come_out_as_one() {
+    let bar = |name: String| "\{\"elements\":[\{\"from\":[7,0,0],\"to\":[9,2,8],\"faces\":\{\"up\":\{\"uv\":[7,0,9,8],\"texture\":\"#{name}\"\}\}\}]\}".to_bytes()
+    let out = String.from_utf8(turn_models([(bar("a"), 0u32, 0usize), (bar("b"), 0u32, 8usize)], 0.0, 0)!)!
+    assert(out.starts_with("\{\"textures\":\{\"particle\":\"#a\"\},\"elements\":[\{\"from\":[7,0,0],\"to\":[9,2,8],\"faces\":\{\"up\":\{\"uv\":[7,0,9,8],\"texture\":\"#a\"\}\}\},"), out)
+    assert(out.ends_with(",\{\"from\":[7,0,8],\"to\":[9,2,16],\"faces\":\{\"up\":\{\"uv\":[7,0,9,8],\"texture\":\"#b\",\"rotation\":180\}\}\}]\}\n"), out)
 }
 
 fn slab_without(turn: usize, without: u32) -> String {

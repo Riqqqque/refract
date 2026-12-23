@@ -240,19 +240,59 @@ function dress (files, part) {
   return out
 }
 
+// The file with the shape of a part, how its pictures are turned first, and the pictures by the names they have there.
+function drawn (newest, { model, x = 0, y = 0, uvlock }) {
+  const turn = uvlock && (x || y) ? locks({ x, y }) : {}
+  const { elements, textures } = resolve(newest, model)
+  const keys = [...new Set(elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))))]
+  return {
+    file: shaped(newest, model), how: SIDES.reduce((all, side, i) => all + ((turn[side] ?? 0) << i * 2), 0), x, y,
+    pictures: Object.fromEntries(keys.map(key => [key, textures[lastOf(textures, key)]]))
+  }
+}
+
+// A fence has 16 looks, each of up to five parts, and each part would take a display of its own. So a block with no more looks than that has a model
+// for each. A wall has 162, and there are thirty kinds: there only two arms that lie opposite each other are one.
+const FEW = 16
+
+// The parts of a look as lists of those that are drawn by one model. One that fills a side of the block has models of its own.
+function grouped (newest, parts, whole) {
+  const alone = parts.filter(p => Object.keys(lids(newest, p)).length)
+  const left = parts.filter(p => !alone.includes(p))
+  const out = alone.map(p => [p])
+  if (whole) return left.length ? [...out, left] : out
+  while (left.length) {
+    const p = left.shift()
+    const at = left.findIndex(q => q.model === p.model && (q.x ?? 0) === (p.x ?? 0) && !q.uvlock === !p.uvlock && Math.abs((q.y ?? 0) - (p.y ?? 0)) === 180)
+    out.push(at < 0 ? [p] : [p, ...left.splice(at, 1)])
+  }
+  return out
+}
+
+// The models that draw `parts` together, as `dressed` gives them.
+function together (files, parts) {
+  if (parts.length === 1) return dressed(files, parts[0])
+  const { newest } = files
+  const all = parts.map(p => drawn(newest, p))
+  const pictures = Object.assign({}, ...all.map(d => d.pictures))
+  // Two that call different pictures the same can't be one.
+  if (all.some(d => Object.entries(d.pictures).some(([key, picture]) => pictures[key] !== picture))) return parts.flatMap(p => dressed(files, p))
+  const [one, ...more] = all.map(({ file, how, x, y }) => ({ file, how, x, y }))
+  const mark = createHash('sha1').update(JSON.stringify([one, ...more])).digest('hex').slice(0, 7)
+  files.put(`assets/refract/models/coat/${mark}.json`, turnedBy(one.file, one.how, one.x, one.y, GROW, 0, more))
+  for (const t of Object.values(pictures)) files.texture(t)
+  const own = `coat/${bare(parts[0].model).replace(/^block\//, '')}_${mark}`
+  files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:coat/${mark}`, textures: pictures, ...onHead(files) }))
+  return [[`refract:${own}`, 0]]
+}
+
 // The shape, turned and a little larger, once for all blocks that have it, and the pictures of this one.
 function rest (files, { model, x = 0, y = 0, uvlock }, without) {
   const { newest } = files
-  const file = shaped(newest, model)
-  const locked = uvlock && (x || y)
-  const mark = `${x ? `_x${x}` : ''}${y ? `_y${y}` : ''}${locked ? '_l' : ''}${without ? `_${without}` : ''}`
-  const turn = locked ? locks({ x, y }) : {}
-  const how = SIDES.reduce((all, side, i) => all + ((turn[side] ?? 0) << i * 2), 0)
+  const mark = `${x ? `_x${x}` : ''}${y ? `_y${y}` : ''}${uvlock && (x || y) ? '_l' : ''}${without ? `_${without}` : ''}`
+  const { file, how, pictures } = drawn(newest, { model, x, y, uvlock })
   const shape = `coat/${bare(file).replace(/^models\/|\.json$/g, '').replace('/', '_')}${mark}`
   files.put(`assets/refract/models/${shape}.json`, turnedBy(file, how, x, y, GROW, without))
-  const { elements, textures } = resolve(newest, model)
-  const keys = [...new Set(elements.flatMap(e => Object.values(e.faces).map(f => f.texture.slice(1))))]
-  const pictures = Object.fromEntries(keys.map(key => [key, textures[lastOf(textures, key)]]))
   for (const t of Object.values(pictures)) files.texture(t)
   const own = `coat/${bare(model).replace(/^block\//, '')}${mark}`
   files.put(`assets/refract/models/${own}.json`, text({ parent: `refract:${shape}`, textures: pictures, ...onHead(files) }))
@@ -273,7 +313,8 @@ export function dressCoats (files, coats) {
   for (const [i, { block, bare: none, from }] of all.entries()) {
     const parts = new Map(block.looks.flatMap(look => look.states.map(id => [id, none.includes(look) ? [] : look.parts.map(first)])))
     const local = []
-    const pattern = [...parts].sort((a, b) => a[0] - b[0]).map(([, list]) => list.flatMap(part => dressed(files, part)).map(([name, from]) => {
+    const whole = new Set([...parts.values()].filter(l => l.length > 1).map(l => JSON.stringify(l))).size <= FEW
+    const pattern = [...parts].sort((a, b) => a[0] - b[0]).map(([, list]) => grouped(files.newest, list, whole).flatMap(those => together(files, those)).map(([name, from]) => {
       if (!local.includes(name)) local.push(name)
       return local.indexOf(name) * 8 + from
     }))
