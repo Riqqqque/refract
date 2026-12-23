@@ -3,7 +3,7 @@ import test from 'node:test'
 import { glide, lookVector } from '../lib/evening/glide.js'
 import { fly, open, roam } from '../lib/evening/land.js'
 import { homeOf, numbers } from '../lib/evening/player.js'
-import { readMspt, readProfile, readTicks, summarize, told } from '../lib/evening/summary.js'
+import { readMspt, readProfile, readThreads, readTicks, summarize, told } from '../lib/evening/summary.js'
 
 /** A client on land where `solid(x, y, z)` says what is there. */
 function clientOn (solid, at) {
@@ -85,6 +85,13 @@ test('the ticks of a profile are told whole, and Refract in them', () => {
   const ticks = Array.from({ length: 100 }, (_, n) => [(n + 1) * 1e6, n * 1e5])
   assert.deepEqual(readTicks({ ticks }), { ticks: 100, late: 50, whole: { mean: 50.5, middle: 51, p95: 96, p99: 100, most: 100 }, refract: { mean: 4.95, middle: 5, p95: 9.5, p99: 9.9, most: 9.9 } })
   assert.equal(readTicks(null), null)
+})
+
+test('what a thread ran and waited is told for each tick', () => {
+  const samples = [{ threads: { 'Server thread': [1000, 50] } }, {}, { threads: { Light: [30, 0], 'Server thread': [5000, 450], Saver: [0, 0] } }]
+  assert.deepEqual(readThreads(samples, 100), [['Server thread', 40, 4], ['Light', 0.3, 0]])
+  assert.equal(readThreads([{}, {}], 100), null)
+  assert.equal(readThreads(samples, undefined), null)
 })
 
 test('an evening comes down to memory a player, and what stayed after they left', () => {
