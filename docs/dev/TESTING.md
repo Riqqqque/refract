@@ -547,6 +547,24 @@ change, without a question. No real account has been behind a Velocity.
 **One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
 server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.
 
+## Through a restart
+
+```sh
+node tests/harness/bin/bots.js restart.js --github                     # every version at once, two restarts
+node bin/restart.js --task <name> --times 0                            # on Windows: the check alone, without a restart
+```
+
+Everyone stands on one server, each with diamonds in their hand, a number of their own, and a pig beside them. Then
+somebody types `restart`, and the server goes on in a new process, which knows nothing of what Refract knew. Each player must
+be on still, stand where the server has them, on grass, hold their diamonds, and see the pig, their neighbour, and in the
+tab list every name once and no other. They walk, say something, and a block changes before them. Then it all happens
+once more. The one on 26.4.1 goes through it without a new login.
+
+It takes a Calcite that hands translated players on ([limits](CALCITE_LIMITS.md#what-the-host-controls)). With any other, everybody on an
+older version is told to join again, and the check fails.
+
+PROOF
+
 ## Proving the harness
 
 `npm run selftest` (or `node bin/selftest.js --task <name>`) runs, in order:
@@ -1007,7 +1025,8 @@ gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts
 players on, after a `restart transfer` with older players on, and after a stop and a start in the same folder. Each time
 each version must be offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS
 all three restarts must be hot: a new process takes over the packs from the old one, which must not take them with it as
-it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the one on 26.4.1 must stay on. Calcite doesn't
+it ends. The players on 1.16.5 and 1.20.1 must be told to join again, or stay on with a Calcite that [hands them on](#through-a-restart),
+and the one on 26.4.1 must stay on. Calcite doesn't
 restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
 

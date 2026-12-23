@@ -5,6 +5,7 @@ import { clickAll } from './clicks.js'
 import { showGallery } from './gallery.js'
 import { hears, playSounds } from './heard.js'
 import { expect, fromMiddle, slotPoint } from './player.js'
+import { restart } from './restart.js'
 import { tour } from './tour.js'
 
 /**
@@ -311,4 +312,4 @@ async function play (t, steps) {
   }
 }
 
-export const SCENARIOS = { join, survival, tour }
+export const SCENARIOS = { join, survival, tour, restart }
